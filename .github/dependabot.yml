@@ -144,6 +144,13 @@ updates:
       # parches de seguridad.
       - dependency-name: python
         update-types: ['version-update:semver-minor']
+      # Traefik propio (perfil «proxy»): igual que nginx. Con la 3.8 delante,
+      # el parche de seguridad 3.7.20 no se proponía. Sin las menores, los
+      # parches de la 3.7 (que sigue recibiendo arreglos de seguridad) llegan
+      # solos en «parches-compose»; pasar a la 3.8 es una migración (su guía
+      # cambia la normalización de rutas) y se hace a mano.
+      - dependency-name: traefik
+        update-types: ['version-update:semver-minor']
       # Las pasarelas solo siguen la rama estable de nginx (menor par: 1.30,
       # 1.32…). Dependabot propone siempre la versión más alta, que es la
       # mainline (menor impar), y con ella no llegaban los parches de la
