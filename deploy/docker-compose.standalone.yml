@@ -127,7 +127,7 @@ services:
   # motor todo lo que entra por HTTP, con la IP real como única dirección de
   # X-Forwarded-For y sin la cabecera Forwarded. Ver docker-compose.mail.yml.
   mailway-mail-gw:
-    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
     container_name: mailway-mail-gw
     restart: unless-stopped
     command: ['nginx', '-c', '/etc/nginx/mailway/nginx.conf', '-g', 'daemon off;']
@@ -227,7 +227,7 @@ services:
   # OPCIONAL (perfil `proxy`): Traefik propio con Let's Encrypt en 80/443.
   # --------------------------------------------------------------------------
   mailway-proxy:
-    image: traefik:v3.7.20
+    image: traefik:v3.7.21
     container_name: mailway-proxy
     restart: unless-stopped
     profiles: ['proxy']
@@ -350,7 +350,7 @@ services:
       start_period: 30s
 
   mailway-bulwark-gw:
-    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
     container_name: mailway-bulwark-gw
     restart: unless-stopped
     profiles: ['bulwark']
