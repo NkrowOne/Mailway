@@ -1026,7 +1026,10 @@ export function webmailsDelCliente(clientId: string): ClientDomain[] {
  * - respeta el máximo de dominios propios por cliente y los nombres
  *   reservados (assertHostnameAllowed);
  * - las cuentas de Cloudflare son las que usaría el cliente, más la
- *   excepción de la zona que ya escribió la administración (cloudflare.ts).
+ *   excepción de la zona que ya escribió la administración y las de la
+ *   instancia en la zona del propio dominio, solo para crear (cloudflare.ts,
+ *   `enSuZona`): así sale aunque el DNS del dominio no se aplicara desde
+ *   Mailway.
  * Devuelve el dominio creado, o null si no corresponde o no se ha podido.
  */
 export async function asegurarWebmailDeDominio(domainId: string): Promise<ClientDomain | null> {
@@ -1074,7 +1077,12 @@ export async function asegurarWebmailDeDominio(domainId: string): Promise<Client
 
     if (estado !== null) {
       try {
-        const r = await aplicarDnsMarcaBlanca(id, { permitirInstancia: false, replaceConflicts: false, soloCrear: true });
+        const r = await aplicarDnsMarcaBlanca(id, {
+          permitirInstancia: false,
+          replaceConflicts: false,
+          soloCrear: true,
+          enSuZona: true,
+        });
         if (r.applied.length > 0) {
           auditSystem('cloudflare.dns_applied', {
             whitelabelDomainId: id,
@@ -1127,7 +1135,12 @@ export async function reintentarWebmailPendiente(id: string): Promise<ClientDoma
   if (actual.kind === 'webmail' && actual.status === 'pending_dns') {
     try {
       const { aplicarDnsMarcaBlanca } = await import('./cloudflare');
-      const r = await aplicarDnsMarcaBlanca(id, { permitirInstancia: false, replaceConflicts: false, soloCrear: true });
+      const r = await aplicarDnsMarcaBlanca(id, {
+          permitirInstancia: false,
+          replaceConflicts: false,
+          soloCrear: true,
+          enSuZona: true,
+        });
       if (r.applied.length > 0) {
         auditSystem('cloudflare.dns_applied', {
           whitelabelDomainId: id,
