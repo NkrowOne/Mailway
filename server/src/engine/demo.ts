@@ -4,9 +4,11 @@ import { sha512Crypt } from '../core/sha512crypt';
 import {
   fusionarDirecciones,
   type AcmeInput,
+  type AntispamResult,
   type CreatedAppPassword,
   type CreateMailboxInput,
   type EngineAcmeStatus,
+  type EngineAntispamStatus,
   type EngineApi,
   type EngineDirectory,
   type EngineDnsRecord,
@@ -114,6 +116,8 @@ export class DemoEngine implements MailEngine {
   dkimBorrados: string[] = [];
   /** Dominios que el motor de demostración «entrega por MX» (para las pruebas). */
   remoteDomains: string[] = [];
+  /** El filtro de correo no deseado ya tiene lo de Mailway (applyAntispam). */
+  antispamAplicado = false;
 
   /**
    * Nombre del principal (buzón o lista) que recibe el correo de esa
@@ -162,6 +166,7 @@ export class DemoEngine implements MailEngine {
     this.recargas = 0;
     this.dkimBorrados = [];
     this.remoteDomains = [];
+    this.antispamAplicado = false;
   }
 
   private fallo(metodo: string, nombre?: string): void {
@@ -497,6 +502,26 @@ export class DemoEngine implements MailEngine {
     const changed = nuevos.join(',') !== this.remoteDomains.join(',');
     this.remoteDomains = nuevos;
     return { changed, customized: false, errors: [], warnings: [] };
+  }
+
+  /* --------------------------- Correo no deseado ---------------------------- */
+
+  async getAntispamStatus(): Promise<EngineAntispamStatus> {
+    this.fallo('getAntispamStatus');
+    return {
+      enabled: true,
+      rules: { loaded: this.antispamAplicado, version: null, count: this.antispamAplicado ? 68 : 0 },
+      mailwayRules: this.antispamAplicado,
+      strictDnsbl: this.antispamAplicado,
+      spamThreshold: 5,
+    };
+  }
+
+  async applyAntispam(opts: { updateRules?: boolean } = {}): Promise<AntispamResult> {
+    this.fallo('applyAntispam');
+    const changed = !this.antispamAplicado;
+    this.antispamAplicado = true;
+    return { changed, rulesRequested: changed || Boolean(opts.updateRules), errors: [], warnings: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

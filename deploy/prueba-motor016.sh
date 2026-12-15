@@ -156,6 +156,16 @@ case "$linea" in
     printf '%s\n' "$respuesta"
     [[ $respuesta == *'"ok":true'* ]]
     ;;
+  # El resolutor del motor (--comprobar): el motor lo usa y Spamhaus le
+  # responde con el código de prueba (con $E/spamhaus, lo que diga).
+  "inspect --type container -f {{json .HostConfig.Dns}} mailway-mail")
+    marcha mailway-mail || { echo && exit 1; }
+    echo '["10.203.53.53","203.0.113.53","1.1.1.1"]'
+    ;;
+  "exec mailway-dns drill -Q @127.0.0.1 2.0.0.127.zen.spamhaus.org A")
+    marcha mailway-dns || exit 1
+    cat "$E/spamhaus" 2>/dev/null || echo 127.0.0.2
+    ;;
   "exec mailway-certs-dumper python /app/extractor.py estado")
     marcha mailway-certs-dumper || { echo "Error response from daemon: No such container: mailway-certs-dumper" >&2 && exit 1; }
     ;;
@@ -248,9 +258,11 @@ case "$linea" in
         if [ "$motor" = stalwart-0.16 ]; then echo stalwartlabs/stalwart:v0.16.25 >"$E/imagen"; else echo stalwartlabs/stalwart:v0.15.5 >"$E/imagen"; fi
         poner mailway-mail
         ;;
+      *" up -d mailway-dns") poner mailway-dns ;;
       *" up -d --remove-orphans")
         poner mailway-webmail
         poner mailway-mail-gw
+        poner mailway-dns
         case "$linea" in *"--profile bulwark"*) poner mailway-bulwark && poner mailway-bulwark-gw ;; esac
         ;;
       *"--profile tls up -d"*certs-dumper) poner mailway-certs-dumper ;;
@@ -1281,7 +1293,7 @@ comprobar "sin borrar ningún volumen" sin_borrar_volumenes
 # comprobación previa de la actualización automática (que nunca se aplicaba).
 preparar_015_acme() {
   reiniciar_estado "stalwartlabs/stalwart:v0.15.5" mailway-mail-data skyway_traefik-letsencrypt
-  marcha mailway-mail mailway-mail-gw mailway-webmail skyway-mailway-panel skyway-traefik
+  marcha mailway-mail mailway-mail-gw mailway-dns mailway-webmail skyway-mailway-panel skyway-traefik
   escribir_env_prueba "MAILWAY_MOTOR='stalwart-0.15'"
   echo '{"data":{"server.hostname":"mail.ejemplo.test","server.allowed-ip.10.203.53.0/24":"","acme.mailway.directory":"https://acme-v02.api.letsencrypt.org/directory"}}' >"$E/rest/ajustes"
   FAKE_DNS=0
@@ -1306,6 +1318,24 @@ quitar_marcha mailway-mail-gw
 ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
 comprobar "una incidencia" igual "$CODIGO" 1
 comprobar "dice que no existe" contiene "$SALIDA" "mailway-mail-gw: no existe."
+
+echo "# --comprobar: el resolutor del motor y Spamhaus"
+preparar_015_acme
+ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
+comprobar "revisa el resolutor" contiene "$SALIDA" "mailway-dns: en marcha y sano."
+comprobar "que el motor lo usa" contiene "$SALIDA" "El motor pregunta primero a su resolutor DNS (mailway-dns, 10.203.53.53)"
+comprobar "y que Spamhaus le responde" contiene "$SALIDA" "Spamhaus responde a este servidor"
+printf '127.255.255.254\n' >"$E/spamhaus"
+ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
+comprobar "Spamhaus bloqueado: no es una incidencia de la instalación" igual "$CODIGO" 0
+comprobar "pero lo dice, con su código" contiene "$SALIDA" "Spamhaus no atiende las consultas de este servidor (respuesta 127.255.255.254)"
+preparar_015_acme
+quitar_marcha mailway-dns
+ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
+comprobar "sin el resolutor, una incidencia (la del contenedor)" igual "$CODIGO" 1
+comprobar "dice que no existe" contiene "$SALIDA" "mailway-dns: no existe."
+comprobar "y que el motor usa los de respaldo" contiene "$SALIDA" "el motor usa los de respaldo"
+comprobar "sin preguntar a Spamhaus" no_contiene "$REGISTRO" "docker exec mailway-dns"
 
 echo "# --comprobar sin el Traefik de Skyway: lo dice"
 preparar_015_acme

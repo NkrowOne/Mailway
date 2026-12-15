@@ -1435,11 +1435,15 @@ FAKE_TRAEFIK='["--providers.http.endpoint=http://skyway:4000/api/traefik/mailway
 FAKE_DNS=0
 FAKE_PTR_LEIDOS=mail.ejemplo.test
 FAKE_P25=1
+FAKE_DNS_MOTOR=""
+FAKE_SPAMHAUS=""
 reiniciar_diagnostico() {
   : >"$REGISTRO"
   ENV_FILE="$TMP/env-diagnostico"
   : >"$ENV_FILE"
-  FAKE_ESTADOS=([mailway-mail]=healthy [mailway-mail-gw]=healthy [mailway-webmail]=healthy [skyway-mailway-panel]=healthy [skyway-traefik]=running [mailway-certs-dumper]=ausente)
+  FAKE_ESTADOS=([mailway-mail]=healthy [mailway-mail-gw]=healthy [mailway-dns]=healthy [mailway-webmail]=healthy [skyway-mailway-panel]=healthy [skyway-traefik]=running [mailway-certs-dumper]=ausente)
+  FAKE_DNS_MOTOR='["10.203.53.53","203.0.113.53","1.1.1.1"]'
+  FAKE_SPAMHAUS=127.0.0.2
   FAKE_PANEL_RESPONDE=1
   FAKE_TRAEFIK='["--providers.http.endpoint=http://skyway:4000/api/traefik/mailway"]'
   FAKE_DNS=0
@@ -1468,11 +1472,13 @@ resuelve_a() {
   return "$FAKE_DNS"
 }
 consultar_ptr() { PTR_LEIDOS=$FAKE_PTR_LEIDOS; }
+consultar_spamhaus() { echo "$FAKE_SPAMHAUS"; }
 puerto25_abierto() { [ "$FAKE_P25" = 1 ]; }
 docker() {
   printf 'docker %s\n' "$*" >>"$REGISTRO"
   case "$*" in
     "exec -u www-data mailway-webmail php "*) echo "OK: comprobado" ;;
+    "inspect --type container -f {{json .HostConfig.Dns}} mailway-mail") echo "$FAKE_DNS_MOTOR" ;;
     "exec mailway-webmail curl -fsS --max-time 8 http://skyway-mailway-panel:4100/api/health")
       [ "$FAKE_PANEL_RESPONDE" = 1 ] && echo '{"ok":true,"name":"mailway","version":"1.2.0"}'
       ;;
@@ -1494,6 +1500,24 @@ comprobar "el DNS de los tres nombres" contiene "$REGISTRO" "DNS panel.ejemplo.t
 comprobar "el PTR" contiene "$SALIDA" "DNS inverso (PTR) correcto"
 comprobar "el puerto 25" contiene "$SALIDA" "Puerto 25 de salida abierto"
 comprobar "ya no dice que el DNS y el PTR quedan fuera" no_contiene "$SALIDA" "Quedan fuera el DNS público"
+
+comprobar "el resolutor del motor" contiene "$SALIDA" "El motor pregunta primero a su resolutor DNS (mailway-dns, 10.203.53.53)"
+comprobar "y Spamhaus" contiene "$SALIDA" "Spamhaus responde a este servidor"
+
+echo "# --comprobar con un motor que no usa su resolutor (sin repetir --actualizar)"
+reiniciar_diagnostico
+FAKE_DNS_MOTOR='null'
+diagnostico true
+comprobar "termina con código 1" igual "$CODIGO" 1
+comprobar "lo dice, con qué hacer" contiene "$SALIDA" "El motor no usa su resolutor DNS (10.203.53.53)"
+comprobar "solo eso" contiene "$SALIDA" "1 comprobación con incidencias"
+
+echo "# --comprobar sin respuesta de Spamhaus: se dice, pero no es una incidencia"
+reiniciar_diagnostico
+FAKE_SPAMHAUS=""
+diagnostico true
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "lo dice" contiene "$SALIDA" "El resolutor DNS no obtiene respuesta de Spamhaus"
 
 echo "# --comprobar con el panel parado: ya no dice «Todo correcto»"
 reiniciar_diagnostico
@@ -1578,6 +1602,32 @@ comprobar "ni consulta el DNS" no_contiene "$REGISTRO" "DNS mail.ejemplo.test"
 echo "# El contenedor del panel sale de MAILWAY_PANEL_INTERNAL_URL"
 comprobar "con Skyway" igual "$(PANEL_INTERNAL_URL=http://skyway-correo-mailway:4100 contenedor_del_panel)" skyway-correo-mailway
 comprobar "el marcador de panel pendiente no es un contenedor" igual "$(PANEL_INTERNAL_URL=http://panel-pendiente.invalid:4100 contenedor_del_panel)" ""
+
+echo "# Resolutor DNS del motor: su IP en la red interna y los de respaldo"
+comprobar "la .53 de la red del motor" igual "$(MAIL_INTERNAL_IP=10.203.53.10 INTERNAL_SUBNET=10.203.53.0/24 ip_resolutor_por_defecto)" 10.203.53.53
+comprobar "en una subred pequeña, la siguiente a la del motor" igual "$(MAIL_INTERNAL_IP=10.9.8.10 INTERNAL_SUBNET=10.9.8.0/28 ip_resolutor_por_defecto)" 10.9.8.11
+resolutor() {
+  (
+    ENV_FILE="$TMP/env-resolutor"
+    : >"$ENV_FILE"
+    MAIL_INTERNAL_IP=10.203.53.10 INTERNAL_SUBNET=10.203.53.0/24
+    "$@"
+    elegir_resolutor
+    echo "elegidos: $DNS_INTERNAL_IP $DNS_RESPALDO $DNS_RESPALDO_2"
+  ) >"$SALIDA" 2>&1
+  CODIGO=$?
+}
+resolutor export MAILWAY_DNS_RESPALDO=192.0.2.53
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "con el de respaldo indicado y otro distinto detrás" contiene "$SALIDA" "elegidos: 10.203.53.53 192.0.2.53 "
+comprobar "que no repite el primero" no_contiene "$SALIDA" "192.0.2.53 192.0.2.53"
+resolutor export MAILWAY_DNS_INTERNAL_IP=10.203.53.10
+comprobar "la IP del motor no vale" igual "$CODIGO" 1
+comprobar "y lo dice" contiene "$SALIDA" "El resolutor DNS y el motor no pueden tener la misma IP interna"
+resolutor export MAILWAY_DNS_INTERNAL_IP=10.9.9.53
+comprobar "fuera de la subred no vale" contiene "$SALIDA" "no pertenece a 10.203.53.0/24"
+resolutor export MAILWAY_DNS_RESPALDO_2=resolutor.ejemplo.test
+comprobar "un respaldo que no es una IP no vale" contiene "$SALIDA" "Resolutor DNS de respaldo no válido: «resolutor.ejemplo.test»"
 
 echo
 TERMINADA=1

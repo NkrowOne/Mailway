@@ -119,6 +119,22 @@ services:
       mailway-internal:
         ipv4_address: ${MAILWAY_MAIL_INTERNAL_IP:-10.203.53.10}
       mailway-edge: {}
+    # DNS: primero el resolutor propio (mailway-dns), que pregunta a las listas
+    # de bloqueo del filtro de correo no deseado desde la IP del servidor;
+    # detrás, dos de respaldo (los del servidor que encuentra el instalador o,
+    # si no, públicos). Si mailway-dns no responde o falla, el DNS de Docker
+    # pasa al siguiente: el correo se sigue entregando. Sin «depends_on» a
+    # propósito: el motor no espera a su resolutor ni deja de arrancar por él.
+    # «timeout:5»: el DNS de Docker tarda unos 4 s en pasar al respaldo cuando
+    # mailway-dns no está; con el tiempo de espera del servidor (2 s en muchos)
+    # el motor se rendiría antes de esa respuesta.
+    dns:
+      - ${MAILWAY_DNS_INTERNAL_IP:-10.203.53.53}
+      - ${MAILWAY_DNS_RESPALDO:-1.1.1.1}
+      - ${MAILWAY_DNS_RESPALDO_2:-8.8.8.8}
+    dns_opt:
+      - timeout:5
+      - attempts:2
     labels:
       - traefik.enable=true
       - traefik.docker.network=mailway-edge
@@ -149,6 +165,38 @@ services:
       - mailway.mail-gw-config=${MAILWAY_MAIL_GW_HASH:-}
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8081/salud']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Resolutor DNS propio del motor (dns/unbound.conf): recursivo, desde la IP
+  # del servidor y sin resolutores públicos, que Spamhaus, URIBL y SURBL
+  # bloquean. Solo en la red interna, sin puertos publicados, sin privilegios
+  # y con la raíz en solo lectura. Su caída no deja al motor sin DNS (ver
+  # «dns» en mailway-mail).
+  mailway-dns:
+    image: klutchell/unbound:v1.26.3@sha256:708f2bb58bf9e3939f01b2a56007fbf07a306b966188a651b783d9816135d1cc
+    container_name: mailway-dns
+    restart: unless-stopped
+    command: ['-c', '/etc/unbound/mailway/unbound.conf']
+    user: '101:102'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - ./dns:/etc/unbound/mailway:ro
+    networks:
+      mailway-internal:
+        # IP fija: el «dns» del motor solo admite direcciones.
+        ipv4_address: ${MAILWAY_DNS_INTERNAL_IP:-10.203.53.53}
+    labels:
+      # Huella de dns/* (la pone el instalador): unbound no relee su
+      # configuración solo; si cambia, Compose lo recrea.
+      - mailway.dns-config=${MAILWAY_DNS_HASH:-}
+    healthcheck:
+      # «localhost» lo responde unbound sin salir a Internet: comprueba que
+      # está en marcha, no la red (eso lo mira «mailway comprobar»).
+      test: ['CMD', 'drill', '-Q', '@127.0.0.1', 'localhost']
       interval: 30s
       timeout: 5s
       retries: 3

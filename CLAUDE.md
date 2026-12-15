@@ -204,7 +204,11 @@ prueba que lo reproduce.
   `email-receive`): no inicia sesión, pero el correo le sigue llegando. Nunca
   `set` sobre `roles` de un buzón existente: en Stalwart 0.15 roles, listas y
   grupos son la misma relación y `set roles` lo saca de todos sus alias; el
-  rol se añade con `addItem`.
+  rol se añade con `addItem`. El filtro de correo no deseado (reglas de
+  Stalwart, las de Mailway y listas de bloqueo estrictas) se define en
+  `engine/antispam.ts` y lo aplica el vigilante cada hora
+  (`modules/antispam.ts`), nunca en los ajustes recomendados; el motor
+  resuelve con `mailway-dns` (unbound, `deploy/dns/`) y dos de respaldo.
 - **Contraseñas de buzón**: se verifican en local contra la copia del hash
   `$6$` (`comprobarContrasenaBuzon` en `modules/credenciales.ts`), nunca
   pidiendo al motor que autentique: los fallos alimentarían su bloqueo

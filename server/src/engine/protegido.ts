@@ -2,8 +2,10 @@ import { exigirSinMantenimiento } from '../modules/mantenimiento';
 import { anotarApiDelMotor } from './apiconocida';
 import type {
   AcmeInput,
+  AntispamResult,
   CreatedAppPassword,
   CreateMailboxInput,
+  EngineAntispamStatus,
   EngineApi,
   EngineDirectory,
   EngineDnsRecord,
@@ -144,6 +146,14 @@ export class MotorProtegido implements MailEngine {
   async syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult> {
     exigirSinMantenimiento();
     return this.motor.syncRemoteDomains(domains, opts);
+  }
+  // Leer el estado del filtro no escribe nada: vale también en mantenimiento.
+  getAntispamStatus(): Promise<EngineAntispamStatus> {
+    return this.motor.getAntispamStatus();
+  }
+  async applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult> {
+    exigirSinMantenimiento();
+    return this.motor.applyAntispam(opts);
   }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();

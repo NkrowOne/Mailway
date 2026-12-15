@@ -166,7 +166,8 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
    instalación nueva, **Stalwart 0.16**. Una actualización nunca cambia de
    motor (eso es `--migrar-motor`, sección 8.3). Con `--actualizar` descarga
    antes las imágenes; si no puede (límite de Docker Hub, sin conexión),
-   avisa de que siguen las anteriores y lo deja en el resumen. Levanta
+   avisa de que siguen las anteriores y lo deja en el resumen. Levanta el
+   resolutor DNS del motor (`mailway-dns`, sección 12.2) y
    `mailway-mail`, espera a que esté sano y después la pasarela del motor
    (`mailway-mail-gw`, sección 4.4), `mailway-webmail` y, con Bulwark activo,
    `mailway-bulwark` y su pasarela (sección 11.1). Con la 0.16, el
@@ -936,7 +937,8 @@ docker ps --format '{{.Names}}\t{{.Status}}' | grep mailway   # mailway-mail (he
 
 El proyecto de Compose se llama siempre `mailway`, con independencia de la
 carpeta: contenedores `mailway-mail`, `mailway-mail-gw` (la pasarela del
-motor, sección 4.4) y `mailway-webmail`, volúmenes
+motor, sección 4.4), `mailway-dns` (su resolutor DNS, sección 12.2) y
+`mailway-webmail`, volúmenes
 `mailway-stalwart-etc` y `mailway-stalwart-data` (Stalwart 0.16; con la 0.15,
 `mailway-mail-data`), `mailway-mail-certs` y `mailway-webmail-db`, y red
 `mailway-internal`.
@@ -1654,7 +1656,8 @@ el DNS o 7 días tras el alta) y cada hora después; la marca blanca cada 10
 minutos; la autoconfiguración y la caducidad de los tokens de gestión cada
 hora (avisa 14 días antes de que caduque uno en uso); las listas negras, el
 certificado del motor, el puerto 25 de salida (cada hora mientras está
-bloqueado) y la IP pública una vez al día. Cuando algo falla abre una
+bloqueado) y la IP pública una vez al día; el filtro de correo no deseado del
+motor, cada hora (sección 12.2). Cuando algo falla abre una
 incidencia en **Avisos** y la envía por los canales configurados, sin repetir
 el mismo aviso y con mensaje de recuperación.
 
@@ -1855,6 +1858,75 @@ PTR, el cortafuegos, el TLS y la restauración dependen del servidor final y no
 se pueden validar desde el repositorio. Mientras quede una casilla sin
 comprobar, trata la instalación como preproducción.
 
+### 12.2 Correo no deseado
+
+El correo que llega lo filtra el propio motor con el filtro de Stalwart, que
+el panel completa y mantiene solo en las dos series (0.15 y 0.16), también en
+las instalaciones que ya existían: basta con `sudo mailway update -y`. El
+vigilante lo comprueba y lo aplica cada hora (el primero, al minuto de
+arrancar el panel) y deja lo que falle en **Avisos**.
+
+- **Reglas de Stalwart.** Con Stalwart 0.15 se fija la versión 2.0.5 de sus
+  reglas, la última que admite esa serie: la dirección que trae de serie
+  (`releases/latest`) ya no tiene el fichero de la 0.15, y sin esto el motor
+  no tenía ninguna regla y dejaba pasar todo. Con la 0.16 el panel le pide
+  la actualización una vez por semana. El motor las descarga de `github.com`
+  por HTTPS: si no puede, el resto se aplica igual y el aviso lo dice.
+- **Reglas de Mailway.** Suplantación de bancos y marcas: el nombre visible
+  dice ser CaixaBank, BBVA, Santander, Correos, Hacienda, PayPal… y el
+  dominio del remitente no es el suyo (6 puntos, basta para ir a correo no
+  deseado). Frases de phishing en español («Confirma tus datos», «tu cuenta
+  ha sido bloqueada», «en un plazo de 24 horas»…) sin DMARC válido (2
+  puntos, que se suman a lo demás). El phishing de ejemplo «CaixaBank
+  <lauren@web.sendat.com>» pasa de 4,1 a 11,1 puntos.
+- **Listas de bloqueo.** Spamhaus, URIBL y SURBL no responden a los
+  resolutores públicos (Google, Cloudflare, Quad9): el motor les pregunta
+  a través de su propio resolutor, `mailway-dns` (abajo). Las listas que
+  daban por listada cualquier respuesta (Spam Eating Monkey, SpamCop,
+  Barracuda y blocklist.de; en 0.15, también SURBL y URIBL) se sustituyen
+  por versiones que solo cuentan el código de listado: una respuesta de
+  bloqueo nunca suma puntos.
+- **Dónde acaba.** Con 5 puntos o más, en la carpeta «Junk Mail» de cada
+  buzón, con las cabeceras `X-Spam-Status` y `X-Spam-Score`.
+- **Aprendizaje.** El clasificador de cada buzón aprende de lo que su
+  titular mueve a «Junk Mail» (correo no deseado) o saca de ella (correo
+  bueno), desde cualquier programa de correo y desde el webmail con
+  «Marcar como Spam» y «Este mensaje no es spam».
+- **Estado.** En **Ajustes → Servidor de correo → Correo no deseado**:
+  filtro activo y umbral, reglas de Stalwart, reglas de Mailway y listas de
+  bloqueo. «Aplicar y actualizar reglas» lo aplica en el momento.
+- **Ajustes propios.** Mailway solo reescribe lo suyo (las reglas y listas
+  que empiezan por `MAILWAY_`, las listas de serie que sustituye y, en 0.15,
+  la dirección de las reglas). El umbral y el resto de reglas del motor se
+  pueden cambiar en su administración y se conservan.
+
+**Resolutor DNS del motor (`mailway-dns`).** Unbound recursivo
+(`deploy/dns/unbound.conf`) en la red interna, sin puertos publicados, sin
+privilegios y con la raíz en solo lectura. El motor le pregunta primero y,
+si no responde o falla, a dos resolutores de respaldo: el correo se sigue
+entregando aunque `mailway-dns` se caiga (cada consulta tarda entonces unos 4
+s más). El instalador pone como respaldo los resolutores del servidor y, si
+no encuentra ninguno, `1.1.1.1` y `8.8.8.8`. Se guardan en `deploy/.env`:
+
+| Variable | Por defecto |
+|---|---|
+| `MAILWAY_DNS_INTERNAL_IP` | La `.53` de la red del motor (`10.203.53.53`) |
+| `MAILWAY_DNS_RESPALDO` | El primer resolutor del servidor, o `1.1.1.1` |
+| `MAILWAY_DNS_RESPALDO_2` | El segundo, o `8.8.8.8` |
+
+Necesita salir a Internet por el puerto 53 (UDP y TCP). `sudo mailway
+comprobar` revisa que el motor lo usa y pregunta a Spamhaus por su dirección
+de prueba:
+
+- «Spamhaus responde a este servidor»: las listas funcionan.
+- «Spamhaus no atiende las consultas de este servidor (respuesta
+  127.255.255.x)»: la IP de salida es compartida o supera el uso gratuito de
+  Spamhaus. No es una incidencia de la instalación: el filtro sigue con las
+  demás listas y reglas. Mailway aún no integra la clave gratuita de
+  Spamhaus DQS, que lo resolvería.
+- «El resolutor DNS no obtiene respuesta de Spamhaus»: el servidor no sale
+  por el puerto 53; mientras, el motor usa los resolutores de respaldo.
+
 ---
 
 ## 13. Operación y copias de seguridad
@@ -1926,10 +1998,10 @@ sudo bash deploy/instalar.sh --probar-acceso   # un inicio de sesión real
 
 **`--comprobar`** revisa, con los datos de `deploy/.env` y sin preguntar nada:
 
-- que `mailway-mail`, su pasarela (`mailway-mail-gw`), `mailway-webmail` y
-  el panel (`mailway-panel` en la instalación autónoma; junto a Skyway, el
-  contenedor que nombra `MAILWAY_PANEL_INTERNAL_URL`) están en marcha y
-  sanos;
+- que `mailway-mail`, su pasarela (`mailway-mail-gw`), su resolutor DNS
+  (`mailway-dns`), `mailway-webmail` y el panel (`mailway-panel` en la
+  instalación autónoma; junto a Skyway, el contenedor que nombra
+  `MAILWAY_PANEL_INTERNAL_URL`) están en marcha y sanos;
 - en el motor: el nombre del servidor, la exención de la red interna y qué
   certificado usa (ACME propio, el de Traefik con el extractor o uno a mano).
   Con Stalwart 0.16, además, que toma la IP real de `X-Forwarded-For`, que
@@ -1937,6 +2009,8 @@ sudo bash deploy/instalar.sh --probar-acceso   # un inicio de sesión real
   defecto; con la 0.15, recuerda su fin de soporte. Hace **una sola**
   petición autenticada a su API: si la contraseña de `deploy/.env` no es la
   vigente, lo dice y no reintenta;
+- que el motor pregunta primero a `mailway-dns` y si Spamhaus le responde
+  (que no responda solo avisa; sección 12.2);
 - el certificado que sirve el motor en 993 y 465, verificado como lo haría
   un programa de correo (cadena de confianza, nombre y vigencia). Se
   comprueba desde el webmail, por la red interna y con el nombre público;

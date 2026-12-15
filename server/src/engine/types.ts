@@ -176,6 +176,24 @@ export interface MailEngine {
    */
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult>;
 
+  /* --------------------------- Correo no deseado ---------------------------- */
+
+  /**
+   * Estado del filtro de correo no deseado: si está activo, si tiene las
+   * reglas de Stalwart y si tiene lo que añade Mailway (engine/antispam.ts).
+   */
+  getAntispamStatus(): Promise<EngineAntispamStatus>;
+
+  /**
+   * Deja el filtro como lo quiere Mailway: sus reglas y puntuaciones, las
+   * listas de bloqueo estrictas (y las de serie que sustituyen,
+   * desactivadas) y las reglas de Stalwart, que el motor descarga si le
+   * faltan (o siempre, con `updateRules`). Solo escribe lo que difiere y
+   * recarga si ha escrito algo. Nunca cambia los umbrales ni desactiva el
+   * filtro.
+   */
+  applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult>;
+
   /* ----------------------------- Cambio de dominio ---------------------------- */
 
   /**
@@ -242,6 +260,34 @@ export interface EnginePrincipal {
   name: string;
   /** La primera es la principal; Stalwart omite el campo vacío o lo da como cadena. */
   emails: string[];
+}
+
+export interface EngineAntispamStatus {
+  /** El filtro está activo en el motor (Stalwart lo trae activo). */
+  enabled: boolean;
+  /**
+   * Reglas de Stalwart cargadas: en 0.15, su versión (la 2.0.5 es la última
+   * para esa serie); en 0.16, cuántas hay (sin contar las de Mailway).
+   */
+  rules: { loaded: boolean; version: string | null; count: number | null };
+  /** Las reglas y puntuaciones de Mailway están en el motor tal como deben. */
+  mailwayRules: boolean;
+  /**
+   * Las listas de bloqueo que contarían una respuesta de bloqueo como
+   * listado están desactivadas y sustituidas por las estrictas de Mailway.
+   */
+  strictDnsbl: boolean;
+  /** Puntuación a partir de la que un mensaje va al correo no deseado. */
+  spamThreshold: number | null;
+}
+
+export interface AntispamResult {
+  /** Se ha escrito algo en el motor. */
+  changed: boolean;
+  /** Se le han pedido al motor las reglas de Stalwart (las descarga él). */
+  rulesRequested: boolean;
+  errors: string[];
+  warnings: string[];
 }
 
 export interface RemoteDomainsResult {

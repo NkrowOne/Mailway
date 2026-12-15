@@ -53,6 +53,7 @@ multi-cliente**:
 | Motor (Stalwart 0.16; 0.15 en las instalaciones sin migrar) | SMTP, IMAP, ManageSieve, antispam, DKIM | `deploy/docker-compose.mail.yml` con `deploy/motor/<motor>/compose.yml` | Necesita cinco puertos del host; Skyway publica uno por servicio |
 | Webmail (Roundcube 1.7) | Cliente web IMAP en español | Mismo compose | Imagen oficial con parches de seguridad activos |
 | Pasarela HTTP del motor (nginx) | Calcula la IP real (redes de Docker y rangos de Cloudflare) y se la pasa al motor como única dirección | Mismo compose (`deploy/motor/pasarela`), con los dos motores | Traefik puede confiar en Cloudflare sin que el cliente elija la IP que ve el motor |
+| Resolutor DNS del motor (unbound) | Resolutor recursivo, solo en la red interna, para las listas de bloqueo del filtro de correo no deseado | Mismo compose (`deploy/dns`), con los dos motores | Spamhaus, URIBL y SURBL no responden a los resolutores públicos; si se cae, el motor pregunta a los de respaldo |
 | Correo web nuevo (Bulwark 1.13, beta) | Webmail JMAP con calendario, contactos y la marca de cada cliente, elegido por cliente | Perfil `bulwark` del mismo compose con su pasarela nginx, solo con `sudo mailway bulwark on` (`deploy/bulwark/README.md`) | Solo funciona con Stalwart 0.16; el panel lo configura por su API de administración |
 
 El servidor se organiza en `server/src/modules/` (un módulo por área),
@@ -513,6 +514,37 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     nombre (automático si lo era) y pasa a principal cuando funciona; Bulwark
     lo recoge al entrar en servicio, porque su marca es del cliente. La baja
     retira antes la cuenta oculta `configuration@` del dominio anterior.
+
+### 3.12 Correo no deseado
+
+43. **El filtro de Stalwart, completo y vigilado por el panel.** Se usa el
+    del motor y no Rspamd: ya puntúa, aprende de cada buzón y mueve a
+    «Junk Mail», y otro servicio duplicaría eso con su propia integración.
+    Le faltaba esto (comprobado con 0.15.5 y 0.16 reales):
+    - Reglas. La 0.15 las descarga de `releases/latest`, que desde la v3
+      (solo para 0.16) no tiene su fichero: ningún 0.15 de Mailway tenía
+      reglas y todo llegaba con 0 puntos. Se fija la v2.0.5, la última
+      compatible. La 0.16 solo las descarga en su primer arranque: el panel
+      le pide la actualización cada semana.
+    - Suplantación. Con las reglas, el phishing que dice ser un banco en el
+      nombre visible («CaixaBank <lauren@web.sendat.com>») se quedaba en
+      4,1 puntos (el umbral es 5). Dos reglas de Mailway: la marca en el
+      nombre visible con un dominio que no es suyo (6 puntos) y las frases
+      de phishing en español sin DMARC válido (2). El ejemplo sube a 11,1 en
+      las dos series, y el correo legítimo de prueba (también el de un banco
+      desde su dominio y el de una persona apellidada Santander) no cambia.
+    - Listas de bloqueo. No responden a los resolutores públicos: el motor
+      pregunta a `mailway-dns` (unbound recursivo en la red interna) y, si no
+      responde, a dos de respaldo, así que su caída no deja al motor sin DNS.
+      Las listas de serie que cuentan cualquier respuesta como listado se
+      desactivan y se sustituyen por otras que solo aceptan 127.0.0.2: una
+      respuesta de bloqueo que llegue por el respaldo nunca suma.
+    `engine/antispam.ts` lo define para las dos series y el vigilante lo
+    aplica cada hora (`modules/antispam.ts`), también en las instalaciones
+    que ya existían. No entra en los ajustes recomendados: depende de que el
+    motor llegue a GitHub y no debe parar la puesta en marcha ni la
+    migración. Lo que sale mal queda en Avisos y en Ajustes → Servidor de
+    correo.
 
 ## 4. Modelo de datos
 
