@@ -105,7 +105,7 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `update --auto`, con comprobación antes y después y vuelta atrás,
   `auto-update on|off|status`, su temporizador de systemd, y
   `bulwark on|off|status`, el correo web nuevo, activo por defecto con
-  Stalwart 0.16), pruebas de los
+  Stalwart 0.16, y `bulwark anterior on|off`, su diseño anterior), pruebas de los
   scripts con dobles (`prueba-*.sh`), compose del motor y el
   webmail (`docker-compose.mail.yml`) y autónomo
   (`docker-compose.standalone.yml`), el motor de cada serie
@@ -114,7 +114,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   con la IP real, delante de sus rutas de Traefik), el ayudante de la
   migración (`motor/migracion.py`), Bulwark y su pasarela (`bulwark/`, ver su
   README; la pasarela lleva en njs la comprobación de acceso y la bienvenida,
-  `bulwark/nginx/mailway.js` y `bulwark/nginx/bienvenida/`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
+  `bulwark/nginx/mailway.js` y `bulwark/nginx/bienvenida/`, y sirve Roundcube
+  en `/anterior/` como diseño anterior), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
   también con `--bulwark`; `prueba-pasarela.sh`, `prueba-motor016.sh`,
   `prueba-panel-motor.js`; `prueba-cambio-dominio.py`, el cambio de dominio
   con un Stalwart 0.15 real), `.env.example`, configuración de

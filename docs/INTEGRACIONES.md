@@ -1790,10 +1790,26 @@ idioma que Bulwark no tiene lo ve en español.
 gestionado por» y el logotipo de Nubimio (enlace a nubimio.com). En
 Configuración, después de «Acerca de», su bloque: el logotipo (enlace a
 nubimio.com) y, uno debajo de otro, «Guía de la bandeja», «Cambiar
-contraseña» (abre «Mi buzón» del cliente) y «Soporte» (`hola@nubimio.com`).
-Es igual para todos los clientes: la
+contraseña» (abre «Mi buzón» del cliente), «Soporte» (`hola@nubimio.com`) y
+«Volver al diseño anterior». Es igual para todos los clientes: la
 marca de cada uno (nombre, logotipos, web y enlaces legales) sigue en su
 pantalla de acceso.
+
+**Diseño anterior.** Mientras se acostumbran al nuevo, los titulares de un
+cliente con el correo web nuevo pueden volver a Roundcube desde el mismo
+nombre: «Volver al diseño anterior» (en Configuración y bajo el formulario de
+acceso, como «Usar el diseño anterior») abre
+`https://webmail.<dominio>/anterior/` y lo recuerda en ese navegador. Arriba
+se ve el aviso «Este buzón se actualizará en breve al nuevo diseño. Puedes
+usar esta versión mientras tanto o cambiar ahora al nuevo.», y «cambiar ahora
+al nuevo» devuelve al correo web nuevo y olvida la preferencia. Mismos
+buzones permitidos que en el nuevo (solo los del cliente) y misma marca de
+Roundcube que el resto de webmail. Lo que se crea o cambia allí (contactos,
+grupos, identidades y firmas) se importa después al correo web nuevo. El
+cliente sigue con el correo web nuevo elegido en el panel: no hace falta
+tocar nada. La administración lo retira para todos con
+`sudo mailway bulwark anterior off` (`MAILWAY_DISENO_ANTERIOR=0`): el enlace
+desaparece y quien lo usaba pasa al nuevo.
 
 **Marca.** La edita quien gestiona los dominios propios del cliente (la
 administración y los usuarios del cliente, como la marca blanca), y se puede

@@ -62,12 +62,16 @@ Ficheros:
 - `mailway_theme.php`: incluye las hojas de estilo, marca `<html>` con la
   clase `mailway` (para que las reglas valgan igual en claro y en oscuro sin
   `!important`), ajusta `theme-color`, pone los iconos de la pestaña y apunta
-  el panel vacío a `vacio.html`.
+  el panel vacío a `vacio.html`. Servido como diseño anterior de un cliente
+  con Bulwark, añade el aviso de la parte superior (ver «Diseño anterior
+  detrás de Bulwark»).
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
   del mensaje).
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
+- `diseno.js`: el botón «Cerrar aviso» del diseño anterior (solo se carga
+  en ese caso).
 
 El tema es Elastic, el que trae la imagen de Roundcube (no hay que mantener
 una copia). `mailway.php` lo fija para todos (`skin` en `dont_override`):
@@ -408,6 +412,67 @@ docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
 
 Para desactivarlo, retira `mailway_acceso` de `ROUNDCUBEMAIL_PLUGINS` y recrea
 solo el webmail. No cambia el esquema de Roundcube.
+
+## Diseño anterior detrás de Bulwark
+
+Un cliente con el correo web nuevo (Bulwark) tiene su `webmail.<dominio>` en
+la pasarela de Bulwark. Sus titulares pueden volver un tiempo a este
+Roundcube desde el mismo nombre: «Volver al diseño anterior» (en los ajustes
+de Bulwark y en su pantalla de acceso) lleva a
+`https://webmail.<dominio>/anterior/`. La pasarela pasa esas peticiones a este
+mismo contenedor sin el prefijo y con la cabecera
+`X-Mailway-Diseno: anterior`, que pone siempre ella (la que mande el
+navegador se reemplaza). Detalle de la pasarela en
+[deploy/bulwark/README.md](../bulwark/README.md).
+
+Con esa cabecera:
+
+- **Rutas y cookies** (`mailway.php`): `request_path` y `session_path` pasan a
+  `/anterior/`. Roundcube no puede deducir el prefijo, que la pasarela quita;
+  así las redirecciones (al acceder y al salir) vuelven a `/anterior/` y sus
+  cookies quedan bajo esa ruta, sin mezclarse con las de Bulwark. Del valor de
+  la cabecera solo se comprueba si es `anterior`; nunca se copia en la
+  configuración. Quien la envíe a mano a la dirección general solo consigue,
+  para sí mismo, enlaces que no funcionan.
+- **Aviso** (`mailway_theme`): una franja arriba, en la pantalla de acceso y en
+  las páginas del correo, contactos y ajustes: «Este buzón se actualizará en
+  breve al nuevo diseño. Puedes usar esta versión mientras tanto o cambiar
+  ahora al nuevo.». «cambiar ahora al nuevo» lleva a `/_mailway/nuevo-diseno`,
+  donde la pasarela olvida la preferencia y abre Bulwark. No sale en los
+  marcos (vista del mensaje, formularios de ajustes), en la ventana aparte de
+  redactar ni al imprimir. «Cerrar aviso» (`diseno.js`) lo oculta hasta que
+  se cierra el navegador: una cookie de sesión `mw_aviso_diseno=0` con
+  `Path=/anterior/`. Sin JavaScript, el aviso se queda y el webmail funciona
+  igual.
+- **Acceso solo por el formulario** (`mailway_acceso`, gancho
+  `authenticate`): la pasarela limita los intentos de acceso por IP y solo los
+  reconoce por el método y la dirección (`POST` a `?_task=login`), porque no
+  lee el cuerpo. Roundcube toma `_action` también del cuerpo y trata como
+  acceso cualquier petición sin sesión, así que un `POST` a `?_task=mail` con
+  `_action=login` sería un intento fuera del límite. Ese intento se descarta
+  sin consultar al servidor de correo, con el «Error de inicio de sesión» de
+  siempre. El formulario de Roundcube envía a `?_task=login` y no nota nada.
+  Sin la cabecera, el acceso no cambia.
+
+El resto es como en cualquier webmail de marca: `mailway_acceso` deja acceder
+solo a los buzones del cliente del nombre (el panel lo comprueba como
+siempre), y lo que el titular crea o cambia en Roundcube mientras usa este
+diseño se importa al nuevo (ver «Traspaso al correo web nuevo»). La llave de
+acceso no se ofrece en estos nombres: el panel no da portal para un cliente
+con Bulwark.
+
+`pruebas/mailway_acceso.php` lo cubre con la imagen real: el aviso y el
+formulario bajo `/anterior/`, las cookies con `Path=/anterior/`, sin aviso
+sin la cabecera o con el aviso cerrado, el acceso del buzón del cliente (que
+vuelve a `/anterior/`), el aviso en el correo y no en los marcos, el buzón de
+otro cliente rechazado y el intento de acceso fuera del formulario
+rechazado sin preguntar al IMAP.
+
+Para retirarlo cuando todos los clientes estén en el nuevo:
+`sudo mailway bulwark anterior off` (`MAILWAY_DISENO_ANTERIOR=0`). La pasarela
+deja de servir `/anterior/`, quita los enlaces de Bulwark y lleva al nuevo a
+quien aún tuviera elegido el anterior. `sudo mailway bulwark anterior on` lo
+vuelve a ofrecer.
 
 ## Traspaso al correo web nuevo: `traspaso/`
 

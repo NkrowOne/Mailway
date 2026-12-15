@@ -14,6 +14,7 @@
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
 #   mailway migrar-motor        # Stalwart 0.15 → 0.16, con vuelta atrás (instalar.sh --migrar-motor)
 #   mailway bulwark on|off|status  # correo web nuevo, el principal (instalar.sh --activar-bulwark…)
+#   mailway bulwark anterior on|off  # diseño anterior en /anterior/ (instalar.sh --retirar-diseno-anterior…)
 #   mailway version
 #
 # «update» = «git pull» + «instalar.sh --actualizar»: el panel junto a Skyway
@@ -135,6 +136,10 @@ Uso: mailway <orden> [opciones]
                              volúmenes y sus secretos se conservan.
   bulwark status             Si está activo, sus contenedores y lo que recibe el
                              panel. No cambia nada.
+  bulwark anterior off       Retira el diseño anterior (Roundcube en
+                             webmail.<dominio>/anterior/) de los clientes con
+                             Bulwark: quien lo usaba pasa al nuevo.
+  bulwark anterior on        Lo vuelve a ofrecer (es lo predeterminado).
   version                    Versión instalada y carpeta de Mailway.
   ayuda                      Muestra esta ayuda.
 
@@ -874,7 +879,14 @@ main() {
         1:on | 1:activar) exec bash "$RAIZ/deploy/instalar.sh" --activar-bulwark ;;
         1:off | 1:desactivar) exec bash "$RAIZ/deploy/instalar.sh" --desactivar-bulwark ;;
         1:status | 1:estado | 0:) exec bash "$RAIZ/deploy/instalar.sh" --estado-bulwark ;;
-        *) fallo "Uso: mailway bulwark on | off | status" ;;
+        2:anterior)
+          case "$2" in
+            on | ofrecer) exec bash "$RAIZ/deploy/instalar.sh" --ofrecer-diseno-anterior ;;
+            off | retirar) exec bash "$RAIZ/deploy/instalar.sh" --retirar-diseno-anterior ;;
+            *) fallo "Uso: mailway bulwark anterior on | off" ;;
+          esac
+          ;;
+        *) fallo "Uso: mailway bulwark on | off | status | anterior on | anterior off" ;;
       esac
       ;;
     instalar-comando)

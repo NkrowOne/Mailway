@@ -6,9 +6,11 @@
  * Solo apariencia: añade dos hojas de estilo (iconos y tema), una clase en
  * <html>, el color de la barra del navegador, el icono de Mailway en la
  * pestaña y su logotipo (con el nombre del servicio en la pantalla de
- * acceso). No toca la autenticación, el contenido de los mensajes, los
- * atajos ni la navegación: si algo de esto fallara, el webmail seguiría
- * funcionando con el aspecto original de Elastic.
+ * acceso). Servido como diseño anterior de un cliente con el correo web nuevo,
+ * añade además un aviso en la parte superior con el enlace al diseño nuevo.
+ * No toca la autenticación, el contenido de los mensajes, los atajos ni la
+ * navegación: si algo de esto fallara, el webmail seguiría funcionando con el
+ * aspecto original de Elastic.
  */
 class mailway_theme extends rcube_plugin
 {
@@ -20,6 +22,15 @@ class mailway_theme extends rcube_plugin
 
     /** @var bool Si se pone el logotipo de Mailway (el operador no tiene el suyo). */
     private $logo_propio = false;
+
+    /** @var bool Si se sirve como diseño anterior de un cliente con el correo web nuevo. */
+    private $diseno_anterior = false;
+
+    /** Ruta de la pasarela de Bulwark que vuelve al diseño nuevo (deploy/bulwark/nginx). */
+    private const RUTA_DISENO_NUEVO = '/_mailway/nuevo-diseno';
+
+    /** Cookie de sesión con la que el titular ha cerrado el aviso (diseno.js). */
+    private const COOKIE_AVISO_CERRADO = 'mw_aviso_diseno';
 
     public function init()
     {
@@ -35,10 +46,17 @@ class mailway_theme extends rcube_plugin
         $this->include_script('editor.js');
         $this->add_hook('render_page', [$this, 'render_page']);
 
+        $rcmail = rcmail::get_instance();
+        // Servido como diseño anterior de un cliente con el correo web nuevo
+        // (mailway.php): aviso en la parte superior y su botón de cerrar.
+        $this->diseno_anterior = (bool) $rcmail->config->get('mailway_diseno_anterior', false);
+        if ($this->diseno_anterior) {
+            $this->include_script('diseno.js');
+        }
+
         // Panel vacío propio (vacio.html) en lugar de la marca de agua de
         // Elastic, que muestra el logotipo de Roundcube aunque haya marca
         // blanca. Si el operador configuró otra página, se respeta.
-        $rcmail = rcmail::get_instance();
         if ($rcmail->output instanceof rcmail_output_html
             && $rcmail->config->get('blankpage_url', '/watermark.html') === '/watermark.html'
         ) {
@@ -152,6 +170,10 @@ class mailway_theme extends rcube_plugin
             $html = $this->marca_en_acceso($html, rcmail::get_instance());
         }
 
+        if ($this->diseno_anterior) {
+            $html = $this->aviso_diseno_anterior($html, (string) ($args['template'] ?? ''), rcmail::get_instance());
+        }
+
         $args['content'] = $html;
 
         return $args;
@@ -222,6 +244,54 @@ class mailway_theme extends rcube_plugin
             $html,
             1
         );
+
+        return $html;
+    }
+
+    /**
+     * Aviso del diseño anterior, al principio de la página.
+     *
+     * Solo en las páginas completas (acceso, correo, contactos, ajustes): no
+     * en los marcos (vista del mensaje, formularios de ajustes), en la
+     * ventana aparte de redactar ni en la impresión, donde se repetiría o
+     * saldría en el papel. Tampoco si el titular lo ha cerrado en esta sesión
+     * del navegador. El enlace va a la pasarela, que borra la preferencia del
+     * diseño anterior y abre el nuevo.
+     */
+    private function aviso_diseno_anterior(string $html, string $plantilla, rcmail $rcmail): string
+    {
+        $salida = $rcmail->output;
+        if (!$salida instanceof rcmail_output_html
+            || $salida->framed
+            || $salida->get_env('framed')
+            || $salida->get_env('extwin')
+            || str_contains($plantilla, 'print')
+            || ($_COOKIE[self::COOKIE_AVISO_CERRADO] ?? '') === '0'
+        ) {
+            return $html;
+        }
+
+        $icono = '<svg class="mw-diseno-icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
+            . ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            . '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>';
+        $cerrar = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'
+            . ' stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+        $aviso = "\n" . '<div id="mailway-diseno" role="note">' . $icono
+            . '<p>Este buzón se actualizará en breve al nuevo diseño. Puedes usar esta versión mientras tanto o '
+            . '<a href="' . self::RUTA_DISENO_NUEVO . '" target="_top">cambiar ahora al nuevo</a>.</p>'
+            . '<button type="button" id="mailway-diseno-cerrar" aria-label="Cerrar aviso" title="Cerrar aviso">'
+            . $cerrar . '</button></div>';
+
+        $html = preg_replace_callback('/<body\b([^>]*)>/i', static function (array $m) use ($aviso): string {
+            $atributos = $m[1];
+            if (preg_match('/\bclass\s*=\s*(["\'])([^"\']*)\1/i', $atributos, $clase)) {
+                $atributos = str_replace($clase[0], 'class=' . $clase[1] . trim($clase[2] . ' mailway-con-aviso') . $clase[1], $atributos);
+            } else {
+                $atributos .= ' class="mailway-con-aviso"';
+            }
+
+            return '<body' . $atributos . '>' . $aviso;
+        }, $html, 1);
 
         return $html;
     }

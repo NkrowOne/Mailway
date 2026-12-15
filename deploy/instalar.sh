@@ -18,6 +18,7 @@
 #   sudo bash deploy/instalar.sh --activar-bulwark     # correo web nuevo (activo por defecto con Stalwart 0.16)
 #   sudo bash deploy/instalar.sh --desactivar-bulwark  # sin borrar sus datos
 #   sudo bash deploy/instalar.sh --estado-bulwark      # solo lectura
+#   sudo bash deploy/instalar.sh --retirar-diseno-anterior  # sin vuelta a Roundcube desde Bulwark
 #   bash deploy/instalar.sh --ayuda
 #
 # Ejecución desatendida: todas las preguntas se pueden responder con
@@ -84,8 +85,9 @@ EMPAREJAR=0
 MIGRAR_MOTOR=0
 REVERTIR_MOTOR=0
 RETIRAR_MOTOR_ANTERIOR=0
-# --activar-bulwark, --desactivar-bulwark o --estado-bulwark: activar,
-# desactivar o estado.
+# --activar-bulwark, --desactivar-bulwark, --estado-bulwark,
+# --ofrecer-diseno-anterior o --retirar-diseno-anterior: activar, desactivar,
+# estado, ofrecer-anterior o retirar-anterior.
 BULWARK_ORDEN=""
 # -y: sin confirmación en las órdenes del motor (las demás no preguntan nada
 # que no se pueda responder con variables de entorno).
@@ -240,6 +242,12 @@ Opciones:
                     Roundcube). Conserva sus volúmenes y sus secretos.
   --estado-bulwark  Si está activo, sus contenedores, sus volúmenes y lo que recibe el panel.
                     No cambia nada.
+  --retirar-diseno-anterior
+                    Retira el diseño anterior (Roundcube en webmail.<dominio>/anterior/) de los
+                    clientes con Bulwark (MAILWAY_DISENO_ANTERIOR=0): el enlace desaparece y
+                    quien lo usaba pasa al nuevo. El resto, como --actualizar.
+  --ofrecer-diseno-anterior
+                    Lo vuelve a ofrecer (lo habitual mientras se acostumbran al nuevo).
   -y, --si          Sin confirmación en --migrar-motor y --revertir-motor (en
                     --retirar-motor-anterior, además MAILWAY_RETIRAR_VOLUMEN=<volumen>).
   --ayuda           Muestra esta ayuda.
@@ -350,6 +358,8 @@ while [ $# -gt 0 ]; do
     --activar-bulwark) BULWARK_ORDEN=activar ;;
     --desactivar-bulwark) BULWARK_ORDEN=desactivar ;;
     --estado-bulwark) BULWARK_ORDEN=estado ;;
+    --ofrecer-diseno-anterior) BULWARK_ORDEN="ofrecer-anterior" ;;
+    --retirar-diseno-anterior) BULWARK_ORDEN="retirar-anterior" ;;
     -y | --si | --yes) SIN_CONFIRMAR=1 ;;
     --ayuda | -h | --help)
       ayuda
@@ -371,9 +381,9 @@ fi
 if [ "$EMPAREJAR" = 1 ] && [ "$CON_SKYWAY" = 0 ]; then
   fallo "El emparejado solo existe junto a Skyway: --emparejar no se combina con --sin-skyway."
 fi
-# Activar o desactivar Bulwark es una actualización con ese cambio en
-# deploy/.env: tampoco pregunta nada.
-if [ "$BULWARK_ORDEN" = activar ] || [ "$BULWARK_ORDEN" = desactivar ]; then ACTUALIZAR=1; fi
+# Activar o desactivar Bulwark (o su diseño anterior) es una actualización
+# con ese cambio en deploy/.env: tampoco pregunta nada.
+case "$BULWARK_ORDEN" in activar | desactivar | ofrecer-anterior | retirar-anterior) ACTUALIZAR=1 ;; esac
 # --emparejar usa lo que ya está en deploy/.env: no pregunta nada.
 if [ "$ACTUALIZAR" = 1 ] || [ "$EMPAREJAR" = 1 ]; then INTERACTIVO=0; fi
 if [ -n "${MAILWAY_COMPOSE_EXTRA:-}" ] && [ ! -f "$MAILWAY_COMPOSE_EXTRA" ]; then
@@ -1676,7 +1686,8 @@ escribir_env() {
   claves+=" STALWART_ADMIN_PASSWORD ROUNDCUBE_DES_KEY MAILWAY_PANEL_URL MAILWAY_WEBMAIL_URL MAILWAY_PANEL_INTERNAL_URL"
   claves+=" MAILWAY_SECRET MAILWAY_SETUP_TOKEN MAILWAY_TRAEFIK_TOKEN MAILWAY_WEBMAIL_TOKEN MAILWAY_INTERNAL_SUBNET"
   claves+=" MAILWAY_MAIL_INTERNAL_IP TRAEFIK_ACME_VOLUME MAILWAY_MAIL_VOLUME MAILWAY_WEBMAIL_DB_VOLUME MAILWAY_PANEL_VOLUME"
-  claves+=" MAILWAY_BULWARK BULWARK_SESSION_SECRET BULWARK_ADMIN_PASSWORD MAILWAY_BULWARK_URL MAILWAY_BULWARK_BACKEND_URL "
+  claves+=" MAILWAY_BULWARK BULWARK_SESSION_SECRET BULWARK_ADMIN_PASSWORD MAILWAY_BULWARK_URL MAILWAY_BULWARK_BACKEND_URL"
+  claves+=" MAILWAY_DISENO_ANTERIOR "
   claves+=" MAILWAY_ADOPCION_PENDIENTE MAILWAY_DNS_INTERNAL_IP MAILWAY_DNS_RESPALDO MAILWAY_DNS_RESPALDO_2 "
   if [ -f "$ENV_FILE" ]; then
     local extra=""
@@ -1710,14 +1721,19 @@ escribir_env() {
 # panel, solo mientras está activo: el compose autónomo se las pasa al panel
 # (vacías, el panel no ofrece Bulwark).
 escribir_env_bulwark() {
-  local pedido=${MAILWAY_BULWARK-$(leer_env MAILWAY_BULWARK)} sesion admin
+  local pedido=${MAILWAY_BULWARK-$(leer_env MAILWAY_BULWARK)} sesion admin anterior
+  anterior=$(leer_env MAILWAY_DISENO_ANTERIOR)
   sesion=${BULWARK_SESSION_SECRET:-$(leer_env BULWARK_SESSION_SECRET)}
   admin=${BULWARK_ADMIN_PASSWORD:-$(leer_env BULWARK_ADMIN_PASSWORD)}
-  [ -n "$pedido$sesion$admin" ] || return 0
+  [ -n "$pedido$sesion$admin$anterior" ] || return 0
   printf '\n# Bulwark, el correo web nuevo (el principal; necesita Stalwart 0.16). Activo salvo MAILWAY_BULWARK=0: sudo mailway bulwark on|off.\n'
   printf '# Desactivarlo conserva estos secretos y sus volúmenes. Cambiar BULWARK_SESSION_SECRET cierra las\n'
   printf '# sesiones y deja ilegibles los ajustes sincronizados; BULWARK_ADMIN_PASSWORD la comparte el panel.\n'
   if [ -n "$pedido" ]; then linea_env MAILWAY_BULWARK "$pedido"; fi
+  if [ -n "$anterior" ]; then
+    printf '# Diseño anterior (Roundcube en webmail.<dominio>/anterior/): 0 lo retira. sudo mailway bulwark anterior on|off.\n'
+    linea_env MAILWAY_DISENO_ANTERIOR "$anterior"
+  fi
   if [ -n "$sesion" ]; then linea_env BULWARK_SESSION_SECRET "$sesion"; fi
   if [ -n "$admin" ]; then linea_env BULWARK_ADMIN_PASSWORD "$admin"; fi
   if [ "$pedido" = 1 ] && [ "${MOTOR:-}" = "$MOTOR_016" ]; then
@@ -2105,12 +2121,20 @@ comprobar_bulwark_levantado() {
 # --activar-bulwark y --desactivar-bulwark: el cambio en deploy/.env y, a
 # continuación, la actualización de siempre (--actualizar), que levanta o
 # retira los contenedores y pone o quita las variables del panel. Con la 0.15,
-# activarlo se niega sin cambiar nada.
+# activarlo se niega sin cambiar nada. --ofrecer-diseno-anterior y
+# --retirar-diseno-anterior, igual con MAILWAY_DISENO_ANTERIOR: la
+# actualización recrea la pasarela de Bulwark, que es quien lo lee.
 cambiar_bulwark() {
   [ -f "$ENV_FILE" ] || fallo "No existe $ENV_FILE: Mailway no está instalado aquí (sudo bash deploy/instalar.sh)."
   tomar_cerrojo_motor
   MOTOR=$(motor_configurado)
-  if [ "$1" = activar ]; then
+  if [ "$1" = ofrecer-anterior ]; then
+    fijar_en_env MAILWAY_DISENO_ANTERIOR 1
+    info "Ofreciendo el diseño anterior a los clientes con Bulwark (MAILWAY_DISENO_ANTERIOR=1 en $ENV_FILE); a continuación se aplica como --actualizar."
+  elif [ "$1" = retirar-anterior ]; then
+    fijar_en_env MAILWAY_DISENO_ANTERIOR 0
+    info "Retirando el diseño anterior (MAILWAY_DISENO_ANTERIOR=0 en $ENV_FILE): quien lo usaba pasa al nuevo; a continuación se aplica como --actualizar."
+  elif [ "$1" = activar ]; then
     if [ "$MOTOR" != "$MOTOR_016" ]; then
       fallo "Bulwark necesita Stalwart 0.16 y este servidor usa la 0.15: no se ha cambiado nada. Pasa antes a la 0.16 (con vuelta atrás si algo falla) con sudo mailway migrar-motor y después activa Bulwark con sudo mailway bulwark on."
     fi
@@ -2139,6 +2163,11 @@ estado_bulwark() {
     info "Desactivado: necesita Stalwart 0.16. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
   else
     info "Desactivado (MAILWAY_BULWARK=0). Para activarlo (con Stalwart 0.16): sudo mailway bulwark on"
+  fi
+  if [ "$(leer_env MAILWAY_DISENO_ANTERIOR)" = 0 ]; then
+    info "Diseño anterior: retirado (MAILWAY_DISENO_ANTERIOR=0). Para ofrecerlo de nuevo: sudo mailway bulwark anterior on"
+  else
+    info "Diseño anterior: disponible en webmail.<dominio>/anterior/ para los clientes con Bulwark. Para retirarlo: sudo mailway bulwark anterior off"
   fi
   for c in mailway-bulwark mailway-bulwark-gw; do
     estado=$(estado_contenedor "$c")

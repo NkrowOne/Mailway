@@ -3742,6 +3742,115 @@ html.mailway body.action-print {
 }
 
 /* ------------------------------------------------------------------ */
+/* Aviso del diseño anterior                                           */
+/* ------------------------------------------------------------------ */
+
+/* Solo cuando este webmail es el diseño anterior de un cliente con el correo
+   web nuevo (mailway_theme.php). El aviso ocupa su propia franja arriba y la
+   página se reparte el resto: body pasa a columna y #layout toma lo que
+   queda, sin tapar cabeceras ni barras de Elastic. */
+html.mailway body.mailway-con-aviso {
+  display: flex;
+  flex-direction: column;
+}
+
+html.mailway body.mailway-con-aviso > #layout {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+html.mailway #mailway-diseno {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 16px;
+  background-color: var(--mw-acento-tenue);
+  border-bottom: 1px solid var(--mw-regla);
+  color: var(--mw-tinta);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+html.mailway #mailway-diseno .mw-diseno-icono {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--mw-acento);
+}
+
+html.mailway #mailway-diseno p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+html.mailway #mailway-diseno a {
+  color: var(--mw-acento);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+html.mailway #mailway-diseno a:hover {
+  color: var(--mw-acento-hondo);
+}
+
+html.mailway #mailway-diseno-cerrar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mw-radio-control);
+  background: transparent;
+  box-shadow: none;
+  color: var(--mw-tinta-2);
+  cursor: pointer;
+}
+
+html.mailway #mailway-diseno-cerrar svg {
+  width: 16px;
+  height: 16px;
+}
+
+html.mailway #mailway-diseno-cerrar:hover {
+  background-color: var(--mw-regla-suave);
+  color: var(--mw-tinta);
+}
+
+html.mailway #mailway-diseno a:focus-visible,
+html.mailway #mailway-diseno-cerrar:focus-visible {
+  outline: 2px solid var(--mw-acento);
+  outline-offset: 2px;
+  border-radius: var(--mw-radio-control);
+}
+
+/* Móvil: el texto ocupa dos líneas y el botón de cerrar crece hasta un
+   tamaño cómodo para el dedo. */
+@media screen and (max-width: 768px) {
+  html.mailway #mailway-diseno {
+    padding: 4px 4px 4px 12px;
+    gap: 8px;
+  }
+
+  html.mailway #mailway-diseno-cerrar {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media print {
+  html.mailway #mailway-diseno {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Movimiento reducido                                                 */
 /* ------------------------------------------------------------------ */
 
