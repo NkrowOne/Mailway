@@ -397,7 +397,7 @@ async function recorrerPasos(pagina, zonas, donde) {
     JSON.stringify({ ajustes, acercaDe }));
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
   comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía y el soporte',
-    Boolean(ajustes && /^Correo gestionado por Nubimio\./.test(ajustes.texto)) &&
+    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Soporte') &&
       enlacesAjustes === '=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Soporte=mailto:hola@nubimio.com=',
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
   const enUnaLinea = await pagina.evaluate(() => {

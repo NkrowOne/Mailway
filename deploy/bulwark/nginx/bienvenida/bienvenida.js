@@ -772,9 +772,8 @@
     '.acceso a:hover{opacity:1;text-decoration:none}',
     '.acceso .nubimio{height:11px}',
     '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
-    '.ajustes .logo{display:inline-block;margin-bottom:4px}',
+    '.ajustes .logo{display:inline-block;margin-bottom:6px}',
     '.ajustes .nubimio{height:13px}',
-    '.ajustes p{margin:0 0 6px}',
     '.enlaces{display:flex;flex-wrap:wrap;gap:4px 12px}',
     '.nubimio-cursor{animation:none}',
     '@media (forced-colors:active){.nubimio{color:CanvasText}.nubimio-cursor{fill:CanvasText}}',
@@ -824,13 +823,13 @@
         else location.assign('/');
       },
     });
-    // El logotipo lleva a nubimio.com; debajo, la guía y el soporte.
+    // El logotipo lleva a nubimio.com; debajo, la guía y el soporte. Con
+    // ellos ya se ve quién da el servicio: sin «Correo gestionado por».
     var web = el('a', { class: 'logo', href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'nubimio.com' }, [
       logoNubimio(),
     ]);
     acerca.insertAdjacentElement('afterend', bloqueNubimio('mailway-nubimio-ajustes', 'ajustes', [
       web,
-      el('p', { texto: 'Correo gestionado por Nubimio.' }),
       el('div', { class: 'enlaces' }, [guia, el('a', { href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
     ]));
   }
