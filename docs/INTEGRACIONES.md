@@ -1497,6 +1497,20 @@ El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
   como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
+- `POST /api/webmail/acceso` `{ host, user }` → `{ permitido }`: si ese buzón
+  (dirección o usuario del motor) puede usar ese webmail. En un webmail de
+  marca de un cliente, solo sus buzones; en la dirección general, todos. El
+  webmail lo pregunta después de que el motor acepte la contraseña y deja
+  pasar si el panel no responde. Lo usan el complemento `mailway_acceso` de
+  Roundcube y la pasarela de Bulwark.
+- `POST /api/webmail/bienvenida` `{ host, user }` →
+  `{ mostrar, marca: { nombre, logoClaro, logoOscuro }, funciones, miBuzonUrl }`:
+  la bienvenida del correo web nuevo (solo la pasarela de Bulwark, con el
+  usuario que Bulwark acaba de comprobar). `mostrar` solo es `true` para un
+  buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
+  cerrado; los logotipos (los del servicio, no los del cliente) van como data
+  URL. `POST /api/webmail/bienvenida/vista` `{ host, user }` →
+  `{ ok, marcada }`: no se vuelve a mostrar en ningún dispositivo.
 
 ---
 
@@ -1696,6 +1710,8 @@ versión anterior los webmail de esos clientes pasan solos a Roundcube.
 | `PUT /api/settings/correo-web` | administración | Cualquier parte de `ajustes` → lo mismo. Con `paraNuevos: 'bulwark'`, los clientes nuevos nacen con el correo web nuevo: exige que se pueda servir ya (`409 bulwark_unavailable`, `409 bulwark_requires_016`) y abre el CORS del motor antes de guardar, como el primer cliente que lo elige. |
 | `POST /api/settings/correo-web/todos` | administración | `{ motor: 'roundcube' \| 'bulwark' }` → `{ cambiados, … }`: pasa a todos los clientes de una vez (mismas condiciones que elegirlo para uno). Cada cliente recibe su entrada `client.webmail_changed` en la Actividad y se puede cambiar después en su ficha. |
 | `GET\|PUT\|DELETE /api/clients/:id/webmail/marca/imagenes/:hueco` | acceso al cliente | `hueco`: `logoClaro`, `logoOscuro`, `favicon` o `icono`. `GET` devuelve la imagen; `PUT { imagen }` (data URL en base64) → `{ imagen: { tipo, bytes, ancho, alto, actualizada, url } }`; `DELETE` → `{ ok }`. |
+| `GET /api/settings/marca-servicio` | administración | Logotipo del servicio (el de quien da el correo, igual para todos los clientes), que firma la bienvenida del correo web nuevo: `{ nombre, imagenes: { logoClaro, logoOscuro } }`. |
+| `GET\|PUT\|DELETE /api/settings/marca-servicio/imagenes/:hueco` | administración | `hueco`: `logoClaro` o `logoOscuro`. Mismas reglas y respuestas que las imágenes de marca de un cliente. |
 
 **Elegir.** Volver a Roundcube se puede siempre. El correo web nuevo exige que
 esté disponible (`409 bulwark_unavailable`, con el motivo en `error`) y
@@ -1708,6 +1724,16 @@ sigue con Roundcube. Cuando el último vuelve a Roundcube, el panel lo cierra
 en segundo plano. Las rutas de Traefik siguen la elección en el siguiente
 sondeo (unos segundos); quien tenga el webmail abierto tendrá que volver a
 entrar.
+
+**Bienvenida.** Al pasar un cliente de Roundcube al correo web nuevo se anota
+cuándo (`bulwark_desde`; elegirlo otra vez no mueve la fecha). Cada buzón que
+ya existía entonces ve, la primera vez que accede, una bienvenida abajo a la
+derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
+redactar, buscar, ordenar, calendario y contactos si la política los deja, y
+Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
+(cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
+sube en Ajustes → Correo web nuevo. Los buzones creados después y los clientes
+que nacen con el correo web nuevo no la ven.
 
 **Marca.** La edita quien gestiona los dominios propios del cliente (la
 administración y los usuarios del cliente, como la marca blanca), y se puede

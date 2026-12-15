@@ -382,6 +382,23 @@ suya.
   administra (el campo `ip` llega vacío), ni tampoco la IP de un usuario que
   ya no existe, que podía serlo. Sí ve las IP de sus propios usuarios y de los
   titulares de sus buzones.
+- **Cada webmail de marca, solo para su cliente**: `webmail.<dominio>` (y
+  cualquier nombre de tipo «webmail» de un cliente) solo admite los buzones de
+  ese cliente; la dirección general del webmail del servidor sigue abierta a
+  todos. No es lo que protege el correo (cada buzón solo ve lo suyo, con su
+  contraseña): es que una empresa no vea a gente de otra accediendo por su
+  dirección y con su marca. Lo pregunta el webmail al panel
+  (`POST /api/webmail/acceso`, con el secreto compartido `X-Mailway-Token`)
+  **después** de que el motor acepte la contraseña, así que no sirve para
+  averiguar qué direcciones son de otro cliente: con una contraseña mala la
+  respuesta es la de siempre. Roundcube lo hace en el complemento
+  `mailway_acceso` (al acceder y una vez en cada sesión ya abierta); la
+  pasarela de Bulwark, en `/api/auth/verify`, `/stalwart-context` y
+  `/session` (`bulwark/nginx/mailway.js`). El nombre se normaliza como lo
+  publica Traefik (mayúsculas, puerto, punto final). Si el panel no responde,
+  los dos dejan pasar: el webmail nunca depende del panel para funcionar, y
+  lo que se pierde mientras tanto es esta separación de marcas, no el
+  aislamiento del correo.
 - **Límites del plan** en el servidor, con las altas de cada cliente en fila
   (`core/locks.ts`): ni las peticiones simultáneas superan el plan. Los envíos
   por API se cuentan por cliente, sumando todas sus claves.
@@ -711,9 +728,25 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   notificaciones de Bulwark (`notifications.relay.bulwarkmail.org`), que ve la
   suscripción y los identificadores de lo que cambia, no el contenido; con
   uno propio (`pushRelayUrl` de la política), no.
+- **Bienvenida tras el cambio**: la pasarela añade a cada página un script
+  propio de Mailway (`/_mailway/bienvenida.js`, del mismo origen: la CSP de
+  Bulwark lo admite sin tocarla) que pinta la bienvenida en un Shadow DOM.
+  Para saber quién ha accedido sin preguntar a Bulwark, la pasarela pone,
+  solo cuando Bulwark acepta la contraseña y el buzón es del cliente, la
+  cookie `mw_bienvenida` (`HttpOnly`, `Secure`, `SameSite=Strict`,
+  `Path=/_mailway/`, 30 días): el usuario, la caducidad y una HMAC-SHA256 del
+  nombre del webmail, el usuario y la caducidad, con una clave derivada de
+  `MAILWAY_WEBMAIL_TOKEN`. Con ella `/_mailway/bienvenida` solo responde por
+  ese buzón en ese webmail (una cookie de otro webmail, manipulada o caducada
+  da «no mostrar»), así que tampoco sirve para averiguar direcciones. Marcarla
+  como vista exige el `Origin` del propio webmail. El script solo lee la
+  cabecera `X-Mailway-Acceso` de la respuesta de `/api/auth/verify`, nunca
+  el cuerpo ni lo que se envía. El logotipo del servicio que la firma se
+  sube en Ajustes con las mismas reglas que las imágenes de marca.
 - **Licencia AGPL-3.0**: la imagen se usa sin modificar y solo se configura;
   cualquier parche obligaría a ofrecer su código a los usuarios
-  (`SOURCE_CODE_URL`).
+  (`SOURCE_CODE_URL`). La bienvenida y la comprobación de acceso viven en la
+  pasarela (nginx), fuera de Bulwark.
 - **Madurez**: versiones semanales y avisos de seguridad recientes; la
   contraseña del buzón está en la memoria de la pestaña (un XSS la expondría;
   la CSP con nonce y el correo HTML aislado lo mitigan). Por eso Dependabot

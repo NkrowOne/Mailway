@@ -65,7 +65,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     y los ajustes del motor), `bulwark` (cliente de su API de
     administración: marca por dominio, imágenes y política) y `correoweb`
     (elección por cliente, su marca y la sincronización con Bulwark, que
-    nunca bloquea una ruta).
+    nunca bloquea una ruta). `webmailacceso` (cada webmail de marca solo
+    para los buzones de su cliente, y la bienvenida del correo web nuevo
+    tras el cambio) y `marcaservicio` (logotipo del servicio, el de quien da
+    el correo, que firma esa bienvenida).
   - `src/engine/`: interfaz `MailEngine` y drivers `stalwart` (0.15, API
     REST), `stalwart016` (0.16, JMAP) y `demo`; `detector.ts` averigua la
     versión del motor y `protegido.ts` rechaza las escrituras durante su
@@ -106,12 +109,14 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   elige `MAILWAY_MOTOR`), la pasarela HTTP del motor (`motor/pasarela`: nginx
   con la IP real, delante de sus rutas de Traefik), el ayudante de la
   migración (`motor/migracion.py`), Bulwark y su pasarela (`bulwark/`, ver su
-  README), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
+  README; la pasarela lleva en njs la comprobación de acceso y la bienvenida,
+  `bulwark/nginx/mailway.js` y `bulwark/nginx/bienvenida/`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
   también con `--bulwark`; `prueba-pasarela.sh`, `prueba-motor016.sh`,
   `prueba-panel-motor.js`; `prueba-cambio-dominio.py`, el cambio de dominio
   con un Stalwart 0.15 real), `.env.example`, configuración de
   Roundcube (`roundcube/mailway.php`) y sus complementos
-  (`roundcube/mailway_*`: marca sobre Elastic, perfil, sesión y
+  (`roundcube/mailway_*`: marca sobre Elastic, perfil, sesión,
+  `mailway_acceso`, que limita cada webmail de marca a su cliente, y
   `mailway_cuentas`, que traslada la fila del usuario anterior tras un
   cambio de dominio), plantilla
   del override de Traefik y punto de entrada de la imagen.

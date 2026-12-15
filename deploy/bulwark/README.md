@@ -95,6 +95,8 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 | Fichero | Qué es |
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
+| `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
+| `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
 | `cloudflare/rangos.txt` | Fuente única de los rangos de Cloudflare (IPv4 e IPv6), también para la pasarela del motor. |
 | `cloudflare/generar.sh` | Regenera `nginx/cloudflare.conf` y `deploy/motor/pasarela/cloudflare.conf`; `--comprobar` falla si alguno no está al día. |
@@ -263,6 +265,40 @@ Los rangos de Cloudflare se cambian en `cloudflare/rangos.txt` y se regeneran
 con `bash deploy/bulwark/cloudflare/generar.sh`; las pruebas fallan si
 `nginx/cloudflare.conf`, `mailway.php` o `whitelabel.ts` no coinciden.
 
+### Acceso por cliente y bienvenida
+
+La pasarela carga njs (el módulo viene en la imagen de nginx) y
+`nginx/mailway.js`. Habla con el panel por la red interna
+(`MAILWAY_PANEL_INTERNAL_URL`, con `MAILWAY_WEBMAIL_TOKEN` en
+`X-Mailway-Token`); sin esas variables, o con el panel caído, deja pasar y no
+hay bienvenida: Bulwark nunca depende del panel.
+
+- **Cada webmail de marca, solo para su cliente.** En `/api/auth/verify`,
+  `/api/auth/stalwart-context` y `/api/auth/session`, la pasarela pasa la
+  petición a Bulwark (subpetición interna a `/_mw_bulwark/`) y, si Bulwark
+  acepta la contraseña, pregunta al panel (`POST /api/webmail/acceso`) si el
+  buzón es del cliente dueño de ese nombre. Si no lo es: `verify` responde
+  `{"result":"unauthorized"}` con `X-Mailway-Acceso: otro-cliente` (el script
+  de la bienvenida lo explica en pantalla), `GET`/`PUT /session` 401 y lo
+  demás 403, sin las cookies de Bulwark. Con una contraseña mala no se
+  pregunta al panel: la respuesta es la de siempre.
+- **Bienvenida tras el cambio.** Cuando Bulwark acepta a un buzón permitido,
+  la pasarela pone la cookie `mw_bienvenida` (firmada con HMAC, `HttpOnly`,
+  `Secure`, `SameSite=Strict`, `Path=/_mailway/`, 30 días; salir la borra).
+  `GET /_mailway/bienvenida` pregunta al panel por ese buzón en ese webmail y
+  `POST /_mailway/bienvenida` (solo con el `Origin` del propio webmail) la
+  marca como vista. Con `sub_filter`, cada página carga
+  `/_mailway/bienvenida.js`, que la pinta abajo a la derecha en un Shadow DOM
+  con los colores de Bulwark y el logotipo del servicio (Ajustes → Correo web
+  nuevo): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
+  al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
+  vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
+  comprime ella; el resto sigue pidiendo compresión.
+- Bulwark sigue sin modificar (AGPL): su CSP admite scripts del mismo origen
+  y el script solo pinta encima y mira las anclas `data-tour` de su interfaz.
+  Si una versión las cambia, la bienvenida deja de resaltar ese paso, nada
+  más.
+
 ## Marca
 
 - **De la instancia** (cualquier nombre sin marca propia): `marca/mailway/`,
@@ -378,7 +414,8 @@ Se pierde:
 - Los avatares de compañeros del mismo cliente y el nombre visible del panel
   en cada acceso (la identidad JMAP toma el nombre solo al crearse).
 - Los favicons de los remitentes (la pasarela los corta).
-- Libretas, identidades y firmas de Roundcube: no pasan solas.
+- Libretas, identidades y firmas de Roundcube: no pasan solas (la bienvenida
+  lo recuerda).
 - El español por defecto para navegadores en otro idioma y un registro
   uniforme de los textos.
 - Una superficie más simple: Roundcube entra por IMAP desde la red exenta y
