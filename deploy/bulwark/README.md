@@ -1,10 +1,10 @@
-# Bulwark en Mailway (el correo web nuevo, por cliente)
+# Bulwark en Mailway (correo web por cliente)
 
 [Bulwark](https://github.com/bulwarkmail/webmail) es un correo web JMAP
-(Next.js, AGPL-3.0) y el correo web principal de Mailway, por cliente:
-los clientes nuevos empiezan con él y Roundcube queda como alternativa (los
-clientes que ya existían siguen con Roundcube hasta que la administración los
-pasa). Esta carpeta reúne sus piezas de
+(Next.js, AGPL-3.0) y una de las dos opciones de correo web de Mailway, por
+cliente, junto a Roundcube: los clientes nuevos empiezan con Roundcube, salvo
+que Ajustes → Bulwark diga Bulwark, y los que ya existían no cambian hasta que
+la administración los pasa. Esta carpeta reúne sus piezas de
 despliegue; sus dos servicios (`mailway-bulwark` y su pasarela,
 `mailway-bulwark-gw`) están en los dos compose con el perfil `bulwark`, y el
 instalador los activa y desactiva (ver «Activar y desactivar»). El panel ya
@@ -133,7 +133,7 @@ el instalador solo lo añade con Bulwark activo.
 | | `mailway-bulwark` | `mailway-bulwark-gw` |
 |---|---|---|
 | Imagen | `ghcr.io/bulwarkmail/webmail:1.17.2@sha256:395232a8b62c371619c3692f63c42ee26bd0258faa5d60d4c9132948c8418729` | `nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3` (la misma que la pasarela del motor) |
-| Redes | `mailway-internal` (el motor, desde la subred exenta) y la de Traefik (la pasarela y el panel) | la de Traefik (por ella llega también a Roundcube, `mailway-webmail:80`, para el diseño anterior; nunca la interna) |
+| Redes | `mailway-internal` (el motor, desde la subred exenta) y la de Traefik (la pasarela y el panel) | la de Traefik (por ella llega también a Roundcube, `mailway-webmail:80`, para Roundcube dentro de Bulwark; nunca la interna) |
 | Puertos publicados | ninguno | ninguno |
 | Sistema de ficheros | solo lectura; tmpfs en `/tmp` y `/app/.next/cache` | solo lectura (usuario 101); tmpfs en `/tmp` |
 | Capacidades | ninguna, sin privilegios nuevos | ninguna, sin privilegios nuevos |
@@ -149,8 +149,8 @@ el instalador solo lo añade con Bulwark activo.
   `LOGIN_WEBSITE_URL` (`MAILWAY_PANEL_URL` + `/mi-buzon`).
 - **Entorno de la pasarela**: `MAILWAY_PANEL_INTERNAL_URL`,
   `MAILWAY_WEBMAIL_TOKEN` y `MAILWAY_DISENO_ANTERIOR`
-  (`${MAILWAY_DISENO_ANTERIOR:-1}`; con `0`, el diseño anterior queda
-  retirado: `sudo mailway bulwark anterior off`).
+  (`${MAILWAY_DISENO_ANTERIOR:-1}`; con `0`, Roundcube dentro de Bulwark
+  queda retirado: `sudo mailway bulwark roundcube off`).
 - **`extra_hosts`**: `MAIL_HOSTNAME` → la IP interna del motor
   (`MAILWAY_MAIL_INTERNAL_IP`). Sus comprobaciones de acceso salen así por la
   subred exenta y llegan al 443 del motor, que sirve el certificado de
@@ -313,8 +313,8 @@ hay bienvenida: Bulwark nunca depende del panel.
   `POST /_mailway/bienvenida` (solo con el `Origin` del propio webmail) la
   marca como vista. Con `sub_filter`, cada página carga
   `/_mailway/bienvenida.js`, que la pinta abajo a la derecha en un Shadow DOM
-  con los colores de Bulwark y el logotipo del servicio (Ajustes → Correo web
-  nuevo; sin uno propio, el de Nubimio, en vector dentro del script): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
+  con los colores de Bulwark y el logotipo del servicio (Ajustes → Bulwark;
+  sin uno propio, el de Nubimio, en vector dentro del script): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
   al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
   comprime ella; el resto sigue pidiendo compresión.
@@ -351,26 +351,25 @@ hay bienvenida: Bulwark nunca depende del panel.
   Si una versión las cambia, la bienvenida deja de resaltar ese paso, nada
   más.
 
-### Diseño anterior (Roundcube en `/anterior/`)
+### Roundcube dentro de Bulwark (`/roundcube/`)
 
-Mientras su cliente usa Bulwark, cada titular puede volver a Roundcube en el
-mismo nombre, `https://webmail.<dominio>/anterior/`, desde «Usar el diseño
-anterior» (pantalla de acceso, bajo la línea de Nubimio) o «Volver al diseño
-anterior» (bloque de Nubimio en Configuración), en la misma pestaña. Roundcube
-muestra arriba «Este buzón se actualizará en breve al nuevo diseño. Puedes
-usar esta versión mientras tanto o cambiar ahora al nuevo.» (ver
-[deploy/roundcube/README.md](../roundcube/README.md), «Diseño anterior
-detrás de Bulwark»).
+Roundcube y Bulwark son dos opciones equivalentes. Mientras su cliente usa
+Bulwark, cada titular puede usar Roundcube en el mismo nombre,
+`https://webmail.<dominio>/roundcube/`, desde «Usar Roundcube» (pantalla de
+acceso, bajo la línea de Nubimio, y bloque de Nubimio en Configuración), en la
+misma pestaña. Dentro de Roundcube, un enlace discreto «Usar Bulwark» vuelve
+a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
+«Roundcube detrás de Bulwark»). No hay aviso de actualización.
 
-- `GET /_mailway/diseno-anterior` guarda la elección en la cookie
+- `GET /_mailway/usar-roundcube` guarda la elección en la cookie
   `mw_diseno=anterior` (`Path=/`, un año, `Secure`, `HttpOnly`,
-  `SameSite=Lax`) y redirige a `/anterior/`. Con ella, la raíz `/` redirige a
-  `/anterior/`; las demás rutas de Bulwark se sirven igual.
-  `GET /_mailway/nuevo-diseno` («cambiar ahora al nuevo», en el aviso de
-  Roundcube) caduca la cookie y redirige a `/`.
-- `/anterior/` pasa a `mailway-webmail:80` sin el prefijo. El destino se
+  `SameSite=Lax`) y redirige a `/roundcube/`. Con ella, la raíz `/` redirige a
+  `/roundcube/`; las demás rutas de Bulwark se sirven igual.
+  `GET /_mailway/usar-bulwark` («Usar Bulwark», en Roundcube) caduca la cookie
+  y redirige a `/`.
+- `/roundcube/` pasa a `mailway-webmail:80` sin el prefijo. El destino se
   resuelve en cada uso: la pasarela arranca y sigue sana sin Roundcube, y
-  entonces `/anterior/` responde 502.
+  entonces `/roundcube/` responde 502.
 - Cabeceras:
   - `Host` y `X-Forwarded-Host` pasan tal cual: `mailway_acceso` limita cada
     webmail de marca a su cliente también aquí.
@@ -380,7 +379,7 @@ detrás de Bulwark»).
     `X-Forwarded-Port` y `X-Forwarded-Prefix`.
   - Siempre `X-Mailway-Diseno: anterior`, que sustituye la del navegador.
     Con ella, `mailway.php` genera las direcciones y las cookies de Roundcube
-    bajo `/anterior/` y `mailway_theme` muestra el aviso.
+    bajo `/roundcube/` y `mailway_theme` muestra «Usar Bulwark».
   - Sin `sub_filter`, con la compresión y el idioma del navegador.
 - Límite: solo los `POST` con `_task=login` en la cadena de consulta (el envío
   del formulario de acceso), con los topes de las comprobaciones de Bulwark:
@@ -395,14 +394,14 @@ detrás de Bulwark»).
 - El script sabe si se ofrece por el atributo `data-diseno-anterior` de su
   etiqueta, que pone la pasarela: los enlaces salen con la página, sin otra
   petición.
-- **Retirada**: `sudo mailway bulwark anterior off` (`MAILWAY_DISENO_ANTERIOR=0`
+- **Retirada**: `sudo mailway bulwark roundcube off` (`MAILWAY_DISENO_ANTERIOR=0`
   en `deploy/.env`; la actualización recrea la pasarela):
-  - `/anterior/…` y `/_mailway/diseno-anterior` redirigen a `/` y caducan la
+  - `/roundcube/…` y `/_mailway/usar-roundcube` redirigen a `/` y caducan la
     cookie;
   - la raíz no la tiene en cuenta y también la caduca;
   - Bulwark deja de mostrar los enlaces.
 
-  `sudo mailway bulwark anterior on` lo vuelve a ofrecer. Sin la variable, o
+  `sudo mailway bulwark roundcube on` lo vuelve a ofrecer. Sin la variable, o
   con cualquier otro valor, se ofrece.
 
 ## Marca
@@ -449,8 +448,7 @@ interruptores explícitos:
 | `defaultSidebarApps` | «Mi buzón» | Enlace al panel en la barra lateral, en otra pestaña. Es de toda la instancia (la política no es por nombre): el enlace de cada cliente es el del pie del acceso. |
 | `pushRelayUrl` | vacío (Ajustes) | Sin relé propio, quien active las notificaciones del navegador las recibe por el relé alojado de Bulwark (ve la suscripción y los identificadores de lo que cambia, no el contenido). Con `relePush` se fija uno propio. |
 
-Las marcadas «Ajustes» las decide la administración en **Ajustes → Correo web
-nuevo** (`GET|PUT /api/settings/correo-web`) para toda la instancia: la
+Las marcadas «Ajustes» las decide la administración en **Ajustes → Bulwark** (`GET|PUT /api/settings/correo-web`) para toda la instancia: la
 política de Bulwark es una sola, no la hay por dominio.
 
 Ajustes del usuario que fija la política (Bulwark 1.16+ los aplica en el
@@ -543,15 +541,15 @@ Se conserva, con lo que añade Mailway:
   «Mi buzón» del cliente.
 - El nombre del remitente: sigue al nombre visible del panel con la regla de
   `mailway_perfil`. El panel pone al día la identidad JMAP al cambiar el
-  nombre y al pasar el cliente al correo web nuevo, salvo que el titular la
+  nombre y al pasar el cliente a Bulwark, salvo que el titular la
   haya editado en Bulwark (`server/src/modules/identidades.ts`).
 - Las libretas (contactos con foto y grupos), las identidades y las firmas de
-  Roundcube: al pasar el cliente al correo web nuevo, el panel las copia una
+  Roundcube: al pasar el cliente a Bulwark, el panel las copia una
   vez por buzón al servidor de correo (contactos e identidades JMAP), en
   segundo plano. Las firmas HTML se limpian y se ajustan a los 2047 bytes del
   motor. No pasan la organización de la identidad, las fotos que no son PNG,
   JPEG o WebP o superan 256 KB, ni lo que se cree en Roundcube después
-  (`deploy/roundcube/README.md`, «Traspaso al correo web nuevo»).
+  (`deploy/roundcube/README.md`, «Traspaso a Bulwark»).
 - Ajustes y plantillas tras actualizar dispositivos en un cambio de dominio:
   el panel los traslada con la API de Bulwark mientras la dirección anterior
   siga en la cuenta (hasta la baja del dominio anterior), salvo que el
@@ -636,14 +634,13 @@ Comprobados en el ensayo salvo que se diga otra cosa:
    con nonce lo mitiga.
 8. **Licencia AGPL-3.0**: imagen sin modificar y configurada; cualquier
    parche obligaría a ofrecer el código (`SOURCE_CODE_URL`).
-9. **Mismo origen que Roundcube** mientras se ofrezca el diseño anterior:
+9. **Mismo origen que Roundcube** mientras se ofrezca Roundcube dentro de Bulwark:
    Roundcube y Bulwark comparten `https://webmail.<dominio>`. Un XSS en uno
    puede llamar a las rutas del otro con las cookies de ese navegador y leer
    su almacenamiento local (por ejemplo, la sesión recordada de Bulwark o la
    sesión abierta de Roundcube). Que las cookies de Roundcube vayan bajo
-   `/anterior/` no separa orígenes. Es temporal: se retira con
-   `sudo mailway bulwark anterior off` cuando los clientes han pasado al
-   nuevo.
+   `/roundcube/` no separa orígenes. Se puede retirar con
+   `sudo mailway bulwark roundcube off` cuando ningún cliente lo necesita.
 
 ## Actualizar Bulwark
 
@@ -706,12 +703,12 @@ restos ni cookies, la contraseña nueva entra), sin pestaña Seguridad, sin
 violaciones de la CSP ni peticiones a terceros). `MWB_PESTANA_SEGUNDOS` (20
 por defecto) es cuánto se sigue mirando tras ese cierre.
 
-El diseño anterior se ensaya con un Roundcube real en `/anterior/` (cabeceras,
-cookie y redirecciones, recursos bajo `/anterior/`, acceso y bandeja, adjunto
+Roundcube dentro de Bulwark se ensaya con un Roundcube real en `/roundcube/`
+(cabeceras, cookie y redirecciones, recursos bajo `/roundcube/`, acceso y bandeja, adjunto
 de 20 MB, otro cliente rechazado, `_action=login` fuera del formulario
 rechazado, límite solo en el acceso, pasarela retirada con
-`MAILWAY_DISENO_ANTERIOR=0`) y, con Playwright, los dos enlaces de Bulwark, el
-aviso y su cierre en escritorio y móvil.
+`MAILWAY_DISENO_ANTERIOR=0`) y, con Playwright, los dos enlaces de Bulwark en
+escritorio y móvil.
 
 Necesita docker, curl, jq, openssl y node con las dependencias del
 repositorio. Solo crea contenedores, redes y volúmenes `mwb-*` con la etiqueta

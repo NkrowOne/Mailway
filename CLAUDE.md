@@ -19,8 +19,8 @@ aplicación y claves de API; los titulares configuran sus dispositivos con un
 enlace de configuración o desde «Mi buzón». Motor Stalwart con versión
 exacta por serie: 0.16.25 en las instalaciones nuevas y 0.15.5 en las
 anteriores hasta que se migran (`mailway migrar-motor`); correo web de cada
-cliente: el nuevo, Bulwark (el principal, con Stalwart 0.16), o Roundcube
-(la alternativa, y el webmail general y el de la 0.15); panel Node + SQLite. Se despliega junto a
+cliente: Roundcube o Bulwark, dos opciones equivalentes (Bulwark con Stalwart
+0.16; Roundcube es también el webmail general y el de la 0.15); panel Node + SQLite. Se despliega junto a
 [Skyway](https://github.com/NkrowOne/Skyway) (≥ 0.34 lo gestiona por
 proyecto y publica sus rutas de Traefik) o de forma autónoma.
 
@@ -60,13 +60,13 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     frente a la de Ajustes: aviso y «Usar esta IP»), `entorno` (identidad del
     servidor que trae el entorno tras un cambio de dominio o de IP en el
     instalador) y `demo` (propiedad simulada solo con `MAILWAY_DEMO=1`).
-    Correo web nuevo: `webmailmotor` (si Bulwark está instalado y qué
+    Correo web (Roundcube y Bulwark): `webmailmotor` (si Bulwark está instalado y qué
     clientes lo usan; sin dependencias de otros módulos, lo importan Traefik
     y los ajustes del motor), `bulwark` (cliente de su API de
     administración: marca por dominio, imágenes y política) y `correoweb`
     (elección por cliente, su marca y la sincronización con Bulwark, que
     nunca bloquea una ruta). `webmailacceso` (cada webmail de marca solo
-    para los buzones de su cliente, y la bienvenida del correo web nuevo
+    para los buzones de su cliente, y la bienvenida de Bulwark
     tras el cambio), `marcaservicio` (logotipo del servicio, el de quien da
     el correo, que firma esa bienvenida), `identidades` (el nombre del
     remitente, la identidad JMAP, sigue al nombre visible del panel) y
@@ -104,8 +104,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `mailway update -y` del servidor: `git pull` y `instalar.sh --actualizar`;
   `update --auto`, con comprobación antes y después y vuelta atrás,
   `auto-update on|off|status`, su temporizador de systemd, y
-  `bulwark on|off|status`, el correo web nuevo, activo por defecto con
-  Stalwart 0.16, y `bulwark anterior on|off`, su diseño anterior), pruebas de los
+  `bulwark on|off|status`, Bulwark, activo por defecto con
+  Stalwart 0.16, y `bulwark roundcube on|off`, Roundcube dentro de su webmail), pruebas de los
   scripts con dobles (`prueba-*.sh`), compose del motor y el
   webmail (`docker-compose.mail.yml`) y autónomo
   (`docker-compose.standalone.yml`), el motor de cada serie
@@ -115,7 +115,7 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   migración (`motor/migracion.py`), Bulwark y su pasarela (`bulwark/`, ver su
   README; la pasarela lleva en njs la comprobación de acceso y la bienvenida,
   `bulwark/nginx/mailway.js` y `bulwark/nginx/bienvenida/`, y sirve Roundcube
-  en `/anterior/` como diseño anterior), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
+  en `/roundcube/`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
   también con `--bulwark`; `prueba-pasarela.sh`, `prueba-motor016.sh`,
   `prueba-panel-motor.js`; `prueba-cambio-dominio.py`, el cambio de dominio
   con un Stalwart 0.15 real), `.env.example`, configuración de
@@ -170,7 +170,8 @@ prueba que lo reproduce.
   «puede» no cambian cuando se refieren a un tercero (el cliente, el buzón,
   el titular). Terminología fija: buzón, alias, clave de API, token de
   gestión, contraseña de aplicación, enlace de configuración, plan,
-  entregabilidad, cambio de dominio (pasar un cliente de dominio.es a
+  entregabilidad, Roundcube y Bulwark (siempre por su nombre, nunca «correo web
+  nuevo», «principal», «alternativa» ni «diseño anterior»), cambio de dominio (pasar un cliente de dominio.es a
   dominio2.es), dominio anterior (el origen de un cambio, que no cuenta en el
   plan), actualizar dispositivos (el buzón pasa a entrar con su dirección
   nueva) y usuario del motor (con el que entra un buzón; durante un cambio de
@@ -233,13 +234,14 @@ prueba que lo reproduce.
   `modules/connection.ts` para que panel, portal, enlaces y rutas públicas
   digan lo mismo. Solo se publican en Traefik los nombres cuyo DNS ya apunta
   al servidor.
-- **Correo web nuevo (Bulwark)**: es el principal: los clientes nuevos nacen
-  con él (`paraNuevos`, salvo que Ajustes diga Roundcube) y los que ya
-  existían solo cambian cuando la administración los pasa (nunca solos). Un
+- **Correo web (Roundcube y Bulwark)**: son dos opciones equivalentes. Los
+  clientes nuevos nacen con Roundcube, salvo que Ajustes → Bulwark diga
+  Bulwark (`paraNuevos`, `'roundcube'` por defecto) y los que ya existían
+  solo cambian cuando la administración los pasa (nunca solos). Un
   alta de cliente pasa por `altaConCorreoWeb()` (`correoweb.ts`, importado de
   forma diferida para no cerrar un ciclo de carga): bajo `correoweb:cors`
   comprueba Stalwart 0.16 y abre el CORS del motor antes de guardarlo; si no
-  puede, nace con Roundcube con aviso. El vigilante
+  puede, nace con Roundcube con aviso (solo ocurre si los nuevos van a Bulwark). El vigilante
   (`conciliarCorsDelMotor()`) reabre ese CORS si hace falta. Se habla con
   Bulwark solo con `ClienteAdminBulwark` (la sesión compartida de
   `correoweb.ts`: Bulwark limita los inicios de sesión, también los buenos)

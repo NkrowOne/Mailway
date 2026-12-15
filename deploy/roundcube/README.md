@@ -3,7 +3,7 @@
 Seis complementos propios (`mailway_theme`, `mailway_perfil`,
 `mailway_sesion`, `mailway_cuentas`, `mailway_llave` y `mailway_acceso`), la
 configuración (`mailway.php`), el diagnóstico que usa el instalador y el
-exportador del traspaso al correo web nuevo (`traspaso/`).
+exportador del traspaso a Bulwark (`traspaso/`).
 
 ## Apariencia (`mailway_theme`)
 
@@ -62,16 +62,16 @@ Ficheros:
 - `mailway_theme.php`: incluye las hojas de estilo, marca `<html>` con la
   clase `mailway` (para que las reglas valgan igual en claro y en oscuro sin
   `!important`), ajusta `theme-color`, pone los iconos de la pestaña y apunta
-  el panel vacío a `vacio.html`. Servido como diseño anterior de un cliente
-  con Bulwark, añade el aviso de la parte superior (ver «Diseño anterior
-  detrás de Bulwark»).
+  el panel vacío a `vacio.html`. Servido dentro del webmail de Bulwark de un
+  cliente, añade el enlace «Usar Bulwark» (ver «Roundcube detrás de
+  Bulwark»).
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
   del mensaje).
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
-- `diseno.js`: el botón «Cerrar aviso» del diseño anterior (solo se carga
-  en ese caso).
+- `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
+  que se muestra una vez a cada buzón (solo se cargan cuando toca).
 
 El tema es Elastic, el que trae la imagen de Roundcube (no hay que mantener
 una copia). `mailway.php` lo fija para todos (`skin` en `dont_override`):
@@ -338,9 +338,9 @@ X-Mailway-Token: <MAILWAY_WEBMAIL_TOKEN>
 ```
 
 `webmail` dice al panel que pregunta Roundcube (la pasarela de Bulwark usa la
-misma ruta sin él). Si el buzón es de un cliente que ya usa el correo web
-nuevo, el panel anota que usa este diseño para copiar después al nuevo lo que
-cambie aquí (ver «Traspaso al correo web nuevo»). No cambia la respuesta.
+misma ruta sin él). Si el buzón es de un cliente que ya usa Bulwark, el
+panel anota que usa Roundcube para copiar después a Bulwark lo que cambie aquí
+(ver «Traspaso a Bulwark»). No cambia la respuesta.
 
 - **Al acceder** (gancho `login_after`), con la contraseña o con la llave de
   acceso ya aceptadas, pregunta por el nombre por el que se ha llegado y el
@@ -418,13 +418,13 @@ docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
 Para desactivarlo, retira `mailway_acceso` de `ROUNDCUBEMAIL_PLUGINS` y recrea
 solo el webmail. No cambia el esquema de Roundcube.
 
-## Diseño anterior detrás de Bulwark
+## Roundcube detrás de Bulwark
 
-Un cliente con el correo web nuevo (Bulwark) tiene su `webmail.<dominio>` en
-la pasarela de Bulwark. Sus titulares pueden volver un tiempo a este
-Roundcube desde el mismo nombre: «Volver al diseño anterior» (en los ajustes
-de Bulwark y en su pantalla de acceso) lleva a
-`https://webmail.<dominio>/anterior/`. La pasarela pasa esas peticiones a este
+Un cliente con Bulwark tiene su `webmail.<dominio>` en la pasarela de
+Bulwark. Roundcube y Bulwark son dos opciones equivalentes y los titulares
+pasan de una a otra desde el mismo nombre: «Usar Roundcube» (en la pantalla de
+acceso y en los ajustes de Bulwark) lleva a
+`https://webmail.<dominio>/roundcube/`. La pasarela pasa esas peticiones a este
 mismo contenedor sin el prefijo y con la cabecera
 `X-Mailway-Diseno: anterior`, que pone siempre ella (la que mande el
 navegador se reemplaza). Detalle de la pasarela en
@@ -433,22 +433,16 @@ navegador se reemplaza). Detalle de la pasarela en
 Con esa cabecera:
 
 - **Rutas y cookies** (`mailway.php`): `request_path` y `session_path` pasan a
-  `/anterior/`. Roundcube no puede deducir el prefijo, que la pasarela quita;
-  así las redirecciones (al acceder y al salir) vuelven a `/anterior/` y sus
+  `/roundcube/`. Roundcube no puede deducir el prefijo, que la pasarela quita;
+  así las redirecciones (al acceder y al salir) vuelven a `/roundcube/` y sus
   cookies quedan bajo esa ruta, sin mezclarse con las de Bulwark. Del valor de
   la cabecera solo se comprueba si es `anterior`; nunca se copia en la
   configuración. Quien la envíe a mano a la dirección general solo consigue,
   para sí mismo, enlaces que no funcionan.
-- **Aviso** (`mailway_theme`): una franja arriba, en la pantalla de acceso y en
-  las páginas del correo, contactos y ajustes: «Este buzón se actualizará en
-  breve al nuevo diseño. Puedes usar esta versión mientras tanto o cambiar
-  ahora al nuevo.». «cambiar ahora al nuevo» lleva a `/_mailway/nuevo-diseno`,
-  donde la pasarela olvida la preferencia y abre Bulwark. No sale en los
-  marcos (vista del mensaje, formularios de ajustes), en la ventana aparte de
-  redactar ni al imprimir. «Cerrar aviso» (`diseno.js`) lo oculta hasta que
-  se cierra el navegador: una cookie de sesión `mw_aviso_diseno=0` con
-  `Path=/anterior/`. Sin JavaScript, el aviso se queda y el webmail funciona
-  igual.
+- **Enlace «Usar Bulwark»** (`mailway_theme`): un enlace discreto en la
+  pantalla de acceso, al pie de las carpetas y en las preferencias, sin avisos
+  ni franjas. Lleva a `/_mailway/usar-bulwark`, donde la pasarela olvida la
+  preferencia y abre Bulwark.
 - **Acceso solo por el formulario** (`mailway_acceso`, gancho
   `authenticate`): la pasarela limita los intentos de acceso por IP y solo los
   reconoce por el método y la dirección (`POST` a `?_task=login`), porque no
@@ -461,27 +455,24 @@ Con esa cabecera:
 
 El resto es como en cualquier webmail de marca: `mailway_acceso` deja acceder
 solo a los buzones del cliente del nombre (el panel lo comprueba como
-siempre), y lo que el titular crea o cambia en Roundcube mientras usa este
-diseño se importa al nuevo (ver «Traspaso al correo web nuevo»). La llave de
-acceso no se ofrece en estos nombres: el panel no da portal para un cliente
-con Bulwark.
+siempre), y lo que el titular crea o cambia en Roundcube se importa a Bulwark
+(ver «Traspaso a Bulwark»). La llave de acceso no se ofrece en estos nombres:
+el panel no da portal para un cliente con Bulwark.
 
-`pruebas/mailway_acceso.php` lo cubre con la imagen real: el aviso y el
-formulario bajo `/anterior/`, las cookies con `Path=/anterior/`, sin aviso
-sin la cabecera o con el aviso cerrado, el acceso del buzón del cliente (que
-vuelve a `/anterior/`), el aviso en el correo y no en los marcos, el buzón de
-otro cliente rechazado y el intento de acceso fuera del formulario
-rechazado sin preguntar al IMAP.
+`pruebas/mailway_acceso.php` lo cubre con la imagen real: el formulario bajo
+`/roundcube/`, las cookies con `Path=/roundcube/`, el acceso del buzón del
+cliente (que vuelve a `/roundcube/`), el buzón de otro cliente rechazado y el
+intento de acceso fuera del formulario rechazado sin preguntar al IMAP.
 
-Para retirarlo cuando todos los clientes estén en el nuevo:
-`sudo mailway bulwark anterior off` (`MAILWAY_DISENO_ANTERIOR=0`). La pasarela
-deja de servir `/anterior/`, quita los enlaces de Bulwark y lleva al nuevo a
-quien aún tuviera elegido el anterior. `sudo mailway bulwark anterior on` lo
-vuelve a ofrecer.
+Para dejar de ofrecer Roundcube dentro de Bulwark:
+`sudo mailway bulwark roundcube off` (`MAILWAY_DISENO_ANTERIOR=0`). La pasarela
+redirige `/roundcube/` a Bulwark, quita los enlaces «Usar Roundcube» y lleva a
+Bulwark a quien aún tuviera elegido Roundcube. `sudo mailway bulwark roundcube
+on` lo vuelve a ofrecer.
 
-## Traspaso al correo web nuevo: `traspaso/`
+## Traspaso a Bulwark: `traspaso/`
 
-Cuando la administración pasa un cliente al correo web nuevo (Bulwark), el
+Cuando la administración pasa un cliente a Bulwark, el
 panel copia al servidor de correo, una vez por buzón y en segundo plano, lo
 que solo vivía en la base de Roundcube: la libreta de direcciones (con fotos y
 grupos), las identidades y sus firmas. Bulwark los lee del motor por JMAP
@@ -536,16 +527,16 @@ etiquetas y atributos que admite Bulwark (sin scripts, manejadores ni enlaces
 tope del motor (2047 bytes; si no cabe, sin las imágenes incrustadas o solo en
 texto). Una identidad solo se copia si su dirección es de la cuenta; la que
 crea el motor se completa en vez de duplicarla. Lo que el titular borre
-después en el correo web nuevo no vuelve, y volver a elegir Bulwark reintenta
+después en Bulwark no vuelve, y volver a elegir Bulwark reintenta
 los buzones que fallaron. Si el exportador no responde, avisa en el panel y
 lo reintenta solo.
 
-**Lo cambiado después.** Si el titular vuelve a usar Roundcube (el diseño
-anterior detrás de Bulwark, o su cliente vuelve a Roundcube un tiempo),
+**Lo cambiado después.** Si el titular vuelve a usar Roundcube (dentro de
+Bulwark, o su cliente vuelve a Roundcube un tiempo),
 `mailway_acceso` lo anota en el panel al acceder, y durante 30 días el panel
 pide aquí, como mucho una vez por hora y buzón, solo lo cambiado desde la
 última copia (`desde`). Lo nuevo se crea con su identificador fijo. Lo ya
-copiado se sustituye solo si nadie lo ha cambiado en el correo web nuevo
+copiado se sustituye solo si nadie lo ha cambiado en Bulwark
 desde la última escritura del panel: el panel guarda el estado JMAP de la
 cuenta tras escribir, le pregunta al motor qué ha cambiado desde entonces y
 escribe los contactos con `ifInState`. Lo que falta en el motor con un id que

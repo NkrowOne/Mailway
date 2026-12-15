@@ -63,8 +63,8 @@ terminología de Mailway.
   ni «webmail», ni «Roundcube», ni «Bulwark», ni «motor», ni «IMAP» salvo en
   los datos de conexión y las guías de dispositivos, donde hacen falta.
 - **Cliente** (la empresa en su panel) y **administración** (el panel de la
-  instancia): pueden aparecer los términos del producto: webmail, **correo
-  web nuevo** (Bulwark, el principal), Roundcube (la alternativa), servidor
+  instancia): pueden aparecer los términos del producto: webmail, **Roundcube**
+  y **Bulwark** (siempre por su nombre), servidor
   de correo, registros DNS. Nunca «motor» en la interfaz del cliente: «servidor de
   correo».
 
@@ -72,9 +72,18 @@ terminología de Mailway.
 
 buzón, alias, dominio, dominio anterior, cambio de dominio, contraseña de
 aplicación, clave de API, token de gestión, enlace de configuración, plan,
-entregabilidad, marca blanca, webmail, correo web nuevo, llave de acceso,
+entregabilidad, marca blanca, webmail, Roundcube, Bulwark, llave de acceso,
 actualizar dispositivos, usuario del motor (solo en la administración),
 servidor de correo, «Mi buzón», Actividad, Avisos, Ajustes.
+
+## Roundcube y Bulwark
+
+Son dos opciones equivalentes del correo web: se llaman siempre «Roundcube» y
+«Bulwark». Nunca «correo web nuevo», «el principal», «la alternativa»,
+«diseño anterior», «nuevo diseño» ni «viejo». Los botones son «Elegir
+Bulwark», «Usar Bulwark», «Usar Roundcube» y «Pasar todos a Bulwark». Al
+titular no se le nombran (ver «A quién se habla»), salvo en los enlaces «Usar
+Roundcube» y «Usar Bulwark» con que cambia de uno a otro.
 
 ## Ejemplos
 

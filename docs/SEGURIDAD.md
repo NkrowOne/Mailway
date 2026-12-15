@@ -653,11 +653,11 @@ suya.
   extractor escribe la clave privada con ese grupo y permisos 0640 (carpetas
   0750), para lo que conserva solo la capacidad `CHOWN`.
 
-### Bulwark (correo web nuevo)
+### Bulwark
 
-Bulwark es el correo web JMAP que el panel sirve por cliente, el principal
-(con Stalwart 0.16 el instalador lo activa por defecto; `sudo mailway
-bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
+Bulwark es uno de los dos correos web que el panel sirve por cliente, junto a
+Roundcube y en pie de igualdad (con Stalwart 0.16 el instalador lo activa por
+defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 [deploy/bulwark/README.md](../deploy/bulwark/README.md) («Riesgos conocidos»).
 
 - **Dos contenedores sin puertos publicados**: Bulwark (en la red interna y en
@@ -681,8 +681,8 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo
   es el de cualquier cliente JMAP en el navegador). El panel lo abre **solo
   mientras hace falta**: algún cliente usa Bulwark o los clientes nuevos van
-  a empezar con él (lo predeterminado, así que con Bulwark activo suele estar
-  abierto). Lo abre antes de guardar cualquier cosa que mande a alguien a
+  a empezar con él (Ajustes → Bulwark; por defecto empiezan con Roundcube).
+  Lo abre antes de guardar cualquier cosa que mande a alguien a
   Bulwark, también el alta de un cliente (si no puede, el cliente nace con
   Roundcube), y lo cierra cuando ya nadie lo necesita. Si se quitan las variables de Bulwark con el CORS abierto
   (`sudo mailway bulwark off`), sigue abierto hasta volver a aplicar los
@@ -779,7 +779,7 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   guardada ni registrada), accede a Bulwark por la red interna con los dos
   usuarios del buzón y la retira al terminar; solo lo intenta si las dos
   direcciones son de la cuenta, para no sumar fallos al bloqueo automático.
-- **Traspaso de Roundcube al correo web nuevo**: el panel lee los contactos,
+- **Traspaso de Roundcube a Bulwark**: el panel lee los contactos,
   grupos, identidades y firmas de cada buzón con un exportador de solo
   lectura dentro del webmail (`deploy/roundcube/traspaso`), en un sitio de
   Apache aparte en el puerto 8081 que no se publica ni enruta Traefik. Exige
@@ -805,16 +805,16 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   solo propone sus parches y no se fusionan solos (sección 11).
 
 
-#### Diseño anterior (Roundcube en `/anterior/`)
+#### Roundcube dentro de Bulwark (`/roundcube/`)
 
 Mientras se ofrece (`MAILWAY_DISENO_ANTERIOR`, retirable con `sudo mailway
-bulwark anterior off`), la pasarela de Bulwark sirve Roundcube en
-`https://webmail.<dominio>/anterior/`.
+bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
+`https://webmail.<dominio>/roundcube/`.
 
 - **Cabecera `X-Mailway-Diseno`**: la pone siempre la pasarela
   (`proxy_set_header` sustituye la del navegador). Roundcube solo comprueba si
   vale «anterior», y con ella cambia las rutas de sus direcciones y cookies
-  (`/anterior/`), muestra el aviso y aplica un guarda de acceso más estricto.
+  (`/roundcube/`), muestra el enlace «Usar Bulwark» y aplica un guarda de acceso más estricto.
   Enviada a mano al webmail general, que no pasa por la pasarela, solo deja al
   remitente con enlaces que no existen y con ese guarda: no da acceso a nada.
 - **IP real**: la pasarela envía una sola IP en `X-Forwarded-For` y
@@ -835,12 +835,12 @@ bulwark anterior off`), la pasarela de Bulwark sirve Roundcube en
   `_task=login` en la consulta. Límite y guarda usan la misma expresión, y
   ninguna comprobación de contraseña escapa al límite.
 - **Cookie `mw_diseno`**: `HttpOnly`, `Secure`, `SameSite=Lax`; solo la lee la
-  pasarela. Un enlace desde otro sitio a `/_mailway/diseno-anterior` solo
-  cambia qué diseño se abre en la raíz, sin datos ni sesión.
+  pasarela. Un enlace desde otro sitio a `/_mailway/usar-roundcube` solo
+  cambia qué correo web se abre en la raíz, sin datos ni sesión.
 - **Mismo origen**: Roundcube y Bulwark comparten origen mientras se ofrezca
-  el diseño anterior. Un XSS en uno alcanza las rutas y el almacenamiento del
-  otro en ese navegador; las cookies de Roundcube van bajo `/anterior/`, pero
-  la ruta no separa orígenes. Es temporal y se retira con
+  Roundcube dentro de Bulwark. Un XSS en uno alcanza las rutas y el almacenamiento del
+  otro en ese navegador; las cookies de Roundcube van bajo `/roundcube/`, pero
+  la ruta no separa orígenes. Se puede retirar con
   `MAILWAY_DISENO_ANTERIOR=0`.
 - La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
   de Traefik, donde ya estaba.
