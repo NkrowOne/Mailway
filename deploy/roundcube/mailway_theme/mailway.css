@@ -2654,6 +2654,15 @@ html.mailway.dark-mode .tox .tox-tbtn--enabled {
   background: var(--mw-acento-tenue);
 }
 
+/* Avisos del editor (una imagen que no se ha podido subir): TinyMCE los pinta
+   claros también en oscuro, pero Elastic aclara en oscuro sus botones sin
+   fondo y el «×» casi no se veía sobre el aviso. En reposo toma el color del
+   texto del aviso; al pasar el ratón o con el foco sigue el de Elastic, que
+   le pone fondo oscuro. */
+html.mailway.dark-mode .tox .tox-notification__dismiss:not(:hover):not(:focus) {
+  color: inherit;
+}
+
 html.mailway .html-editor .editor-toolbar,
 html.mailway.dark-mode .html-editor .editor-toolbar {
   background-color: var(--mw-hoja-2);

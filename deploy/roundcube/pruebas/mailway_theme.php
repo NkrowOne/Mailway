@@ -96,6 +96,29 @@ $prohibidos = array_values(array_filter($literales[1], static fn (string $t): bo
 )));
 comprobar($prohibidos === [], 'los textos de la guía no usan «se va a», «solo», «nuevo diseño», «diseño anterior» ni «se actualizará»', implode(' | ', $prohibidos));
 
+// El español del editor HTML: Roundcube solo trae es_419, casi todo en inglés,
+// y editor.js carga tinymce/es.js (completo y en «tú»).
+$idioma = (string) @file_get_contents($tema . '/tinymce/es.js');
+$textosEditor = preg_match("/^tinymce\\.addI18n\\('es',(\\{.*\\})\\);\\s*\$/ms", $idioma, $m) === 1
+    ? json_decode($m[1], true) : null;
+comprobar(
+    is_array($textosEditor) && count($textosEditor) > 400 && str_contains($idioma, 'tinymce-i18n 26.12.15')
+        && ($textosEditor['Bold'] ?? '') === 'Negrita' && ($textosEditor['Insert/edit link'] ?? '') === 'Insertar/editar enlace'
+        && ($textosEditor['Rich Text Area'] ?? '') === 'Texto del mensaje' && ($textosEditor['Blockquote'] ?? '') === 'Cita',
+    'tinymce/es.js registra el español completo del editor (tinymce-i18n 26.12.15, con «Rich Text Area» y «Blockquote»)'
+);
+$usted = array_values(array_filter((array) $textosEditor, static fn ($t): bool => is_string($t) && (bool) preg_match(
+    '/\b(usted|su|sus|pulse|introduzca|seleccione|escriba|haga|use|utilice|desea|desee|desactive|arrastre|tiene|está seguro)\b/iu',
+    $t
+)));
+comprobar($usted === [], 'los textos del editor tratan de «tú» (sin «Pulse», «Introduzca», «su»…)', implode(' | ', $usted));
+$editor = (string) file_get_contents($tema . '/editor.js');
+comprobar(
+    str_contains($editor, "o.config.language = 'es';") && str_contains($editor, "'plugins/mailway_theme/tinymce/es.js'")
+        && str_contains($editor, 'o.config.language_url') && !str_contains($editor, "'es_419'"),
+    'editor.js usa tinymce/es.js cuando el editor se quedaría en inglés'
+);
+
 /* ------------------------ Configuración y complementos ----------------------- */
 
 $compose = (string) @file_get_contents($deployDir . '/docker-compose.mail.yml');

@@ -120,6 +120,7 @@ jobs:
           php -l deploy/roundcube/mailway_theme/mailway_theme.php
           php -l deploy/roundcube/pruebas/mailway_theme.php
           node --check deploy/roundcube/mailway_theme/guia.js
+          node --check deploy/roundcube/mailway_theme/tinymce/es.js
           php -l deploy/roundcube/mailway_adjuntos/mailway_adjuntos.php
           php -l deploy/roundcube/mailway_adjuntos/localization/es_ES.inc
           php -l deploy/roundcube/mailway_adjuntos/localization/en_US.inc

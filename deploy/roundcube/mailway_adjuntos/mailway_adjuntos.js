@@ -131,7 +131,10 @@
             return true;
         }
 
-        $.each(rcmail.env.attachments || {}, function (id) {
+        // Object.keys: en una redacción nueva, env.attachments es un Array
+        // vacío ([] en el JSON de Roundcube) con los adjuntos como propiedades,
+        // y $.each sobre un Array solo recorre sus índices.
+        $.each(Object.keys(rcmail.env.attachments || {}), function (i, id) {
             if (tamanos[id]) {
                 total += peso(tamanos[id].tamano, tamanos[id].tipo);
             }
@@ -763,15 +766,24 @@
             },
         });
 
+        // TinyMCE abre el aviso de una subida fallida una vez por cada
+        // llamada a uploadImages que esperaba esa imagen: con el mismo texto y
+        // sin tiempo de cierre, reutiliza el aviso abierto en vez de abrir
+        // otro igual. Queda hasta que se cierra con su botón.
         ed.on('BeforeOpenNotification', function (e) {
             var n = e.notification,
-                m = n && typeof n.text === 'string' && new RegExp(MARCA + '(\\d+)' + MARCA).exec(n.text);
+                m = n && typeof n.text === 'string' && new RegExp(MARCA + '(\\d+)' + MARCA).exec(n.text),
+                aviso = m && avisos[m[1]];
 
-            if (m && avisos[m[1]]) {
-                n.text = avisos[m[1]].texto;
-                n.type = avisos[m[1]].tipo;
-                n.timeout = 8000;
-                delete avisos[m[1]];
+            if (aviso) {
+                n.text = aviso.texto;
+                n.type = aviso.tipo;
+                delete n.timeout;
+                if (!aviso.borrar) {
+                    aviso.borrar = setTimeout(function () {
+                        delete avisos[m[1]];
+                    }, 60000);
+                }
             }
         });
 
@@ -1052,6 +1064,17 @@
         }
     }
 
+    // Los avisos del editor se colocan al abrirse: si la lista crece o mengua
+    // encima del editor, se quedarían tapando las fichas. TinyMCE los vuelve
+    // a colocar con ResizeEditor.
+    function recolocarAvisos() {
+        var ed = rcmail.editor && rcmail.editor.editor;
+
+        if (ed && ed.initialized && ed.notificationManager && ed.notificationManager.getNotifications().length) {
+            ed.fire('ResizeEditor');
+        }
+    }
+
     // La lista de adjuntos pasa de la columna de opciones (que en el móvil y
     // la tableta está escondida) a encima del texto, a la vista siempre.
     function prepararLista() {
@@ -1075,6 +1098,7 @@
 
         new MutationObserver(function (cambios) {
             vacia();
+            recolocarAvisos();
             // Un adjunto quitado con «Quitar» (a.delete): Roundcube lo saca
             // de la lista cuando el servidor responde.
             $.each(cambios, function () {

@@ -107,6 +107,13 @@ comprobar(
     'los textos principales: «Adjuntar», «Suelta los archivos aquí», «Insertar imagen», «Quitar», «Reintentar» y el límite por archivo'
 );
 comprobar(!preg_match('/[\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}]/u', $js), 'el JavaScript no lleva caracteres invisibles literales (van escapados)');
+// En una redacción nueva env.attachments es un Array vacío con los adjuntos
+// como propiedades: $.each no los ve y el límite total no contaba los ya
+// subidos (lo rechazaba el servidor después de subir el archivo entero).
+comprobar(
+    !preg_match('/\$\.each\(\s*rcmail\.env\.attachments\b/', $js) && str_contains($js, 'Object.keys(rcmail.env.attachments'),
+    'el JavaScript recorre env.attachments con Object.keys, nunca con $.each'
+);
 
 /* ------------------------ Compose: lista y montaje ---------------------------- */
 
@@ -418,6 +425,10 @@ comprobar(
         && (float) ($env['max_filesize'] ?? 0) > 0,
     'el entorno lleva el límite del mensaje (max_message_size) y ningún adjunto; Roundcube, el límite por archivo',
     json_encode([$env['mailway_adjuntos'] ?? null, $env['max_filesize'] ?? null])
+);
+comprobar(
+    (bool) preg_match('/^rcmail\.set_env\(\{.*"attachments":\[\].*\}\);$/m', $pagina),
+    'en una redacción nueva Roundcube manda env.attachments como [] (un Array: el JavaScript lo recorre con Object.keys)'
 );
 preg_match('/<a [^>]*class="attach mw-adj-adjuntar disabled"[^>]*>.*?<\/a>/s', $pagina, $boton);
 comprobar(

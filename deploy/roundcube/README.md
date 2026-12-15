@@ -69,8 +69,14 @@ Ficheros:
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
-  del mensaje) y su barra sale en español: Roundcube busca el idioma de
-  TinyMCE como `es_ES` o `es` y la imagen solo trae `es_419`.
+  del mensaje) y sale en español: Roundcube busca el idioma de TinyMCE como
+  `es_ES` o `es` y la imagen solo trae `es_419`, casi todo sin traducir, así
+  que con la interfaz en español carga `tinymce/es.js`.
+- `tinymce/es.js`: los textos del editor en español (barra, diálogos y
+  avisos), de `langs5/es.js` del paquete npm `tinymce-i18n` 26.12.15, con la
+  licencia de TinyMCE 5 (LGPL 2.1). Mailway lo pasó a «tú», corrigió los
+  avisos de `mailto:` y `http://` y tradujo «Rich Text Area» y «Blockquote»;
+  al actualizarlo, hay que conservar esos cambios.
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
 - `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
   que se muestra una vez a cada buzón (solo se cargan cuando toca).

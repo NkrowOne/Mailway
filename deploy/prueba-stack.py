@@ -622,12 +622,19 @@ class Pila:
         html = esperar(pagina, 'la pantalla de acceso del webmail', segundos=60)
         for marca, que in (('skins/elastic/styles/', 'la hoja de estilos de Elastic'),
                            ('plugins/mailway_theme/mailway.css', 'la capa visual de Mailway'),
-                           ('plugins/mailway_theme/editor.js', 'el editor en modo oscuro'),
+                           ('plugins/mailway_theme/editor.js', 'el editor (modo oscuro e idioma)'),
                            ('plugins/mailway_theme/logo.svg', 'el logotipo de Mailway'),
                            ('plugins/mailway_theme/favicon.svg', 'el icono de Mailway'),
                            ('id="mailway-portada"', 'la portada del acceso')):
             assert marca in html, f'falta {que} en la pantalla de acceso del webmail'
-        registrar('OK: el webmail usa Elastic con la capa, el logotipo, el icono y la portada de Mailway.')
+        # El español del editor HTML (editor.js lo carga en la redacción): va
+        # dentro de la carpeta del tema, que el compose monta entera, y se sirve
+        # por static.php como el resto de los ficheros de los complementos.
+        r = docker('exec', 'mailway-webmail', 'php', '-r',
+                   'echo @file_get_contents("http://127.0.0.1/static.php/plugins/mailway_theme/tinymce/es.js");',
+                   comprobar=False)
+        assert "tinymce.addI18n('es'," in r.stdout, 'el webmail no sirve plugins/mailway_theme/tinymce/es.js'
+        registrar('OK: el webmail usa Elastic con la capa, el logotipo, el icono, la portada y el español del editor de Mailway.')
 
     def comprobar_contrasena_incorrecta(self) -> None:
         r = self.acceso_webmail('contraseña-incorrecta')
