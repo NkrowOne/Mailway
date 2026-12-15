@@ -223,9 +223,11 @@ $config['strip_existing_sig'] = true;
 // La dirección junto al nombre ayuda a detectar suplantaciones.
 $config['message_show_email'] = true;
 $config['mdn_requests'] = 0;
-// Tamaño total del mensaje: 25 MB de adjuntos más la codificación. Casi
-// ningún proveedor acepta mensajes mayores.
-$config['max_message_size'] = '30M';
+// Tamaño total del mensaje: 25 MB de adjuntos, como Gmail, más la
+// codificación. Roundcube divide este valor entre 1,33 para el límite de los
+// adjuntos: con 34 MB quedan 25 MB, el mismo que la subida de PHP
+// (ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE).
+$config['max_message_size'] = '34M';
 
 // Marcar como correo no deseado lo mueve a la carpeta del motor, y al
 // revés al desmarcarlo.

@@ -1,0 +1,478 @@
+/*
+ * Adjuntos de la redacción (mailway_adjuntos.js): fichas encima del texto,
+ * zona para soltar archivos y botones de cada ficha.
+ *
+ * Los colores salen de la paleta de mailway_theme (--mw-*); los valores de
+ * respaldo son los mismos, por si el complemento se usa sin el tema. Las
+ * reglas van bajo #mw-adjuntos y #mw-adj-soltar para que ni Elastic ni el
+ * tema (que dan forma a .attachmentslist en otras vistas) las pisen.
+ */
+
+html {
+  --mwad-hoja: var(--mw-hoja, #ffffff);
+  --mwad-hoja-2: var(--mw-hoja-2, #f7f9f8);
+  --mwad-hoja-3: var(--mw-hoja-3, #edf1ef);
+  --mwad-tinta: var(--mw-tinta, #171f1e);
+  --mwad-tinta-2: var(--mw-tinta-2, #485452);
+  --mwad-tinta-3: var(--mw-tinta-3, #636e6c);
+  --mwad-acento: var(--mw-acento, #0d5c5e);
+  --mwad-acento-tenue: var(--mw-acento-tenue, #e2f0ed);
+  --mwad-fuera: var(--mw-fuera, #c21630);
+  --mwad-fuera-tenue: var(--mw-fuera-tenue, #fde8eb);
+  --mwad-regla: var(--mw-regla, rgb(23 31 30 / 0.1));
+  --mwad-regla-fuerte: var(--mw-regla-fuerte, rgb(23 31 30 / 0.2));
+  --mwad-velo: var(--mw-velo, rgb(23 31 30 / 0.4));
+  --mwad-sombra-flotante: var(--mw-sombra-flotante, 0 12px 32px -8px rgb(23 31 30 / 0.18), 0 2px 6px rgb(23 31 30 / 0.06));
+  --mwad-radio-control: var(--mw-radio-control, 8px);
+  --mwad-radio-boton: var(--mw-radio-boton, 10px);
+  --mwad-radio-tarjeta: var(--mw-radio-tarjeta, 12px);
+  --mwad-radio-panel: var(--mw-radio-panel, 16px);
+
+  /* Lucide 0.427.0, trazo 1,8, como los de mailway_theme. */
+  --mwad-i-cerrar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E");
+  --mwad-i-reintentar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/svg%3E");
+  --mwad-i-alerta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='12' x2='12' y1='8' y2='12'/%3E%3Cline x1='12' x2='12.01' y1='16' y2='16'/%3E%3C/svg%3E");
+  --mwad-i-fichero: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E");
+  --mwad-i-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E");
+  --mwad-i-imagen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2' ry='2'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3Cpath d='m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21'/%3E%3C/svg%3E");
+  --mwad-i-mas: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='12' cy='5' r='1'/%3E%3Ccircle cx='12' cy='19' r='1'/%3E%3C/svg%3E");
+}
+
+html.dark-mode {
+  --mwad-hoja: var(--mw-hoja, #212a29);
+  --mwad-hoja-2: var(--mw-hoja-2, #273130);
+  --mwad-hoja-3: var(--mw-hoja-3, #2e3937);
+  --mwad-tinta: var(--mw-tinta, #e1e8e5);
+  --mwad-tinta-2: var(--mw-tinta-2, #b4c0bd);
+  --mwad-tinta-3: var(--mw-tinta-3, #95a29f);
+  --mwad-acento: var(--mw-acento, #86cbc1);
+  --mwad-acento-tenue: var(--mw-acento-tenue, #2a3f3c);
+  --mwad-fuera: var(--mw-fuera, #ee9aa4);
+  --mwad-fuera-tenue: var(--mw-fuera-tenue, #3b2629);
+  --mwad-regla: var(--mw-regla, rgb(255 255 255 / 0.08));
+  --mwad-regla-fuerte: var(--mw-regla-fuerte, rgb(255 255 255 / 0.16));
+  --mwad-velo: var(--mw-velo, rgb(0 0 0 / 0.5));
+  --mwad-sombra-flotante: var(--mw-sombra-flotante, 0 16px 40px -8px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.28));
+}
+
+/* El indicador de adjuntos de la barra de estado abría la columna de
+   opciones para verlos: ahora están a la vista encima del texto. */
+#composestatusbar a.button.icon.attach {
+  display: none;
+}
+
+/* ------------------------------- Fichas -------------------------------- */
+
+#mw-adjuntos {
+  margin: 0 0 12px;
+}
+
+#mw-adjuntos.mw-adj-vacia {
+  display: none;
+}
+
+/* Rejilla de fichas iguales; en el móvil, una por fila. */
+#mw-adjuntos .attachmentslist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  list-style: none;
+}
+
+#mw-adjuntos .attachmentslist > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 54px;
+  margin: 0;
+  padding: 6px 4px 6px 6px;
+  border: 1px solid var(--mwad-regla);
+  border-radius: var(--mwad-radio-boton);
+  background: var(--mwad-hoja);
+  color: var(--mwad-tinta-2);
+  font-size: 13.5px;
+  line-height: 1.3;
+  overflow: hidden;
+  transition: border-color 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+}
+
+#mw-adjuntos .attachmentslist > li:hover {
+  border-color: var(--mwad-regla-fuerte);
+  background: var(--mwad-hoja-2);
+}
+
+/* La tesela sustituye al icono de tipo de Elastic. */
+#mw-adjuntos .attachmentslist > li::before {
+  display: none;
+}
+
+#mw-adjuntos .attachmentslist > li.mw-adj-quitando {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Tesela: miniatura de la imagen o extensión del archivo. */
+#mw-adjuntos .mw-adj-vista {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--mwad-radio-control);
+  background: var(--mwad-acento-tenue);
+  color: var(--mwad-acento);
+  overflow: hidden;
+}
+
+#mw-adjuntos .mw-adj-miniatura {
+  background: var(--mwad-hoja-3);
+}
+
+#mw-adjuntos .mw-adj-miniatura img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#mw-adjuntos .mw-adj-ext {
+  max-width: 36px;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+#mw-adjuntos .mw-adj-sin-ext::before,
+#mw-adjuntos .mw-adj-aviso::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask: var(--mwad-i-fichero) center / 20px no-repeat;
+  mask: var(--mwad-i-fichero) center / 20px no-repeat;
+}
+
+#mw-adjuntos .mw-adj-aviso {
+  background: var(--mwad-fuera-tenue);
+  color: var(--mwad-fuera);
+}
+
+#mw-adjuntos .mw-adj-aviso::before {
+  -webkit-mask-image: var(--mwad-i-alerta);
+  mask-image: var(--mwad-i-alerta);
+}
+
+/* Nombre y datos. «a.filename» (adjunto ya subido) abre la vista previa. */
+#mw-adjuntos li > a.filename,
+#mw-adjuntos .mw-adj-texto {
+  display: flex;
+  max-width: none;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--mwad-radio-control);
+  color: inherit;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+#mw-adjuntos .attachment-name {
+  display: block;
+  overflow: hidden;
+  color: var(--mwad-tinta);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#mw-adjuntos .mw-adj-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+  color: var(--mwad-tinta-3);
+  font-size: 12.5px;
+}
+
+#mw-adjuntos .mw-adj-meta .attachment-size {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+#mw-adjuntos .mw-adj-entexto {
+  display: none;
+  color: var(--mwad-acento);
+  font-weight: 500;
+}
+
+#mw-adjuntos li.mw-adj-en-texto .mw-adj-entexto {
+  display: inline;
+}
+
+#mw-adjuntos li.mw-adj-en-texto .mw-adj-entexto::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--mwad-tinta-3);
+  font-weight: 400;
+}
+
+/* Botones de la ficha: menú de Elastic, «Quitar», «Cancelar», «Reintentar». */
+#mw-adjuntos li > a.dropdown,
+#mw-adjuntos li > a.delete,
+#mw-adjuntos li > a.cancelupload,
+#mw-adjuntos .mw-adj-accion {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mwad-radio-control);
+  background: transparent;
+  color: var(--mwad-tinta-3);
+  font-size: 0;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+#mw-adjuntos li > a.dropdown:hover,
+#mw-adjuntos li > a.delete:hover,
+#mw-adjuntos li > a.cancelupload:hover,
+#mw-adjuntos .mw-adj-accion:hover {
+  background: var(--mwad-hoja-3);
+  color: var(--mwad-tinta);
+}
+
+#mw-adjuntos li > a.dropdown::before,
+#mw-adjuntos li > a.delete::before,
+#mw-adjuntos li > a.cancelupload::before,
+#mw-adjuntos .mw-adj-accion::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  background: currentColor;
+  -webkit-mask: var(--mwad-i-cerrar) center / 18px no-repeat;
+  mask: var(--mwad-i-cerrar) center / 18px no-repeat;
+}
+
+#mw-adjuntos li > a.dropdown::before {
+  -webkit-mask-image: var(--mwad-i-mas);
+  mask-image: var(--mwad-i-mas);
+}
+
+#mw-adjuntos .mw-adj-reintentar::before {
+  -webkit-mask-image: var(--mwad-i-reintentar);
+  mask-image: var(--mwad-i-reintentar);
+}
+
+#mw-adjuntos li > a .inner,
+#mw-adjuntos .mw-adj-accion-texto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+#mw-adjuntos li a:focus-visible,
+#mw-adjuntos .mw-adj-accion:focus-visible {
+  outline: 2px solid var(--mwad-acento);
+  outline-offset: -2px;
+}
+
+/* Subiendo: barra de progreso en el borde inferior. */
+#mw-adjuntos .mw-adj-barra {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--mwad-hoja-3);
+}
+
+#mw-adjuntos .mw-adj-barra > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--mwad-acento);
+  transition: width 0.2s ease;
+}
+
+#mw-adjuntos .mw-adj-subiendo .mw-adj-vista img {
+  opacity: 0.6;
+}
+
+/* Subidas de Roundcube (el diálogo de imágenes del editor, una vCard). */
+#mw-adjuntos li.mw-adj-roundcube .uploading {
+  flex: 1 1 auto;
+  order: 2;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mwad-tinta-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#mw-adjuntos li.mw-adj-roundcube > a.cancelupload {
+  order: 3;
+}
+
+#mw-adjuntos li.mw-adj-roundcube > img.uploading {
+  display: none;
+}
+
+/* Error: el motivo, en palabras, y qué hacer. */
+/* Un error ocupa la fila entera: el motivo se lee de un vistazo. */
+#mw-adjuntos .attachmentslist > li.mw-adj-error {
+  grid-column: 1 / -1;
+  border-color: var(--mwad-fuera);
+  border-color: color-mix(in srgb, var(--mwad-fuera) 45%, transparent);
+  background: var(--mwad-hoja);
+}
+
+#mw-adjuntos li.mw-adj-error .mw-adj-estado {
+  color: var(--mwad-fuera);
+  white-space: normal;
+}
+
+/* Pantallas táctiles: botones al tamaño del dedo. */
+html.touch #mw-adjuntos li > a.dropdown,
+html.touch #mw-adjuntos li > a.delete,
+html.touch #mw-adjuntos li > a.cancelupload,
+html.touch #mw-adjuntos .mw-adj-accion {
+  width: 40px;
+  height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mw-adjuntos .attachmentslist > li,
+  #mw-adjuntos .mw-adj-barra > span {
+    transition: none;
+  }
+}
+
+/* ------------------------- Zona para soltar ----------------------------- */
+
+#mw-adj-soltar {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--mwad-velo);
+}
+
+#mw-adj-soltar.mw-adj-visible {
+  display: flex;
+}
+
+#mw-adj-soltar .mw-adj-zonas {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  width: min(560px, 100%);
+  padding: 12px;
+  border-radius: var(--mwad-radio-panel);
+  background: var(--mwad-hoja);
+  box-shadow: var(--mwad-sombra-flotante);
+}
+
+#mw-adj-soltar.mw-adj-con-texto .mw-adj-zonas {
+  grid-template-columns: 1fr 1fr;
+  width: min(760px, 100%);
+}
+
+#mw-adj-soltar .mw-adj-zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 220px;
+  padding: 24px;
+  border: 2px dashed var(--mwad-regla-fuerte);
+  border-radius: var(--mwad-radio-tarjeta);
+  color: var(--mwad-tinta-2);
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-align: center;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+#mw-adj-soltar .mw-adj-zona > * {
+  pointer-events: none;
+}
+
+#mw-adj-soltar .mw-adj-zona strong {
+  color: var(--mwad-tinta);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#mw-adj-soltar .mw-adj-zona-texto {
+  display: none;
+}
+
+#mw-adj-soltar.mw-adj-con-texto .mw-adj-zona-texto {
+  display: flex;
+}
+
+#mw-adj-soltar .mw-adj-zona-icono {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 6px;
+  background: var(--mwad-acento);
+  -webkit-mask: var(--mwad-i-clip) center / 36px no-repeat;
+  mask: var(--mwad-i-clip) center / 36px no-repeat;
+}
+
+#mw-adj-soltar .mw-adj-zona-texto .mw-adj-zona-icono {
+  -webkit-mask-image: var(--mwad-i-imagen);
+  mask-image: var(--mwad-i-imagen);
+}
+
+#mw-adj-soltar .mw-adj-zona.mw-adj-encima {
+  border-color: var(--mwad-acento);
+  background: var(--mwad-acento-tenue);
+}
+
+@media (max-width: 600px) {
+  #mw-adj-soltar.mw-adj-con-texto .mw-adj-zonas {
+    grid-template-columns: 1fr;
+  }
+
+  #mw-adj-soltar .mw-adj-zona {
+    min-height: 160px;
+  }
+}

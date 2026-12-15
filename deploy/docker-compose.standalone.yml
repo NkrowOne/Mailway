@@ -217,7 +217,7 @@ services:
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_sesion,mailway_theme
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_sesion,mailway_adjuntos,mailway_theme
       ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
       ROUNDCUBEMAIL_DES_KEY: ${ROUNDCUBE_DES_KEY:?Define ROUNDCUBE_DES_KEY (24 caracteres) en deploy/.env}
       MAILWAY_BRAND: ${MAILWAY_BRAND:-Webmail}
@@ -245,6 +245,9 @@ services:
       # Cada webmail de marca, solo para los buzones de su cliente. Va justo
       # detrás de mailway_llave en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
       - ./roundcube/mailway_acceso:/var/www/html/plugins/mailway_acceso:ro
+      # Adjuntar archivos e imágenes al redactar: botón en todas las pantallas,
+      # arrastrar, pegar y fichas encima del texto (ver roundcube/README.md).
+      - ./roundcube/mailway_adjuntos:/var/www/html/plugins/mailway_adjuntos:ro
       # Diagnóstico de instalar.sh --comprobar y --probar-acceso (fuera de la
       # raíz web y de /var/roundcube/config).
       - ./roundcube/diagnostico:/opt/mailway:ro

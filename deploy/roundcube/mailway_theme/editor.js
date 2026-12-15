@@ -11,6 +11,10 @@
  * que Elastic pone y quita en todos los marcos al cambiar de modo, así que
  * el editor también cambia en vivo. Al crearlo, la clase mw-oscuro del
  * <body> cubre el arranque hasta que el editor termina de cargar.
+ *
+ * Idioma: Roundcube busca el del editor como es_ES o es, y la imagen solo trae
+ * el español de TinyMCE como es_419, así que la barra («Paragraph», «Bold»)
+ * salía en inglés. Con la interfaz en español se usa ese.
  */
 (function () {
     if (!window.rcmail || !rcmail.addEventListener) {
@@ -26,6 +30,9 @@
     }
 
     rcmail.addEventListener('editor-init', function (o) {
+        if (o.config.language === 'en' && /^es(_|$)/.test(String(rcmail.env.locale || ''))) {
+            o.config.language = 'es_419';
+        }
         o.config.content_style = (o.config.content_style ? o.config.content_style + ' ' : '') + OSCURO;
         if (oscuro()) {
             o.config.body_class = ((o.config.body_class || '') + ' mw-oscuro').trim();

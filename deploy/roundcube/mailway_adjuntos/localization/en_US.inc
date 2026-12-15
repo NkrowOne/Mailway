@@ -1,0 +1,36 @@
+<?php
+
+$labels = [];
+$labels['adjuntar'] = 'Attach';
+$labels['adjuntar_archivos'] = 'Attach files';
+$labels['adjuntos'] = 'Attachments';
+$labels['insertar_imagen'] = 'Insert image';
+$labels['desde_ordenador'] = 'From your computer';
+$labels['desde_web'] = 'From a web address';
+$labels['soltar'] = 'Drop files here';
+$labels['soltar_detalle'] = 'They are attached to the message. Up to $limite per file.';
+$labels['soltar_texto'] = 'Insert in the text';
+$labels['soltar_texto_detalle'] = 'PNG, JPEG, GIF or WebP images. Anything else is attached.';
+$labels['subiendo'] = 'Uploading…';
+$labels['subiendo_pct'] = 'Uploading… $pct%';
+$labels['subiendo_nombre'] = 'Uploading $nombre';
+$labels['en_texto'] = 'In the text';
+$labels['quitar'] = 'Remove';
+$labels['quitar_nombre'] = 'Remove $nombre';
+$labels['cancelar'] = 'Cancel';
+$labels['cancelar_nombre'] = 'Cancel uploading $nombre';
+$labels['reintentar'] = 'Retry';
+$labels['reintentar_nombre'] = 'Upload $nombre again';
+$labels['imagen'] = 'image';
+$labels['error_tamano'] = 'The file is larger than the $limite limit.';
+$labels['error_total'] = 'The attachments of a message cannot exceed $limite in total.';
+$labels['error_vacio'] = 'The file is empty.';
+$labels['error_carpeta'] = 'A folder cannot be attached. Compress it or choose its files.';
+$labels['error_red'] = 'The file could not be uploaded. Check your connection.';
+$labels['error_servidor'] = 'The file could not be attached.';
+$labels['error_nombre'] = '$nombre: $motivo';
+$labels['cancelada'] = 'The upload of $nombre was cancelled.';
+$labels['resto_adjuntado'] = 'Anything that is not a PNG, JPEG, GIF or WebP image has been attached to the message.';
+$labels['aviso_adjuntado'] = '$nombre has been attached.';
+$labels['aviso_insertada'] = '$nombre has been inserted in the text.';
+$labels['aviso_quitado'] = '$nombre has been removed.';

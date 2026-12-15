@@ -1,7 +1,8 @@
 # Roundcube en Mailway
 
-Seis complementos propios (`mailway_theme`, `mailway_perfil`,
-`mailway_sesion`, `mailway_cuentas`, `mailway_llave` y `mailway_acceso`), la
+Siete complementos propios (`mailway_theme`, `mailway_perfil`,
+`mailway_sesion`, `mailway_cuentas`, `mailway_llave`, `mailway_acceso` y
+`mailway_adjuntos`), la
 configuración (`mailway.php`), el diagnóstico que usa el instalador y el
 exportador del traspaso a Bulwark (`traspaso/`).
 
@@ -68,7 +69,8 @@ Ficheros:
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
-  del mensaje).
+  del mensaje) y su barra sale en español: Roundcube busca el idioma de
+  TinyMCE como `es_ES` o `es` y la imagen solo trae `es_419`.
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
 - `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
   que se muestra una vez a cada buzón (solo se cargan cuando toca).
@@ -161,6 +163,49 @@ acceso normal fallido sigue igual. No depende del panel. En una sesión iniciada
 llave de acceso, el aviso de la pantalla de acceso lo pone `mailway_llave`
 (ver más abajo).
 
+## Adjuntar archivos e imágenes (`mailway_adjuntos`)
+
+Complemento funcional de la redacción con Elastic, aparte de la capa visual.
+Usa la subida de Roundcube (la acción `upload` y su lista de adjuntos) y el
+manejador de subidas de TinyMCE, así que los borradores, el envío y las
+imágenes en el texto (convertidas en `cid:` al guardar o enviar) siguen el
+camino de siempre.
+
+- **Botón «Adjuntar»** en la barra de la redacción, también en el móvil: un
+  clic abre el selector de archivos, con varios a la vez.
+- **Arrastrar**: al pasar archivos por la ventana aparece «Suelta los
+  archivos aquí», con el límite por archivo. Con el editor HTML hay una
+  segunda zona, «Insertar en el texto», para las imágenes PNG, JPEG, GIF o
+  WebP; el resto se adjunta.
+- **Pegar**: una imagen pegada en el editor HTML va al texto (y aparece como
+  ficha «En el texto»); en texto sin formato, y cualquier otro archivo, se
+  adjunta. Las imágenes pegadas se llaman «imagen-1.png», «imagen-2.png»…
+- **«Insertar imagen»** en la barra del editor: «Desde tu ordenador» abre el
+  selector sin pasar por el diálogo de la dirección; «Desde una dirección
+  web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
+  ancho.
+- **Fichas** encima del texto, en la región «Adjuntos»: miniatura, nombre,
+  tamaño, progreso de la subida, «Cancelar» y «Quitar». Quitar la ficha de
+  una imagen del texto la quita también del texto. Mientras algo se sube, el
+  mensaje no se puede enviar.
+- **Errores en la propia ficha**, con «Reintentar» y «Quitar»: «El archivo
+  supera el límite de 25 MB.», «Los adjuntos de un mensaje no pueden superar
+  25 MB en total.», «No se ha podido subir el archivo. Comprueba la
+  conexión.», archivo vacío y carpeta.
+
+Los avisos se leen con lector de pantalla y todo funciona con el teclado
+(las fichas van entre el asunto y el texto). El límite por archivo es el
+menor entre la subida de PHP (`ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE`, 25 MB) y
+`max_message_size` de `mailway.php` dividido entre 1,33 (la codificación de
+los adjuntos): con 34 MB, 25 MB, como Gmail. El total de un mensaje sigue la
+misma regla. No depende del panel y no se carga fuera de la redacción.
+Prueba: `pruebas/mailway_adjuntos.php`:
+
+```sh
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_adjuntos.php
+```
+
 ## Configuración y diagnóstico
 
 `mailway.php` es la configuración de Mailway para Roundcube (servidores,
@@ -200,8 +245,8 @@ valida esta capa PHP/CSS y la prueba requiere una instancia de Roundcube.
 Para volver al aspecto original, retira `mailway_theme` de la variable de
 complementos y recrea solo el servicio; para dejar de usar el nombre y la
 foto del panel, retira `mailway_perfil` (las identidades conservan el nombre
-que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave` y
-`mailway_acceso` se retiran igual (sin `mailway_acceso`, cualquier buzón vuelve
+que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave`,
+`mailway_acceso` y `mailway_adjuntos` se retiran igual (sin `mailway_acceso`, cualquier buzón vuelve
 a poder acceder por el webmail de marca de otro cliente). No hay cambios de
 esquema ni de datos.
 
