@@ -1013,41 +1013,16 @@ export function webmailsDelCliente(clientId: string): ClientDomain[] {
 }
 
 /**
- * Nombre del webmail automático de un dominio: mail.<dominio>, la dirección
- * que se espera para el correo de una empresa. Con el proxy de Cloudflare
- * solo lleva la web: los programas de correo siguen con el nombre del
- * servidor de Ajustes (connection.ts), así que ninguno conecta por él con un
- * certificado que no lo cubre.
- */
-export function nombreWebmailAutomatico(dominio: string): string {
-  return `mail.${dominio}`;
-}
-
-/**
- * El nombre que usaba el webmail automático hasta la 1.7. Los dominios que lo
- * tienen lo conservan y no reciben otro (ni si alguien lo descartó).
- */
-function nombreWebmailAutomaticoAnterior(dominio: string): string {
-  return `webmail.${dominio}`;
-}
-
-/**
  * Webmail de marca de cada dominio de correo, sin que nadie lo pida: en
- * cuanto un dominio tiene la propiedad comprobada, mail.<dominio> se da de
+ * cuanto un dominio tiene la propiedad comprobada, webmail.<dominio> se da de
  * alta como webmail de marca blanca de su cliente y su registro se crea en
  * Cloudflare, con proxy. Así funciona para todos los clientes y dominios que
  * se vayan añadiendo, y el vigilante lo repasa cada hora para los que ya
  * existían. Barandillas:
  * - solo si el nombre está libre en Cloudflare (aunque responda un comodín)
- *   o ya apunta aquí: un mail.<dominio> que el cliente usa para otra cosa
- *   (el servidor de correo de su proveedor anterior, por ejemplo) no se
- *   toca; sin Cloudflare, solo si su DNS ya apunta a este servidor;
- * - un dominio que ya tiene el webmail automático de antes (webmail.<dominio>)
- *   no recibe otro;
- * - no vuelve a crear un nombre que alguien eliminó (webmail_descartados),
- *   ni el de ahora ni el de antes;
- * - el nombre del propio servidor de correo nunca (assertHostnameAllowed):
- *   el dominio del operador también puede ser el de un cliente;
+ *   o ya apunta aquí: un webmail.<dominio> que el cliente usa para otra cosa
+ *   no se toca; sin Cloudflare, solo si su DNS ya apunta a este servidor;
+ * - no vuelve a crear un nombre que alguien eliminó (webmail_descartados);
  * - respeta el máximo de dominios propios por cliente y los nombres
  *   reservados (assertHostnameAllowed);
  * - las cuentas de Cloudflare son las que usaría el cliente, más la
@@ -1060,17 +1035,14 @@ export async function asegurarWebmailDeDominio(domainId: string): Promise<Client
     .prepare('SELECT client_id, domain, owner_verified_at FROM domains WHERE id = ?')
     .get(domainId) as { client_id: string; domain: string; owner_verified_at: number | null } | undefined;
   if (!dominio || dominio.owner_verified_at === null) return null;
-  const hostname = nombreWebmailAutomatico(dominio.domain);
+  const hostname = `webmail.${dominio.domain}`;
   if (!HOSTNAME_RE.test(hostname)) return null;
-  const anterior = nombreWebmailAutomaticoAnterior(dominio.domain);
   const clientId = dominio.client_id;
   if (!webmailAutomaticoCliente(clientId)) return null;
 
   return withLock(clientLockKey(clientId), async () => {
-    if (db.prepare('SELECT 1 FROM client_domains WHERE hostname IN (?, ?)').get(hostname, anterior)) return null;
-    if (db.prepare('SELECT 1 FROM webmail_descartados WHERE hostname IN (?, ?)').get(hostname, anterior)) {
-      return null;
-    }
+    if (db.prepare('SELECT 1 FROM client_domains WHERE hostname = ?').get(hostname)) return null;
+    if (db.prepare('SELECT 1 FROM webmail_descartados WHERE hostname = ?').get(hostname)) return null;
     const { c } = db.prepare('SELECT COUNT(*) AS c FROM client_domains WHERE client_id = ?').get(clientId) as {
       c: number;
     };
