@@ -743,8 +743,17 @@ fijar_en_env() {
 }
 
 # Estado de salud (o de ejecución, si no tiene healthcheck) de un contenedor.
+# Estado de un contenedor (healthy, running, exited…) o «ausente» si no existe.
+# Por un objeto que no encuentra, Docker escribe una línea vacía además del
+# error: «ausente» va por el código de salida y nunca detrás de esa salida (con
+# «… || printf ausente» quedaba «\nausente», que nadie reconocía, y la
+# comprobación revisaba un extractor que no existe y fallaba).
 estado_contenedor() {
-  docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$1" 2>/dev/null || printf 'ausente'
+  local estado
+  estado=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$1" 2>/dev/null) ||
+    estado=""
+  estado=${estado//[[:space:]]/}
+  printf '%s' "${estado:-ausente}"
 }
 
 esperar_sano() {
@@ -3924,7 +3933,12 @@ override_de_mailway() {
 }
 
 # Parámetros con los que corre ahora el Traefik de Skyway (JSON).
-argumentos_traefik() { docker inspect -f '{{json .Config.Cmd}}' skyway-traefik 2>/dev/null || printf '[]'; }
+# Sin el contenedor, «[]» (y no la línea vacía que Docker escribe por él).
+argumentos_traefik() {
+  local argumentos
+  argumentos=$(docker inspect -f '{{json .Config.Cmd}}' skyway-traefik 2>/dev/null) || argumentos=""
+  printf '%s' "${argumentos:-[]}"
+}
 
 recrear_traefik() {
   local salida

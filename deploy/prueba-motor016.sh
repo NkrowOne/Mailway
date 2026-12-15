@@ -121,10 +121,18 @@ case "$linea" in
   "inspect --type container -f {{.State.Running}} "*)
     if marcha "${linea##* }"; then echo true; else echo false; fi
     ;;
+  # Como Docker de verdad: por un contenedor que no existe escribe una línea
+  # vacía (además del error) y sale con 1.
   "inspect -f {{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}} "*)
-    if marcha "${linea##* }"; then echo healthy; elif grep -qx -- "${linea##* }" "$E/parados" 2>/dev/null; then echo exited; else exit 1; fi
+    if marcha "${linea##* }"; then echo healthy; elif grep -qx -- "${linea##* }" "$E/parados" 2>/dev/null; then echo exited; else
+      echo
+      echo "Error response from daemon: No such object: ${linea##* }" >&2
+      exit 1
+    fi
     ;;
   "image inspect "* | "pull -q "*) exit 0 ;;
+  # El entorno del panel (--estado-bulwark mira si recibe Bulwark): sin él.
+  "inspect --type container -f {{range .Config.Env}}{{println .}}{{end}} skyway-mailway-panel") exit 0 ;;
   "exec "*" test -f server/dist/tools/motor.js") [ -f "$E/herramienta" ] ;;
   "exec mailway-mail test -f /etc/stalwart/config.json") [ -f "$E/config016" ] ;;
   "exec "*" bash -c exec 3<>/dev/tcp/127.0.0.1/"*)
@@ -148,7 +156,9 @@ case "$linea" in
     printf '%s\n' "$respuesta"
     [[ $respuesta == *'"ok":true'* ]]
     ;;
-  "exec mailway-certs-dumper python /app/extractor.py estado") exit 0 ;;
+  "exec mailway-certs-dumper python /app/extractor.py estado")
+    marcha mailway-certs-dumper || { echo "Error response from daemon: No such container: mailway-certs-dumper" >&2 && exit 1; }
+    ;;
   # Lo que mira --comprobar desde el webmail: su diagnóstico (certificado y
   # conexión con el motor) y el panel por dentro (/api/health), que responde
   # si está en marcha (con $E/panel-cae-con-016, solo mientras el motor sea
@@ -164,7 +174,7 @@ case "$linea" in
   # Parámetros del Traefik de Skyway: los de la 0.34 (lee las rutas de Mailway)
   # o los de $E/traefik.
   "inspect -f {{json .Config.Cmd}} skyway-traefik")
-    marcha skyway-traefik || exit 1
+    marcha skyway-traefik || { echo && exit 1; }
     cat "$E/traefik" 2>/dev/null || echo '["--providers.http.endpoint=http://skyway:4000/api/traefik/mailway"]'
     ;;
   "run -i --rm --network mailway-internal curlimages/curl:"*)
@@ -173,7 +183,11 @@ case "$linea" in
     case "$linea" in
       *"/api/queue/messages"*) cat "$E/rest/cola" 2>/dev/null || echo '{"data":{"total":0,"items":[]}}' ;;
       # Los ajustes de la 0.15 que mira --comprobar (tras --revertir-motor).
-      *"/api/settings/keys"*) echo '{"data":{"server.hostname":"mail.ejemplo.test","server.allowed-ip.10.203.53.0/24":"","certificate.mailway.cert":"x"}}' ;;
+      # (o los de $E/rest/ajustes).
+      *"/api/settings/keys"*)
+        cat "$E/rest/ajustes" 2>/dev/null ||
+          echo '{"data":{"server.hostname":"mail.ejemplo.test","server.allowed-ip.10.203.53.0/24":"","certificate.mailway.cert":"x"}}'
+        ;;
       *"/jmap")
         metodo=$(printf '%s' "$entrada" | sed -n 's/^data = .*\[\[\\"x:\([A-Za-z]*\)\/\([a-z]*\)\\".*/\1-\2/p' | head -n 1)
         respuesta=$(responder "$E/jmap/$metodo" "jmap $metodo") || respuesta=$'500\n'
@@ -1257,6 +1271,53 @@ comprobar "retira sus contenedores antes de levantar el resto" en_orden "$REGIST
   "--profile bulwark rm -s -f mailway-bulwark mailway-bulwark-gw" "docker compose[stalwart-0.15] --env-file"
 comprobar "lo explica" contiene "$SALIDA" "Bulwark necesita Stalwart 0.16: queda desactivado"
 comprobar "sin borrar ningún volumen" sin_borrar_volumenes
+
+# ------------------------------------------------------------- comprobar --
+
+# Como un servidor de antes de la 0.16 cuyo motor emite su certificado con su
+# propio ACME: el extractor no existe (la actualización lo retira). Docker
+# escribe una línea vacía por un contenedor que no existe, y la comprobación
+# lo tomaba por presente: revisaba el extractor, fallaba y, con ella, la
+# comprobación previa de la actualización automática (que nunca se aplicaba).
+preparar_015_acme() {
+  reiniciar_estado "stalwartlabs/stalwart:v0.15.5" mailway-mail-data skyway_traefik-letsencrypt
+  marcha mailway-mail mailway-mail-gw mailway-webmail skyway-mailway-panel skyway-traefik
+  escribir_env_prueba "MAILWAY_MOTOR='stalwart-0.15'"
+  echo '{"data":{"server.hostname":"mail.ejemplo.test","server.allowed-ip.10.203.53.0/24":"","acme.mailway.directory":"https://acme-v02.api.letsencrypt.org/directory"}}' >"$E/rest/ajustes"
+  FAKE_DNS=0
+  FAKE_PTR=mail.ejemplo.test
+  FAKE_P25=1
+}
+
+echo "# --comprobar con la 0.15 y su propio ACME, sin el extractor: todo correcto"
+preparar_015_acme
+ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "el certificado, del ACME del motor" contiene "$SALIDA" "Let's Encrypt emitido por el propio motor (ACME)"
+comprobar "dice que el extractor no está y no hace falta" contiene "$SALIDA" "Extractor del certificado (perfil tls): no está en marcha"
+comprobar "no revisa un extractor que no existe" no_contiene "$REGISTRO" "docker exec mailway-certs-dumper"
+comprobar "ni muestra errores de Docker" no_contiene "$SALIDA" "Error response from daemon"
+comprobar "todo correcto" contiene "$SALIDA" "Todo correcto. Quedan fuera"
+
+echo "# --comprobar con un contenedor que no existe: «no existe», no un estado vacío"
+preparar_015_acme
+quitar_marcha() { grep -vx -- "$1" "$E/en_marcha" >"$E/en_marcha.n" || true; mv "$E/en_marcha.n" "$E/en_marcha"; }
+quitar_marcha mailway-mail-gw
+ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
+comprobar "una incidencia" igual "$CODIGO" 1
+comprobar "dice que no existe" contiene "$SALIDA" "mailway-mail-gw: no existe."
+
+echo "# --comprobar sin el Traefik de Skyway: lo dice"
+preparar_015_acme
+quitar_marcha skyway-traefik
+ejecutar como_orden eval 'preparar_diagnostico && comprobar_instalacion'
+comprobar "termina con incidencias" igual "$CODIGO" 1
+comprobar "dice que no existe" contiene "$SALIDA" "No existe el Traefik de Skyway (skyway-traefik)"
+
+echo "# --estado-bulwark desactivado y sin sus contenedores: ningún aviso de contenedores"
+preparar_015_acme
+ejecutar como_orden eval 'preparar_diagnostico && estado_bulwark'
+comprobar "sin avisos de contenedores que no existen" no_contiene "$SALIDA" "con Bulwark desactivado"
 
 echo "# Ningún doble ha recibido una llamada que no esperaba"
 comprobar "ninguna llamada sin simular" igual "$(cat "$IMPREVISTOS")" ""
