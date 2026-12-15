@@ -22,8 +22,17 @@
 #   - la cabecera Forwarded que Traefik deja pasar hasta el motor y el
 #     middleware que la retira;
 #   - CORS del motor para el origen del webmail;
-#   - con Playwright, un Chromium real (prueba-navegador.cjs) y, con
-#     MWB_PESTANA_SEGUNDOS, la pestaña abierta tras cambiar la contraseña.
+#   - cada webmail solo para su cliente (mailway.js, con un doble del panel):
+#     un buzón de otro cliente con la contraseña buena no accede y recibe el
+#     motivo (X-Mailway-Acceso); con la mala, la respuesta de siempre; si el
+#     panel no responde, se deja pasar;
+#   - la bienvenida del correo web nuevo: la cookie firmada de la identidad
+#     (atada al nombre, sin aceptar alteraciones), /_mailway/bienvenida (con
+#     y sin cookie, la vista desde otro sitio y desde el propio), el script
+#     servido y añadido a las páginas, y la CSP que lo admite;
+#   - con Playwright, un Chromium real (prueba-navegador.cjs: también la
+#     bienvenida y el aviso de acceso denegado) y, con MWB_PESTANA_SEGUNDOS,
+#     la pestaña abierta tras cambiar la contraseña.
 #
 #   bash deploy/bulwark/prueba.sh              # código 1 si alguna comprobación falla
 #   bash deploy/bulwark/prueba.sh --conservar  # deja la pila en marcha para mirarla
@@ -65,6 +74,7 @@ SUBRED_CF=${MWB_SUBRED_CF:-131.0.75.240/29}
 PUERTO_MOTOR=${MWB_PUERTO_MOTOR:-22080}
 PUERTO_BULWARK=${MWB_PUERTO_BULWARK:-22030}
 PUERTO_TRAEFIK=${MWB_PUERTO_TRAEFIK:-22443}
+PUERTO_PANEL=${MWB_PUERTO_PANEL:-22041}
 
 # Primeros tres octetos de cada /24 y de la /29 de Cloudflare.
 pre() { local s=${1%/*}; echo "${s%.*}"; }
@@ -84,7 +94,7 @@ IP_TRAEFIK_CALLE=$C.5
 IP_TRAEFIK_CF=$CF_PRE.$((CF_ULTIMO + 2))
 IP_CF_1=$CF_PRE.$((CF_ULTIMO + 3))
 
-CONTENEDORES=(mwb-stalwart mwb-bulwark mwb-pasarela mwb-pasarela-eco mwb-eco mwb-traefik)
+CONTENEDORES=(mwb-stalwart mwb-bulwark mwb-pasarela mwb-pasarela-eco mwb-eco mwb-panel mwb-traefik)
 REDES=(mwb-interna mwb-borde mwb-eco mwb-calle mwb-cf)
 VOLUMENES=(mwb-bulwark-ajustes mwb-bulwark-admin mwb-bulwark-estado mwb-stalwart-datos mwb-stalwart-etc)
 
@@ -365,15 +375,114 @@ docker run -d --name mwb-bulwark --label "$ETIQUETA" \
 docker network connect --alias mailway-bulwark mwb-borde mwb-bulwark
 esperar 'Bulwark' curl -fsS "http://127.0.0.1:$PUERTO_BULWARK/api/health"
 
-# Pasarela de producción (delante de Bulwark) y otra igual delante de un eco
-# que devuelve las cabeceras recibidas: así se ve exactamente lo que le llega.
+# Doble del panel: lo que la pasarela (mailway.js) le pregunta, con las mismas
+# rutas, el mismo secreto (X-Mailway-Token) y las mismas respuestas que
+# server/src/modules/webmailacceso.ts. Cada webmail.<dominio> es de un
+# cliente: solo acceden las direcciones de ese dominio; cualquier otro nombre
+# es la dirección general, abierta a todos. La bienvenida se muestra una vez
+# a los buzones de MWB_BIENVENIDA, firmada por el servicio («Nubimio») con un
+# PNG de verdad (el navegador lo cambia por uno dibujado con su texto). Por
+# 127.0.0.1:$PUERTO_PANEL, /_ensayo/* deja ver qué le han preguntado, olvidar
+# las vistas y cambiar el logotipo. Corre con el node de la imagen de Bulwark.
+TOKEN_WEBMAIL=$(openssl rand -hex 24)
+mkdir -p "$TMP/panel"
+cat >"$TMP/panel/panel.js" <<'EOF'
+'use strict';
+const http = require('node:http');
+const zlib = require('node:zlib');
+
+const TOKEN = process.env.MWB_TOKEN || '';
+const MOSTRAR = new Set((process.env.MWB_BIENVENIDA || '').split(',').filter(Boolean));
+const vistas = new Set();
+const llamadas = [];
+
+/** PNG de 96×32 de un solo color: el logotipo mientras nadie pone otro. */
+function pngSencillo() {
+  const trozo = (tipo, datos) => {
+    const cabecera = Buffer.alloc(4);
+    cabecera.writeUInt32BE(datos.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(tipo), datos])));
+    return Buffer.concat([cabecera, Buffer.from(tipo), datos, crc]);
+  };
+  const [ancho, alto] = [96, 32];
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(ancho, 0);
+  ihdr.writeUInt32BE(alto, 4);
+  ihdr.set([8, 6], 8);
+  const fila = Buffer.alloc(1 + ancho * 4);
+  for (let x = 0; x < ancho; x++) fila.set([15, 118, 110, 255], 1 + x * 4);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    trozo('IHDR', ihdr),
+    trozo('IDAT', zlib.deflateSync(Buffer.concat(Array(alto).fill(fila)))),
+    trozo('IEND', Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+const logos = { claro: pngSencillo(), oscuro: null };
+
+http.createServer((peticion, respuesta) => {
+  let cuerpo = '';
+  peticion.on('data', (trozo) => { cuerpo += trozo; });
+  peticion.on('end', () => {
+    const responder = (estado, datos) => {
+      respuesta.writeHead(estado, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      respuesta.end(JSON.stringify(datos));
+    };
+    const ruta = peticion.url.split('?')[0];
+    let datos = {};
+    try { datos = cuerpo ? JSON.parse(cuerpo) : {}; } catch { return responder(400, { error: 'JSON', code: 'bad_request' }); }
+    if (ruta === '/_ensayo/estado') return responder(200, { llamadas, vistas: [...vistas] });
+    if (ruta === '/_ensayo/reiniciar') { vistas.clear(); llamadas.length = 0; return responder(200, { ok: true }); }
+    if (ruta === '/_ensayo/logo') { logos.claro = datos.claro || logos.claro; logos.oscuro = datos.oscuro || null; return responder(200, { ok: true }); }
+    if (peticion.method !== 'POST' || peticion.headers['x-mailway-token'] !== TOKEN) {
+      return responder(401, { error: 'El token del webmail no es válido.', code: 'webmail_token_invalid' });
+    }
+    const host = String(datos.host || '').toLowerCase();
+    const usuario = String(datos.user || '').toLowerCase();
+    llamadas.push({ ruta, host, usuario });
+    const dominio = host.startsWith('webmail.') ? host.slice('webmail.'.length) : null;
+    const permitido = !dominio || usuario.endsWith(`@${dominio}`);
+    const clave = `${host} ${usuario}`;
+    if (ruta === '/api/webmail/acceso') return responder(200, { permitido });
+    if (ruta === '/api/webmail/bienvenida') {
+      if (!dominio || !permitido || !MOSTRAR.has(usuario) || vistas.has(clave)) return responder(200, { mostrar: false });
+      return responder(200, {
+        mostrar: true,
+        marca: { nombre: 'Nubimio', logoClaro: logos.claro, logoOscuro: logos.oscuro },
+        funciones: { calendario: true, contactos: true },
+        miBuzonUrl: `https://panel.${dominio}/mi-buzon`,
+      });
+    }
+    if (ruta === '/api/webmail/bienvenida/vista') {
+      const marcada = Boolean(dominio && permitido && !vistas.has(clave));
+      if (marcada) vistas.add(clave);
+      return responder(200, { ok: true, marcada });
+    }
+    return responder(404, { error: 'Ruta no encontrada.', code: 'not_found' });
+  });
+}).listen(4100);
+EOF
+chmod -R a+rX "$TMP/panel"
+docker run -d --name mwb-panel --label "$ETIQUETA" --network mwb-borde --ip "$B.40" -p "127.0.0.1:$PUERTO_PANEL:4100" \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  -e MWB_TOKEN="$TOKEN_WEBMAIL" -e MWB_BIENVENIDA=eva@cliente.test -v "$TMP/panel:/ensayo:ro" \
+  --entrypoint node "$IMAGEN_BULWARK" /ensayo/panel.js >/dev/null || detener 'No arranca el doble del panel.'
+esperar 'el doble del panel' curl -fsS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado"
+
+# Pasarela de producción (delante de Bulwark, con el doble del panel) y otra
+# igual delante de un eco que devuelve las cabeceras recibidas: así se ve
+# exactamente lo que le llega.
 arrancar_pasarela() {
   docker run -d --name "$1" --label "$ETIQUETA" --network "$2" --ip "$3" \
     --user 101:101 --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true \
-    -v "$AQUI/nginx:/etc/nginx/mailway:ro" "$IMAGEN_NGINX" \
+    "${@:4}" -v "$AQUI/nginx:/etc/nginx/mailway:ro" "$IMAGEN_NGINX" \
     nginx -c /etc/nginx/mailway/nginx.conf -g 'daemon off;' >/dev/null
 }
-arrancar_pasarela mwb-pasarela mwb-borde "$B.30" || detener 'No arranca la pasarela.'
+arrancar_pasarela mwb-pasarela mwb-borde "$B.30" \
+  -e MAILWAY_PANEL_INTERNAL_URL=http://mwb-panel:4100 -e MAILWAY_WEBMAIL_TOKEN="$TOKEN_WEBMAIL" ||
+  detener 'No arranca la pasarela.'
 docker run -d --name mwb-eco --label "$ETIQUETA" --network mwb-eco --ip "$E.40" --network-alias mailway-bulwark \
   --entrypoint node "$IMAGEN_BULWARK" \
   -e "require('http').createServer((q,s)=>{s.setHeader('content-type','application/json');s.end(JSON.stringify(q.headers))}).listen(3000)" >/dev/null
@@ -589,6 +698,92 @@ comprobar 'con sesión, la política completa trae «Mi buzón» en la barra lat
 comprobar 'el paso a los métodos x: de Stalwart no existe ni con sesión' '404' "$(sed -n 's/^PASO-X //p' <<<"$SALIDA")"
 contiene 'la bandeja de entrada se lee por JMAP desde el origen del webmail' "$(sed -n 's/^BANDEJA //p' <<<"$SALIDA")" "$ASUNTO"
 
+# ------------------------------------------ Acceso por cliente y bienvenida --
+
+seccion 'Cada webmail para su cliente y bienvenida (mailway.js y doble del panel)'
+# eva es de cliente.test: accede en webmail.cliente.test, no en
+# webmail.otro.test. Siempre con su contraseña buena (sin fallos: el
+# navegador la usa después); la mala, con un buzón que no existe y desde otra IP.
+SALIDA=$(cliente mwb-calle "$C.90" -e "CLAVE=$CLAVE_EVA" <<'EOF'
+verifica() { # verifica <webmail> <buzón> <contraseña> <prefijo>
+  curl -sS -D "/tmp/$4.cab" -o "/tmp/$4.cuerpo" -c "/tmp/$4.galletas" --cacert /ca.pem -H "Origin: https://$1" \
+    -H 'content-type: application/json' "https://$1/api/auth/verify" \
+    -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"$2\",\"password\":\"$3\"}"
+  echo "$4 $(cat "/tmp/$4.cuerpo")"
+  echo "$4-ACCESO $(tr -d '\r' <"/tmp/$4.cab" | sed -n 's/^x-mailway-acceso: //Ip')"
+  echo "$4-GALLETA $(tr -d '\r' <"/tmp/$4.cab" | grep -i '^set-cookie: mw_bienvenida=' | sed 's/^[^=]*=[^;]*//')"
+}
+verifica webmail.cliente.test eva@cliente.test "$CLAVE" PROPIO
+verifica webmail.otro.test eva@cliente.test "$CLAVE" OTRO
+B=https://webmail.cliente.test/_mailway/bienvenida
+echo "SIN-GALLETA $(curl -sS --cacert /ca.pem $B)"
+echo "CON-GALLETA $(curl -sS -D /tmp/b.cab -b /tmp/PROPIO.galletas --cacert /ca.pem $B)"
+echo "CACHE $(tr -d '\r' </tmp/b.cab | sed -n 's/^cache-control: //Ip')"
+GALLETA=$(awk '$6 == "mw_bienvenida" {print $7}' /tmp/PROPIO.galletas)
+echo "EN-OTRO-NOMBRE $(curl -sS --cacert /ca.pem -H "Cookie: mw_bienvenida=$GALLETA" https://webmail.otro.test/_mailway/bienvenida)"
+ALTERADA="$(printf 'ana@cliente.test' | base64 | tr '+/' '-_' | tr -d '=').${GALLETA#*.}"
+echo "ALTERADA $(curl -sS --cacert /ca.pem -H "Cookie: mw_bienvenida=$ALTERADA" $B)"
+echo "VISTA-AJENA $(curl -sS -o /dev/null -w '%{http_code}' -X POST -b /tmp/PROPIO.galletas -H 'Origin: https://atacante.test' --cacert /ca.pem $B)"
+echo "VISTA $(curl -sS -o /dev/null -w '%{http_code}' -X POST -b /tmp/PROPIO.galletas -H 'Origin: https://webmail.cliente.test' --cacert /ca.pem $B)"
+echo "DESPUES $(curl -sS -b /tmp/PROPIO.galletas --cacert /ca.pem $B)"
+echo "SCRIPT $(curl -sS -o /tmp/b.js -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/_mailway/bienvenida.js) $(wc -c </tmp/b.js)"
+echo "OTRA $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/_mailway/otra)"
+# Una página de verdad, como la pide el navegador (comprimida por la pasarela).
+curl -sS -D /tmp/p.cab -o /tmp/p.html --compressed --cacert /ca.pem -H 'Sec-Fetch-Dest: document' -H 'Accept-Language: es' \
+  https://webmail.cliente.test/es/login
+echo "PAGINA $(grep -o '<script src="/_mailway/bienvenida.js" defer></script></head>' /tmp/p.html | wc -l) $(tr -d '\r' </tmp/p.cab | sed -n 's/^content-encoding: //Ip')"
+echo "CSP $(tr -d '\r' </tmp/p.cab | sed -n 's/^content-security-policy: .*\(script-src [^;]*\).*/\1/Ip')"
+EOF
+)
+comprobar 'en su webmail, la contraseña buena accede' 'PROPIO {"result":"ok"}' "$(grep '^PROPIO ' <<<"$SALIDA")"
+GALLETA=$(sed -n 's/^PROPIO-GALLETA //p' <<<"$SALIDA")
+comprobar 'y la pasarela pone la cookie de la bienvenida (solo /_mailway/, Secure, HttpOnly, Strict)' \
+  '; Path=/_mailway/; Max-Age=2592000; Secure; HttpOnly; SameSite=Strict' "$GALLETA"
+comprobar 'en el webmail de otro cliente, con la contraseña buena, no accede' 'OTRO {"result":"unauthorized"}' "$(grep '^OTRO ' <<<"$SALIDA")"
+comprobar 'y se le dice el motivo (X-Mailway-Acceso)' 'OTRO-ACCESO otro-cliente' "$(grep '^OTRO-ACCESO' <<<"$SALIDA")"
+comprobar 'sin cookie de la bienvenida para quien no accede' 'OTRO-GALLETA ' "$(grep '^OTRO-GALLETA' <<<"$SALIDA")"
+comprobar 'sin cookie, la bienvenida no se muestra' 'SIN-GALLETA {"mostrar":false}' "$(grep '^SIN-GALLETA' <<<"$SALIDA")"
+comprobar 'con la cookie, la bienvenida del servicio con su logotipo (PNG) y las funciones' \
+  'true Nubimio data:image/png;base64, null true true https://panel.cliente.test/mi-buzon' \
+  "$(sed -n 's/^CON-GALLETA //p' <<<"$SALIDA" |
+    jq -r '"\(.mostrar) \(.marca.nombre) \(.marca.logoClaro[0:22]) \(.marca.logoOscuro) \(.funciones.calendario) \(.funciones.contactos) \(.miBuzonUrl)"')"
+comprobar 'la respuesta de la bienvenida no se guarda en caché' 'CACHE no-store' "$(grep '^CACHE' <<<"$SALIDA")"
+comprobar 'la cookie de un webmail no vale en otro' 'EN-OTRO-NOMBRE {"mostrar":false}' "$(grep '^EN-OTRO-NOMBRE' <<<"$SALIDA")"
+comprobar 'una cookie alterada (otro usuario) no vale' 'ALTERADA {"mostrar":false}' "$(grep '^ALTERADA' <<<"$SALIDA")"
+comprobar 'la vista no se puede anotar desde otro sitio' 'VISTA-AJENA 403' "$(grep '^VISTA-AJENA' <<<"$SALIDA")"
+comprobar 'la vista desde el propio webmail: 204' 'VISTA 204' "$(grep '^VISTA ' <<<"$SALIDA")"
+comprobar 'el panel la anota una vez, por su usuario y su webmail' '["webmail.cliente.test eva@cliente.test"]' \
+  "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .vistas)"
+comprobar 'después de verla, no se vuelve a mostrar' 'DESPUES {"mostrar":false}' "$(grep '^DESPUES' <<<"$SALIDA")"
+contiene 'el script de la bienvenida se sirve como JavaScript' "$(grep '^SCRIPT' <<<"$SALIDA")" 'SCRIPT 200 application/javascript; charset=utf-8'
+comprobar 'nada más bajo /_mailway/' 'OTRA 404' "$(grep '^OTRA' <<<"$SALIDA")"
+comprobar 'cada página lleva el script una sola vez, y la pasarela la comprime' 'PAGINA 1 gzip' "$(grep '^PAGINA' <<<"$SALIDA")"
+contiene 'la CSP de Bulwark admite scripts del mismo origen' "$(grep '^CSP' <<<"$SALIDA")" "script-src 'self' 'nonce-"
+no_contiene 'sin strict-dynamic (que anularía self)' "$(grep '^CSP' <<<"$SALIDA")" 'strict-dynamic'
+# La contraseña mala no recibe el motivo: la misma respuesta que siempre.
+SALIDA=$(cliente mwb-calle "$C.91" <<'EOF'
+curl -sS -D /tmp/cab --cacert /ca.pem -H 'Origin: https://webmail.otro.test' -H 'content-type: application/json' \
+  https://webmail.otro.test/api/auth/verify -d '{"serverUrl":"https://mail.mwb.test","username":"nadie@cliente.test","password":"mala"}'
+echo
+echo "ACCESO $(tr -d '\r' </tmp/cab | sed -n 's/^x-mailway-acceso: //Ip')"
+EOF
+)
+comprobar 'con la contraseña mala, en el webmail de otro cliente, la respuesta de siempre y sin motivo' \
+  '{"result":"unauthorized"} ACCESO' "$(tr '\n' ' ' <<<"$SALIDA" | sed 's/ *$//')"
+contiene 'la pasarela anota la denegación (sin contraseña)' "$(docker logs mwb-pasarela 2>&1)" \
+  'acceso de un buzón de otro cliente denegado en webmail.otro.test (POST /api/auth/verify)'
+# Sin panel, el webmail funciona igual: se deja pasar.
+docker stop mwb-panel >/dev/null
+SALIDA=$(cliente mwb-calle "$C.92" -e "CLAVE=$CLAVE_EVA" <<'EOF'
+curl -sS -w ' %{time_total}' --cacert /ca.pem -H 'Origin: https://webmail.otro.test' -H 'content-type: application/json' \
+  https://webmail.otro.test/api/auth/verify -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"eva@cliente.test\",\"password\":\"$CLAVE\"}"
+EOF
+)
+comprobar 'si el panel no responde, se deja pasar (en menos de 5 s)' '{"result":"ok"} sí' \
+  "$(awk '{print $1, ($2 < 5 ? "sí" : "no: " $2 " s")}' <<<"$SALIDA")"
+docker start mwb-panel >/dev/null
+esperar 'el doble del panel (tras pararlo)' curl -fsS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado"
+
 # ---------------------------------------------------------------- CORS --
 
 seccion 'CORS del motor'
@@ -781,8 +976,10 @@ comprobar 'sin traducción a través de terceros (/api/translate)' 'TRADUCIR 404
 comprobar 'estado de versiones sin error con la raíz en solo lectura' 'VERSION 200' "$(grep '^VERSION' <<<"$SALIDA")"
 REGISTRO=$(docker logs mwb-pasarela 2>&1)
 no_contiene 'el registro de la pasarela no guarda la cadena de consulta' "$REGISTRO" 'SECRETO-EN-LA-URL'
-TODO=$(docker logs mwb-pasarela 2>&1; docker logs mwb-bulwark 2>&1; docker logs mwb-stalwart 2>&1)
+TODO=$(docker logs mwb-pasarela 2>&1; docker logs mwb-bulwark 2>&1; docker logs mwb-stalwart 2>&1; docker logs mwb-panel 2>&1)
 no_contiene 'ningún registro contiene la contraseña del buzón' "$TODO" "$CLAVE_ANA"
+no_contiene 'ni la del buzón con el que se prueba el acceso por cliente' "$TODO" "$CLAVE_EVA"
+no_contiene 'ni el secreto del webmail que comparten la pasarela y el panel' "$TODO" "$TOKEN_WEBMAIL"
 no_contiene 'ningún registro contiene la contraseña de administración de Bulwark' "$TODO" "$CLAVE_ADMIN_BULWARK"
 
 # ------------------------------------------------------------- Navegador --
@@ -795,9 +992,10 @@ seccion 'Navegador (Playwright)'
 PLAYWRIGHT=${MWB_PLAYWRIGHT:-playwright}
 if (cd "$RAIZ" && node -e "require.resolve(process.argv[1])" "$PLAYWRIGHT") >/dev/null 2>&1; then
   # Los nombres de prueba nunca deben ir por un proxy de salida.
-  (cd "$RAIZ" && no_proxy="${no_proxy:-}${no_proxy:+,}webmail.cliente.test,mail.mwb.test" \
-    NO_PROXY="${NO_PROXY:-}${NO_PROXY:+,}webmail.cliente.test,mail.mwb.test" \
+  (cd "$RAIZ" && no_proxy="${no_proxy:-}${no_proxy:+,}webmail.cliente.test,webmail.otro.test,mail.mwb.test" \
+    NO_PROXY="${NO_PROXY:-}${NO_PROXY:+,}webmail.cliente.test,webmail.otro.test,mail.mwb.test" \
     MWB_PLAYWRIGHT="$PLAYWRIGHT" MWB_PUERTO_TRAEFIK="$PUERTO_TRAEFIK" MWB_PUERTO_MOTOR="$PUERTO_MOTOR" \
+    MWB_PUERTO_PANEL="$PUERTO_PANEL" \
     MWB_ADMIN_MOTOR="$CLAVE_MOTOR" MWB_BUZON=eva@cliente.test MWB_CLAVE="$CLAVE_EVA" MWB_CUENTA_ID="$CUENTA_EVA" \
     MWB_ASUNTO="$ASUNTO_EVA" MWB_PESTANA_SEGUNDOS="${MWB_PESTANA_SEGUNDOS:-0}" \
     node "$AQUI/prueba-navegador.cjs") >"$TMP/navegador.log" 2>&1
