@@ -1464,8 +1464,10 @@ cliente: sus webmail propios usan Roundcube o Bulwark, según lo elegido
 
 Roundcube, en español, con cambio de contraseña (**Ajustes → Contraseña**),
 filtros, reenvío y aviso de ausencia (**Ajustes → Filtros**, por ManageSieve),
-carpeta de archivo y botón «Marcar como Spam». Su enlace de ayuda lleva a «Mi
-buzón».
+carpeta de archivo, carpeta «Spam» con «Marcar como spam» y «No es spam», aviso
+en los mensajes de spam (sin imágenes remotas) y «Vaciar Spam»; las
+identidades envían solo con la dirección del buzón (`mailway_remitente`). Su
+enlace de ayuda lleva a «Mi buzón».
 
 La primera vez que un titular abre su bandeja, Roundcube le muestra una guía
 breve sobre la interfaz real (redactar, buscar, ordenar, correo no deseado y

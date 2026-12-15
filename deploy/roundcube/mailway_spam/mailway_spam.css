@@ -1,0 +1,27 @@
+/* Nota sobre la lista de Spam (mailway_spam.js). */
+.mailway-spam-nota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.mailway-spam-nota[hidden] {
+  display: none;
+}
+
+.mailway-spam-nota .mailway-spam-vaciar {
+  flex: none;
+}
+
+/* Aviso al abrir un mensaje de spam: la dirección, en su propia línea. */
+#mailway-spam-aviso .mailway-spam-remitente {
+  display: block;
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}

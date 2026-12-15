@@ -1,8 +1,8 @@
 # Roundcube en Mailway
 
-Siete complementos propios (`mailway_theme`, `mailway_perfil`,
-`mailway_sesion`, `mailway_cuentas`, `mailway_llave`, `mailway_acceso` y
-`mailway_adjuntos`), la
+Nueve complementos propios (`mailway_theme`, `mailway_perfil`,
+`mailway_sesion`, `mailway_cuentas`, `mailway_llave`, `mailway_acceso`,
+`mailway_adjuntos`, `mailway_remitente` y `mailway_spam`), la
 configuración (`mailway.php`), el diagnóstico que usa el instalador y el
 exportador del traspaso a Bulwark (`traspaso/`).
 
@@ -212,6 +212,49 @@ docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
   roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_adjuntos.php
 ```
 
+## Solo con la dirección del buzón (`mailway_remitente`)
+
+Los buzones de todos los clientes comparten el motor. Sin esto, un titular
+podía crear en «Identidades» una con la dirección de otra persona (de su
+empresa o de otro cliente) y enviar con ella. El motor lo rechaza
+(`docs/SEGURIDAD.md`, sección 7); este complemento lo adelanta y lo explica:
+
+- **Identidades**: la dirección no se cambia (`identities_level` 1 en
+  `mailway.php`; cualquier otro valor pasa a 1, 3 o 4). Las nuevas nacen con
+  la dirección vigente del buzón; el nombre, la firma, «Responder a» y «Cco»
+  se siguen cambiando. Al acceder, las que tenían una dirección ajena pasan a
+  la del buzón con su nombre y su firma; no se borra ninguna.
+- **Envío**: From con una sola dirección, igual a la del sobre y del buzón
+  (su dirección vigente o su usuario del motor); Sender, si lo hay, la misma.
+  Si no, no sale y se explica; el rechazo del motor se explica igual.
+- **«Redirigir»** conserva el From original: se quita del menú de Reenviar y
+  no se envía.
+- Los acuses de recibo salen con la dirección del buzón en el sobre
+  (`mdn_use_from`).
+
+Las direcciones salen de `POST /api/webmail/cuenta`; al acceder se usa la
+respuesta que ya recibió `mailway_cuentas` (una sola consulta). Si el panel
+no responde, no se toca ninguna identidad, el envío solo exige que From sea
+el sobre y se vuelve a preguntar a los cinco minutos. Va detrás de
+`mailway_cuentas`. Prueba: `pruebas/mailway_remitente.php` (con la carpeta
+`deploy` entera, como `mailway_acceso`).
+
+## Carpeta Spam (`mailway_spam`)
+
+La carpeta del motor («Junk Mail») se llama «Spam» y los botones, «Marcar
+como spam» y «No es spam» (en español). Mover un mensaje a Spam o sacarlo
+enseña al filtro: una muestra por mensaje (las marcas de markasjunk se
+quedan en las de serie; con `$Junk` y `$NotJunk` cada botón dejaría dos o
+tres). Al abrir un mensaje de Spam o marcado por el filtro
+(`X-Spam-Status: Yes`), un aviso: «Este mensaje está en Spam. No abras
+enlaces ni adjuntos si no conoces al remitente.», con la dirección completa
+del remitente. En esos mensajes las imágenes remotas no se cargan nunca, ni
+con «Permitir», `_safe=1` o la preferencia de cargarlas. En la lista de
+Spam, «Los mensajes de Spam se eliminan a los 30 días.»
+(`mailway_spam_dias`; el borrado lo hace el motor) y «Vaciar Spam», con
+confirmación. Va delante de `markasjunk` (pinta sus botones al iniciarse).
+Prueba: `pruebas/mailway_spam.php`.
+
 ## Configuración y diagnóstico
 
 `mailway.php` es la configuración de Mailway para Roundcube (servidores,
@@ -252,7 +295,10 @@ Para volver al aspecto original, retira `mailway_theme` de la variable de
 complementos y recrea solo el servicio; para dejar de usar el nombre y la
 foto del panel, retira `mailway_perfil` (las identidades conservan el nombre
 que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave`,
-`mailway_acceso` y `mailway_adjuntos` se retiran igual (sin `mailway_acceso`, cualquier buzón vuelve
+`mailway_acceso`, `mailway_adjuntos`, `mailway_remitente` y `mailway_spam` se
+retiran igual (sin `mailway_remitente`, el motor sigue rechazando un
+remitente ajeno, pero Roundcube deja crear identidades ajenas y muestra el
+error genérico del SMTP; sin `mailway_acceso`, cualquier buzón vuelve
 a poder acceder por el webmail de marca de otro cliente). No hay cambios de
 esquema ni de datos.
 

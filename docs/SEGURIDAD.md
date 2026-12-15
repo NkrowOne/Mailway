@@ -602,6 +602,30 @@ suya.
   - al volver a la 0.15 (`mailway revertir-motor`), las contraseñas de
     aplicación de la 0.15 que el motor todavía tiene vuelven a valer, y las
     creadas en la 0.16 se marcan como invalidadas: no existen en la 0.15.
+- **Remitente propio**: el motor exige que el sobre (MAIL FROM) de un envío
+  autenticado sea del buzón, pero no miraba la cabecera From: un buzón podía
+  enviar con la dirección de otro cliente y el mensaje salía con el DKIM de
+  su dominio (comprobado con 0.15.5 y 0.16.27, por SMTP y JMAP). Mailway
+  instala un guion Sieve de sistema (`mailway-remitente`,
+  `engine/antispam.ts`) en la fase DATA de las sesiones autenticadas: From
+  con una sola dirección igual a MAIL FROM, y Sender, si lo hay, la misma; si
+  no, `550 5.7.1`. Alias, remitente vacío y subdirecciones ya fallan en MAIL
+  FROM (`501 5.5.4`). Lo aplica el vigilante cada hora con el filtro (0.15:
+  `sieve.trusted.scripts`, `session.data.script`,
+  `session.auth.must-match-sender`; 0.16: `x:SieveSystemScript`,
+  `x:MtaStageData.script`, `x:MtaStageAuth.mustMatchSender`) y sustituye
+  cualquier guion de DATA puesto a mano. Los envíos por JMAP (Bulwark, también
+  los retenidos para «deshacer envío») pasan por el mismo guion, y el motor
+  rechaza las identidades JMAP con una dirección ajena. Lo que envía el panel
+  ya usa la dirección del buzón con el que se autentica. No cubre el nombre
+  visible ni `Resent-From`.
+  En Roundcube, `mailway_remitente` lo adelanta y quita «Redirigir».
+- **Spam a 30 días**: el motor borra lo que lleva 30 días en Spam y en la
+  Papelera (0.15 `email.auto-expunge`, 0.16
+  `x:DataRetention.expungeTrashAfter`); Mailway lo devuelve a 30 si cambia.
+- **Spam en Roundcube**: en los mensajes de Spam o marcados por el filtro
+  nunca se cargan imágenes remotas y se muestra la dirección completa del
+  remitente.
 
 ### Stalwart 0.16 y el cambio de motor
 

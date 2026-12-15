@@ -15,7 +15,20 @@ import {
   type RespuestasJmap,
 } from './jmap';
 import { analizarZonaBind } from './zonabind';
-import { listas016, listasDesactivadas016, PREFIJO_MAILWAY, PUNTUACIONES_MAILWAY, reglas016 } from './antispam';
+import {
+  DIAS_SPAM,
+  diasDeRetencion016,
+  expresion016,
+  GUION_REMITENTE_ID,
+  guionRemitente016,
+  listas016,
+  listasDesactivadas016,
+  PREFIJO_MAILWAY,
+  PUNTUACIONES_MAILWAY,
+  reglas016,
+  RETENCION_016_MS,
+  SELECTOR_REMITENTE,
+} from './antispam';
 import {
   fusionarDirecciones,
   type AcmeInput,
@@ -440,7 +453,18 @@ interface LeidoAntispam {
   reglasMailway: ObjetoSpam[];
   listas: ObjetoSpam[];
   etiquetas: EtiquetaSpam[];
+  /** `x:SieveSystemScript` del remitente propio, si existe. */
+  guionRemitente: ObjetoSpam | null;
+  /** Expresión que elige el guion de la fase DATA (`x:MtaStageData.script`). */
+  selectorDatos: unknown;
+  /** `x:MtaStageAuth.mustMatchSender`. */
+  mismoRemitente: unknown;
+  /** `x:DataRetention.expungeTrashAfter` (ms o null). */
+  retencion: unknown;
 }
+
+/** must-match-sender activo para todas las sesiones (la expresión de serie). */
+const SIEMPRE = { match: {}, else: 'true' };
 
 /** JSON con las claves ordenadas: compara objetos sin depender del orden de sus propiedades. */
 function canonico(valor: unknown): string {
@@ -1654,6 +1678,15 @@ export class Stalwart016Engine implements MailEngine {
         ['x:SpamTag/query', { filter: { tag } }, `tq${i}`],
         ['x:SpamTag/get', { '#ids': { resultOf: `tq${i}`, name: 'x:SpamTag/query', path: '/ids' } }, `tg${i}`],
       ]),
+      ['x:SieveSystemScript/query', { filter: { name: GUION_REMITENTE_ID } }, 'gq'],
+      [
+        'x:SieveSystemScript/get',
+        { '#ids': { resultOf: 'gq', name: 'x:SieveSystemScript/query', path: '/ids' } },
+        'gg',
+      ],
+      ['x:MtaStageData/get', { ids: ['singleton'], properties: ['script'] }, 'md'],
+      ['x:MtaStageAuth/get', { ids: ['singleton'], properties: ['mustMatchSender'] }, 'ma'],
+      ['x:DataRetention/get', { ids: ['singleton'], properties: ['expungeTrashAfter'] }, 'dr'],
     ]);
     const nombres = await this.listarTodos<ObjetoSpam>('SpamRule', ['name']);
     const propias = nombres.filter((r) => r.name?.startsWith(PREFIJO_MAILWAY)).map((r) => r.id);
@@ -1665,7 +1698,32 @@ export class Stalwart016Engine implements MailEngine {
       reglasMailway: propias.length > 0 ? await this.lista<ObjetoSpam>('SpamRule', { ids: propias }) : [],
       listas: res.de<ConLista<ObjetoSpam>>('d').list ?? [],
       etiquetas: etiquetas.flatMap((_t, i) => res.de<ConLista<EtiquetaSpam>>(`tg${i}`).list ?? []),
+      guionRemitente: res.de<ConLista<ObjetoSpam>>('gg').list?.find((g) => g.name === GUION_REMITENTE_ID) ?? null,
+      selectorDatos: res.de<ConLista<{ script?: unknown }>>('md').list?.[0]?.script ?? null,
+      mismoRemitente: res.de<ConLista<{ mustMatchSender?: unknown }>>('ma').list?.[0]?.mustMatchSender ?? null,
+      retencion: res.de<ConLista<{ expungeTrashAfter?: unknown }>>('dr').list?.[0]?.expungeTrashAfter ?? null,
     };
+  }
+
+  /** ¿Está el guion del remitente propio como lo escribe Mailway (el contenido, sin espacios al final)? */
+  private static guionRemitenteBien(leido: LeidoAntispam): boolean {
+    const g = leido.guionRemitente;
+    const deseado = guionRemitente016();
+    return (
+      g !== null &&
+      g.isActive === true &&
+      g.description === deseado.description &&
+      typeof g.contents === 'string' &&
+      g.contents.trimEnd() === String(deseado.contents).trimEnd()
+    );
+  }
+
+  private static selectorBien(leido: LeidoAntispam): boolean {
+    return canonico(leido.selectorDatos) === canonico(expresion016(SELECTOR_REMITENTE));
+  }
+
+  private static mismoRemitenteBien(leido: LeidoAntispam): boolean {
+    return canonico(leido.mismoRemitente) === canonico(SIEMPRE);
   }
 
   /** ¿Están las listas de serie que se sustituyen desactivadas (o creadas ya desactivadas)? */
@@ -1688,6 +1746,11 @@ export class Stalwart016Engine implements MailEngine {
       mailwayRules: reglasBien && etiquetasBien,
       strictDnsbl: listasBien && Stalwart016Engine.listasDeSerieDesactivadas(leido),
       spamThreshold: leido.umbral,
+      senderGuard:
+        Stalwart016Engine.guionRemitenteBien(leido) &&
+        Stalwart016Engine.selectorBien(leido) &&
+        Stalwart016Engine.mismoRemitenteBien(leido),
+      junkRetentionDays: diasDeRetencion016(leido.retencion),
     };
   }
 
@@ -1771,6 +1834,7 @@ export class Stalwart016Engine implements MailEngine {
         }
       }
     }
+    if (await this.aplicarRemitente(leido, errors)) changed = true;
     if (changed) errors.push(...(await this.recargar()));
 
     let rulesRequested = false;
@@ -1788,6 +1852,73 @@ export class Stalwart016Engine implements MailEngine {
       }
     }
     return { changed, rulesRequested, errors, warnings };
+  }
+
+  /**
+   * Remitente propio y borrado de Spam a los 30 días. El guion va primero y
+   * el selector de la fase DATA solo se escribe si el guion está bien: nunca
+   * apunta a un guion que no existe. Devuelve si ha escrito algo; los
+   * rechazos del motor van a `errors`.
+   */
+  private async aplicarRemitente(leido: LeidoAntispam, errors: string[]): Promise<boolean> {
+    let changed = false;
+    let guionBien = Stalwart016Engine.guionRemitenteBien(leido);
+    if (!guionBien) {
+      const deseado = guionRemitente016();
+      const actual = leido.guionRemitente;
+      try {
+        if (!actual) {
+          idCreado(
+            await this.uno<ResultadoSet>('x:SieveSystemScript/set', { create: { g: deseado } }),
+            'g',
+            'el guion del remitente propio',
+          );
+        } else {
+          comprobarActualizado(
+            await this.uno<ResultadoSet>('x:SieveSystemScript/set', { update: { [actual.id]: paraActualizar(deseado) } }),
+            actual.id,
+            'el guion del remitente propio',
+          );
+        }
+        guionBien = true;
+        changed = true;
+      } catch (err) {
+        if (!(err instanceof ErrorDeObjetoJmap)) throw err;
+        errors.push(err.message);
+      }
+    }
+
+    const llamadas: LlamadaJmap[] = [];
+    if (guionBien && !Stalwart016Engine.selectorBien(leido)) {
+      llamadas.push([
+        'x:MtaStageData/set',
+        { update: { singleton: { script: expresion016(SELECTOR_REMITENTE) } } },
+        'md',
+      ]);
+    }
+    if (!Stalwart016Engine.mismoRemitenteBien(leido)) {
+      llamadas.push(['x:MtaStageAuth/set', { update: { singleton: { mustMatchSender: SIEMPRE } } }, 'ma']);
+    }
+    if (diasDeRetencion016(leido.retencion) !== DIAS_SPAM) {
+      llamadas.push(['x:DataRetention/set', { update: { singleton: { expungeTrashAfter: RETENCION_016_MS } } }, 'dr']);
+    }
+    if (llamadas.length === 0) return changed;
+    const res = await this.peticion(llamadas);
+    const que: Record<string, string> = {
+      md: 'el guion de la fase DATA del servidor de correo',
+      ma: 'la comprobación del remitente al enviar',
+      dr: 'el borrado de Spam y Papelera',
+    };
+    for (const [, , id] of llamadas) {
+      try {
+        comprobarActualizado(res.de<ResultadoSet>(id), 'singleton', que[id]!);
+        changed = true;
+      } catch (err) {
+        if (!(err instanceof ErrorDeObjetoJmap)) throw err;
+        errors.push(err.message);
+      }
+    }
+    return changed;
   }
 
   /* --------------------------- Recepción externa ---------------------------- */

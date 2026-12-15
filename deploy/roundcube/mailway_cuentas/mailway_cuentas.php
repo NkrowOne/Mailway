@@ -40,6 +40,15 @@ class mailway_cuentas extends rcube_plugin
     /** @var array{login: string, email: string, anteriores: string[], otrasDirecciones: string[]}|null */
     private ?array $datos = null;
 
+    /**
+     * Respuesta del panel en este acceso, para mailway_remitente (así no
+     * vuelve a preguntar): la validada o null si no la hubo; false si no se
+     * ha preguntado.
+     *
+     * @var array{login: string, email: string, anteriores: string[], otrasDirecciones: string[]}|false|null
+     */
+    public static $respuesta = false;
+
     public function init()
     {
         $panel = rtrim(trim((string) getenv('MAILWAY_PANEL_INTERNAL_URL')), '/');
@@ -68,6 +77,7 @@ class mailway_cuentas extends rcube_plugin
             return $args;
         }
         $datos = $this->consultar($usuario);
+        self::$respuesta = $datos;
         if ($datos === null) {
             return $args;
         }

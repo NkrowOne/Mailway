@@ -217,7 +217,7 @@ services:
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_sesion,mailway_adjuntos,mailway_theme
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,mailway_spam,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_remitente,mailway_sesion,mailway_adjuntos,mailway_theme
       ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
       ROUNDCUBEMAIL_DES_KEY: ${ROUNDCUBE_DES_KEY:?Define ROUNDCUBE_DES_KEY (24 caracteres) en deploy/.env}
       MAILWAY_BRAND: ${MAILWAY_BRAND:-Webmail}
@@ -248,6 +248,12 @@ services:
       # Adjuntar archivos e imágenes al redactar: botón en todas las pantallas,
       # arrastrar, pegar y fichas encima del texto (ver roundcube/README.md).
       - ./roundcube/mailway_adjuntos:/var/www/html/plugins/mailway_adjuntos:ro
+      # Solo se envía con la dirección del buzón: identidades y envío. Va detrás
+      # de mailway_cuentas en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_remitente:/var/www/html/plugins/mailway_remitente:ro
+      # Carpeta Spam: nombres, aviso, sin imágenes remotas y «Vaciar Spam». Va
+      # delante de markasjunk en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_spam:/var/www/html/plugins/mailway_spam:ro
       # Diagnóstico de instalar.sh --comprobar y --probar-acceso (fuera de la
       # raíz web y de /var/roundcube/config).
       - ./roundcube/diagnostico:/opt/mailway:ro

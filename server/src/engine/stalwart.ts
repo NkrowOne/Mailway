@@ -4,12 +4,19 @@ import { sha512Crypt } from '../core/sha512crypt';
 import { motorNoAdmite, RutaDeGestionAusente } from './errores';
 import {
   ajustesAntispam015,
+  ajustesRemitente015,
+  CLAVE_RETENCION_015,
   clavesDesactivadas015,
+  DIAS_SPAM,
+  diasDeDuracion015,
   esClaveAntispam015,
+  esClaveRemitente015,
   LISTAS_ESTRICTAS,
   LISTAS_ESTRICTAS_015,
   PREFIJOS_MAILWAY_015,
+  PREFIJOS_REMITENTE_015,
   REGLAS_MAILWAY,
+  VALOR_RETENCION_015,
   VERSION_REGLAS_015,
 } from './antispam';
 import {
@@ -61,6 +68,14 @@ function antispamIgual015(
       .sort();
   const a = propias(leidos);
   const b = propias(deseados);
+  return a.length === b.length && a.every((c, i) => c === b[i] && leidos[c] === deseados[c]);
+}
+
+/** ¿Están en el motor las claves del remitente propio, ni una más ni una menos? */
+function remitenteIgual015(leidos: Record<string, string>): boolean {
+  const deseados = ajustesRemitente015();
+  const a = Object.keys(leidos).filter(esClaveRemitente015).sort();
+  const b = Object.keys(deseados).sort();
   return a.length === b.length && a.every((c, i) => c === b[i] && leidos[c] === deseados[c]);
 }
 
@@ -733,10 +748,13 @@ export class Stalwart015Engine implements MailEngine {
       ...Object.keys(ajustesAntispam015()).filter((c) => c.startsWith('spam-filter.list.scores.')),
       'spam-filter.resource',
       ...clavesDesactivadas015(),
+      ...PREFIJOS_REMITENTE_015,
+      CLAVE_RETENCION_015,
     ];
     const prefijos = [
       ...REGLAS_MAILWAY.map((r) => `spam-filter.rule.${r.id.toLowerCase()}`),
       ...[...LISTAS_ESTRICTAS, ...LISTAS_ESTRICTAS_015].map((l) => `spam-filter.dnsbl.server.${l.id.toLowerCase()}`),
+      ...PREFIJOS_REMITENTE_015,
     ];
     const leidos = await this.request<Record<string, string | null> | null>(
       'GET',
@@ -760,13 +778,16 @@ export class Stalwart015Engine implements MailEngine {
       strictDnsbl: clavesDesactivadas015().every(igual) &&
         antispamIgual015(leidos, deseados, (c) => c.startsWith('spam-filter.dnsbl.server.mailway_')),
       spamThreshold: Number.isFinite(umbral) ? umbral : null,
+      senderGuard: remitenteIgual015(leidos),
+      junkRetentionDays: diasDeDuracion015(leidos[CLAVE_RETENCION_015]),
     };
   }
 
   /**
    * Escribe lo de Mailway si difiere (vaciando antes sus prefijos: no quedan
-   * condiciones de una versión anterior), pide las reglas de Stalwart si
-   * faltan y recarga una sola vez. La descarga la hace el motor desde la
+   * condiciones de una versión anterior), también el remitente propio y el
+   * borrado de Spam, pide las reglas de Stalwart si faltan y recarga una sola
+   * vez. La descarga la hace el motor desde la
    * dirección fijada (la v2.0.5): si falla (sin salida a GitHub), lo demás
    * se aplica igual y vuelve como aviso.
    */
@@ -775,10 +796,25 @@ export class Stalwart015Engine implements MailEngine {
     const deseados = ajustesAntispam015();
     const warnings: string[] = [];
     let changed = false;
+    // Cada grupo que difiere se vacía por sus prefijos y se escribe entero;
+    // todo en una sola petición.
+    const vaciar: string[] = [];
+    const valores: [string, string][] = [];
     if (!antispamIgual015(leidos, deseados, () => true)) {
+      vaciar.push(...PREFIJOS_MAILWAY_015);
+      valores.push(...Object.entries(deseados));
+    }
+    if (!remitenteIgual015(leidos)) {
+      vaciar.push(...PREFIJOS_REMITENTE_015);
+      valores.push(...Object.entries(ajustesRemitente015()));
+    }
+    if (diasDeDuracion015(leidos[CLAVE_RETENCION_015]) !== DIAS_SPAM) {
+      valores.push([CLAVE_RETENCION_015, VALOR_RETENCION_015]);
+    }
+    if (valores.length > 0) {
       await this.request('POST', '/api/settings', [
-        ...PREFIJOS_MAILWAY_015.map((prefix) => ({ type: 'clear', prefix })),
-        { type: 'insert', prefix: null, values: Object.entries(deseados), assert_empty: false },
+        ...vaciar.map((prefix) => ({ type: 'clear', prefix })),
+        { type: 'insert', prefix: null, values: valores, assert_empty: false },
       ]);
       changed = true;
     }

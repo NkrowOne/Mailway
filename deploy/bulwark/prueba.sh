@@ -521,7 +521,7 @@ RC=$RAIZ/deploy/roundcube
 MONTAJES_RC=(-v mwb-roundcube-db:/var/roundcube/db -v "$RC/mailway.php:/var/roundcube/config/mailway.php:ro"
   -v "$RC/diagnostico:/opt/mailway:ro" -v "$RC/traspaso:/opt/mailway-traspaso:ro"
   -v "$RC/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro")
-for complemento in mailway_theme mailway_perfil mailway_sesion mailway_cuentas mailway_llave mailway_acceso mailway_adjuntos; do
+for complemento in mailway_theme mailway_perfil mailway_sesion mailway_cuentas mailway_llave mailway_acceso mailway_adjuntos mailway_remitente mailway_spam; do
   MONTAJES_RC+=(-v "$RC/$complemento:/var/www/html/plugins/$complemento:ro")
 done
 docker volume create --label "$ETIQUETA" mwb-roundcube-db >/dev/null

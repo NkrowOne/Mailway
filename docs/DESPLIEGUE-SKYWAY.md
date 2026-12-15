@@ -1917,10 +1917,10 @@ arrancar el panel) y deja lo que falle en **Avisos**.
 - **Aprendizaje.** El clasificador de cada buzón aprende de lo que su
   titular mueve a «Junk Mail» (correo no deseado) o saca de ella (correo
   bueno), desde cualquier programa de correo y desde el webmail con
-  «Marcar como Spam» y «Este mensaje no es spam».
+  «Marcar como spam» y «No es spam».
 - **Estado.** En **Ajustes → Servidor de correo → Correo no deseado**:
-  filtro activo y umbral, reglas de Stalwart, reglas de Mailway y listas de
-  bloqueo. «Aplicar y actualizar reglas» lo aplica en el momento.
+  filtro activo y umbral, reglas de Stalwart, reglas de Mailway, listas de
+  bloqueo, remitente propio y borrado de Spam a los 30 días. «Aplicar y actualizar reglas» lo aplica en el momento.
 - **Ajustes propios.** Mailway solo reescribe lo suyo (las reglas y listas
   que empiezan por `MAILWAY_`, las listas de serie que sustituye y, en 0.15,
   la dirección de las reglas). El umbral y el resto de reglas del motor se

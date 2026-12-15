@@ -188,9 +188,9 @@ export interface MailEngine {
    * Deja el filtro como lo quiere Mailway: sus reglas y puntuaciones, las
    * listas de bloqueo estrictas (y las de serie que sustituyen,
    * desactivadas) y las reglas de Stalwart, que el motor descarga si le
-   * faltan (o siempre, con `updateRules`). Solo escribe lo que difiere y
-   * recarga si ha escrito algo. Nunca cambia los umbrales ni desactiva el
-   * filtro.
+   * faltan (o siempre, con `updateRules`). Con él van el remitente propio y
+   * el borrado de Spam a los 30 días. Solo escribe lo que difiere y recarga
+   * si ha escrito algo. Nunca cambia los umbrales ni desactiva el filtro.
    */
   applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult>;
 
@@ -306,6 +306,13 @@ export interface EngineAntispamStatus {
   strictDnsbl: boolean;
   /** Puntuación a partir de la que un mensaje va al correo no deseado. */
   spamThreshold: number | null;
+  /**
+   * Remitente propio: el motor exige que MAIL FROM sea del buzón y el guion
+   * de Mailway, que From (y Sender) sea esa misma dirección.
+   */
+  senderGuard: boolean;
+  /** Días tras los que el motor borra lo que hay en Spam y en la Papelera; null si no los borra. */
+  junkRetentionDays: number | null;
 }
 
 export interface AntispamResult {

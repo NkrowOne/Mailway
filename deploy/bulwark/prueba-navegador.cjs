@@ -928,9 +928,19 @@ async function recorrerPasos(pagina, zonas, donde) {
   // Del entorno del ensayo, no de la página: el certificado de prueba para el
   // service worker y los 401/404 de lo que Bulwark tantea.
   const RUIDO = /SSL certificate error|Service Worker registration failed|Failed to load resource: the server responded with a status of 40[14]/;
-  const vigilarConsola = (contexto) => contexto.on('page', (p) => p.on('console', (m) => {
-    if (m.type() === 'error' && !RUIDO.test(m.text())) erroresCuentas.push(`${m.text().slice(0, 160)} (en ${p.url()})`);
-  }));
+  // La consola no dice qué recurso falló: se guardan las respuestas 4xx/5xx
+  // (sin la cadena de consulta) para que el fallo lo diga.
+  const respuestasFallidas = [];
+  const vigilarConsola = (contexto) => contexto.on('page', (p) => {
+    p.on('console', (m) => {
+      if (m.type() === 'error' && !RUIDO.test(m.text())) erroresCuentas.push(`${m.text().slice(0, 160)} (en ${p.url()})`);
+    });
+    p.on('response', (r) => {
+      if (r.status() >= 400 && r.status() !== 401 && r.status() !== 404) {
+        respuestasFallidas.push(`${r.status()} ${r.request().method()} ${r.url().split('?')[0]}`);
+      }
+    });
+  });
   const buzon = process.env.MWB_BUZON;
   const otroBuzon = process.env.MWB_BUZON_ROUNDCUBE;
 
@@ -1110,7 +1120,8 @@ async function recorrerPasos(pagina, zonas, donde) {
   await navegadorAntes.close();
 
   comprobar('sin errores de React (#418) en estas páginas', hidratacion.length === marca418, hidratacion.slice(marca418).join(' | '));
-  comprobar('ni otros en la consola', erroresCuentas.length === 0, erroresCuentas.join(' | '));
+  comprobar('ni otros en la consola', erroresCuentas.length === 0,
+    erroresCuentas.concat(respuestasFallidas.length ? [`respuestas: ${respuestasFallidas.join(', ')}`] : []).join(' | '));
 
   // ------------------------------------- Contraseña cambiada con pestañas abiertas
   // Bulwark 1.17 reintentaba sin fin con la contraseña vieja (cientos de 401

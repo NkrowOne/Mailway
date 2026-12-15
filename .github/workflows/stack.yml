@@ -126,6 +126,16 @@ jobs:
           php -l deploy/roundcube/mailway_adjuntos/localization/en_US.inc
           php -l deploy/roundcube/pruebas/mailway_adjuntos.php
           node --check deploy/roundcube/mailway_adjuntos/mailway_adjuntos.js
+          php -l deploy/roundcube/mailway_remitente/mailway_remitente.php
+          php -l deploy/roundcube/mailway_remitente/localization/es_ES.inc
+          php -l deploy/roundcube/mailway_remitente/localization/en_US.inc
+          php -l deploy/roundcube/pruebas/mailway_remitente.php
+          node --check deploy/roundcube/mailway_remitente/mailway_remitente.js
+          php -l deploy/roundcube/mailway_spam/mailway_spam.php
+          php -l deploy/roundcube/mailway_spam/localization/es_ES.inc
+          php -l deploy/roundcube/mailway_spam/localization/en_US.inc
+          php -l deploy/roundcube/pruebas/mailway_spam.php
+          node --check deploy/roundcube/mailway_spam/mailway_spam.js
           node --check deploy/roundcube/mailway_llave/mailway_llave.js
           node --check deploy/prueba-panel-motor.js
           node --check deploy/bulwark/prueba-navegador.cjs
@@ -367,6 +377,8 @@ jobs:
           docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" "$roundcube" php /opt/mailway-rc/pruebas/traspaso.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_theme.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_adjuntos.php || estado=1
+          docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_remitente.php || estado=1
+          docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_spam.php || estado=1
           exit "$estado"
 
   # La pila de la 0.16 con Bulwark: la instalación lo activa sola (activo

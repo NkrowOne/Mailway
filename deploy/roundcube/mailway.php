@@ -230,10 +230,27 @@ $config['mdn_requests'] = 0;
 $config['max_message_size'] = '34M';
 
 // Marcar como correo no deseado lo mueve a la carpeta del motor, y al
-// revés al desmarcarlo.
+// revés al desmarcarlo. El motor aprende de ese movimiento: una muestra por
+// mensaje. Las marcas de markasjunk se quedan en las de serie (Junk y
+// NonJunk, sin «$»), que el motor no usa: con $Junk y $NotJunk cada botón
+// dejaría dos o tres muestras (comprobado con Stalwart 0.16.27).
 $config['markasjunk_move_spam'] = true;
 $config['markasjunk_move_ham'] = true;
 $config['markasjunk_read_spam'] = true;
+// Días que pasa un mensaje en Spam antes de que el motor lo borre (Mailway
+// lo fija en el motor: engine/antispam.ts). mailway_spam lo dice en la lista.
+$config['mailway_spam_dias'] = 30;
+
+/* ----------------------------- Remitente propio ----------------------------- */
+
+// Cada identidad envía desde la dirección del buzón: el nombre, la firma,
+// «Responder a» y la copia oculta se cambian; la dirección no. Lo mantiene
+// mailway_remitente y lo exige el motor (From igual a la dirección del buzón).
+$config['identities_level'] = 1;
+// Acuse de recibo con la dirección del buzón en el sobre: sin esto Roundcube
+// lo envía con el remitente vacío, que el motor no admite en una sesión
+// autenticada.
+$config['mdn_use_from'] = true;
 
 $config['newmail_notifier_basic'] = true;
 $config['newmail_notifier_desktop'] = true;

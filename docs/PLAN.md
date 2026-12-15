@@ -550,6 +550,8 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
       Las listas de serie que cuentan cualquier respuesta como listado se
       desactivan y se sustituyen por otras que solo aceptan 127.0.0.2: una
       respuesta de bloqueo que llegue por el respaldo nunca suma.
+    - Remitente propio: guion Sieve de sistema en DATA (From igual a MAIL
+      FROM) y Spam borrado a los 30 días, aplicados con el filtro.
     `engine/antispam.ts` lo define para las dos series y el vigilante lo
     aplica cada hora (`modules/antispam.ts`), también en las instalaciones
     que ya existían. No entra en los ajustes recomendados: depende de que el
