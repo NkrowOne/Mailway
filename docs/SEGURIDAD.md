@@ -639,7 +639,7 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   administración la protege `ADMIN_PASSWORD` (5 intentos por IP y 50 en total
   cada 15 minutos).
 - **CORS global del motor**: el navegador habla JMAP con el motor desde
-  `webmail.<dominio>`, otro origen, así que el motor responde
+  `mail.<dominio>`, otro origen, así que el motor responde
   `Access-Control-Allow-Origin: *` (`Http.usePermissiveCors`) para todos los
   orígenes, **sin** `Access-Control-Allow-Credentials`: ninguna cookie viaja
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo

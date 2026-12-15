@@ -2773,7 +2773,7 @@ const filaWebmail = (hostname: string) =>
     | { id: string; client_id: string; kind: string }
     | undefined;
 
-test('webmail automático: al comprobarse el dominio, webmail.<dominio> se da de alta y se crea con proxy', async (t) => {
+test('webmail automático: al comprobarse el dominio, mail.<dominio> se da de alta y se crea con proxy', async (t) => {
   conWebmailAutomatico(t);
   setInstanceSettings({ mailHostname: 'mail.plataforma.es', publicIp: '203.0.113.10' });
   const cliente = await createClient(ctx);
@@ -2792,12 +2792,12 @@ test('webmail automático: al comprobarse el dominio, webmail.<dominio> se da de
 
   // Nadie da de alta el webmail: basta con que el dominio quede comprobado.
   await dominioAplicado(cliente.clientId, 'auto-uno.es');
-  await esperar(() => cf.enZona(z.id).some((r) => r.name === 'webmail.auto-uno.es'));
-  const fila = filaWebmail('webmail.auto-uno.es');
+  await esperar(() => cf.enZona(z.id).some((r) => r.name === 'mail.auto-uno.es'));
+  const fila = filaWebmail('mail.auto-uno.es');
   assert.ok(fila);
   assert.equal(fila!.client_id, cliente.clientId);
   assert.equal(fila!.kind, 'webmail');
-  const registro = cf.enZona(z.id).find((r) => r.name === 'webmail.auto-uno.es')!;
+  const registro = cf.enZona(z.id).find((r) => r.name === 'mail.auto-uno.es')!;
   assert.equal(registro.type, 'CNAME');
   assert.equal(registro.content, 'mail.plataforma.es');
   assert.equal(registro.proxied, true);
@@ -2811,7 +2811,7 @@ test('webmail automático: al comprobarse el dominio, webmail.<dominio> se da de
     method: 'POST',
     url: '/api/whitelabel/domains',
     headers: { cookie: ctx.adminCookie },
-    payload: { hostname: 'webmail.auto-uno.es', clientId: cliente.clientId },
+    payload: { hostname: 'mail.auto-uno.es', clientId: cliente.clientId },
   });
   assert.equal(otraVez.statusCode, 200, otraVez.body);
   assert.equal((otraVez.json() as { domain: { id: string } }).domain.id, fila!.id);
@@ -2840,22 +2840,23 @@ test('webmail automático: no toca un nombre que se usa para otra cosa, no recre
   const ajeno = await createClient(ctx);
   const libre = await createClient(ctx);
   const apagado = await createClient(ctx);
-  cf.registro(zAjeno.id, { type: 'A', name: 'webmail.auto-ajeno.es', content: '198.51.100.7' });
+  cf.registro(zAjeno.id, { type: 'A', name: 'mail.auto-ajeno.es', content: '198.51.100.7' });
   const idAjeno = await dominioAplicado(ajeno.clientId, 'auto-ajeno.es');
   const idLibre = await dominioAplicado(libre.clientId, 'auto-libre.es');
   const idApagado = await dominioAplicado(apagado.clientId, 'auto-apagado.es');
 
   // Apagado: nada.
   assert.equal(await asegurarWebmailDeDominio(idApagado), null);
-  assert.equal(filaWebmail('webmail.auto-apagado.es'), undefined);
+  assert.equal(filaWebmail('mail.auto-apagado.es'), undefined);
   config.webmailAutomatico = true;
 
-  // Ya hay un webmail.<dominio> que apunta a otro sitio: ni se da de alta ni se toca.
+  // Ya hay un mail.<dominio> que apunta a otro sitio (el servidor de correo del
+  // proveedor anterior, por ejemplo): ni se da de alta ni se toca.
   cf.llamadas = [];
   assert.equal(await asegurarWebmailDeDominio(idAjeno), null);
-  assert.equal(filaWebmail('webmail.auto-ajeno.es'), undefined);
+  assert.equal(filaWebmail('mail.auto-ajeno.es'), undefined);
   assert.deepEqual(modificaciones(), []);
-  assert.equal(cf.enZona(zAjeno.id).find((r) => r.name === 'webmail.auto-ajeno.es')!.content, '198.51.100.7');
+  assert.equal(cf.enZona(zAjeno.id).find((r) => r.name === 'mail.auto-ajeno.es')!.content, '198.51.100.7');
 
   // Libre: se crea. Si alguien lo elimina, no vuelve a aparecer solo...
   const creado = await asegurarWebmailDeDominio(idLibre);
@@ -2868,20 +2869,69 @@ test('webmail automático: no toca un nombre que se usa para otra cosa, no recre
   });
   assert.equal(borrar.statusCode, 200, borrar.body);
   assert.equal(await asegurarWebmailDeDominio(idLibre), null);
-  assert.equal(filaWebmail('webmail.auto-libre.es'), undefined);
+  assert.equal(filaWebmail('mail.auto-libre.es'), undefined);
   // ...ni con el repaso del vigilante.
   await checkWebmailsAutomaticos();
-  assert.equal(filaWebmail('webmail.auto-libre.es'), undefined);
+  assert.equal(filaWebmail('mail.auto-libre.es'), undefined);
 
   // Darlo de alta a mano lo vuelve a querer.
   const aMano = await ctx.app.inject({
     method: 'POST',
     url: '/api/whitelabel/domains',
     headers: { cookie: ctx.adminCookie },
-    payload: { hostname: 'webmail.auto-libre.es', clientId: libre.clientId },
+    payload: { hostname: 'mail.auto-libre.es', clientId: libre.clientId },
   });
   assert.equal(aMano.statusCode, 200, aMano.body);
-  assert.equal(db.prepare('SELECT 1 FROM webmail_descartados WHERE hostname = ?').get('webmail.auto-libre.es'), undefined);
+  assert.equal(db.prepare('SELECT 1 FROM webmail_descartados WHERE hostname = ?').get('mail.auto-libre.es'), undefined);
+});
+
+test('webmail automático: el webmail.<dominio> de antes se conserva, uno descartado no vuelve y el nombre del servidor nunca se toca', async (t) => {
+  conWebmailAutomatico(t);
+  setInstanceSettings({ mailHostname: 'mail.plataforma-auto.es', publicIp: '203.0.113.10' });
+  const zAntes = cf.zona('auto-antes.es');
+  const zDescartado = cf.zona('auto-descartado.es');
+  const zPropio = cf.zona('plataforma-auto.es');
+  const TOKEN = 'cfut_autocuatro0123456789abcdefghijklmnop';
+  cf.token(TOKEN, { zoneIds: [zAntes.id, zDescartado.id, zPropio.id] });
+  const cuenta = await conectar(ctx.adminCookie, TOKEN);
+  assert.equal(cuenta.statusCode, 200, cuenta.body);
+  t.after(async () => {
+    await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/cloudflare/accounts/${(cuenta.json() as { account: { id: string } }).account.id}`,
+      headers: { cookie: ctx.adminCookie },
+    });
+  });
+  config.webmailAutomatico = false;
+  const antes = await createClient(ctx);
+  const descartado = await createClient(ctx);
+  const propio = await createClient(ctx);
+  const idAntes = await dominioAplicado(antes.clientId, 'auto-antes.es');
+  const idDescartado = await dominioAplicado(descartado.clientId, 'auto-descartado.es');
+  const idPropio = await dominioAplicado(propio.clientId, 'plataforma-auto.es');
+  config.webmailAutomatico = true;
+  // El webmail automático que creaba la 1.7, y otro que alguien eliminó.
+  db.prepare(
+    `INSERT INTO client_domains (id, client_id, hostname, kind, automatico, created_at)
+     VALUES ('wld_auto_antes', ?, 'webmail.auto-antes.es', 'webmail', 1, ?)`,
+  ).run(antes.clientId, Date.now());
+  db.prepare('INSERT INTO webmail_descartados (hostname, client_id, created_at) VALUES (?, ?, ?)').run(
+    'webmail.auto-descartado.es',
+    descartado.clientId,
+    Date.now(),
+  );
+
+  cf.llamadas = [];
+  assert.equal(await asegurarWebmailDeDominio(idAntes), null, 'el dominio ya tiene su webmail automático');
+  assert.equal(await asegurarWebmailDeDominio(idDescartado), null, 'alguien eliminó su webmail automático');
+  // El dominio del operador es también el de un cliente: mail.<dominio> es el
+  // nombre del servidor de correo y no se convierte en un webmail.
+  assert.equal(await asegurarWebmailDeDominio(idPropio), null);
+  await checkWebmailsAutomaticos();
+  for (const nombre of ['mail.auto-antes.es', 'mail.auto-descartado.es', 'mail.plataforma-auto.es']) {
+    assert.equal(filaWebmail(nombre), undefined, nombre);
+  }
+  assert.deepEqual(modificaciones(), []);
 });
 
 test('webmail automático: el vigilante prepara los dominios que ya existían y reintenta los pendientes', async (t) => {
@@ -2904,7 +2954,7 @@ test('webmail automático: el vigilante prepara los dominios que ya existían y 
   config.webmailAutomatico = false;
   const cliente = await createClient(ctx);
   await dominioAplicado(cliente.clientId, 'auto-viejo.es');
-  assert.equal(filaWebmail('webmail.auto-viejo.es'), undefined);
+  assert.equal(filaWebmail('mail.auto-viejo.es'), undefined);
   config.webmailAutomatico = true;
 
   // Y un webmail pendiente sin registro (Cloudflare falló al crearlo).
@@ -2920,9 +2970,10 @@ test('webmail automático: el vigilante prepara los dominios que ya existían y 
 
   db.prepare("DELETE FROM settings WHERE key = 'watchdog_last_webmail-automatico'").run();
   await checkWebmailsAutomaticos();
-  assert.ok(filaWebmail('webmail.auto-viejo.es'), 'el dominio antiguo tiene ya su webmail');
-  assert.equal(cf.enZona(z.id).find((r) => r.name === 'webmail.auto-viejo.es')?.proxied, true);
+  assert.ok(filaWebmail('mail.auto-viejo.es'), 'el dominio antiguo tiene ya su webmail');
+  assert.equal(cf.enZona(z.id).find((r) => r.name === 'mail.auto-viejo.es')?.proxied, true);
   assert.equal(cf.enZona(zOtro.id).find((r) => r.name === 'webmail.auto-pendiente.es')?.proxied, true);
+  assert.equal(filaWebmail('mail.auto-pendiente.es'), undefined, 'ya tenía su webmail (con el nombre de antes)');
 });
 
 test('interruptor del cliente: desactivarlo retira los webmail automáticos y su registro; activarlo los vuelve a crear', async (t) => {
@@ -2962,8 +3013,8 @@ test('interruptor del cliente: desactivarlo retira los webmail automáticos y su
   const cuerpoOff = off.json() as { webmailAutomatico: boolean; webmailDomains: unknown[] };
   assert.equal(cuerpoOff.webmailAutomatico, false);
   assert.equal(cuerpoOff.webmailDomains.length, 0);
-  assert.equal(filaWebmail('webmail.interruptor.es'), undefined);
-  assert.equal(cf.enZona(z.id).some((r) => r.name === 'webmail.interruptor.es'), false);
+  assert.equal(filaWebmail('mail.interruptor.es'), undefined);
+  assert.equal(cf.enZona(z.id).some((r) => r.name === 'mail.interruptor.es'), false);
   assert.equal(cf.enZona(z.id).some((r) => r.name === 'www.interruptor.es'), true);
   // Desactivado: ni el alta automática ni el vigilante lo crean.
   assert.equal(await asegurarWebmailDeDominio(idDominio), null);
@@ -2983,20 +3034,20 @@ test('interruptor del cliente: desactivarlo retira los webmail automáticos y su
   assert.equal(on.statusCode, 200, on.body);
   const cuerpoOn = on.json() as { webmailAutomatico: boolean; webmailDomains: { hostname: string; automatico: boolean }[] };
   assert.equal(cuerpoOn.webmailAutomatico, true);
-  assert.deepEqual(cuerpoOn.webmailDomains.map((d) => [d.hostname, d.automatico]), [['webmail.interruptor.es', true]]);
-  assert.equal(cf.enZona(z.id).find((r) => r.name === 'webmail.interruptor.es')?.proxied, true);
+  assert.deepEqual(cuerpoOn.webmailDomains.map((d) => [d.hostname, d.automatico]), [['mail.interruptor.es', true]]);
+  assert.equal(cf.enZona(z.id).find((r) => r.name === 'mail.interruptor.es')?.proxied, true);
 
   // Pedirlo a mano lo convierte en «pedido»: desactivar ya no lo retira.
   const aMano = await ctx.app.inject({
     method: 'POST',
     url: '/api/whitelabel/domains',
     headers: { cookie: cliente.userCookie! },
-    payload: { hostname: 'webmail.interruptor.es' },
+    payload: { hostname: 'mail.interruptor.es' },
   });
   assert.equal(aMano.statusCode, 200, aMano.body);
   assert.equal((aMano.json() as { domain: { automatico: boolean } }).domain.automatico, false);
   assert.equal((await poner(false)).statusCode, 200);
-  assert.ok(filaWebmail('webmail.interruptor.es'), 'el pedido a mano se queda');
+  assert.ok(filaWebmail('mail.interruptor.es'), 'el pedido a mano se queda');
 });
 
 test('interruptor general: lo cambia la administración, manda sobre la variable y se ve en la API de integraciones', async (t) => {

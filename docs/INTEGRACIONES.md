@@ -995,7 +995,7 @@ El botón **Correo** de la cabecera del proyecto abre el correo del proyecto:
   - Si el motor de correo se actualiza, las contraseñas `skyway:<servicio>`
     dejan de funcionar y hay que volver a conectar esos servicios
     (sección 3.5).
-- **Webmail propio**: los webmail de marca del cliente (`webmail.<dominio>`)
+- **Webmail propio**: los webmail de marca del cliente (`mail.<dominio>`)
   con su estado y el interruptor del webmail automático
   (`PUT /api/clients/:id/webmail-automatico`, sección 7.1). Es del cliente:
   vale para todos sus proyectos.
@@ -1536,20 +1536,28 @@ o 3xx (un 404 o un 5xx indican que la ruta o su destino aún no están bien).
 
 **Webmail automático de cada dominio.** No hace falta dar de alta el webmail
 de cada cliente: en cuanto un dominio de correo tiene la propiedad
-comprobada, Mailway da de alta `webmail.<dominio>` como webmail de marca
+comprobada, Mailway da de alta `mail.<dominio>` como webmail de marca
 blanca de su cliente y crea su registro en Cloudflare con proxy (abajo). Vale
 para todos los clientes y dominios que se vayan añadiendo, y el vigilante lo
 repasa cada hora: prepara los dominios que ya existían y reintenta los
-webmail que siguen esperando al DNS. Barandillas:
+webmail que siguen esperando al DNS. Con el proxy, `mail.<dominio>` solo
+lleva la web: los programas de correo siguen usando el nombre del servidor de
+correo de Ajustes (autoconfiguración y datos de conexión). Barandillas:
 
 - Solo si el nombre está libre en Cloudflare (aunque lo responda un comodín)
-  o ya apunta a este servidor. Si `webmail.<dominio>` existe y apunta a otro
-  sitio (el cliente lo usa para otra cosa), no se toca. Sin una cuenta de
-  Cloudflare que vea la zona, solo si su DNS ya apunta aquí.
-- Un nombre eliminado a mano no se vuelve a crear; darlo de alta a mano lo
+  o ya apunta a este servidor. Si `mail.<dominio>` existe y apunta a otro
+  sitio (el servidor de correo del proveedor anterior, por ejemplo), no se
+  toca. Sin una cuenta de Cloudflare que vea la zona, solo si su DNS ya
+  apunta aquí.
+- Hasta la 1.7 el nombre era `webmail.<dominio>`: los dominios que ya lo
+  tienen lo conservan y no reciben `mail.<dominio>`. En un cambio de dominio,
+  el webmail automático del dominio nuevo es `mail.<dominio nuevo>`.
+- Un nombre eliminado a mano no se vuelve a crear (tampoco `mail.<dominio>`
+  si se eliminó el `webmail.<dominio>` de antes); darlo de alta a mano lo
   vuelve a activar.
 - Respeta el máximo de 5 dominios propios por cliente y los nombres
-  reservados.
+  reservados. Nunca usa el nombre del propio servidor de correo: si el
+  dominio de un cliente es el del operador, su `mail.<dominio>` no se toca.
 - **Interruptores.** Uno general, en **Ajustes → Webmail automático**
   (apagado, no se crea el de ningún dominio, pero no se retiran los que ya
   existen; mientras no se cambie, su valor es el de
@@ -1563,7 +1571,7 @@ webmail que siguen esperando al DNS. Barandillas:
   desactivar el automático ya no lo retira.
 
 Cada buzón entra por el webmail de **su propio dominio** si está en servicio
-(quien tiene el correo en `b.com`, por `webmail.b.com`); si no, por el
+(quien tiene el correo en `b.com`, por `mail.b.com`); si no, por el
 principal del cliente y, si no hay, por el general de la instancia.
 
 **DNS automático y proxy de Cloudflare.** Al dar de alta un dominio de tipo

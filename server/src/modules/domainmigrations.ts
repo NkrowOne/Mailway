@@ -50,6 +50,7 @@ import {
   eliminarDominioPropio,
   getClientDomain,
   MAX_WHITELABEL_PER_CLIENT,
+  nombreWebmailAutomatico,
   refreshClientDomain,
   setPrimaryWebmail,
   type ClientDomain,
@@ -534,6 +535,20 @@ function hostEnDestino(hostname: string, from: string, to: string): string {
   return `${hostname.slice(0, hostname.length - from.length)}${to}`;
 }
 
+/**
+ * Nombre del webmail en el dominio nuevo: el mismo que en el viejo o, si el
+ * viejo era el automático, el automático del nuevo (mail.dominio2.es), que
+ * también crea el alta automática al comprobarse su propiedad. Así los dos
+ * coinciden y el cliente no acaba con dos webmail (el viejo puede llevar el
+ * nombre que el automático usaba antes, webmail.<dominio>). Si el nuevo ya
+ * tiene el mismo nombre que el viejo, se queda con ese.
+ */
+function webmailEnDestino(viejo: ClientDomain, from: string, to: string): string {
+  const mismo = hostEnDestino(viejo.hostname, from, to);
+  if (!viejo.automatico || db.prepare('SELECT 1 FROM client_domains WHERE hostname = ?').get(mismo)) return mismo;
+  return nombreWebmailAutomatico(to);
+}
+
 function webmailPorNombre(clientId: string, hostname: string): ClientDomain | null {
   const fila = db
     .prepare('SELECT id FROM client_domains WHERE client_id = ? AND hostname = ?')
@@ -550,7 +565,7 @@ function webmailNuevo(fila: FilaCambio, viejo: ClientDomain | null): ClientDomai
     }
   }
   if (!viejo) return null;
-  return webmailPorNombre(fila.client_id, hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain));
+  return webmailPorNombre(fila.client_id, webmailEnDestino(viejo, fila.from_domain, fila.to_domain));
 }
 
 function webmailVista(d: ClientDomain | null): WebmailVista | null {
@@ -654,7 +669,7 @@ function compuertasDe(
     },
   ];
   if (webmail.viejo) {
-    const nombre = webmail.nuevo?.hostname ?? hostEnDestino(webmail.viejo.hostname, fila.from_domain, fila.to_domain);
+    const nombre = webmail.nuevo?.hostname ?? webmailEnDestino(webmail.viejo, fila.from_domain, fila.to_domain);
     compuertas.push({
       id: 'webmail',
       ok: webmail.nuevo?.status === 'active',
@@ -880,7 +895,7 @@ function avisosDe(fila: FilaCambio, viejo: ClientDomain | null, nuevo: ClientDom
     if (usados >= MAX_WHITELABEL_PER_CLIENT) {
       avisos.push({
         code: 'whitelabel_limit',
-        mensaje: `No se ha creado ${hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain)}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios. Elimina uno que no se utilice y créalo en Marca blanca; mientras tanto, el webmail sigue en ${viejo.hostname}.`,
+        mensaje: `No se ha creado ${webmailEnDestino(viejo, fila.from_domain, fila.to_domain)}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios. Elimina uno que no se utilice y créalo en Marca blanca; mientras tanto, el webmail sigue en ${viejo.hostname}.`,
       });
     }
   }
@@ -1167,7 +1182,7 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
   ).map((a) => ({ id: a.id, de: `${a.local_part}@${from.domain}`, a: `${a.local_part}@${to}` }));
 
   const viejo = webmailDelDominio(from.id);
-  const nombreNuevo = viejo ? hostEnDestino(viejo.hostname, from.domain, to) : null;
+  const nombreNuevo = viejo ? webmailEnDestino(viejo, from.domain, to) : null;
 
   const avisos: AvisoCambio[] = [];
   const conApps = buzones.filter((b) => b.usadoPorApps.length > 0);
@@ -1253,15 +1268,15 @@ async function preRecepcion(fila: FilaCambio, to: DomainRecord, log?: Registro):
 }
 
 /**
- * Si el cliente tenía un webmail con su marca en el dominio viejo, crea el
- * mismo nombre en el nuevo (webmail.dominio2.es) y, si la zona está en
+ * Si el cliente tenía un webmail con su marca en el dominio viejo, crea su
+ * nombre en el nuevo (webmailEnDestino) y, si la zona está en
  * Cloudflare, su registro. No para la preparación: sin plaza (máximo de
  * dominios propios) queda un aviso en la vista; otros fallos, en el registro.
  */
 async function crearWebmailNuevo(fila: FilaCambio, to: DomainRecord, log?: Registro): Promise<void> {
   const viejo = webmailViejo(fila);
   if (!viejo) return;
-  const hostname = hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain);
+  const hostname = webmailEnDestino(viejo, fila.from_domain, fila.to_domain);
   // Ya existe (p. ej. el webmail automático de dominio2.es, que se crea al
   // comprobar su propiedad): webmailNuevo lo encuentra por su nombre y pasa a
   // ser el principal igual. Aquí ya se tiene el cerrojo del cliente, así que

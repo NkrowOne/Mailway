@@ -1491,10 +1491,19 @@ test('la baja retira la cuenta remitente del dominio anterior y el webmail autom
   assert.equal((await motor.getPrincipal('configuration@remi-viejo.test'))?.type, 'individual');
 
   const vista = await cambioListo(e, 'remi-nuevo.test');
+  // Con el nombre del webmail automático de ahora (mail.<dominio>), no con el
+  // que tenía el viejo (webmail.<dominio>, el de la 1.7): el alta automática
+  // del dominio nuevo crearía ese, y el cliente acabaría con dos.
+  assert.equal(vista.webmail.nuevo?.hostname, 'mail.remi-nuevo.test');
   const nuevo = db
-    .prepare("SELECT automatico FROM client_domains WHERE hostname = 'webmail.remi-nuevo.test'")
+    .prepare("SELECT automatico FROM client_domains WHERE hostname = 'mail.remi-nuevo.test'")
     .get() as { automatico: number } | undefined;
   assert.equal(nuevo?.automatico, 1, 'el webmail nuevo es automático como el anterior');
+  assert.equal(
+    db.prepare("SELECT 1 FROM client_domains WHERE hostname = 'webmail.remi-nuevo.test'").get(),
+    undefined,
+    'sin un segundo webmail con el nombre de antes',
+  );
 
   assert.equal((await accion(vista.id, 'switch')).statusCode, 200);
   mxFuera(t, 'remi-viejo.test');

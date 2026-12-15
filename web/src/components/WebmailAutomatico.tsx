@@ -15,7 +15,8 @@ interface EstadoWebmailAutomatico {
 /**
  * Interruptor del webmail automático de un cliente: con él activado, cada
  * dominio de correo con la propiedad comprobada recibe su webmail en
- * webmail.<dominio> sin darlo de alta a mano. Desactivarlo retira los que se
+ * mail.<dominio> sin darlo de alta a mano (los que ya lo tenían en
+ * webmail.<dominio> lo conservan). Desactivarlo retira los que se
  * crearon solos, así que pide confirmación. Es el mismo interruptor que el
  * botón de Skyway.
  */
@@ -82,7 +83,7 @@ export function HojaWebmailAutomatico({ clientId, isAdmin }: { clientId: string;
           help={
             <>
               Cada dominio de correo con la propiedad comprobada recibe su webmail en{' '}
-              <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare y su
+              <span className="valor">mail.&lt;dominio&gt;</span>, con su registro en Cloudflare y su
               certificado, sin darlo de alta manualmente. Si ese nombre ya se usa para otra cosa, no se modifica.
             </>
           }
@@ -168,7 +169,7 @@ export function HojaWebmailAutomaticoGeneral() {
             help={
               <>
                 Cada dominio de correo con la propiedad comprobada recibe su webmail en{' '}
-                <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare con proxy
+                <span className="valor">mail.&lt;dominio&gt;</span>, con su registro en Cloudflare con proxy
                 y su certificado. Cada cliente puede desactivarlo en la pestaña «Marca blanca» de su ficha o desde
                 Skyway. Desactivarlo aquí no retira los que ya existen.
               </>
