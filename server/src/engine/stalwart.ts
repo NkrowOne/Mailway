@@ -3,11 +3,23 @@ import { normalizeHostname } from '../core/hostnames';
 import { sha512Crypt } from '../core/sha512crypt';
 import { RutaDeGestionAusente } from './errores';
 import {
+  ajustesAntispam015,
+  clavesDesactivadas015,
+  esClaveAntispam015,
+  LISTAS_ESTRICTAS,
+  LISTAS_ESTRICTAS_015,
+  PREFIJOS_MAILWAY_015,
+  REGLAS_MAILWAY,
+  VERSION_REGLAS_015,
+} from './antispam';
+import {
   fusionarDirecciones,
   type AcmeInput,
+  type AntispamResult,
   type CreatedAppPassword,
   type CreateMailboxInput,
   type EngineAcmeStatus,
+  type EngineAntispamStatus,
   type EngineApi,
   type EngineDirectory,
   type EngineDnsRecord,
@@ -31,6 +43,25 @@ import {
   reglasRecepcionRemota,
   soloClavesDeRecepcion,
 } from './recepcion';
+
+/**
+ * ¿Coinciden las claves de Mailway leídas con las deseadas? Solo las que
+ * cumplen `filtro`, en los dos sentidos: una clave de Mailway que sobra (una
+ * condición de una versión anterior) también es una diferencia.
+ */
+function antispamIgual015(
+  leidos: Record<string, string>,
+  deseados: Record<string, string>,
+  filtro: (clave: string) => boolean,
+): boolean {
+  const propias = (o: Record<string, string>) =>
+    Object.keys(o)
+      .filter((c) => esClaveAntispam015(c) && filtro(c))
+      .sort();
+  const a = propias(leidos);
+  const b = propias(deseados);
+  return a.length === b.length && a.every((c, i) => c === b[i] && leidos[c] === deseados[c]);
+}
 
 /** Dominio por el que se piden los registros para saber el nombre en ejecución. */
 const DOMINIO_SONDA = 'mailway.invalid';
@@ -121,6 +152,7 @@ export class Stalwart015Engine implements MailEngine {
     method: string,
     path: string,
     body?: unknown,
+    timeoutMs = 15_000,
   ): Promise<T> {
     let res: Response;
     try {
@@ -131,7 +163,7 @@ export class Stalwart015Engine implements MailEngine {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
       throw upstream(
@@ -682,6 +714,90 @@ export class Stalwart015Engine implements MailEngine {
       ...(valores.length > 0 ? [{ type: 'insert', prefix: null, values: valores, assert_empty: true }] : []),
     ]);
     return { changed: true, customized: false, ...(await this.reload()) };
+  }
+
+  /* --------------------------- Correo no deseado ---------------------------- */
+
+  /**
+   * Lo que hay en el motor de lo que gestiona Mailway en el filtro, más la
+   * versión de las reglas de Stalwart, si está activo y su umbral. Las claves
+   * de cada regla y lista de Mailway se leen por su prefijo (el de la API va
+   * por segmentos: «spam-filter.rule.mailway_» no encontraría nada).
+   */
+  private async leerAntispam(): Promise<Record<string, string>> {
+    const claves = [
+      'version.spam-filter',
+      'spam-filter.enable',
+      'spam-filter.score.spam',
+      ...Object.keys(ajustesAntispam015()).filter((c) => c.startsWith('spam-filter.list.scores.')),
+      'spam-filter.resource',
+      ...clavesDesactivadas015(),
+    ];
+    const prefijos = [
+      ...REGLAS_MAILWAY.map((r) => `spam-filter.rule.${r.id.toLowerCase()}`),
+      ...[...LISTAS_ESTRICTAS, ...LISTAS_ESTRICTAS_015].map((l) => `spam-filter.dnsbl.server.${l.id.toLowerCase()}`),
+    ];
+    const leidos = await this.request<Record<string, string | null> | null>(
+      'GET',
+      `/api/settings/keys?keys=${claves.map(encodeURIComponent).join(',')}&prefixes=${prefijos.map(encodeURIComponent).join(',')}`,
+    );
+    return Object.fromEntries(
+      Object.entries(leidos || {}).filter((e): e is [string, string] => typeof e[1] === 'string'),
+    );
+  }
+
+  async getAntispamStatus(): Promise<EngineAntispamStatus> {
+    const leidos = await this.leerAntispam();
+    const deseados = ajustesAntispam015();
+    const version = leidos['version.spam-filter'] || null;
+    const igual = (c: string) => leidos[c] === deseados[c];
+    const umbral = Number(leidos['spam-filter.score.spam'] ?? '5');
+    return {
+      enabled: leidos['spam-filter.enable'] !== 'false',
+      rules: { loaded: version !== null, version, count: null },
+      mailwayRules: antispamIgual015(leidos, deseados, (c) => !clavesDesactivadas015().includes(c)),
+      strictDnsbl: clavesDesactivadas015().every(igual) &&
+        antispamIgual015(leidos, deseados, (c) => c.startsWith('spam-filter.dnsbl.server.mailway_')),
+      spamThreshold: Number.isFinite(umbral) ? umbral : null,
+    };
+  }
+
+  /**
+   * Escribe lo de Mailway si difiere (vaciando antes sus prefijos: no quedan
+   * condiciones de una versión anterior), pide las reglas de Stalwart si
+   * faltan y recarga una sola vez. La descarga la hace el motor desde la
+   * dirección fijada (la v2.0.5): si falla (sin salida a GitHub), lo demás
+   * se aplica igual y vuelve como aviso.
+   */
+  async applyAntispam(opts: { updateRules?: boolean } = {}): Promise<AntispamResult> {
+    const leidos = await this.leerAntispam();
+    const deseados = ajustesAntispam015();
+    const warnings: string[] = [];
+    let changed = false;
+    if (!antispamIgual015(leidos, deseados, () => true)) {
+      await this.request('POST', '/api/settings', [
+        ...PREFIJOS_MAILWAY_015.map((prefix) => ({ type: 'clear', prefix })),
+        { type: 'insert', prefix: null, values: Object.entries(deseados), assert_empty: false },
+      ]);
+      changed = true;
+    }
+    const version = leidos['version.spam-filter'];
+    let rulesRequested = false;
+    if (opts.updateRules || version !== VERSION_REGLAS_015) {
+      rulesRequested = true;
+      try {
+        // Importa miles de claves: más margen que el resto de peticiones.
+        const importada = await this.request<string | null>('GET', '/api/update/spam-filter', undefined, 120_000);
+        if (importada) changed = true;
+      } catch (err) {
+        warnings.push(
+          `El servidor de correo no ha podido descargar las reglas de Stalwart (${(err as Error).message}). Necesita salir a Internet por HTTPS hacia github.com; se vuelve a intentar en la siguiente comprobación.`,
+        );
+      }
+    }
+    if (!changed) return { changed: false, rulesRequested, errors: [], warnings };
+    const recarga = await this.reload();
+    return { changed: true, rulesRequested, errors: recarga.errors, warnings: [...warnings, ...recarga.warnings] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

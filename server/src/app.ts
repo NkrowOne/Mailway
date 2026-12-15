@@ -31,6 +31,7 @@ import { registerProfileRoutes } from './modules/perfil';
 import { registerInviteRoutes } from './modules/invitaciones';
 import { registerPasswordResetRoutes } from './modules/restablecimientos';
 import { registerEngineOpsRoutes } from './modules/engineops';
+import { registerAntispamRoutes } from './modules/antispam';
 import { registerFormRoutes } from './modules/forms';
 import { registerSetupEmailRoutes } from './modules/envioconfiguracion';
 import { registerCorreoWebRoutes } from './modules/correoweb';
@@ -209,6 +210,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerInviteRoutes(app);
   registerPasswordResetRoutes(app);
   registerEngineOpsRoutes(app);
+  registerAntispamRoutes(app);
   registerFormRoutes(app);
   registerSetupEmailRoutes(app);
   registerCorreoWebRoutes(app);

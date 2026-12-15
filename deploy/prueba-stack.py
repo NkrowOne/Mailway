@@ -1231,7 +1231,7 @@ print(json.dumps({
     def diagnostico(self) -> None:
         registrar('== Diagnóstico')
         registrar(docker('ps', '-a', comprobar=False).stdout)
-        for contenedor in ('mailway-mail', 'mailway-mail-gw', 'mailway-webmail', 'mailway-certs-dumper',
+        for contenedor in ('mailway-mail', 'mailway-mail-gw', 'mailway-dns', 'mailway-webmail', 'mailway-certs-dumper',
                            'mailway-bulwark', 'mailway-bulwark-gw', *TEMPORALES, TRAEFIK_RUTAS):
             r = docker('logs', '--tail', '80', contenedor, comprobar=False)
             registrar(f'--- docker logs {contenedor}\n{r.stdout}{r.stderr}')

@@ -193,3 +193,32 @@ export interface ImpactoCambioNombre {
   comando: string;
   cambiaDominioBase: boolean;
 }
+
+/* ---------------------------- Correo no deseado --------------------------- */
+
+/** Estado del filtro del motor (GET /api/engine/antispam). */
+export interface EstadoAntispam {
+  status: {
+    enabled: boolean;
+    /** Reglas de Stalwart: en 0.15, su versión; en 0.16, cuántas hay. */
+    rules: { loaded: boolean; version: string | null; count: number | null };
+    mailwayRules: boolean;
+    strictDnsbl: boolean;
+    spamThreshold: number | null;
+  } | null;
+  /** El motor no respondió (el estado guardado sigue valiendo). */
+  error: string | null;
+  missing: string[];
+  checkedAt: number | null;
+  rulesRequestedAt: number | null;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface ResultadoAntispam {
+  applied: boolean;
+  changed: boolean;
+  rulesRequested: boolean;
+  errors: string[];
+  warnings: string[];
+}

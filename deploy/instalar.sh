@@ -50,7 +50,9 @@ huella_carpeta() {
 MAILWAY_MAIL_GW_HASH=$(huella_carpeta "$DEPLOY_DIR/motor/pasarela")
 MAILWAY_BULWARK_GW_HASH=$(huella_carpeta "$DEPLOY_DIR/bulwark/nginx")
 MAILWAY_BULWARK_MARCA_HASH=$(huella_carpeta "$DEPLOY_DIR/bulwark/marca/mailway")
-export MAILWAY_MAIL_GW_HASH MAILWAY_BULWARK_GW_HASH MAILWAY_BULWARK_MARCA_HASH
+# El resolutor DNS del motor (unbound) tampoco relee la suya.
+MAILWAY_DNS_HASH=$(huella_carpeta "$DEPLOY_DIR/dns")
+export MAILWAY_MAIL_GW_HASH MAILWAY_BULWARK_GW_HASH MAILWAY_BULWARK_MARCA_HASH MAILWAY_DNS_HASH
 IMAGEN_JQ="ghcr.io/jqlang/jq:1.7.1"
 # Motor de correo (MAILWAY_MOTOR en deploy/.env): elige el fichero
 # motor/<motor>/compose.yml que completa el servicio mailway-mail.
@@ -108,6 +110,10 @@ RESUMEN_IMAGENES=""
 RESUMEN_IDENTIDAD=""
 MIGRAR_CONTENEDORES=0
 ENV_COPIADO=0
+# Resolutor DNS del motor y los de respaldo (elegir_resolutor).
+DNS_INTERNAL_IP=""
+DNS_RESPALDO=""
+DNS_RESPALDO_2=""
 CERT_CONFIGURADO=0
 SKYWAY_VERSION=""
 PANEL_CONTENEDOR=""
@@ -289,6 +295,10 @@ Variables de entorno (ejecución desatendida):
   MAILWAY_INTERNAL_SUBNET   Subred de la red interna (por defecto 10.203.53.0/24). Cámbiala si
                             se solapa con otra red del servidor.
   MAILWAY_MAIL_INTERNAL_IP  IP del motor en esa red (por defecto 10.203.53.10).
+  MAILWAY_DNS_INTERNAL_IP   IP del resolutor DNS del motor (mailway-dns) en esa red (por defecto
+                            la .53 de la del motor).
+  MAILWAY_DNS_RESPALDO      Resolutores DNS que usa el motor si mailway-dns no responde (por defecto
+  MAILWAY_DNS_RESPALDO_2    los del servidor y, si no los hay, 1.1.1.1 y 8.8.8.8).
   MAILWAY_ESPERA_DNS        Segundos máximos de espera a que propague el DNS (por defecto 300).
   MAILWAY_DNS_REEMPLAZAR    1 = sin terminal, permite cambiar los registros A de mail., webmail. y
                             panel. que ya existan con otra IP o con el proxy de Cloudflare. Sin ella,
@@ -980,6 +990,7 @@ recoger_datos() {
   MAIL_INTERNAL_IP=${MAILWAY_MAIL_INTERNAL_IP:-$(leer_env MAILWAY_MAIL_INTERNAL_IP)}
   MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-10.203.53.10}
   comprobar_subred
+  elegir_resolutor
 
   if [ "$CON_SKYWAY" = 1 ]; then
     TRAEFIK_ACME_VOLUME=$(docker inspect skyway-traefik \
@@ -1205,6 +1216,60 @@ comprobar_subred() {
     fallo "La subred interna $INTERNAL_SUBNET se solapa con:${conflictos%;}. Elige otra libre con MAILWAY_INTERNAL_SUBNET y MAILWAY_MAIL_INTERNAL_IP (p. ej. 10.231.87.0/24 y 10.231.87.10)."
   fi
   ok "Subred interna $INTERNAL_SUBNET libre (motor en $MAIL_INTERNAL_IP)."
+}
+
+# IP del resolutor del motor si deploy/.env no la dice: la .53 de la red del
+# motor o, si no cabe en la subred, la siguiente a la del motor.
+ip_resolutor_por_defecto() {
+  local base=${MAIL_INTERNAL_IP%.*} ultimo=${MAIL_INTERNAL_IP##*.} c
+  for c in "$base.53" "$base.$((ultimo + 1))"; do
+    case "$c" in *.0 | *.1 | *.255) continue ;; esac
+    if [ "$c" != "$MAIL_INTERNAL_IP" ] && ipv4_valida "$c" && ip_en_cidr "$c" "$INTERNAL_SUBNET"; then
+      printf '%s' "$c"
+      return 0
+    fi
+  done
+  printf '%s' "$base.53"
+}
+
+# Resolutores DNS del servidor (los que usaba el motor a través de Docker
+# antes de tener el suyo): los de systemd-resolved, si los hay, sin los de
+# 127.x (el propio servidor, que un contenedor no alcanza).
+resolutores_del_servidor() {
+  local f ip
+  for f in /run/systemd/resolve/resolv.conf /etc/resolv.conf; do
+    if [ -r "$f" ]; then awk '$1 == "nameserver" {print $2}' "$f"; fi
+  done | awk '!/^127\./ && !visto[$0]++' | while read -r ip; do
+    if ipv4_valida "$ip"; then printf '%s\n' "$ip"; fi
+  done
+}
+
+# Resolutor DNS del motor (servicio mailway-dns, dns/unbound.conf): unbound
+# recursivo en la red interna, para que las listas de bloqueo del filtro de
+# correo no deseado respondan (bloquean a los resolutores públicos). El
+# motor le pregunta primero y, si no responde o falla, a los dos de respaldo:
+# los que usaba hasta ahora (los del servidor) y, si no hay, públicos.
+elegir_resolutor() {
+  local candidatos
+  DNS_INTERNAL_IP=${MAILWAY_DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
+  DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(ip_resolutor_por_defecto)}
+  if ! { ipv4_valida "$DNS_INTERNAL_IP" && ip_en_cidr "$DNS_INTERNAL_IP" "$INTERNAL_SUBNET"; }; then
+    fallo "La IP interna del resolutor DNS «$DNS_INTERNAL_IP» no pertenece a $INTERNAL_SUBNET (variable MAILWAY_DNS_INTERNAL_IP)."
+  fi
+  case "$DNS_INTERNAL_IP" in *.0 | *.1 | *.255)
+    fallo "La IP interna del resolutor DNS «$DNS_INTERNAL_IP» está reservada (red, puerta de enlace o difusión). Usa p. ej. la .53." ;;
+  esac
+  if [ "$DNS_INTERNAL_IP" = "$MAIL_INTERNAL_IP" ]; then
+    fallo "El resolutor DNS y el motor no pueden tener la misma IP interna ($MAIL_INTERNAL_IP): cambia MAILWAY_DNS_INTERNAL_IP."
+  fi
+  candidatos=$(resolutores_del_servidor; printf '%s\n' 1.1.1.1 8.8.8.8)
+  DNS_RESPALDO=${MAILWAY_DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
+  DNS_RESPALDO=${DNS_RESPALDO:-$(sed -n 1p <<<"$candidatos")}
+  DNS_RESPALDO_2=${MAILWAY_DNS_RESPALDO_2:-$(leer_env MAILWAY_DNS_RESPALDO_2)}
+  DNS_RESPALDO_2=${DNS_RESPALDO_2:-$(grep -vxF -- "$DNS_RESPALDO" <<<"$candidatos" | sed -n 1p)}
+  ipv4_valida "$DNS_RESPALDO" || fallo "Resolutor DNS de respaldo no válido: «$DNS_RESPALDO» (variable MAILWAY_DNS_RESPALDO)."
+  ipv4_valida "$DNS_RESPALDO_2" || fallo "Resolutor DNS de respaldo no válido: «$DNS_RESPALDO_2» (variable MAILWAY_DNS_RESPALDO_2)."
+  ok "Resolutor DNS del motor: mailway-dns ($DNS_INTERNAL_IP); de respaldo, $DNS_RESPALDO y $DNS_RESPALDO_2."
 }
 
 # ------------------------------------------------------- motor de correo --
@@ -1532,6 +1597,10 @@ migrar_usuarios_webmail() {
 escribir_env() {
   titulo "Configuración (deploy/.env)"
   local tmp claves clave linea umask_previa
+  # Sin elegir_resolutor en esta ejecución, se conservan los de deploy/.env.
+  DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
+  DNS_RESPALDO=${DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
+  DNS_RESPALDO_2=${DNS_RESPALDO_2:-$(leer_env MAILWAY_DNS_RESPALDO_2)}
   umask_previa=$(umask)
   umask 077
   tmp=$(mktemp "$(dirname "$ENV_FILE")/.env.XXXXXX")
@@ -1581,6 +1650,12 @@ escribir_env() {
     printf '\n# Red interna (subred fija que el motor exime de su bloqueo automático).\n'
     linea_env MAILWAY_INTERNAL_SUBNET "$INTERNAL_SUBNET"
     linea_env MAILWAY_MAIL_INTERNAL_IP "$MAIL_INTERNAL_IP"
+    if [ -n "$DNS_INTERNAL_IP" ]; then
+      printf '\n# Resolutor DNS del motor (mailway-dns) y los que usa si no responde.\n'
+      linea_env MAILWAY_DNS_INTERNAL_IP "$DNS_INTERNAL_IP"
+      if [ -n "$DNS_RESPALDO" ]; then linea_env MAILWAY_DNS_RESPALDO "$DNS_RESPALDO"; fi
+      if [ -n "$DNS_RESPALDO_2" ]; then linea_env MAILWAY_DNS_RESPALDO_2 "$DNS_RESPALDO_2"; fi
+    fi
     if [ -n "$TRAEFIK_ACME_VOLUME" ]; then linea_env TRAEFIK_ACME_VOLUME "$TRAEFIK_ACME_VOLUME"; fi
     if [ -n "$MAILWAY_MAIL_VOLUME" ]; then linea_env MAILWAY_MAIL_VOLUME "$MAILWAY_MAIL_VOLUME"; fi
     if [ -n "$MAILWAY_WEBMAIL_DB_VOLUME" ]; then linea_env MAILWAY_WEBMAIL_DB_VOLUME "$MAILWAY_WEBMAIL_DB_VOLUME"; fi
@@ -1599,7 +1674,7 @@ escribir_env() {
   claves+=" MAILWAY_SECRET MAILWAY_SETUP_TOKEN MAILWAY_TRAEFIK_TOKEN MAILWAY_WEBMAIL_TOKEN MAILWAY_INTERNAL_SUBNET"
   claves+=" MAILWAY_MAIL_INTERNAL_IP TRAEFIK_ACME_VOLUME MAILWAY_MAIL_VOLUME MAILWAY_WEBMAIL_DB_VOLUME MAILWAY_PANEL_VOLUME"
   claves+=" MAILWAY_BULWARK BULWARK_SESSION_SECRET BULWARK_ADMIN_PASSWORD MAILWAY_BULWARK_URL MAILWAY_BULWARK_BACKEND_URL "
-  claves+=" MAILWAY_ADOPCION_PENDIENTE "
+  claves+=" MAILWAY_ADOPCION_PENDIENTE MAILWAY_DNS_INTERNAL_IP MAILWAY_DNS_RESPALDO MAILWAY_DNS_RESPALDO_2 "
   if [ -f "$ENV_FILE" ]; then
     local extra=""
     while IFS= read -r linea || [ -n "$linea" ]; do
@@ -2092,7 +2167,11 @@ levantar_servicios() {
     info "Compilando el panel (la primera vez tarda unos minutos)…"
     compose_q ${perfiles[@]+"${perfiles[@]}"} build mailway-panel
   fi
-  # Primero el motor: el webmail (y el panel) esperan a que esté sano.
+  # Primero su resolutor DNS, para que el motor arranque ya con él (si no
+  # arranca, el motor usa los de respaldo y lo dice --comprobar); después el
+  # motor: el webmail (y el panel) esperan a que esté sano.
+  compose_q ${perfiles[@]+"${perfiles[@]}"} up -d mailway-dns ||
+    aviso "El resolutor DNS del motor (mailway-dns) no arranca: el motor usará los de respaldo. Revisa: docker logs mailway-dns"
   compose_q ${perfiles[@]+"${perfiles[@]}"} up -d --remove-orphans mailway-mail
   if [ "$MOTOR" = "$MOTOR_016" ]; then
     preparar_motor_016
@@ -5178,6 +5257,50 @@ comprobar_contenedor() {
   esac
 }
 
+# Respuesta de Spamhaus a su dirección de prueba (127.0.0.2: responde a este
+# servidor), preguntada desde el resolutor del motor. Con tiempo límite: sin
+# salida al puerto 53, unbound tarda en rendirse.
+consultar_spamhaus() {
+  timeout 20 docker exec mailway-dns drill -Q @127.0.0.1 2.0.0.127.zen.spamhaus.org A 2>/dev/null || true
+}
+
+# El motor pregunta primero a mailway-dns y Spamhaus le responde. Solo cuenta
+# como incidencia que el motor no lo use (falta repetir --actualizar): que
+# Spamhaus no responda a este servidor no depende de la instalación, y el
+# filtro sigue funcionando con el resto de comprobaciones.
+comprobar_resolutor() {
+  local ip dns respuesta
+  ip=$(leer_env MAILWAY_DNS_INTERNAL_IP)
+  if [ -z "$ip" ]; then
+    MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-$(leer_env MAILWAY_MAIL_INTERNAL_IP)}
+    MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-10.203.53.10}
+    ip=$(ip_resolutor_por_defecto)
+  fi
+  if [ "$(estado_contenedor mailway-mail)" != ausente ]; then
+    dns=$(docker inspect --type container -f '{{json .HostConfig.Dns}}' mailway-mail 2>/dev/null || true)
+    if [[ $dns != *"\"$ip\""* ]]; then
+      aviso "El motor no usa su resolutor DNS ($ip): las listas de bloqueo no le responden. Repite sudo mailway update -y --reaplicar."
+      return 1
+    fi
+    ok "El motor pregunta primero a su resolutor DNS (mailway-dns, $ip) y, si no responde, a los de respaldo."
+  fi
+  if [ "$(estado_contenedor mailway-dns)" != healthy ]; then
+    info "El resolutor DNS no está en marcha: no se consulta a Spamhaus (el motor usa los de respaldo)."
+    return 0
+  fi
+  respuesta=$(consultar_spamhaus)
+  case "$respuesta" in
+    *127.0.0.2*) ok "Spamhaus responde a este servidor: las listas de bloqueo funcionan." ;;
+    *127.255.255.*)
+      aviso "Spamhaus no atiende las consultas de este servidor (respuesta ${respuesta//$'\n'/ }): su IP de salida es compartida o supera su uso gratuito. El filtro sigue funcionando con las demás listas y reglas, sin Spamhaus (docs/DESPLIEGUE-SKYWAY.md, «Correo no deseado»)."
+      ;;
+    *)
+      aviso "El resolutor DNS no obtiene respuesta de Spamhaus: comprueba que el servidor puede salir a Internet por el puerto 53 (UDP y TCP). Mientras, el motor usa los resolutores de respaldo."
+      ;;
+  esac
+  return 0
+}
+
 # ¿Ha adoptado ya el panel los nombres o la IP de un cambio confirmado?
 comprobar_identidad_adoptada() {
   [ -n "$(leer_env MAILWAY_ADOPCION_PENDIENTE)" ] || return 0
@@ -5380,7 +5503,7 @@ comprobar_motor_016() {
 # autenticada a la API del motor: cada contraseña incorrecta cuenta para su
 # bloqueo automático.
 comprobar_instalacion() {
-  local fallos=0 c extractor respuesta nombre contenedores=(mailway-mail mailway-mail-gw mailway-webmail) panel="" solo_motor=0 avisos
+  local fallos=0 c extractor respuesta nombre contenedores=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail) panel="" solo_motor=0 avisos
   if [ "${MAILWAY_COMPROBAR_SOLO_MOTOR:-0}" = 1 ]; then solo_motor=1; fi
   if [ "$solo_motor" = 0 ]; then
     panel=$(panel_de_la_comprobacion)
@@ -5452,6 +5575,9 @@ comprobar_instalacion() {
   else
     info "El motor no está sano: no se consulta su API."
   fi
+
+  titulo "Resolutor DNS del motor (filtro de correo no deseado)"
+  comprobar_resolutor || fallos=$((fallos + 1))
 
   titulo "Certificado público de IMAP y SMTP"
   if [ "$(estado_contenedor mailway-webmail)" = healthy ]; then

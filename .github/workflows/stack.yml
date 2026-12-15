@@ -132,6 +132,27 @@ jobs:
               -v "$PWD/$carpeta:/etc/nginx/mailway:ro" --entrypoint nginx "$nginx" -t -c /etc/nginx/mailway/nginx.conf
           done
 
+      - name: Resolutor DNS del motor (unbound) con su configuración de verdad
+        run: |
+          unbound=$(sed -n -E 's#^[[:space:]]*image:[[:space:]]*(klutchell/unbound:[^[:space:]]+).*#\1#p' deploy/docker-compose.mail.yml | head -n 1)
+          : "${unbound:?sin la imagen de unbound en deploy/docker-compose.mail.yml}"
+          # Versión exacta y digest, y la misma en los dos compose.
+          grep -qE '^klutchell/unbound:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$' <<<"$unbound"
+          grep -qF "image: $unbound" deploy/docker-compose.standalone.yml
+          # Como en los compose: usuario 101, raíz en solo lectura, sin
+          # capacidades y sin red. Arranca en el 53 y su comprobación de salud
+          # responde (localhost lo contesta unbound sin salir a Internet).
+          docker run --rm --network none --user 101:102 --read-only --cap-drop ALL \
+            -v "$PWD/deploy/dns:/etc/unbound/mailway:ro" --entrypoint unbound-checkconf "$unbound" /etc/unbound/mailway/unbound.conf
+          docker run -d --name prueba-unbound --network none --user 101:102 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true -v "$PWD/deploy/dns:/etc/unbound/mailway:ro" "$unbound" -c /etc/unbound/mailway/unbound.conf
+          for _ in $(seq 1 20); do
+            if docker exec prueba-unbound drill -Q @127.0.0.1 localhost | grep -q 127.0.0.1; then break; fi
+            sleep 1
+          done
+          docker exec prueba-unbound drill -Q @127.0.0.1 localhost | grep -q 127.0.0.1
+          docker rm -f prueba-unbound
+
       - name: Emparejado y panel en Skyway del instalador (docker y Skyway simulados)
         run: bash deploy/prueba-emparejado.sh
 
