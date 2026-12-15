@@ -32,9 +32,9 @@
 # sola IP en X-Forwarded-For, la real, y nunca la cabecera Forwarded (ver su
 # configuración en motor/pasarela/nginx.conf).
 #
-# Perfil `bulwark`: Bulwark, el correo web «beta» por cliente, y su pasarela.
-# Solo con Stalwart 0.16 y solo si se activa (sudo mailway bulwark on); ver
-# deploy/bulwark/README.md.
+# Perfil `bulwark`: Bulwark, el correo web principal (se elige por cliente), y
+# su pasarela. Solo con Stalwart 0.16 y solo si se activa (sudo mailway
+# bulwark on); ver deploy/bulwark/README.md.
 #
 # Motor (MAILWAY_MOTOR en deploy/.env): lo propio de cada versión de Stalwart
 # (imagen, volúmenes, credenciales, rutas de Traefik y comprobación de salud)
@@ -92,6 +92,22 @@ services:
         # interna (ver extra_hosts del webmail).
         ipv4_address: ${MAILWAY_MAIL_INTERNAL_IP:-10.203.53.10}
       skyway-edge: {}
+    # DNS: primero el resolutor propio (mailway-dns), que pregunta a las listas
+    # de bloqueo del filtro de correo no deseado desde la IP del servidor;
+    # detrás, dos de respaldo (los del servidor que encuentra el instalador o,
+    # si no, públicos). Si mailway-dns no responde o falla, el DNS de Docker
+    # pasa al siguiente: el correo se sigue entregando. Sin «depends_on» a
+    # propósito: el motor no espera a su resolutor ni deja de arrancar por él.
+    # «timeout:5»: el DNS de Docker tarda unos 4 s en pasar al respaldo cuando
+    # mailway-dns no está; con el tiempo de espera del servidor (2 s en muchos)
+    # el motor se rendiría antes de esa respuesta.
+    dns:
+      - ${MAILWAY_DNS_INTERNAL_IP:-10.203.53.53}
+      - ${MAILWAY_DNS_RESPALDO:-1.1.1.1}
+      - ${MAILWAY_DNS_RESPALDO_2:-8.8.8.8}
+    dns_opt:
+      - timeout:5
+      - attempts:2
     labels:
       # Web del motor por HTTPS en el nombre del servidor de correo (las
       # rutas, en el fichero del motor). Además hace que Traefik obtenga el
@@ -132,6 +148,38 @@ services:
       timeout: 5s
       retries: 3
 
+  # Resolutor DNS propio del motor (dns/unbound.conf): recursivo, desde la IP
+  # del servidor y sin resolutores públicos, que Spamhaus, URIBL y SURBL
+  # bloquean. Solo en la red interna, sin puertos publicados, sin privilegios
+  # y con la raíz en solo lectura. Su caída no deja al motor sin DNS (ver
+  # «dns» en mailway-mail).
+  mailway-dns:
+    image: klutchell/unbound:v1.26.3@sha256:708f2bb58bf9e3939f01b2a56007fbf07a306b966188a651b783d9816135d1cc
+    container_name: mailway-dns
+    restart: unless-stopped
+    command: ['-c', '/etc/unbound/mailway/unbound.conf']
+    user: '101:102'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - ./dns:/etc/unbound/mailway:ro
+    networks:
+      mailway-internal:
+        # IP fija: el «dns» del motor solo admite direcciones.
+        ipv4_address: ${MAILWAY_DNS_INTERNAL_IP:-10.203.53.53}
+    labels:
+      # Huella de dns/* (la pone el instalador): unbound no relee su
+      # configuración solo; si cambia, Compose lo recrea.
+      - mailway.dns-config=${MAILWAY_DNS_HASH:-}
+    healthcheck:
+      # «localhost» lo responde unbound sin salir a Internet: comprueba que
+      # está en marcha, no la red (eso lo mira «mailway comprobar»).
+      test: ['CMD', 'drill', '-Q', '@127.0.0.1', 'localhost']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   mailway-webmail:
     image: roundcube/roundcubemail:1.7.7-apache
     container_name: mailway-webmail
@@ -149,7 +197,7 @@ services:
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_cuentas,mailway_perfil,mailway_sesion,mailway_theme
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_sesion,mailway_theme
       ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
       # Clave fija: con la que genera la imagen en cada recreación, las
       # sesiones abiertas y las contraseñas guardadas dejarían de valer.
@@ -180,10 +228,21 @@ services:
       # Acceso con llave de acceso desde «Mi buzón». Va antes que mailway_cuentas
       # y mailway_sesion en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
       - ./roundcube/mailway_llave:/var/www/html/plugins/mailway_llave:ro
+      # Cada webmail de marca, solo para los buzones de su cliente. Va justo
+      # detrás de mailway_llave en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_acceso:/var/www/html/plugins/mailway_acceso:ro
       # Diagnóstico de instalar.sh --comprobar y --probar-acceso (solo línea
       # de órdenes). Fuera de la raíz web y de /var/roundcube/config, cuyos
       # .php se cargarían como configuración.
       - ./roundcube/diagnostico:/opt/mailway:ro
+      # Traspaso al correo web nuevo: exportador de contactos, identidades y
+      # firmas para el panel, en un sitio aparte de Apache en el puerto 8081.
+      # No se publica ni tiene rutas de Traefik (las de arriba van al 80):
+      # solo se llega por la red interna, como http://mailway-webmail:8081, y
+      # exige MAILWAY_WEBMAIL_TOKEN (ver roundcube/README.md). El .conf se
+      # monta como fichero suelto: si cambia, hay que recrear el webmail.
+      - ./roundcube/traspaso:/opt/mailway-traspaso:ro
+      - ./roundcube/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro
     networks:
       - mailway-internal
       - skyway-edge
@@ -285,9 +344,10 @@ services:
       start_period: 120s
 
   # --------------------------------------------------------------------------
-  # Perfil `bulwark`: Bulwark (deploy/bulwark/README.md), el correo web «beta»
-  # que el panel ofrece por cliente (Roundcube sigue siendo el predeterminado),
-  # y su pasarela. Solo con Stalwart 0.16 y solo cuando se activa:
+  # Perfil `bulwark`: Bulwark (deploy/bulwark/README.md), el correo web
+  # principal, que el panel asigna por cliente (los que no lo tienen siguen en
+  # Roundcube; al pasar, sus contactos, identidades y firmas se copian al
+  # motor), y su pasarela. Solo con Stalwart 0.16 y solo cuando se activa:
   #   sudo mailway bulwark on      (MAILWAY_BULWARK=1 en deploy/.env)
   #   sudo mailway bulwark off     (retira los contenedores; los volúmenes y
   #                                 los secretos se conservan)
@@ -364,6 +424,12 @@ services:
       - /tmp:size=64m
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    environment:
+      # Con ellas la pasarela pregunta al panel si cada buzón puede usar el
+      # webmail de ese cliente y si le toca la bienvenida del correo web nuevo
+      # (bulwark/nginx/mailway.js). Sin ellas deja pasar y no hay bienvenida.
+      MAILWAY_PANEL_INTERNAL_URL: ${MAILWAY_PANEL_INTERNAL_URL:-http://skyway-mailway-panel:4100}
+      MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:

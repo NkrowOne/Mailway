@@ -176,6 +176,24 @@ export interface MailEngine {
    */
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult>;
 
+  /* --------------------------- Correo no deseado ---------------------------- */
+
+  /**
+   * Estado del filtro de correo no deseado: si está activo, si tiene las
+   * reglas de Stalwart y si tiene lo que añade Mailway (engine/antispam.ts).
+   */
+  getAntispamStatus(): Promise<EngineAntispamStatus>;
+
+  /**
+   * Deja el filtro como lo quiere Mailway: sus reglas y puntuaciones, las
+   * listas de bloqueo estrictas (y las de serie que sustituyen,
+   * desactivadas) y las reglas de Stalwart, que el motor descarga si le
+   * faltan (o siempre, con `updateRules`). Solo escribe lo que difiere y
+   * recarga si ha escrito algo. Nunca cambia los umbrales ni desactiva el
+   * filtro.
+   */
+  applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult>;
+
   /* ----------------------------- Cambio de dominio ---------------------------- */
 
   /**
@@ -231,6 +249,33 @@ export interface MailEngine {
    * 0.16: borra los `x:DkimSignature` con el `domainId` del dominio (sin dominio, nada).
    */
   removeDkim(domain: string): Promise<string[]>;
+
+  /* --------------------------- Identidades de envío --------------------------- */
+
+  /**
+   * Identidades de envío JMAP del buzón: el nombre y la dirección con los que
+   * firma el correo web nuevo. Solo Stalwart 0.16; null si el motor no las
+   * tiene (0.15, demostración). Leerlas puede crearlas: si el buzón aún no
+   * tiene ninguna, Stalwart crea una por dirección con la descripción de la
+   * cuenta (el nombre visible) o, sin ella, con la propia dirección. Por eso
+   * el guardián del mantenimiento la trata como una modificación.
+   * `login`: usuario del motor del buzón.
+   */
+  getIdentities(login: string): Promise<EngineIdentity[] | null>;
+
+  /**
+   * Cambia el nombre de una identidad del buzón (solo Stalwart 0.16).
+   * engine_not_found si la identidad ya no existe. `login`: usuario del motor.
+   */
+  setIdentityName(login: string, identityId: string, name: string): Promise<void>;
+}
+
+/** Identidad de envío JMAP (`Identity` de RFC 8621) de un buzón. */
+export interface EngineIdentity {
+  id: string;
+  /** Nombre del remitente; Stalwart pone la dirección si la cuenta no tenía descripción. */
+  name: string;
+  email: string;
 }
 
 /** Principal del motor tal y como lo devuelve `getPrincipal` (sin secretos). */
@@ -242,6 +287,34 @@ export interface EnginePrincipal {
   name: string;
   /** La primera es la principal; Stalwart omite el campo vacío o lo da como cadena. */
   emails: string[];
+}
+
+export interface EngineAntispamStatus {
+  /** El filtro está activo en el motor (Stalwart lo trae activo). */
+  enabled: boolean;
+  /**
+   * Reglas de Stalwart cargadas: en 0.15, su versión (la 2.0.5 es la última
+   * para esa serie); en 0.16, cuántas hay (sin contar las de Mailway).
+   */
+  rules: { loaded: boolean; version: string | null; count: number | null };
+  /** Las reglas y puntuaciones de Mailway están en el motor tal como deben. */
+  mailwayRules: boolean;
+  /**
+   * Las listas de bloqueo que contarían una respuesta de bloqueo como
+   * listado están desactivadas y sustituidas por las estrictas de Mailway.
+   */
+  strictDnsbl: boolean;
+  /** Puntuación a partir de la que un mensaje va al correo no deseado. */
+  spamThreshold: number | null;
+}
+
+export interface AntispamResult {
+  /** Se ha escrito algo en el motor. */
+  changed: boolean;
+  /** Se le han pedido al motor las reglas de Stalwart (las descarga él). */
+  rulesRequested: boolean;
+  errors: string[];
+  warnings: string[];
 }
 
 export interface RemoteDomainsResult {

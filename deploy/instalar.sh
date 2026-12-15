@@ -15,7 +15,7 @@
 #   sudo bash deploy/instalar.sh --probar-acceso # abrir un buzón desde el webmail
 #   sudo bash deploy/instalar.sh --emparejar     # repetir solo el emparejado con Skyway
 #   sudo bash deploy/instalar.sh --migrar-motor  # pasar de Stalwart 0.15 a 0.16 (con vuelta atrás)
-#   sudo bash deploy/instalar.sh --activar-bulwark     # correo web «beta» por cliente (Stalwart 0.16)
+#   sudo bash deploy/instalar.sh --activar-bulwark     # correo web nuevo (activo por defecto con Stalwart 0.16)
 #   sudo bash deploy/instalar.sh --desactivar-bulwark  # sin borrar sus datos
 #   sudo bash deploy/instalar.sh --estado-bulwark      # solo lectura
 #   bash deploy/instalar.sh --ayuda
@@ -36,8 +36,9 @@ COMPOSE_MAIL="$DEPLOY_DIR/docker-compose.mail.yml"
 COMPOSE_SOLO="$DEPLOY_DIR/docker-compose.standalone.yml"
 IMAGEN_CURL="curlimages/curl:8.11.1"
 # Huella de la configuración de Roundcube: la etiqueta del webmail en los
-# compose la usa para que Compose lo recree cuando cambia mailway.php.
-MAILWAY_ROUNDCUBE_CONFIG_HASH=$(sha256sum "$DEPLOY_DIR/roundcube/mailway.php" 2>/dev/null | cut -c1-16 || true)
+# compose la usa para que Compose lo recree cuando cambia mailway.php o el
+# sitio de Apache del traspaso al correo web nuevo (montado como fichero).
+MAILWAY_ROUNDCUBE_CONFIG_HASH=$(cat "$DEPLOY_DIR/roundcube/mailway.php" "$DEPLOY_DIR/roundcube/traspaso/apache.conf" 2>/dev/null | sha256sum | cut -c1-16 || true)
 export MAILWAY_ROUNDCUBE_CONFIG_HASH
 # Huella de una carpeta (nombres y contenido de sus ficheros) para las
 # etiquetas de los compose: las pasarelas (nginx) no releen su configuración
@@ -50,7 +51,9 @@ huella_carpeta() {
 MAILWAY_MAIL_GW_HASH=$(huella_carpeta "$DEPLOY_DIR/motor/pasarela")
 MAILWAY_BULWARK_GW_HASH=$(huella_carpeta "$DEPLOY_DIR/bulwark/nginx")
 MAILWAY_BULWARK_MARCA_HASH=$(huella_carpeta "$DEPLOY_DIR/bulwark/marca/mailway")
-export MAILWAY_MAIL_GW_HASH MAILWAY_BULWARK_GW_HASH MAILWAY_BULWARK_MARCA_HASH
+# El resolutor DNS del motor (unbound) tampoco relee la suya.
+MAILWAY_DNS_HASH=$(huella_carpeta "$DEPLOY_DIR/dns")
+export MAILWAY_MAIL_GW_HASH MAILWAY_BULWARK_GW_HASH MAILWAY_BULWARK_MARCA_HASH MAILWAY_DNS_HASH
 IMAGEN_JQ="ghcr.io/jqlang/jq:1.7.1"
 # Motor de correo (MAILWAY_MOTOR en deploy/.env): elige el fichero
 # motor/<motor>/compose.yml que completa el servicio mailway-mail.
@@ -63,8 +66,8 @@ FIN_SOPORTE_015="2026-12-01"
 FIN_SOPORTE_015_TEXTO="1 de diciembre de 2026"
 # Diagnóstico del webmail: deploy/roundcube/diagnostico, que los compose montan en /opt/mailway.
 COMPROBAR_PHP="/opt/mailway/comprobar.php"
-# Bulwark, el correo web «beta» por cliente (perfil «bulwark» de los compose,
-# deploy/bulwark/README.md): lo que recibe el panel mientras está activo
+# Bulwark, el correo web nuevo y principal de los clientes (perfil «bulwark»
+# de los compose, deploy/bulwark/README.md): lo que recibe el panel mientras está activo
 # (MAILWAY_BULWARK_URL y MAILWAY_BULWARK_BACKEND_URL; contrato con el panel,
 # server/src/config.ts) y sus volúmenes.
 BULWARK_URL_PANEL="http://mailway-bulwark:3000"
@@ -108,6 +111,10 @@ RESUMEN_IMAGENES=""
 RESUMEN_IDENTIDAD=""
 MIGRAR_CONTENEDORES=0
 ENV_COPIADO=0
+# Resolutor DNS del motor y los de respaldo (elegir_resolutor).
+DNS_INTERNAL_IP=""
+DNS_RESPALDO=""
+DNS_RESPALDO_2=""
 CERT_CONFIGURADO=0
 SKYWAY_VERSION=""
 PANEL_CONTENEDOR=""
@@ -221,14 +228,16 @@ Opciones:
   --retirar-motor-anterior
                     Borra el volumen de Stalwart 0.15 que la migración conserva como vuelta
                     atrás. Pide escribir su nombre. Sin vuelta atrás.
-  --activar-bulwark Activa Bulwark, el correo web «beta» que el panel ofrece por cliente
-                    (Roundcube sigue siendo el predeterminado). Solo con Stalwart 0.16: con la
-                    0.15 termina sin cambiar nada. Genera una vez sus dos secretos, pone en
-                    marcha Bulwark y su pasarela (perfil «bulwark») y da al panel sus
-                    variables; el resto, como --actualizar. Ninguna actualización lo activa sola.
+  --activar-bulwark Activa Bulwark, el correo web nuevo: el principal de los clientes, con
+                    Roundcube como alternativa. Con Stalwart 0.16 ya está activo salvo que se
+                    haya desactivado: esta opción lo vuelve a activar. Con la 0.15 termina sin
+                    cambiar nada. Genera una vez sus dos secretos, pone en marcha Bulwark y su
+                    pasarela (perfil «bulwark») y da al panel sus variables; el resto, como
+                    --actualizar.
   --desactivar-bulwark
-                    Lo desactiva: retira sus contenedores y las variables del panel (sus
-                    clientes vuelven a Roundcube). Conserva sus volúmenes y sus secretos.
+                    Lo desactiva y así sigue en las actualizaciones (MAILWAY_BULWARK=0):
+                    retira sus contenedores y las variables del panel (sus clientes vuelven a
+                    Roundcube). Conserva sus volúmenes y sus secretos.
   --estado-bulwark  Si está activo, sus contenedores, sus volúmenes y lo que recibe el panel.
                     No cambia nada.
   -y, --si          Sin confirmación en --migrar-motor y --revertir-motor (en
@@ -289,6 +298,10 @@ Variables de entorno (ejecución desatendida):
   MAILWAY_INTERNAL_SUBNET   Subred de la red interna (por defecto 10.203.53.0/24). Cámbiala si
                             se solapa con otra red del servidor.
   MAILWAY_MAIL_INTERNAL_IP  IP del motor en esa red (por defecto 10.203.53.10).
+  MAILWAY_DNS_INTERNAL_IP   IP del resolutor DNS del motor (mailway-dns) en esa red (por defecto
+                            la .53 de la del motor).
+  MAILWAY_DNS_RESPALDO      Resolutores DNS que usa el motor si mailway-dns no responde (por defecto
+  MAILWAY_DNS_RESPALDO_2    los del servidor y, si no los hay, 1.1.1.1 y 8.8.8.8).
   MAILWAY_ESPERA_DNS        Segundos máximos de espera a que propague el DNS (por defecto 300).
   MAILWAY_DNS_REEMPLAZAR    1 = sin terminal, permite cambiar los registros A de mail., webmail. y
                             panel. que ya existan con otra IP o con el proxy de Cloudflare. Sin ella,
@@ -980,6 +993,7 @@ recoger_datos() {
   MAIL_INTERNAL_IP=${MAILWAY_MAIL_INTERNAL_IP:-$(leer_env MAILWAY_MAIL_INTERNAL_IP)}
   MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-10.203.53.10}
   comprobar_subred
+  elegir_resolutor
 
   if [ "$CON_SKYWAY" = 1 ]; then
     TRAEFIK_ACME_VOLUME=$(docker inspect skyway-traefik \
@@ -1205,6 +1219,60 @@ comprobar_subred() {
     fallo "La subred interna $INTERNAL_SUBNET se solapa con:${conflictos%;}. Elige otra libre con MAILWAY_INTERNAL_SUBNET y MAILWAY_MAIL_INTERNAL_IP (p. ej. 10.231.87.0/24 y 10.231.87.10)."
   fi
   ok "Subred interna $INTERNAL_SUBNET libre (motor en $MAIL_INTERNAL_IP)."
+}
+
+# IP del resolutor del motor si deploy/.env no la dice: la .53 de la red del
+# motor o, si no cabe en la subred, la siguiente a la del motor.
+ip_resolutor_por_defecto() {
+  local base=${MAIL_INTERNAL_IP%.*} ultimo=${MAIL_INTERNAL_IP##*.} c
+  for c in "$base.53" "$base.$((ultimo + 1))"; do
+    case "$c" in *.0 | *.1 | *.255) continue ;; esac
+    if [ "$c" != "$MAIL_INTERNAL_IP" ] && ipv4_valida "$c" && ip_en_cidr "$c" "$INTERNAL_SUBNET"; then
+      printf '%s' "$c"
+      return 0
+    fi
+  done
+  printf '%s' "$base.53"
+}
+
+# Resolutores DNS del servidor (los que usaba el motor a través de Docker
+# antes de tener el suyo): los de systemd-resolved, si los hay, sin los de
+# 127.x (el propio servidor, que un contenedor no alcanza).
+resolutores_del_servidor() {
+  local f ip
+  for f in /run/systemd/resolve/resolv.conf /etc/resolv.conf; do
+    if [ -r "$f" ]; then awk '$1 == "nameserver" {print $2}' "$f"; fi
+  done | awk '!/^127\./ && !visto[$0]++' | while read -r ip; do
+    if ipv4_valida "$ip"; then printf '%s\n' "$ip"; fi
+  done
+}
+
+# Resolutor DNS del motor (servicio mailway-dns, dns/unbound.conf): unbound
+# recursivo en la red interna, para que las listas de bloqueo del filtro de
+# correo no deseado respondan (bloquean a los resolutores públicos). El
+# motor le pregunta primero y, si no responde o falla, a los dos de respaldo:
+# los que usaba hasta ahora (los del servidor) y, si no hay, públicos.
+elegir_resolutor() {
+  local candidatos
+  DNS_INTERNAL_IP=${MAILWAY_DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
+  DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(ip_resolutor_por_defecto)}
+  if ! { ipv4_valida "$DNS_INTERNAL_IP" && ip_en_cidr "$DNS_INTERNAL_IP" "$INTERNAL_SUBNET"; }; then
+    fallo "La IP interna del resolutor DNS «$DNS_INTERNAL_IP» no pertenece a $INTERNAL_SUBNET (variable MAILWAY_DNS_INTERNAL_IP)."
+  fi
+  case "$DNS_INTERNAL_IP" in *.0 | *.1 | *.255)
+    fallo "La IP interna del resolutor DNS «$DNS_INTERNAL_IP» está reservada (red, puerta de enlace o difusión). Usa p. ej. la .53." ;;
+  esac
+  if [ "$DNS_INTERNAL_IP" = "$MAIL_INTERNAL_IP" ]; then
+    fallo "El resolutor DNS y el motor no pueden tener la misma IP interna ($MAIL_INTERNAL_IP): cambia MAILWAY_DNS_INTERNAL_IP."
+  fi
+  candidatos=$(resolutores_del_servidor; printf '%s\n' 1.1.1.1 8.8.8.8)
+  DNS_RESPALDO=${MAILWAY_DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
+  DNS_RESPALDO=${DNS_RESPALDO:-$(sed -n 1p <<<"$candidatos")}
+  DNS_RESPALDO_2=${MAILWAY_DNS_RESPALDO_2:-$(leer_env MAILWAY_DNS_RESPALDO_2)}
+  DNS_RESPALDO_2=${DNS_RESPALDO_2:-$(grep -vxF -- "$DNS_RESPALDO" <<<"$candidatos" | sed -n 1p)}
+  ipv4_valida "$DNS_RESPALDO" || fallo "Resolutor DNS de respaldo no válido: «$DNS_RESPALDO» (variable MAILWAY_DNS_RESPALDO)."
+  ipv4_valida "$DNS_RESPALDO_2" || fallo "Resolutor DNS de respaldo no válido: «$DNS_RESPALDO_2» (variable MAILWAY_DNS_RESPALDO_2)."
+  ok "Resolutor DNS del motor: mailway-dns ($DNS_INTERNAL_IP); de respaldo, $DNS_RESPALDO y $DNS_RESPALDO_2."
 }
 
 # ------------------------------------------------------- motor de correo --
@@ -1532,6 +1600,10 @@ migrar_usuarios_webmail() {
 escribir_env() {
   titulo "Configuración (deploy/.env)"
   local tmp claves clave linea umask_previa
+  # Sin elegir_resolutor en esta ejecución, se conservan los de deploy/.env.
+  DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
+  DNS_RESPALDO=${DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
+  DNS_RESPALDO_2=${DNS_RESPALDO_2:-$(leer_env MAILWAY_DNS_RESPALDO_2)}
   umask_previa=$(umask)
   umask 077
   tmp=$(mktemp "$(dirname "$ENV_FILE")/.env.XXXXXX")
@@ -1581,6 +1653,12 @@ escribir_env() {
     printf '\n# Red interna (subred fija que el motor exime de su bloqueo automático).\n'
     linea_env MAILWAY_INTERNAL_SUBNET "$INTERNAL_SUBNET"
     linea_env MAILWAY_MAIL_INTERNAL_IP "$MAIL_INTERNAL_IP"
+    if [ -n "$DNS_INTERNAL_IP" ]; then
+      printf '\n# Resolutor DNS del motor (mailway-dns) y los que usa si no responde.\n'
+      linea_env MAILWAY_DNS_INTERNAL_IP "$DNS_INTERNAL_IP"
+      if [ -n "$DNS_RESPALDO" ]; then linea_env MAILWAY_DNS_RESPALDO "$DNS_RESPALDO"; fi
+      if [ -n "$DNS_RESPALDO_2" ]; then linea_env MAILWAY_DNS_RESPALDO_2 "$DNS_RESPALDO_2"; fi
+    fi
     if [ -n "$TRAEFIK_ACME_VOLUME" ]; then linea_env TRAEFIK_ACME_VOLUME "$TRAEFIK_ACME_VOLUME"; fi
     if [ -n "$MAILWAY_MAIL_VOLUME" ]; then linea_env MAILWAY_MAIL_VOLUME "$MAILWAY_MAIL_VOLUME"; fi
     if [ -n "$MAILWAY_WEBMAIL_DB_VOLUME" ]; then linea_env MAILWAY_WEBMAIL_DB_VOLUME "$MAILWAY_WEBMAIL_DB_VOLUME"; fi
@@ -1599,7 +1677,7 @@ escribir_env() {
   claves+=" MAILWAY_SECRET MAILWAY_SETUP_TOKEN MAILWAY_TRAEFIK_TOKEN MAILWAY_WEBMAIL_TOKEN MAILWAY_INTERNAL_SUBNET"
   claves+=" MAILWAY_MAIL_INTERNAL_IP TRAEFIK_ACME_VOLUME MAILWAY_MAIL_VOLUME MAILWAY_WEBMAIL_DB_VOLUME MAILWAY_PANEL_VOLUME"
   claves+=" MAILWAY_BULWARK BULWARK_SESSION_SECRET BULWARK_ADMIN_PASSWORD MAILWAY_BULWARK_URL MAILWAY_BULWARK_BACKEND_URL "
-  claves+=" MAILWAY_ADOPCION_PENDIENTE "
+  claves+=" MAILWAY_ADOPCION_PENDIENTE MAILWAY_DNS_INTERNAL_IP MAILWAY_DNS_RESPALDO MAILWAY_DNS_RESPALDO_2 "
   if [ -f "$ENV_FILE" ]; then
     local extra=""
     while IFS= read -r linea || [ -n "$linea" ]; do
@@ -1636,7 +1714,7 @@ escribir_env_bulwark() {
   sesion=${BULWARK_SESSION_SECRET:-$(leer_env BULWARK_SESSION_SECRET)}
   admin=${BULWARK_ADMIN_PASSWORD:-$(leer_env BULWARK_ADMIN_PASSWORD)}
   [ -n "$pedido$sesion$admin" ] || return 0
-  printf '\n# Bulwark, el correo web «beta» por cliente (necesita Stalwart 0.16): sudo mailway bulwark on|off.\n'
+  printf '\n# Bulwark, el correo web nuevo (el principal; necesita Stalwart 0.16). Activo salvo MAILWAY_BULWARK=0: sudo mailway bulwark on|off.\n'
   printf '# Desactivarlo conserva estos secretos y sus volúmenes. Cambiar BULWARK_SESSION_SECRET cierra las\n'
   printf '# sesiones y deja ilegibles los ajustes sincronizados; BULWARK_ADMIN_PASSWORD la comparte el panel.\n'
   if [ -n "$pedido" ]; then linea_env MAILWAY_BULWARK "$pedido"; fi
@@ -1898,14 +1976,17 @@ comprobar_ptr() {
 
 # ---------------------------------------------------------------- Bulwark --
 #
-# Bulwark (deploy/bulwark/README.md) es el correo web «beta» que el panel
-# ofrece por cliente; Roundcube sigue siendo el predeterminado. Lo decide
-# MAILWAY_BULWARK en deploy/.env: 1 activo, 0 o nada desactivado. Solo se
-# cambia con --activar-bulwark y --desactivar-bulwark (sudo mailway bulwark
-# on|off): una actualización nunca lo activa sola. Necesita Stalwart 0.16: con
-# la 0.15, --activar-bulwark se niega y cualquier otra orden lo deja
-# desactivado. Desactivarlo retira sus contenedores y las variables del panel,
-# pero conserva sus volúmenes y sus secretos.
+# Bulwark (deploy/bulwark/README.md) es el correo web nuevo, el principal de
+# los clientes; Roundcube queda como alternativa. Lo decide MAILWAY_BULWARK en
+# deploy/.env: 1 activo, 0 desactivado y nada (nunca elegido) activo con
+# Stalwart 0.16, así que una instalación nueva o una actualización que nunca
+# lo eligió lo activa y lo deja escrito (1). Un 0 solo lo cambia
+# --activar-bulwark (sudo mailway bulwark on); --desactivar-bulwark (sudo
+# mailway bulwark off) lo deja en 0 para las actualizaciones siguientes.
+# Necesita Stalwart 0.16: con la 0.15, --activar-bulwark se niega, un 1 queda
+# en 0 y nada sigue sin elegir (se activa en la primera actualización tras
+# migrar el motor). Desactivarlo retira sus contenedores y las variables del
+# panel, pero conserva sus volúmenes y sus secretos.
 
 # ¿Activo y posible? Se lee deploy/.env en cada llamada: las órdenes del motor
 # cambian MOTOR y deploy/.env sobre la marcha.
@@ -1915,19 +1996,31 @@ bulwark_activo() { [ "${MOTOR:-}" = "$MOTOR_016" ] && [ "$(leer_env MAILWAY_BULW
 # (generados una sola vez; nunca se muestran). Con la 0.15, o sin secretos
 # válidos, queda desactivado y lo dice: escribir_env guarda el resultado.
 preparar_bulwark() {
+  local por_defecto=0
   MAILWAY_BULWARK=$(leer_env MAILWAY_BULWARK)
   BULWARK_SESSION_SECRET=$(leer_env BULWARK_SESSION_SECRET)
   BULWARK_ADMIN_PASSWORD=$(leer_env BULWARK_ADMIN_PASSWORD)
   case "$MAILWAY_BULWARK" in
     1) ;;
-    '' | 0) return 0 ;;
+    0) return 0 ;;
+    '')
+      # Nunca elegido: activo con la 0.16 (se escribe 1 en deploy/.env). Con la
+      # 0.15 sigue sin elegir, para activarse cuando el motor pase a la 0.16.
+      if [ "$MOTOR" != "$MOTOR_016" ]; then
+        titulo "Bulwark (correo web nuevo)"
+        aviso "Bulwark, el correo web nuevo, necesita Stalwart 0.16 y este servidor usa la 0.15: queda desactivado y los clientes siguen con Roundcube. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
+        return 0
+      fi
+      MAILWAY_BULWARK=1
+      por_defecto=1
+      ;;
     *)
       aviso "MAILWAY_BULWARK no es válido en $ENV_FILE (1 lo activa y 0 lo desactiva): Bulwark queda desactivado."
       MAILWAY_BULWARK=0
       return 0
       ;;
   esac
-  titulo "Bulwark (correo web beta)"
+  titulo "Bulwark (correo web nuevo)"
   if [ "$MOTOR" != "$MOTOR_016" ]; then
     aviso "Bulwark necesita Stalwart 0.16 y este servidor usa la 0.15: queda desactivado (MAILWAY_BULWARK=0). Tras migrar el motor (sudo mailway migrar-motor), actívalo con sudo mailway bulwark on."
     MAILWAY_BULWARK=0
@@ -1959,6 +2052,9 @@ preparar_bulwark() {
     fi
   fi
   ok "Bulwark activo: lo pone en marcha el perfil «bulwark» y el panel recibe sus variables."
+  if [ "$por_defecto" = 1 ]; then
+    info "Es el correo web principal: se activa por defecto con Stalwart 0.16 (MAILWAY_BULWARK=1 en $ENV_FILE). Los clientes nuevos empiezan con él; los que ya existían siguen con Roundcube hasta que se pasan en el panel. Para desactivarlo: sudo mailway bulwark off"
+  fi
 }
 
 # ¿Existe el volumen y tiene algo dentro? (Se mira desde un contenedor
@@ -2031,14 +2127,18 @@ cambiar_bulwark() {
 estado_bulwark() {
   local pedido c estado panel v vols="" fallos=0
   pedido=$(leer_env MAILWAY_BULWARK)
-  titulo "Bulwark (correo web beta)"
+  titulo "Bulwark (correo web nuevo)"
   if bulwark_activo; then
     ok "Activo (MAILWAY_BULWARK=1, $(nombre_motor "$MOTOR"))."
   elif [ "$pedido" = 1 ]; then
     aviso "MAILWAY_BULWARK=1, pero el motor es $(nombre_motor "$MOTOR"): Bulwark necesita la 0.16."
     fallos=$((fallos + 1))
+  elif [ -z "$pedido" ] && [ "${MOTOR:-}" = "$MOTOR_016" ]; then
+    info "Aún sin activar: lo activa la próxima actualización (es el correo web principal), o ya con sudo mailway bulwark on"
+  elif [ -z "$pedido" ]; then
+    info "Desactivado: necesita Stalwart 0.16. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
   else
-    info "Desactivado. Para activarlo (con Stalwart 0.16): sudo mailway bulwark on"
+    info "Desactivado (MAILWAY_BULWARK=0). Para activarlo (con Stalwart 0.16): sudo mailway bulwark on"
   fi
   for c in mailway-bulwark mailway-bulwark-gw; do
     estado=$(estado_contenedor "$c")
@@ -2092,7 +2192,11 @@ levantar_servicios() {
     info "Compilando el panel (la primera vez tarda unos minutos)…"
     compose_q ${perfiles[@]+"${perfiles[@]}"} build mailway-panel
   fi
-  # Primero el motor: el webmail (y el panel) esperan a que esté sano.
+  # Primero su resolutor DNS, para que el motor arranque ya con él (si no
+  # arranca, el motor usa los de respaldo y lo dice --comprobar); después el
+  # motor: el webmail (y el panel) esperan a que esté sano.
+  compose_q ${perfiles[@]+"${perfiles[@]}"} up -d mailway-dns ||
+    aviso "El resolutor DNS del motor (mailway-dns) no arranca: el motor usará los de respaldo. Revisa: docker logs mailway-dns"
   compose_q ${perfiles[@]+"${perfiles[@]}"} up -d --remove-orphans mailway-mail
   if [ "$MOTOR" = "$MOTOR_016" ]; then
     preparar_motor_016
@@ -4137,14 +4241,14 @@ resumen() {
   info "Certificado IMAP/SMTP: $RESUMEN_CERT"
   if [ "$MOTOR" = "$MOTOR_016" ] && [ -n "$RESUMEN_AJUSTES" ]; then info "Ajustes de Mailway en el motor: $RESUMEN_AJUSTES"; fi
   if bulwark_activo; then
-    info "Bulwark (beta):      activo; cada cliente lo elige en el panel (Roundcube sigue siendo el predeterminado)"
+    info "Bulwark:             activo, el correo web principal: los clientes nuevos empiezan con él; los que ya existían se pasan en el panel (Ajustes → Correo web nuevo)"
     if [ "$CON_SKYWAY" = 1 ] && [ -z "$PANEL_CONTENEDOR" ]; then
       # Sin el despliegue del panel, nadie le ha dado sus variables.
       info "                     el panel necesita sus tres variables (sin ellas no lo ofrece): MAILWAY_BULWARK_URL y"
       info "                     MAILWAY_BULWARK_BACKEND_URL de deploy/.env, y MAILWAY_BULWARK_ADMIN_PASSWORD = BULWARK_ADMIN_PASSWORD"
     fi
   elif [ "$MOTOR" = "$MOTOR_016" ]; then
-    info "Bulwark (beta):      desactivado (sudo mailway bulwark on para ofrecerlo a los clientes)"
+    info "Bulwark:             desactivado; los clientes usan Roundcube (sudo mailway bulwark on para activar el correo web nuevo)"
   fi
   if [ -n "$RESUMEN_IMAGENES" ]; then info "Imágenes:            $RESUMEN_IMAGENES"; fi
   if [ -n "$RESUMEN_IDENTIDAD" ]; then info "Identidad en el panel: $RESUMEN_IDENTIDAD"; fi
@@ -4972,6 +5076,9 @@ migrar_motor() {
   info "El volumen de la 0.15 ($(volumen_015)) sigue intacto: es la vuelta atrás (sudo mailway revertir-motor)."
   info "Cuando lleves unos días sin problemas, retíralo para liberar espacio: sudo mailway retirar-motor-anterior"
   info "Los titulares tienen que crear de nuevo sus contraseñas de aplicación (el panel les avisa)."
+  if [ -z "$(leer_env MAILWAY_BULWARK)" ]; then
+    info "Bulwark, el correo web principal, ya se puede activar: lo activa la próxima actualización, o ya con sudo mailway bulwark on"
+  fi
   info "Registro: $MIG_REGISTRO"
 }
 
@@ -5178,6 +5285,50 @@ comprobar_contenedor() {
   esac
 }
 
+# Respuesta de Spamhaus a su dirección de prueba (127.0.0.2: responde a este
+# servidor), preguntada desde el resolutor del motor. Con tiempo límite: sin
+# salida al puerto 53, unbound tarda en rendirse.
+consultar_spamhaus() {
+  timeout 20 docker exec mailway-dns drill -Q @127.0.0.1 2.0.0.127.zen.spamhaus.org A 2>/dev/null || true
+}
+
+# El motor pregunta primero a mailway-dns y Spamhaus le responde. Solo cuenta
+# como incidencia que el motor no lo use (falta repetir --actualizar): que
+# Spamhaus no responda a este servidor no depende de la instalación, y el
+# filtro sigue funcionando con el resto de comprobaciones.
+comprobar_resolutor() {
+  local ip dns respuesta
+  ip=$(leer_env MAILWAY_DNS_INTERNAL_IP)
+  if [ -z "$ip" ]; then
+    MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-$(leer_env MAILWAY_MAIL_INTERNAL_IP)}
+    MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-10.203.53.10}
+    ip=$(ip_resolutor_por_defecto)
+  fi
+  if [ "$(estado_contenedor mailway-mail)" != ausente ]; then
+    dns=$(docker inspect --type container -f '{{json .HostConfig.Dns}}' mailway-mail 2>/dev/null || true)
+    if [[ $dns != *"\"$ip\""* ]]; then
+      aviso "El motor no usa su resolutor DNS ($ip): las listas de bloqueo no le responden. Repite sudo mailway update -y --reaplicar."
+      return 1
+    fi
+    ok "El motor pregunta primero a su resolutor DNS (mailway-dns, $ip) y, si no responde, a los de respaldo."
+  fi
+  if [ "$(estado_contenedor mailway-dns)" != healthy ]; then
+    info "El resolutor DNS no está en marcha: no se consulta a Spamhaus (el motor usa los de respaldo)."
+    return 0
+  fi
+  respuesta=$(consultar_spamhaus)
+  case "$respuesta" in
+    *127.0.0.2*) ok "Spamhaus responde a este servidor: las listas de bloqueo funcionan." ;;
+    *127.255.255.*)
+      aviso "Spamhaus no atiende las consultas de este servidor (respuesta ${respuesta//$'\n'/ }): su IP de salida es compartida o supera su uso gratuito. El filtro sigue funcionando con las demás listas y reglas, sin Spamhaus (docs/DESPLIEGUE-SKYWAY.md, «Correo no deseado»)."
+      ;;
+    *)
+      aviso "El resolutor DNS no obtiene respuesta de Spamhaus: comprueba que el servidor puede salir a Internet por el puerto 53 (UDP y TCP). Mientras, el motor usa los resolutores de respaldo."
+      ;;
+  esac
+  return 0
+}
+
 # ¿Ha adoptado ya el panel los nombres o la IP de un cambio confirmado?
 comprobar_identidad_adoptada() {
   [ -n "$(leer_env MAILWAY_ADOPCION_PENDIENTE)" ] || return 0
@@ -5380,7 +5531,7 @@ comprobar_motor_016() {
 # autenticada a la API del motor: cada contraseña incorrecta cuenta para su
 # bloqueo automático.
 comprobar_instalacion() {
-  local fallos=0 c extractor respuesta nombre contenedores=(mailway-mail mailway-mail-gw mailway-webmail) panel="" solo_motor=0 avisos
+  local fallos=0 c extractor respuesta nombre contenedores=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail) panel="" solo_motor=0 avisos
   if [ "${MAILWAY_COMPROBAR_SOLO_MOTOR:-0}" = 1 ]; then solo_motor=1; fi
   if [ "$solo_motor" = 0 ]; then
     panel=$(panel_de_la_comprobacion)
@@ -5452,6 +5603,9 @@ comprobar_instalacion() {
   else
     info "El motor no está sano: no se consulta su API."
   fi
+
+  titulo "Resolutor DNS del motor (filtro de correo no deseado)"
+  comprobar_resolutor || fallos=$((fallos + 1))
 
   titulo "Certificado público de IMAP y SMTP"
   if [ "$(estado_contenedor mailway-webmail)" = healthy ]; then
@@ -5533,12 +5687,12 @@ comprobar_bulwark_diagnostico() {
   local incidencias=0 salida sesion
   if ! bulwark_activo; then
     if docker inspect --type container mailway-bulwark >/dev/null 2>&1; then
-      titulo "Bulwark (correo web beta)"
+      titulo "Bulwark (correo web nuevo)"
       aviso "Bulwark está desactivado, pero su contenedor sigue: lo retira sudo mailway update -y --reaplicar."
     fi
     return 0
   fi
-  titulo "Bulwark (correo web beta)"
+  titulo "Bulwark (correo web nuevo)"
   sesion=$(leer_env BULWARK_SESSION_SECRET)
   if [ "${#sesion}" -lt 32 ] || [ -z "$(leer_env BULWARK_ADMIN_PASSWORD)" ]; then
     aviso "Faltan los secretos de Bulwark en $ENV_FILE (o BULWARK_SESSION_SECRET tiene menos de 32 caracteres): repite sudo mailway bulwark on."

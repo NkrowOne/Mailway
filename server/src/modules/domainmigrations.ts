@@ -10,6 +10,7 @@ import { cambioLockKey, clientLockKey, withLock } from '../core/locks';
 import { getEngine } from '../engine';
 import type { EngineDnsRecord, EngineHealth } from '../engine/types';
 import { fireAlert, resolveAlert } from './alerts';
+import { esperarTrasladosAjustes } from './ajustesbulwark';
 import { audit, auditSystem } from './audit';
 import { refreshAutoconfigHosts } from './autoconfig';
 import { requireAuth, requireClientAccess } from './auth';
@@ -2333,6 +2334,9 @@ async function cancelarSinCerrojo(
       audit(req, 'mailbox.login_updated', { id: b.id, de: cambio.de, a: cambio.a, por: 'cancelacion' }, fila.client_id);
     }
   }
+  // Los ajustes del correo web nuevo vuelven al usuario de dominio.es
+  // iniciando sesión con el de dominio2.es: antes de quitar esa dirección.
+  await esperarTrasladosAjustes(buzonesDe(fila.id).map((b) => b.id));
 
   if (conDirecciones) {
     const buzones = itemsDe(fila.id, 'buzon');
@@ -2427,6 +2431,9 @@ async function darDeBajaSinCerrojo(
       audit(req, 'mailbox.login_updated', { id: b.id, de: cambio.de, a: cambio.a, por: 'baja' }, fila.client_id);
     }
   }
+  // Los ajustes del correo web nuevo pasan al usuario nuevo iniciando sesión
+  // con el anterior: antes de quitar las direcciones @dominio.es.
+  await esperarTrasladosAjustes(buzonesDe(fila.id).map((b) => b.id));
 
   // 2. Fuera las direcciones @dominio.es.
   const buzones = itemsDe(fila.id, 'buzon');

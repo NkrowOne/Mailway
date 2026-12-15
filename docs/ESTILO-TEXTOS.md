@@ -63,9 +63,9 @@ terminología de Mailway.
   ni «webmail», ni «Roundcube», ni «Bulwark», ni «motor», ni «IMAP» salvo en
   los datos de conexión y las guías de dispositivos, donde hacen falta.
 - **Cliente** (la empresa en su panel) y **administración** (el panel de la
-  instancia): pueden aparecer los términos del producto: webmail (el de
-  siempre, Roundcube), **correo web nuevo** (Bulwark, beta), servidor de
-  correo, registros DNS. Nunca «motor» en la interfaz del cliente: «servidor de
+  instancia): pueden aparecer los términos del producto: webmail, **correo
+  web nuevo** (Bulwark, el principal), Roundcube (la alternativa), servidor
+  de correo, registros DNS. Nunca «motor» en la interfaz del cliente: «servidor de
   correo».
 
 ## Terminología fija

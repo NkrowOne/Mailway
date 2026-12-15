@@ -7,7 +7,9 @@ import {
   HUECOS_IMAGEN,
   IMAGENES,
   MAX_IMAGEN_BYTES,
+  MOTORES_CORREO_WEB,
   NOMBRE_MOTOR,
+  PAPEL_MOTOR,
   RUTA_AJUSTES_CORREO_WEB,
   SE_GANA,
   SE_PIERDE,
@@ -33,10 +35,12 @@ import { useToast } from '../ui/toast';
 import { BandaAviso, Botonera } from './gestion/comun';
 
 /*
-  Correo web de un cliente: Roundcube (el predeterminado) o el correo web
-  nuevo (Bulwark, beta), y la marca de este último. Va en «Marca blanca»,
+  Correo web de un cliente: el correo web nuevo (Bulwark, el principal) o
+  Roundcube (la alternativa), y la marca del nuevo. Va en «Marca blanca»,
   porque solo cambia los webmail propios del cliente: la dirección general
-  del webmail sigue siendo Roundcube.
+  del webmail sigue siendo Roundcube. Los clientes nuevos empiezan con el
+  nuevo; los que ya existían siguen con Roundcube hasta que la
+  administración los pasa.
   - La administración elige (con lo que se gana y se pierde) y edita la marca.
   - Un usuario del cliente solo ve la marca, y solo si usa el correo web nuevo.
 */
@@ -116,7 +120,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
         'ok',
         data.motor === 'bulwark'
           ? 'El cliente usa ahora el correo web nuevo. Sus webmail cambian en unos segundos.'
-          : 'El cliente vuelve a usar Roundcube. Sus webmail cambian en unos segundos.',
+          : 'El cliente usa ahora Roundcube. Sus webmail cambian en unos segundos.',
       );
     },
     onError: (err) => setError(mensajeDe(err, 'No se ha podido cambiar el correo web.')),
@@ -127,13 +131,22 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
     setConfirmar(motor);
   }
 
-  const opciones: { motor: MotorCorreoWeb; bloqueo: string | null }[] = [
-    { motor: 'roundcube', bloqueo: null },
-    { motor: 'bulwark', bloqueo: estado.motor === 'bulwark' ? null : sinBulwark },
-  ];
+  // El principal primero; volver a Roundcube siempre se puede.
+  const opciones = MOTORES_CORREO_WEB.map((motor) => ({
+    motor,
+    bloqueo: motor === 'bulwark' && estado.motor !== 'bulwark' ? sinBulwark : null,
+  }));
+  const titulo = (motor: MotorCorreoWeb) => (motor === 'bulwark' ? 'Usar el correo web nuevo' : 'Usar Roundcube');
 
   return (
     <Hoja title="Correo web" meta="Webmail propios del cliente" className="mb-4" flush>
+      {estado.motor === 'roundcube' && !sinBulwark && (
+        // Los clientes que ya existían no cambian solos: que se vea que este sigue en la alternativa.
+        <p className="max-w-[75ch] px-4 pt-4 text-base font-medium text-tinta">
+          Este cliente sigue con Roundcube. El correo web nuevo es el principal y los clientes nuevos ya empiezan
+          con él.
+        </p>
+      )}
       {estado.motor === 'bulwark' && estado.enServicio !== 'bulwark' && (
         <div className="px-4 pt-4">
           <BandaAviso>
@@ -153,7 +166,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
               <div className="min-w-0 max-w-[68ch] flex-1 basis-64">
                 <p className="text-base font-medium text-tinta">
                   {NOMBRE_MOTOR[opcion.motor]}
-                  {opcion.motor === 'roundcube' && <span className="font-normal text-tinta-3"> · predeterminado</span>}
+                  <span className="font-normal text-tinta-3"> · {PAPEL_MOTOR[opcion.motor]}</span>
                 </p>
                 <p className="text-sm text-tinta-2">{DESCRIPCION_MOTOR[opcion.motor]}</p>
                 {!elegida && opcion.bloqueo && <p className="mt-1 text-sm text-tinta-3">{opcion.bloqueo}</p>}
@@ -167,7 +180,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
                     disabled={Boolean(opcion.bloqueo)}
                     onClick={() => abrir(opcion.motor)}
                   >
-                    {opcion.motor === 'bulwark' ? 'Usar el correo web nuevo' : 'Volver a Roundcube'}
+                    {titulo(opcion.motor)}
                   </Button>
                 )}
               </div>
@@ -204,7 +217,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
       <Dialogo
         open={confirmar !== null}
         onClose={() => setConfirmar(null)}
-        title={confirmar === 'bulwark' ? 'Usar el correo web nuevo' : 'Volver a Roundcube'}
+        title={confirmar ? titulo(confirmar) : ''}
         pie={
           <Botonera>
             <Button variant="plano" onClick={() => setConfirmar(null)}>
@@ -215,7 +228,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
               busy={cambiar.isPending}
               onClick={() => confirmar && cambiar.mutate(confirmar)}
             >
-              {confirmar === 'bulwark' ? 'Usar el correo web nuevo' : 'Volver a Roundcube'}
+              {confirmar ? titulo(confirmar) : ''}
             </Button>
           </Botonera>
         }
@@ -228,16 +241,16 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
                 tendrá que volver a acceder. El correo, el calendario y los contactos siguen en el servidor.
               </p>
               <p>
-                Si es el primer cliente que lo usa, se aplican también los ajustes recomendados del servidor de
-                correo, que le abren el acceso desde el navegador (CORS): puede tardar hasta un minuto y medio.
+                Si el servidor de correo aún no tiene abierto el acceso desde el navegador (CORS), se aplican también
+                sus ajustes recomendados: puede tardar hasta un minuto y medio.
               </p>
               <ListaCambios titulo="Se pierde" elementos={SE_PIERDE} />
             </>
           ) : (
             <p>
-              Los webmail propios del cliente volverán a abrir Roundcube en unos segundos. Las libretas, identidades
-              y firmas creadas en el correo web nuevo no pasan a Roundcube; el correo, el calendario y los contactos
-              siguen en el servidor.
+              Los webmail propios del cliente abrirán Roundcube en unos segundos. Las libretas, identidades y firmas
+              creadas en el correo web nuevo no pasan a Roundcube; el correo, el calendario y los contactos siguen en
+              el servidor.
             </p>
           )}
           {error && <AvisoError>{error}</AvisoError>}
@@ -310,8 +323,7 @@ function HojaMarca({ clientId, estado, isAdmin }: { clientId: string; estado: Es
         )}
         {!isAdmin && (
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Tu correo web es el nuevo (beta): su pantalla de acceso y su barra muestran esta marca en tus webmail
-            propios.
+            Tu correo web es el nuevo: su pantalla de acceso y su barra muestran esta marca en tus webmail propios.
           </p>
         )}
         {!isAdmin && estado.enServicio !== 'bulwark' && (
@@ -472,20 +484,43 @@ function leerComoDataUrl(archivo: File): Promise<string> {
 }
 
 function FilaImagen({ clientId, hueco, imagen }: { clientId: string; hueco: HuecoImagen; imagen: ImagenMarca | null }) {
+  return (
+    <FilaImagenMarca
+      url={`${urlCorreoWeb(clientId)}/marca/imagenes/${hueco}`}
+      info={IMAGENES[hueco]}
+      imagen={imagen}
+      consulta={claveConsulta(clientId)}
+      alGuardar="El correo web la muestra en unos segundos."
+    />
+  );
+}
+
+/** Una imagen de marca (vista previa, subir, cambiar y quitar). La usan también los logotipos del servicio. */
+export function FilaImagenMarca({
+  url,
+  info,
+  imagen,
+  consulta,
+  alGuardar,
+}: {
+  url: string;
+  info: { titulo: string; ayuda: string; fondoOscuro?: boolean };
+  imagen: ImagenMarca | null;
+  consulta: readonly unknown[];
+  alGuardar: string;
+}) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const entrada = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
-  const info = IMAGENES[hueco];
-  const url = `${urlCorreoWeb(clientId)}/marca/imagenes/${hueco}`;
 
-  const refrescar = () => queryClient.invalidateQueries({ queryKey: claveConsulta(clientId) });
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: consulta });
 
   const subir = useMutation({
     mutationFn: async (archivo: File) => api.put<{ imagen: ImagenMarca }>(url, { imagen: await leerComoDataUrl(archivo) }),
     onSuccess: async () => {
       await refrescar();
-      toast('ok', `${info.titulo}: imagen guardada. El correo web la muestra en unos segundos.`);
+      toast('ok', `${info.titulo}: imagen guardada. ${alGuardar}`);
     },
     onError: (err) => setError(mensajeDe(err, 'No se ha podido subir la imagen.')),
   });

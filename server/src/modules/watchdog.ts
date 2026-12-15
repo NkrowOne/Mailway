@@ -14,6 +14,7 @@ import { listDomains, refreshDomainDns, type DomainRecord } from './domains';
 import { checkEngineHostname, checkEngineTls } from './engineops';
 import { revisarIpPublica } from './ipservidor';
 import { mantenimientoActivo } from './mantenimiento';
+import { aplicarAntispam } from './antispam';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import { getSetting, setSetting } from './settings';
@@ -617,6 +618,22 @@ async function checkRecepcionExterna(): Promise<void> {
 }
 
 /**
+ * Filtro de correo no deseado del motor (cada hora; tras un fallo, a los 10
+ * minutos): deja las reglas y listas de Mailway como deben estar, también en
+ * las instalaciones que ya existían (basta con actualizar el panel), repara
+ * lo que se pierda en el motor y le pide sus reglas una vez por semana. El
+ * intento se apunta aparte para que un motor que arranca tras la
+ * actualización no deje el filtro una hora sin aplicar.
+ */
+async function checkAntispam(): Promise<void> {
+  if (!engineConfigured()) return;
+  if (!due('antispam', HOUR) || !due('antispam_intento', 10 * MINUTE)) return;
+  markRun('antispam_intento');
+  await aplicarAntispam();
+  markRun('antispam');
+}
+
+/**
  * Cambios de dominio, cada 2 minutos:
  * - avanza la preparación de los que esperan al DNS de dominio2.es (la
  *   propiedad, la pre-recepción y las compuertas para pasar), también con el
@@ -685,6 +702,7 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
       await paso('correo web nuevo', vigilarCorreoWebNuevo, log);
       // Lo que escribe en el motor también espera al final del mantenimiento.
       await paso('recepción en otro proveedor', checkRecepcionExterna, log);
+      await paso('correo no deseado', checkAntispam, log);
       await paso('cambios de dominio', () => tickCambiosDeDominio(log), log);
       // Contraseñas temporales del webmail con llave que ya no deben valer.
       await paso('webmail con llave', retirarSesionesWebmailPendientes, log);

@@ -139,8 +139,8 @@ export const config = {
   },
 
   /**
-   * Bulwark, el correo web «beta» que se elige por cliente (Roundcube sigue
-   * siendo el predeterminado; deploy/bulwark/README.md). Solo está disponible
+   * Bulwark, el correo web principal (los clientes nuevos nacen con él;
+   * Roundcube queda como alternativa; deploy/bulwark/README.md). Solo está disponible
    * con los tres valores, que son un contrato con el despliegue (compose e
    * instalador):
    * - `url`: su API de administración por la red interna, nunca la pasarela
@@ -157,6 +157,16 @@ export const config = {
     adminPassword: process.env.MAILWAY_BULWARK_ADMIN_PASSWORD || '',
     backendUrl: process.env.MAILWAY_BULWARK_BACKEND_URL?.trim() || '',
   },
+
+  /**
+   * Exportador del traspaso de Roundcube al correo web nuevo
+   * (deploy/roundcube/traspaso): un sitio aparte del contenedor del webmail,
+   * en el puerto 8081, que no se publica ni tiene rutas de Traefik y exige
+   * MAILWAY_WEBMAIL_TOKEN. El panel lo alcanza por la red interna en los dos
+   * modos (Skyway y autónomo). Se lee al usarlo para que las pruebas lo
+   * cambien.
+   */
+  roundcubeTraspasoUrl: process.env.MAILWAY_ROUNDCUBE_TRASPASO_URL?.trim() || 'http://mailway-webmail:8081',
 
   /**
    * Webmail de marca de cada dominio sin que nadie lo pida: al comprobarse la

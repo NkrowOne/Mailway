@@ -5,12 +5,15 @@ import { almacenReiniciosEnBase } from './reinicios';
 import { Stalwart016Engine } from './stalwart016';
 import type {
   AcmeInput,
+  AntispamResult,
   CreatedAppPassword,
   CreateMailboxInput,
+  EngineAntispamStatus,
   EngineApi,
   EngineDirectory,
   EngineDnsRecord,
   EngineHealth,
+  EngineIdentity,
   EnginePrincipal,
   EngineReloadResult,
   EngineSettings,
@@ -296,6 +299,12 @@ export class MotorStalwart implements MailEngine {
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult> {
     return this.llamar((d) => d.syncRemoteDomains(domains, opts));
   }
+  getAntispamStatus(): Promise<EngineAntispamStatus> {
+    return this.llamar((d) => d.getAntispamStatus());
+  }
+  applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult> {
+    return this.llamar((d) => d.applyAntispam(opts));
+  }
   getPrincipal(name: string): Promise<EnginePrincipal | null> {
     return this.llamar((d) => d.getPrincipal(name));
   }
@@ -310,5 +319,11 @@ export class MotorStalwart implements MailEngine {
   }
   removeDkim(domain: string): Promise<string[]> {
     return this.llamar((d) => d.removeDkim(domain));
+  }
+  getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    return this.llamar((d) => d.getIdentities(login));
+  }
+  setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    return this.llamar((d) => d.setIdentityName(login, identityId, name));
   }
 }

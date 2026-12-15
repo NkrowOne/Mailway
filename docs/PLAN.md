@@ -53,7 +53,8 @@ multi-cliente**:
 | Motor (Stalwart 0.16; 0.15 en las instalaciones sin migrar) | SMTP, IMAP, ManageSieve, antispam, DKIM | `deploy/docker-compose.mail.yml` con `deploy/motor/<motor>/compose.yml` | Necesita cinco puertos del host; Skyway publica uno por servicio |
 | Webmail (Roundcube 1.7) | Cliente web IMAP en español | Mismo compose | Imagen oficial con parches de seguridad activos |
 | Pasarela HTTP del motor (nginx) | Calcula la IP real (redes de Docker y rangos de Cloudflare) y se la pasa al motor como única dirección | Mismo compose (`deploy/motor/pasarela`), con los dos motores | Traefik puede confiar en Cloudflare sin que el cliente elija la IP que ve el motor |
-| Correo web nuevo (Bulwark 1.13, beta) | Webmail JMAP con calendario, contactos y la marca de cada cliente, elegido por cliente | Perfil `bulwark` del mismo compose con su pasarela nginx, solo con `sudo mailway bulwark on` (`deploy/bulwark/README.md`) | Solo funciona con Stalwart 0.16; el panel lo configura por su API de administración |
+| Resolutor DNS del motor (unbound) | Resolutor recursivo, solo en la red interna, para las listas de bloqueo del filtro de correo no deseado | Mismo compose (`deploy/dns`), con los dos motores | Spamhaus, URIBL y SURBL no responden a los resolutores públicos; si se cae, el motor pregunta a los de respaldo |
+| Correo web nuevo (Bulwark 1.17), el principal | Webmail JMAP con calendario, contactos y la marca de cada cliente; Roundcube queda como alternativa por cliente | Perfil `bulwark` del mismo compose con su pasarela nginx, activo por defecto con Stalwart 0.16 (`sudo mailway bulwark off` lo desactiva; `deploy/bulwark/README.md`) | Solo funciona con Stalwart 0.16; el panel lo configura por su API de administración |
 
 El servidor se organiza en `server/src/modules/` (un módulo por área),
 `server/src/engine/` (drivers del motor) y `server/src/core/` (base de datos,
@@ -430,22 +431,34 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     permitidas (JMAP, `.well-known`, DAV, autoconfiguración, salud) y
     responde 403 a todo lo demás, también a lo que añada un parche.
 
-### 3.10 Correo web nuevo (Bulwark, beta)
+### 3.10 Correo web nuevo (Bulwark), el principal
 
-35. **Por cliente y solo en sus webmail propios.** Roundcube sigue siendo el
-    predeterminado y la dirección general del webmail. La administración
-    elige el correo web nuevo para un cliente (cambia lo que ven todos sus
-    usuarios y abre el CORS del motor); exige Bulwark instalado (las tres
-    variables `MAILWAY_BULWARK_*`) y Stalwart 0.16, porque el navegador habla
-    JMAP directamente con el motor. Las rutas de Traefik eligen el destino
+35. **El principal, por cliente y solo en sus webmail propios.** Los
+    clientes nuevos nacen con el correo web nuevo (Ajustes puede elegir
+    Roundcube para ellos); los que ya existían conservan el suyo hasta que
+    la administración los pasa, en su ficha o todos a la vez, y nunca
+    cambian solos: cambia lo que ven todos sus usuarios. Roundcube queda como
+    alternativa de cada cliente y sigue siendo la dirección general del
+    webmail. El nuevo exige Bulwark instalado (las tres variables
+    `MAILWAY_BULWARK_*`; el instalador lo activa por defecto con Stalwart
+    0.16 y respeta `MAILWAY_BULWARK=0`) y Stalwart 0.16, porque el navegador
+    habla JMAP directamente con el motor. Las rutas de Traefik eligen el destino
     nombre a nombre (`mailway-bulwark` o `mailway-webmail`) y vuelven solas a
     Roundcube si Bulwark deja de estar disponible o el motor no es 0.16. Para
     decidirlo sin esperar al motor en cada sondeo de Traefik, el panel guarda
     la última versión que lo ha visto responder (`engine/apiconocida.ts`).
-36. **CORS del motor solo mientras hace falta, y bloqueos que caducan.** El
-    primer cliente que elige el correo web nuevo abre `Http.usePermissiveCors`
-    **antes** de guardarse la elección (nunca hay un cliente servido por
-    Bulwark con el CORS cerrado) y el último que vuelve a Roundcube lo cierra.
+36. **CORS del motor solo mientras hace falta, y bloqueos que caducan.**
+    Todo lo que manda a alguien al correo web nuevo (elegirlo para un
+    cliente, pasar a todos, elegirlo para los clientes nuevos y el alta de
+    un cliente que nace con él) abre `Http.usePermissiveCors` **antes** de
+    guardarlo, bajo el mismo cerrojo que lo cierra (nunca hay un cliente
+    servido por Bulwark con el CORS cerrado). Si el alta no puede abrirlo
+    (motor caído, mantenimiento, recarga fallida), el cliente nace con
+    Roundcube, con una entrada en su Actividad y un aviso para la
+    administración. El vigilante lo reabre si hace falta (Bulwark recién
+    activado, el motor recién migrado o reinstalado) y se cierra cuando ya
+    nadie lo necesita: ni clientes con el nuevo ni clientes nuevos que vayan
+    a nacer con él.
     Con 0.16 los ajustes recomendados fijan además una hora de bloqueo por
     fallos de acceso (`Security.authBanPeriod`; por defecto, para siempre):
     con Bulwark los usuarios llegan al motor desde su IP real y una pestaña
@@ -514,6 +527,37 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     lo recoge al entrar en servicio, porque su marca es del cliente. La baja
     retira antes la cuenta oculta `configuration@` del dominio anterior.
 
+### 3.12 Correo no deseado
+
+43. **El filtro de Stalwart, completo y vigilado por el panel.** Se usa el
+    del motor y no Rspamd: ya puntúa, aprende de cada buzón y mueve a
+    «Junk Mail», y otro servicio duplicaría eso con su propia integración.
+    Le faltaba esto (comprobado con 0.15.5 y 0.16 reales):
+    - Reglas. La 0.15 las descarga de `releases/latest`, que desde la v3
+      (solo para 0.16) no tiene su fichero: ningún 0.15 de Mailway tenía
+      reglas y todo llegaba con 0 puntos. Se fija la v2.0.5, la última
+      compatible. La 0.16 solo las descarga en su primer arranque: el panel
+      le pide la actualización cada semana.
+    - Suplantación. Con las reglas, el phishing que dice ser un banco en el
+      nombre visible («CaixaBank <lauren@web.sendat.com>») se quedaba en
+      4,1 puntos (el umbral es 5). Dos reglas de Mailway: la marca en el
+      nombre visible con un dominio que no es suyo (6 puntos) y las frases
+      de phishing en español sin DMARC válido (2). El ejemplo sube a 11,1 en
+      las dos series, y el correo legítimo de prueba (también el de un banco
+      desde su dominio y el de una persona apellidada Santander) no cambia.
+    - Listas de bloqueo. No responden a los resolutores públicos: el motor
+      pregunta a `mailway-dns` (unbound recursivo en la red interna) y, si no
+      responde, a dos de respaldo, así que su caída no deja al motor sin DNS.
+      Las listas de serie que cuentan cualquier respuesta como listado se
+      desactivan y se sustituyen por otras que solo aceptan 127.0.0.2: una
+      respuesta de bloqueo que llegue por el respaldo nunca suma.
+    `engine/antispam.ts` lo define para las dos series y el vigilante lo
+    aplica cada hora (`modules/antispam.ts`), también en las instalaciones
+    que ya existían. No entra en los ajustes recomendados: depende de que el
+    motor llegue a GitHub y no debe parar la puesta en marcha ni la
+    migración. Lo que sale mal queda en Avisos y en Ajustes → Servidor de
+    correo.
+
 ## 4. Modelo de datos
 
 SQLite en `/data/mailway.db`. Migraciones incrementales en
@@ -541,6 +585,8 @@ edita una ya publicada.
 | `019-llaves-de-acceso` | `user_passkeys` y `mailbox_passkeys` (llaves de acceso de los usuarios del panel y de los titulares: id de la credencial, nombre en el que funciona, clave pública, contador, AAGUID, sincronizada, nombre y fechas; se borran con su usuario o su buzón), `webauthn_challenges` (desafíos de un solo uso, 5 minutos) y `webmail_passkey_sessions` (sesiones de Roundcube abiertas con llave: hash del código de un solo uso, contraseña de aplicación temporal del motor, cifrada solo hasta que se canjea, caducidad y retirada). |
 | `020-colores-del-correo-web` | `webmail_marca.color_tema` y `webmail_marca.color_fondo`: colores de la aplicación instalada del correo web nuevo de cada cliente (vacío: los de Bulwark). |
 | `021-columnas-del-webmail-automatico` | Añade `clients.webmail_automatico` y `client_domains.automatico` solo si faltan: la primera versión publicada de `013-webmail-automatico` (en la rama del webmail automático) no las creaba, y una base que la ejecutó tenía 013 marcada sin ellas. En el resto de bases no cambia nada. |
+| `022-bienvenida-del-correo-web` | `clients.bulwark_desde` (cuándo pasó el cliente de Roundcube al correo web nuevo), `mailboxes.bienvenida_correo_web_at` (cuándo cerró el titular la bienvenida «Hemos cambiado tu bandeja de correo»: solo se muestra una vez y a los buzones que ya existían al cambiar) y `servicio_marca_imagenes` (logotipo del servicio que la firma). |
+| `023-correo-web-nuevo-principal` | Los ajustes del correo web nuevo guardados con `paraNuevos: roundcube` (el valor predeterminado de entonces, que se escribía al guardar cualquier ajuste) pasan una vez a `bulwark`: el nuevo es el principal. Los clientes que ya existen no cambian. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -732,7 +778,7 @@ controles táctiles de 44 px y un paso a la vez.
   las instalaciones con la 0.15; `mailway update` nunca cambia de motor.
 - CI con los motores reales: el panel contra la 0.16 y la 0.15, la pila con
   cada motor y la migración con su vuelta atrás.
-- **Correo web nuevo (beta), por cliente**: Roundcube o Bulwark, con la marca
+- **Correo web nuevo, por cliente**: Roundcube o Bulwark, con la marca
   de cada cliente (textos, logotipos e iconos) aplicada por el panel con su
   política, rutas de Traefik nombre a nombre, CORS del motor solo mientras
   hace falta y bloqueos por fallos que caducan en una hora (decisiones 35 a

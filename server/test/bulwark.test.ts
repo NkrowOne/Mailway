@@ -169,7 +169,15 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.equal(politica.features.contactsEnabled, true);
   // Interruptor de la 1.17.2, explícito como los demás.
   assert.equal(politica.features.tagsAboveSharedEnabled, false);
-  assert.deepEqual(politica.defaults, { senderFavicons: false });
+  assert.equal(politica.features.smimeEnabled, false);
+  // Correo seguro: contenido remoto a petición, respuestas solo con las
+  // identidades propias y sin favicons, con candado.
+  assert.deepEqual(politica.restrictions, {
+    externalContentPolicy: { locked: true, value: 'ask' },
+    replyIdentityMatch: { locked: true, value: 'exact' },
+    senderFavicons: { locked: true, value: false },
+  });
+  assert.deepEqual(politica.defaults, { senderFavicons: false, signaturePosition: 'above_quote', sendDelaySeconds: 10 });
   assert.deepEqual(politica.defaultSidebarApps, [
     {
       id: ID_APP_MI_BUZON,
@@ -548,6 +556,33 @@ test('pasarela: incluye los rangos, una sola IP hacia Bulwark y el bloqueo de la
   assert.doesNotMatch(formato, /\$request\b|\$request_uri|\$args|\$http_/);
 });
 
+test('pasarela: el español cuando el navegador no pide un idioma de Bulwark', () => {
+  const conf = leer('deploy/bulwark/nginx/nginx.conf');
+  // Al final y con la menor preferencia: cualquier idioma de Bulwark que pida el navegador gana.
+  assert.match(conf, /map \$http_accept_language \$mw_idioma \{\s*default "\$http_accept_language, es;q=0\.001";\s*""\s+"es";\s*\}/);
+  assert.match(conf, /proxy_set_header Accept-Language \$mw_idioma;/);
+});
+
+test('script de la pasarela: la sesión se cierra como en Roundcube', () => {
+  const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
+  // El mismo aviso que el complemento mailway_sesion de Roundcube.
+  const aviso = /\$labels\['clave_cambiada'\] = '([^']+)';/.exec(leer('deploy/roundcube/mailway_sesion/localization/es_ES.inc'))?.[1];
+  assert.ok(aviso);
+  assert.ok(script.includes(`clave: '${aviso}'`), 'el aviso de contraseña cambiada no es el de Roundcube');
+  // La misma inactividad que session_lifetime de Roundcube (en minutos).
+  const minutos = /\$config\['session_lifetime'\] = (\d+);/.exec(leer('deploy/roundcube/mailway.php'))?.[1];
+  assert.ok(minutos);
+  assert.ok(script.includes(`var INACTIVIDAD_MS = ${minutos} * 60 * 1000;`), 'la inactividad no es la de Roundcube');
+  // Lo que cierra la sesión: las cookies de «Recordarme» de todas las cuentas,
+  // por la ruta que la pasarela deja pasar (DELETE en /api/auth/session).
+  assert.ok(script.includes("'/api/auth/session?all=true', { method: 'DELETE'"));
+  assert.match(leer('deploy/bulwark/nginx/nginx.conf'), /location ~\* \^\/api\/auth\/\(\?:verify\|stalwart-context\|session\)\$/);
+  const sintaxis = spawnSync(process.execPath, ['--check', path.join(RAIZ, 'deploy/bulwark/nginx/bienvenida/bienvenida.js')], {
+    encoding: 'utf8',
+  });
+  assert.equal(sintaxis.status, 0, sintaxis.stderr);
+});
+
 test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('web/public/favicon.svg'));
   assert.equal(leer('deploy/bulwark/marca/mailway/logo.svg'), leer('deploy/roundcube/mailway_theme/logo.svg'));
@@ -565,7 +600,14 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
     assert.ok(readme.includes(enEnsayo), `README y prueba.sh no fijan la misma imagen (${enEnsayo})`);
   }
   const entorno = leer('deploy/bulwark/bulwark.env');
-  for (const linea of ['STALWART_FEATURES=false', 'STALWART_ADMIN_ACCESS=off', 'TRUSTED_PROXY_DEPTH=1', 'COOKIE_SECURE=true']) {
+  for (const linea of [
+    'STALWART_FEATURES=false',
+    'STALWART_ADMIN_ACCESS=off',
+    'TRUSTED_PROXY_DEPTH=1',
+    'COOKIE_SECURE=true',
+    // Sin ella, Bulwark recuerda cada acceso 30 días.
+    'LOGIN_SHOW_REMEMBER_ME=true',
+  ]) {
     assert.ok(entorno.split('\n').includes(linea), linea);
   }
   // Docker toma el valor literal: sin comillas ni comentarios en la misma línea.

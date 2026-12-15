@@ -3,6 +3,7 @@ import { config } from './config';
 import { applyAdminFromEnv } from './modules/adminenv';
 import { capturarSiProcede } from './modules/credenciales';
 import { iniciarReparacionSuspensiones } from './modules/suspensiones';
+import { reanudarTraspasosRoundcube } from './modules/traspasoroundcube';
 import { conciliarUsuariosEnCambio } from './modules/direcciones';
 import { marcarCambiosInterrumpidos } from './modules/domainmigrations';
 import { revertirPropiedadSimulada } from './modules/demo';
@@ -59,6 +60,9 @@ async function main(): Promise<void> {
   // de suspender (buzones que devolvían su correo y alias sin sus destinos).
   // Si el motor aún no responde (arrancan a la vez), la reintenta el vigilante.
   iniciarReparacionSuspensiones({ info: (msg) => app.log.info(msg), warn: (msg) => app.log.warn(msg) });
+  // Traspasos de Roundcube al correo web nuevo que el arranque anterior dejó
+  // pendientes: en segundo plano; si el motor aún no responde, se pausan solos.
+  reanudarTraspasosRoundcube();
   // Un cambio de usuario del motor que una caída dejó a medias bloquea su
   // buzón (409 mailbox_login_updating) hasta saber con qué nombre quedó el
   // principal. En segundo plano y sin lanzar: lo que no se resuelva ahora

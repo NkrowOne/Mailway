@@ -166,7 +166,8 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
    instalación nueva, **Stalwart 0.16**. Una actualización nunca cambia de
    motor (eso es `--migrar-motor`, sección 8.3). Con `--actualizar` descarga
    antes las imágenes; si no puede (límite de Docker Hub, sin conexión),
-   avisa de que siguen las anteriores y lo deja en el resumen. Levanta
+   avisa de que siguen las anteriores y lo deja en el resumen. Levanta el
+   resolutor DNS del motor (`mailway-dns`, sección 12.2) y
    `mailway-mail`, espera a que esté sano y después la pasarela del motor
    (`mailway-mail-gw`, sección 4.4), `mailway-webmail` y, con Bulwark activo,
    `mailway-bulwark` y su pasarela (sección 11.1). Con la 0.16, el
@@ -268,7 +269,7 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
 | `--migrar-motor` | Pasa el motor de Stalwart 0.15 a 0.16 con vuelta atrás automática si algo falla (sección 8.3). Pide confirmación. |
 | `--revertir-motor` | Vuelve a Stalwart 0.15 tras una migración terminada (sección 8.3). Pide confirmación. |
 | `--retirar-motor-anterior` | Borra el volumen de la 0.15 que conserva la migración (sección 8.3). Pide escribir su nombre. |
-| `--activar-bulwark`, `--desactivar-bulwark` | Activa o desactiva Bulwark, el correo web beta (sección 11.1), y aplica como `--actualizar`. Activarlo exige Stalwart 0.16; desactivarlo no borra sus datos. |
+| `--activar-bulwark`, `--desactivar-bulwark` | Activa o desactiva Bulwark, el correo web nuevo y principal (sección 11.1), y aplica como `--actualizar`. Con Stalwart 0.16 ya está activo salvo que se haya desactivado; activarlo exige la 0.16 y desactivarlo no borra sus datos. |
 | `--estado-bulwark` | Estado de Bulwark, de solo lectura: contenedores, volúmenes, secretos (sin mostrarlos) y si el panel tiene sus variables. |
 | `-y` | Sin confirmación en las tres órdenes del motor (en `--retirar-motor-anterior`, además `MAILWAY_RETIRAR_VOLUMEN=<volumen>`). |
 | `--ayuda` | Muestra la ayuda con todas las variables. |
@@ -936,7 +937,8 @@ docker ps --format '{{.Names}}\t{{.Status}}' | grep mailway   # mailway-mail (he
 
 El proyecto de Compose se llama siempre `mailway`, con independencia de la
 carpeta: contenedores `mailway-mail`, `mailway-mail-gw` (la pasarela del
-motor, sección 4.4) y `mailway-webmail`, volúmenes
+motor, sección 4.4), `mailway-dns` (su resolutor DNS, sección 12.2) y
+`mailway-webmail`, volúmenes
 `mailway-stalwart-etc` y `mailway-stalwart-data` (Stalwart 0.16; con la 0.15,
 `mailway-mail-data`), `mailway-mail-certs` y `mailway-webmail-db`, y red
 `mailway-internal`.
@@ -1124,9 +1126,12 @@ abrir el 587 (sección 2.3, paso 10).
   diciembre de 2026** y cómo migrar; lo mismo dicen `--comprobar` y el aviso
   de la actualización automática. Para pasar a la 0.16: `sudo mailway
   migrar-motor` (sección 8.3).
-- **Bulwark** (sección 11.1): una actualización nunca lo activa; con él
-  activo, lo mantiene (recrea su pasarela cuando cambia su configuración) y,
-  desactivado, retira sus contenedores si quedara alguno.
+- **Bulwark** (sección 11.1): con Stalwart 0.16, la primera actualización
+  lo activa si nunca se ha elegido (`MAILWAY_BULWARK` sin valor en
+  `deploy/.env`); con `MAILWAY_BULWARK=0` lo deja desactivado y retira sus
+  contenedores si quedara alguno. Con él activo, lo mantiene (recrea su
+  pasarela cuando cambia su configuración). Nunca cambia el correo web de
+  los clientes que ya existen.
 - **Extractor del certificado** (perfil `tls`): `--actualizar` lo recrea con
   el código nuevo. A mano: `docker compose --env-file deploy/.env -f
   deploy/docker-compose.mail.yml --profile tls up -d --force-recreate
@@ -1654,7 +1659,8 @@ el DNS o 7 días tras el alta) y cada hora después; la marca blanca cada 10
 minutos; la autoconfiguración y la caducidad de los tokens de gestión cada
 hora (avisa 14 días antes de que caduque uno en uso); las listas negras, el
 certificado del motor, el puerto 25 de salida (cada hora mientras está
-bloqueado) y la IP pública una vez al día. Cuando algo falla abre una
+bloqueado) y la IP pública una vez al día; el filtro de correo no deseado del
+motor, cada hora (sección 12.2). Cuando algo falla abre una
 incidencia en **Avisos** y la envía por los canales configurados, sin repetir
 el mismo aviso y con mensaje de recuperación.
 
@@ -1720,14 +1726,18 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
 
 Detalle y reglas en [INTEGRACIONES.md](INTEGRACIONES.md).
 
-### 11.1 Bulwark, el correo web beta
+### 11.1 Bulwark, el correo web nuevo
 
-Además de Roundcube (el predeterminado), el panel puede servir a cada cliente
-**Bulwark**, un correo web JMAP con calendario y contactos, en sus webmail
-propios. Está en **beta** y es **opcional**: hay que activarlo en el servidor
-y después elegirlo cliente a cliente en el panel (cómo, en
-[INTEGRACIONES.md](INTEGRACIONES.md)). Solo funciona con **Stalwart 0.16**: el
-navegador habla JMAP con el motor.
+**Bulwark**, un correo web JMAP con calendario y contactos, es el correo web
+**principal** de los webmail propios de cada cliente; **Roundcube** queda
+como alternativa, cliente a cliente, y sigue siendo el webmail de la
+instancia. Solo funciona con **Stalwart 0.16** (el navegador habla JMAP con
+el motor), y con ella el instalador lo **activa por defecto** en la
+instalación y en la primera actualización si nunca se ha elegido. Los
+clientes nuevos empiezan con él; los que ya existían siguen con Roundcube
+hasta que la administración los pasa, en su ficha o todos a la vez desde
+Ajustes (cómo, en [INTEGRACIONES.md](INTEGRACIONES.md#74-correo-web-nuevo)).
+Con la 0.15 queda desactivado y todos los clientes usan Roundcube.
 
 ```bash
 sudo mailway bulwark on       # o: sudo bash deploy/instalar.sh --activar-bulwark
@@ -1735,6 +1745,11 @@ sudo mailway bulwark status   # o: --estado-bulwark (no cambia nada)
 sudo mailway bulwark off      # o: --desactivar-bulwark
 ```
 
+- **Activo por defecto**: con la 0.16 y `MAILWAY_BULWARK` sin valor en
+  `deploy/.env`, la instalación o la actualización lo activa y deja
+  `MAILWAY_BULWARK=1`; con `MAILWAY_BULWARK=0` no lo vuelve a activar
+  nunca. Con la 0.15 lo deja sin valor y avisa: se activará en la primera
+  actualización tras migrar el motor.
 - **`on`** deja `MAILWAY_BULWARK=1` en `deploy/.env` y aplica como
   `--actualizar`. Con la 0.15 se niega sin cambiar nada y remite a `sudo
   mailway migrar-motor` (sección 8.3). La primera vez genera sus dos
@@ -1772,22 +1787,26 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
   puente de Skyway lo admite como cualquier destino `mailway-*`. En la
   instalación autónoma hace falta el Traefik del perfil `proxy`.
 - **El motor**: el panel aplica en la 0.16 lo que Bulwark necesita con sus
-  ajustes recomendados: el CORS (abierto solo mientras algún cliente usa
-  Bulwark) y que el bloqueo por fallos de acceso caduque a la hora. **En las
+  ajustes recomendados: el CORS (abierto mientras algún cliente usa Bulwark
+  o los clientes nuevos vayan a empezar con él; el alta lo abre antes de
+  crear el cliente y el vigilante lo reabre si hace falta) y que el bloqueo
+  por fallos de acceso caduque a la hora. **En las
   instalaciones con la 0.16 que ya existían**, la comprobación
   `authBanExpiry` de **Ajustes → Servidor de correo** sale pendiente hasta
   volver a aplicar los ajustes recomendados: `sudo mailway update -y
   --reaplicar` (que llama a `provisionar`) o el botón de esa misma pantalla.
   `--comprobar` lo avisa mientras Bulwark esté activo. El certificado del 443
   interno es el de `MAIL_HOSTNAME` que pone el extractor (sección 5.2).
-- **`off`** deja `MAILWAY_BULWARK=0`, quita las tres variables del panel (sus
-  clientes vuelven a Roundcube) y retira los dos contenedores. **No borra
+- **`off`** deja `MAILWAY_BULWARK=0` (las actualizaciones lo respetan),
+  quita las tres variables del panel (sus clientes, y los nuevos, pasan a
+  Roundcube) y retira los dos contenedores. **No borra
   nada**: los volúmenes y los secretos se conservan, y un `on` posterior lo
   recupera todo. El CORS del motor que hubiera abierto el panel sigue
   abierto hasta volver a aplicar los ajustes recomendados; Ajustes lo
   muestra pendiente.
-- **Actualizaciones**: ninguna lo activa (sección 8.1). Volver a la 0.15
-  (`sudo mailway revertir-motor`) lo desactiva, con sus datos.
+- **Actualizaciones**: lo activan solo si nunca se ha elegido (sección
+  8.1). Volver a la 0.15 (`sudo mailway revertir-motor`) lo desactiva
+  (`MAILWAY_BULWARK=0`), con sus datos.
 - **Diagnóstico**: `--comprobar` revisa, con Bulwark activo, sus dos
   contenedores, su salud a través de la pasarela, el certificado que ve en el
   443 interno del motor, que el motor escucha ahí y si su bloqueo caduca;
@@ -1799,7 +1818,7 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
 
 Pasarela, marca, política, riesgos conocidos y cómo se actualiza, en
 [deploy/bulwark/README.md](../deploy/bulwark/README.md); su modelo de
-seguridad, en [SEGURIDAD.md](SEGURIDAD.md#bulwark-correo-web-beta).
+seguridad, en [SEGURIDAD.md](SEGURIDAD.md#bulwark-correo-web-nuevo).
 
 ---
 
@@ -1854,6 +1873,75 @@ compilación, las pruebas y esta lista. La disponibilidad, la reputación, el
 PTR, el cortafuegos, el TLS y la restauración dependen del servidor final y no
 se pueden validar desde el repositorio. Mientras quede una casilla sin
 comprobar, trata la instalación como preproducción.
+
+### 12.2 Correo no deseado
+
+El correo que llega lo filtra el propio motor con el filtro de Stalwart, que
+el panel completa y mantiene solo en las dos series (0.15 y 0.16), también en
+las instalaciones que ya existían: basta con `sudo mailway update -y`. El
+vigilante lo comprueba y lo aplica cada hora (el primero, al minuto de
+arrancar el panel) y deja lo que falle en **Avisos**.
+
+- **Reglas de Stalwart.** Con Stalwart 0.15 se fija la versión 2.0.5 de sus
+  reglas, la última que admite esa serie: la dirección que trae de serie
+  (`releases/latest`) ya no tiene el fichero de la 0.15, y sin esto el motor
+  no tenía ninguna regla y dejaba pasar todo. Con la 0.16 el panel le pide
+  la actualización una vez por semana. El motor las descarga de `github.com`
+  por HTTPS: si no puede, el resto se aplica igual y el aviso lo dice.
+- **Reglas de Mailway.** Suplantación de bancos y marcas: el nombre visible
+  dice ser CaixaBank, BBVA, Santander, Correos, Hacienda, PayPal… y el
+  dominio del remitente no es el suyo (6 puntos, basta para ir a correo no
+  deseado). Frases de phishing en español («Confirma tus datos», «tu cuenta
+  ha sido bloqueada», «en un plazo de 24 horas»…) sin DMARC válido (2
+  puntos, que se suman a lo demás). El phishing de ejemplo «CaixaBank
+  <lauren@web.sendat.com>» pasa de 4,1 a 11,1 puntos.
+- **Listas de bloqueo.** Spamhaus, URIBL y SURBL no responden a los
+  resolutores públicos (Google, Cloudflare, Quad9): el motor les pregunta
+  a través de su propio resolutor, `mailway-dns` (abajo). Las listas que
+  daban por listada cualquier respuesta (Spam Eating Monkey, SpamCop,
+  Barracuda y blocklist.de; en 0.15, también SURBL y URIBL) se sustituyen
+  por versiones que solo cuentan el código de listado: una respuesta de
+  bloqueo nunca suma puntos.
+- **Dónde acaba.** Con 5 puntos o más, en la carpeta «Junk Mail» de cada
+  buzón, con las cabeceras `X-Spam-Status` y `X-Spam-Score`.
+- **Aprendizaje.** El clasificador de cada buzón aprende de lo que su
+  titular mueve a «Junk Mail» (correo no deseado) o saca de ella (correo
+  bueno), desde cualquier programa de correo y desde el webmail con
+  «Marcar como Spam» y «Este mensaje no es spam».
+- **Estado.** En **Ajustes → Servidor de correo → Correo no deseado**:
+  filtro activo y umbral, reglas de Stalwart, reglas de Mailway y listas de
+  bloqueo. «Aplicar y actualizar reglas» lo aplica en el momento.
+- **Ajustes propios.** Mailway solo reescribe lo suyo (las reglas y listas
+  que empiezan por `MAILWAY_`, las listas de serie que sustituye y, en 0.15,
+  la dirección de las reglas). El umbral y el resto de reglas del motor se
+  pueden cambiar en su administración y se conservan.
+
+**Resolutor DNS del motor (`mailway-dns`).** Unbound recursivo
+(`deploy/dns/unbound.conf`) en la red interna, sin puertos publicados, sin
+privilegios y con la raíz en solo lectura. El motor le pregunta primero y,
+si no responde o falla, a dos resolutores de respaldo: el correo se sigue
+entregando aunque `mailway-dns` se caiga (cada consulta tarda entonces unos 4
+s más). El instalador pone como respaldo los resolutores del servidor y, si
+no encuentra ninguno, `1.1.1.1` y `8.8.8.8`. Se guardan en `deploy/.env`:
+
+| Variable | Por defecto |
+|---|---|
+| `MAILWAY_DNS_INTERNAL_IP` | La `.53` de la red del motor (`10.203.53.53`) |
+| `MAILWAY_DNS_RESPALDO` | El primer resolutor del servidor, o `1.1.1.1` |
+| `MAILWAY_DNS_RESPALDO_2` | El segundo, o `8.8.8.8` |
+
+Necesita salir a Internet por el puerto 53 (UDP y TCP). `sudo mailway
+comprobar` revisa que el motor lo usa y pregunta a Spamhaus por su dirección
+de prueba:
+
+- «Spamhaus responde a este servidor»: las listas funcionan.
+- «Spamhaus no atiende las consultas de este servidor (respuesta
+  127.255.255.x)»: la IP de salida es compartida o supera el uso gratuito de
+  Spamhaus. No es una incidencia de la instalación: el filtro sigue con las
+  demás listas y reglas. Mailway aún no integra la clave gratuita de
+  Spamhaus DQS, que lo resolvería.
+- «El resolutor DNS no obtiene respuesta de Spamhaus»: el servidor no sale
+  por el puerto 53; mientras, el motor usa los resolutores de respaldo.
 
 ---
 
@@ -1926,10 +2014,10 @@ sudo bash deploy/instalar.sh --probar-acceso   # un inicio de sesión real
 
 **`--comprobar`** revisa, con los datos de `deploy/.env` y sin preguntar nada:
 
-- que `mailway-mail`, su pasarela (`mailway-mail-gw`), `mailway-webmail` y
-  el panel (`mailway-panel` en la instalación autónoma; junto a Skyway, el
-  contenedor que nombra `MAILWAY_PANEL_INTERNAL_URL`) están en marcha y
-  sanos;
+- que `mailway-mail`, su pasarela (`mailway-mail-gw`), su resolutor DNS
+  (`mailway-dns`), `mailway-webmail` y el panel (`mailway-panel` en la
+  instalación autónoma; junto a Skyway, el contenedor que nombra
+  `MAILWAY_PANEL_INTERNAL_URL`) están en marcha y sanos;
 - en el motor: el nombre del servidor, la exención de la red interna y qué
   certificado usa (ACME propio, el de Traefik con el extractor o uno a mano).
   Con Stalwart 0.16, además, que toma la IP real de `X-Forwarded-For`, que
@@ -1937,6 +2025,8 @@ sudo bash deploy/instalar.sh --probar-acceso   # un inicio de sesión real
   defecto; con la 0.15, recuerda su fin de soporte. Hace **una sola**
   petición autenticada a su API: si la contraseña de `deploy/.env` no es la
   vigente, lo dice y no reintenta;
+- que el motor pregunta primero a `mailway-dns` y si Spamhaus le responde
+  (que no responda solo avisa; sección 12.2);
 - el certificado que sirve el motor en 993 y 465, verificado como lo haría
   un programa de correo (cadena de confianza, nombre y vigencia). Se
   comprueba desde el webmail, por la red interna y con el nombre público;
@@ -2043,6 +2133,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `MAILWAY_MAIL_HOSTNAME`, `MAILWAY_PUBLIC_IP` | — | Nombre del servidor de correo e IP pública iniciales. |
 | `MAILWAY_WEBMAIL_URL`, `MAILWAY_PANEL_URL` | —, `PUBLIC_URL` | URL públicas del webmail y del panel. |
 | `MAILWAY_WEBMAIL_TOKEN` | — | Secreto compartido con el webmail para el cambio de contraseña. Sin él, `/api/webmail/password` no existe. |
+| `MAILWAY_ROUNDCUBE_TRASPASO_URL` | `http://mailway-webmail:8081` | Exportador interno de Roundcube del que el panel copia contactos, identidades y firmas al pasar un cliente al correo web nuevo (usa `MAILWAY_WEBMAIL_TOKEN`). |
 | `MAILWAY_TRAEFIK_TOKEN` | se genera | Token de `/api/traefik/config` (cabecera `X-Mailway-Token`). |
 | `MAILWAY_PANEL_BACKEND_URL` | `http://skyway-<SKYWAY_PROJECT>-<SKYWAY_SERVICE>:<PORT>` | Contenedor del panel para Traefik (autoconfiguración y dominios de tipo panel). |
 | `MAILWAY_WEBMAIL_BACKEND_URL` | `http://mailway-webmail:80` | Contenedor del webmail para Traefik (marca blanca). |
@@ -2075,6 +2166,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `mailway migrar-motor` ha vuelto a la 0.15 | Un paso no ha superado su comprobación | El motivo está en la salida y en `deploy/.migracion-motor/migracion-motor-<fecha>/registro.log`. La 0.15 sigue con sus datos de siempre; repite cuando esté resuelto (sección 8.3). |
 | `sudo mailway bulwark on` responde que Bulwark necesita Stalwart 0.16 | El servidor sigue con la 0.15 | Migra el motor (`sudo mailway migrar-motor`, sección 8.3) y repite. No se ha cambiado nada. |
 | El panel no deja elegir Bulwark para un cliente | Al panel le falta alguna de sus tres variables, o Bulwark no está sano | `sudo mailway bulwark status` dice qué falta; `sudo mailway update -y --reaplicar` se las vuelve a dar (sección 11.1). |
+| Aviso «… ha empezado con Roundcube» tras dar de alta un cliente | Al crearlo, el servidor de correo no pudo abrir el CORS que necesita el correo web nuevo (motor sin respuesta, en mantenimiento o recarga fallida); el motivo está en el aviso y en la Actividad del cliente | Cuando el motor responda, elige el correo web nuevo en la tarjeta «Correo web» de su ficha (abre el CORS antes de guardar) o pasa a todos desde Ajustes. El cliente funciona con Roundcube mientras tanto. |
 | `--comprobar`: «Bulwark no puede verificar el certificado de mail.… en el 443 interno del motor» | El motor aún no tiene el certificado de Traefik, o no escucha HTTPS en su 443 | El acceso sigue funcionando (el navegador comprueba la contraseña por su cuenta), pero sin la red exenta. El certificado lo pone el extractor (sección 5.2); `docker logs mailway-certs-dumper`. |
 | Un usuario de Bulwark no puede entrar tras cambiar su contraseña | Una pestaña abierta con la contraseña anterior ha hecho que el motor bloquee su IP | El bloqueo caduca a la hora si los ajustes recomendados están aplicados (sección 11.1); antes, bórralo como se indica más abajo («Una IP legítima…»). |
 | Gmail rechaza con «PTR record» | DNS inverso sin configurar | Panel del proveedor del servidor → DNS inverso → `mail.<dominio>` (sección 1). |

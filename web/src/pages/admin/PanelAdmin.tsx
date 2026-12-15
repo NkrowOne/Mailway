@@ -415,7 +415,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
         : `Lo usan ${b.clientes} clientes.`;
   if (!b.disponible) {
     return {
-      concepto: 'Correo web nuevo (beta)',
+      concepto: 'Correo web nuevo',
       valor: 'Incompleto',
       referencia: 'En marcha',
       veredicto: 'vigilar',
@@ -424,7 +424,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
   }
   if (!b.salud.ok) {
     return {
-      concepto: 'Correo web nuevo (beta)',
+      concepto: 'Correo web nuevo',
       valor: 'Sin respuesta',
       referencia: 'En marcha',
       veredicto: 'fuera',
@@ -433,7 +433,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
   }
   if (b.sincronizacion.error) {
     return {
-      concepto: 'Correo web nuevo (beta)',
+      concepto: 'Correo web nuevo',
       valor: 'En marcha',
       referencia: 'En marcha',
       veredicto: 'vigilar',
@@ -441,7 +441,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
     };
   }
   return {
-    concepto: 'Correo web nuevo (beta)',
+    concepto: 'Correo web nuevo',
     valor: 'En marcha',
     referencia: 'En marcha',
     veredicto: b.enServicio || b.clientes === 0 ? 'normal' : 'vigilar',

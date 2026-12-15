@@ -4,13 +4,16 @@ import { sha512Crypt } from '../core/sha512crypt';
 import {
   fusionarDirecciones,
   type AcmeInput,
+  type AntispamResult,
   type CreatedAppPassword,
   type CreateMailboxInput,
   type EngineAcmeStatus,
+  type EngineAntispamStatus,
   type EngineApi,
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
   type EngineSettingsStatus,
@@ -47,6 +50,11 @@ interface PrincipalDemo {
   /** Miembros de una lista, por id (como en el motor: sobreviven al renombrado). */
   members: number[];
   externalMembers: string[];
+  /**
+   * Identidades de envío JMAP (solo con `identidadesJmap`), creadas como en
+   * Stalwart 0.16 la primera vez que se leen. null: aún no se han leído.
+   */
+  identidades?: EngineIdentity[] | null;
 }
 
 interface FalloInyectado {
@@ -114,6 +122,14 @@ export class DemoEngine implements MailEngine {
   dkimBorrados: string[] = [];
   /** Dominios que el motor de demostración «entrega por MX» (para las pruebas). */
   remoteDomains: string[] = [];
+  /** El filtro de correo no deseado ya tiene lo de Mailway (applyAntispam). */
+  antispamAplicado = false;
+  /**
+   * Simula las identidades de envío de Stalwart 0.16 (getIdentities). Sin
+   * ella el motor de demostración no tiene identidades, como 0.15: el panel
+   * no hace nada con ellas.
+   */
+  identidadesJmap = false;
 
   /**
    * Nombre del principal (buzón o lista) que recibe el correo de esa
@@ -162,6 +178,8 @@ export class DemoEngine implements MailEngine {
     this.recargas = 0;
     this.dkimBorrados = [];
     this.remoteDomains = [];
+    this.antispamAplicado = false;
+    this.identidadesJmap = false;
   }
 
   private fallo(metodo: string, nombre?: string): void {
@@ -499,6 +517,26 @@ export class DemoEngine implements MailEngine {
     return { changed, customized: false, errors: [], warnings: [] };
   }
 
+  /* --------------------------- Correo no deseado ---------------------------- */
+
+  async getAntispamStatus(): Promise<EngineAntispamStatus> {
+    this.fallo('getAntispamStatus');
+    return {
+      enabled: true,
+      rules: { loaded: this.antispamAplicado, version: null, count: this.antispamAplicado ? 68 : 0 },
+      mailwayRules: this.antispamAplicado,
+      strictDnsbl: this.antispamAplicado,
+      spamThreshold: 5,
+    };
+  }
+
+  async applyAntispam(opts: { updateRules?: boolean } = {}): Promise<AntispamResult> {
+    this.fallo('applyAntispam');
+    const changed = !this.antispamAplicado;
+    this.antispamAplicado = true;
+    return { changed, rulesRequested: changed || Boolean(opts.updateRules), errors: [], warnings: [] };
+  }
+
   /* ----------------------------- Cambio de dominio ---------------------------- */
 
   async getPrincipal(name: string): Promise<EnginePrincipal | null> {
@@ -560,5 +598,42 @@ export class DemoEngine implements MailEngine {
     // anterior que borró las claves pero no pudo recargar.
     await this.reloadDirectory();
     return ids;
+  }
+
+  /**
+   * Como Stalwart 0.16: la primera lectura crea una identidad por dirección
+   * con la descripción o, sin ella, con la dirección principal (también las
+   * de las demás). Se quedan como estén aunque después cambie la descripción.
+   */
+  async getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    if (!this.identidadesJmap) return null;
+    this.fallo('getIdentities', login);
+    const p = this.buscar(login);
+    if (!p || p.type !== 'individual') throw noEncontrado(login);
+    if (!p.identidades || p.identidades.length === 0) {
+      p.identidades = p.emails.map((email, i) => ({ id: `i${p.id}-${i}`, name: p.description || p.emails[0]!, email }));
+    }
+    return p.identidades.map((i) => ({ ...i }));
+  }
+
+  async setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    if (!this.identidadesJmap) throw new HttpError(409, 'El motor de demostración no tiene identidades de envío.', 'engine_unsupported');
+    this.fallo('setIdentityName', login);
+    const identidad = this.buscar(login)?.identidades?.find((i) => i.id === identityId);
+    if (!identidad) throw noEncontrado(identityId);
+    identidad.name = name;
+  }
+
+  /** Lo que el titular cambiaría en el correo web (solo pruebas). */
+  editarIdentidad(login: string, email: string, name: string): void {
+    const identidad = this.buscar(login)?.identidades?.find((i) => i.email === normal(email));
+    if (!identidad) throw noEncontrado(email);
+    identidad.name = name;
+  }
+
+  /** Identidades tal como están, sin crearlas (solo pruebas). */
+  identidadesDe(login: string): EngineIdentity[] | null {
+    const p = this.buscar(login);
+    return p?.identidades ? p.identidades.map((i) => ({ ...i })) : null;
   }
 }

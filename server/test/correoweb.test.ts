@@ -16,10 +16,16 @@ import {
   sincronizarCorreoWeb,
   vigilarCorreoWebNuevo,
 } from '../src/modules/correoweb';
+import { esperarIdentidades } from '../src/modules/identidades';
 import { activarMantenimiento, desactivarMantenimiento } from '../src/modules/mantenimiento';
 import { deleteSetting, setInstanceSettings } from '../src/modules/settings';
 import { runWatchdogOnce } from '../src/modules/watchdog';
-import { corsPermisivoNecesario, estadoBulwark } from '../src/modules/webmailmotor';
+import {
+  AJUSTES_CORREO_WEB_POR_DEFECTO,
+  corsPermisivoNecesario,
+  estadoBulwark,
+  guardarAjustesCorreoWeb,
+} from '../src/modules/webmailmotor';
 import { analizarComoBulwark, bulwarkFalso, CONTRASENA, type BulwarkFalso } from './bulwark-falso';
 import {
   adminContext,
@@ -27,6 +33,7 @@ import {
   createClient,
   createDomain,
   createMailbox,
+  motorDemo,
   type TestContext,
 } from './helpers';
 
@@ -62,6 +69,11 @@ function quitarBulwark(): void {
 before(async () => {
   ctx = await adminContext();
   setInstanceSettings({ mailHostname: HOST, panelUrl: PANEL });
+  // Aquí se prueba la elección de cada cliente: nacen con Roundcube para que
+  // darlos de alta no hable con el motor simulado ni abra su CORS. Los
+  // clientes que nacen con el nuevo (lo predeterminado) los prueba
+  // correoweb-general.test.ts.
+  guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
 });
 
 afterEach(async () => {
@@ -468,6 +480,29 @@ describe('elegir el correo web', () => {
       assert.equal(motor.estado.aplicados.at(-1)!.permissiveCors, false);
       assert.equal(auditoria('engine.recommended_applied').at(-1)!.detail.permissiveCors, false);
     } finally {
+      motor.restaurar();
+    }
+  });
+
+  test('al pasar al nuevo, el remitente toma el nombre visible y se programa el traspaso de Roundcube', async () => {
+    configurarBulwark('http://mailway-bulwark:3000');
+    const motor = simular016({ corsInicial: true });
+    motorDemo().identidadesJmap = true;
+    try {
+      const { clientId } = await createClient(ctx);
+      const { domainId } = await createDomain(ctx, clientId);
+      const b = await createMailbox(ctx, domainId);
+      // Identidad creada antes de tener nombre: el motor le pone la dirección.
+      await motorDemo().getIdentities(b.email);
+      db.prepare('UPDATE mailboxes SET display_name = ? WHERE id = ?').run('Marta Ruiz', b.mailboxId);
+      const res = await comoAdmin('PUT', `/api/clients/${clientId}/webmail`, { motor: 'bulwark' });
+      assert.equal(res.statusCode, 200, res.body);
+      await esperarIdentidades();
+      assert.deepEqual(((await motorDemo().getIdentities(b.email)) ?? []).map((i) => i.name), ['Marta Ruiz']);
+      // Y queda programado el traspaso de sus datos de Roundcube.
+      assert.ok(db.prepare('SELECT 1 FROM roundcube_traspasos WHERE mailbox_id = ?').get(b.mailboxId));
+    } finally {
+      motorDemo().identidadesJmap = false;
       motor.restaurar();
     }
   });

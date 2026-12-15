@@ -27,6 +27,7 @@ import {
   nombreEnMotor,
 } from './direcciones';
 import { asegurarDominioEnMotor, assertDomainOwnership, getDomain, type DomainRecord } from './domains';
+import { programarIdentidadBuzon } from './identidades';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { alCambiarContrasenaBuzon, enlaceConContrasena, olvidarBuzonConfigurado } from './portal';
 import { MENSAJE_DIRECCION_RESERVADA, assertDireccionNoReservada, esDireccionReservada } from './remitente';
@@ -823,6 +824,8 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
            WHERE id = ?`,
         ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
       });
+      // El remitente del correo web nuevo (identidad JMAP) sigue al nombre visible.
+      if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
 
       const changes: Record<string, unknown> = {};
       if (patch.displayName !== undefined) changes.displayName = patch.displayName;

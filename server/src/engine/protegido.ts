@@ -2,12 +2,15 @@ import { exigirSinMantenimiento } from '../modules/mantenimiento';
 import { anotarApiDelMotor } from './apiconocida';
 import type {
   AcmeInput,
+  AntispamResult,
   CreatedAppPassword,
   CreateMailboxInput,
+  EngineAntispamStatus,
   EngineApi,
   EngineDirectory,
   EngineDnsRecord,
   EngineHealth,
+  EngineIdentity,
   EnginePrincipal,
   EngineReloadResult,
   EngineSettingsStatus,
@@ -145,6 +148,14 @@ export class MotorProtegido implements MailEngine {
     exigirSinMantenimiento();
     return this.motor.syncRemoteDomains(domains, opts);
   }
+  // Leer el estado del filtro no escribe nada: vale también en mantenimiento.
+  getAntispamStatus(): Promise<EngineAntispamStatus> {
+    return this.motor.getAntispamStatus();
+  }
+  async applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult> {
+    exigirSinMantenimiento();
+    return this.motor.applyAntispam(opts);
+  }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();
     return this.motor.setAddresses(name, ops);
@@ -160,5 +171,15 @@ export class MotorProtegido implements MailEngine {
   async removeDkim(domain: string): Promise<string[]> {
     exigirSinMantenimiento();
     return this.motor.removeDkim(domain);
+  }
+  // Leer las identidades las crea si el buzón no tiene ninguna: durante el
+  // mantenimiento la migración copia las cuentas y no debe ver cambios.
+  async getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    exigirSinMantenimiento();
+    return this.motor.getIdentities(login);
+  }
+  async setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    exigirSinMantenimiento();
+    return this.motor.setIdentityName(login, identityId, name);
   }
 }

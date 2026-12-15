@@ -20,8 +20,9 @@ un Traefik de Skyway simulado del que solo se usa su volumen de certificados
                           nombre del servidor de correo (solo lo que necesitan
                           los programas de correo; la administración y el
                           autoservicio del motor, 403).
-  --bulwark               la de --motor stalwart-0.16 más Bulwark activado con
-                          «instalar.sh --activar-bulwark»: sus dos contenedores
+  --bulwark               la de --motor stalwart-0.16 con Bulwark, que la
+                          instalación activa sola (es el correo web principal)
+                          y «instalar.sh --activar-bulwark» deja igual: sus dos contenedores
                           sanos, solo en las redes internas y sin puertos
                           publicados; la API de administración solo por dentro
                           (404 por la pasarela); el acceso con un buzón por la
@@ -263,7 +264,7 @@ class Pila:
     VACIO_015 = {'quota': 0, 'urls': [], 'memberOf': [], 'lists': [], 'members': [], 'enabledPermissions': [],
                  'disabledPermissions': [], 'externalMembers': []}
 
-    def __init__(self, carpeta: Path, motor: str, con_panel: bool):
+    def __init__(self, carpeta: Path, motor: str, con_panel: bool, con_bulwark: bool = False):
         self.carpeta = carpeta
         self.motor = motor
         self.con_panel = con_panel
@@ -301,6 +302,10 @@ class Pila:
             'MAILWAY_INTERNAL_SUBNET': SUBRED,
             'MAILWAY_MAIL_INTERNAL_IP': '10.203.53.10',
         }
+        # Con la 0.16, Bulwark se activa solo si deploy/.env no dice nada: las
+        # pilas que no lo prueban lo desactivan a mano, como quien no lo quiere.
+        if not con_bulwark:
+            valores['MAILWAY_BULWARK'] = '0'
         ocultar(self.clave_admin, self.clave_buzon, self.clave_segundo, self.clave_suspendido, *(valores[k] for k in (
             'ROUNDCUBE_DES_KEY', 'MAILWAY_SECRET', 'MAILWAY_SETUP_TOKEN', 'MAILWAY_TRAEFIK_TOKEN',
             'MAILWAY_WEBMAIL_TOKEN')))
@@ -1231,7 +1236,7 @@ print(json.dumps({
     def diagnostico(self) -> None:
         registrar('== Diagnóstico')
         registrar(docker('ps', '-a', comprobar=False).stdout)
-        for contenedor in ('mailway-mail', 'mailway-mail-gw', 'mailway-webmail', 'mailway-certs-dumper',
+        for contenedor in ('mailway-mail', 'mailway-mail-gw', 'mailway-dns', 'mailway-webmail', 'mailway-certs-dumper',
                            'mailway-bulwark', 'mailway-bulwark-gw', *TEMPORALES, TRAEFIK_RUTAS):
             r = docker('logs', '--tail', '80', contenedor, comprobar=False)
             registrar(f'--- docker logs {contenedor}\n{r.stdout}{r.stderr}')
@@ -1328,9 +1333,12 @@ def prueba_016(pila: Pila) -> None:
 def prueba_bulwark(pila: Pila) -> None:
     pila.preparar(volcado_antiguo=False)
     salida = pila.instalar()
-    assert 'Bulwark (beta):      desactivado' in salida, 'el resumen no dice que Bulwark está desactivado'
-    assert docker('inspect', 'mailway-bulwark', comprobar=False).returncode != 0, \
-        'una instalación levanta Bulwark sin pedirlo'
+    # Es el correo web principal: con la 0.16 y deploy/.env sin decir nada,
+    # la instalación lo activa y lo deja anotado.
+    assert 'Bulwark:             activo, el correo web principal' in salida, 'el resumen no dice que Bulwark está activo'
+    assert pila.leer_env().get('MAILWAY_BULWARK') == '1', 'la instalación no anota MAILWAY_BULWARK=1'
+    pila.bulwark_sano()
+    registrar('OK: una instalación nueva con Stalwart 0.16 activa Bulwark, el correo web principal.')
     pila.extractor_correcto(pila.primero)
     pila.crear_buzon()
     pila.comprobar_bulwark()
@@ -1378,7 +1386,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix='mailway-pila-') as temporal:
         carpeta = Path(temporal)
         carpeta.chmod(0o755)
-        pila = Pila(carpeta, motor, con_panel=opciones.migracion or motor == MOTOR_016)
+        pila = Pila(carpeta, motor, con_panel=opciones.migracion or motor == MOTOR_016, con_bulwark=opciones.bulwark)
         try:
             if opciones.migracion:
                 prueba_migracion(pila)

@@ -2,9 +2,9 @@ import crypto from 'node:crypto';
 import { HttpError, badRequest } from '../core/errors';
 
 /*
- * Bulwark (correo web JMAP que se ofrece como opción «beta» por cliente):
- * la marca por dominio que Mailway le aplica, su política y el cliente de su
- * API de administración.
+ * Bulwark (el correo web nuevo, JMAP, que cada cliente usa en lugar de
+ * Roundcube): la marca por dominio que Mailway le aplica, su política y el
+ * cliente de su API de administración.
  *
  * Este módulo no toca la base de datos ni la configuración del panel: recibe
  * los datos ya leídos y devuelve exactamente lo que Bulwark 1.17 espera. Así
@@ -320,7 +320,19 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
   const miBuzon = urlHttps(opciones.miBuzonUrl, 'la política', 'el enlace a «Mi buzón»');
   const rele = urlHttps(opciones.relePush, 'la política', 'el relé de notificaciones');
   return {
-    restrictions: {},
+    // Con candado: Bulwark lo aplica en cada carga, también sobre lo que
+    // el usuario hubiera elegido o importado.
+    restrictions: {
+      // Imágenes y contenido remotos (píxeles de seguimiento): se pregunta
+      // en cada mensaje; nadie puede dejarlos cargar siempre.
+      externalContentPolicy: { locked: true, value: 'ask' },
+      // Al responder, solo las identidades propias: con «domain», Bulwark
+      // pondría en el remitente un alias del dominio, que en el motor es una
+      // lista y no una identidad del buzón.
+      replyIdentityMatch: { locked: true, value: 'exact' },
+      // La pasarela corta /api/favicon: el interruptor no haría nada.
+      senderFavicons: { locked: true, value: false },
+    },
     features: {
       // Complementos: código de terceros en el origen del correo web.
       pluginsEnabled: false,
@@ -337,7 +349,9 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
       templatesEnabled: true,
       calendarEnabled: calendario,
       calendarTasksEnabled: calendario,
-      smimeEnabled: true,
+      // S/MIME y PGP son complementos desde Bulwark 1.7.6 (este interruptor
+      // ya no hace nada) y los complementos van apagados.
+      smimeEnabled: false,
       externalContentEnabled: true,
       debugModeEnabled: false,
       folderIconsEnabled: true,
@@ -362,11 +376,18 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
       // (1.17.2): solo cambia el orden. Como en Bulwark, no.
       tagsAboveSharedEnabled: false,
     },
-    // Los favicons de los remitentes los pide el servidor de Bulwark a cada
-    // dominio que escribe. Bulwark 1.13 guarda «defaults» pero aún no los
-    // aplica (comprobado en el ensayo), así que hoy los corta la pasarela
-    // (/api/favicon); el valor queda para cuando los aplique.
-    defaults: { senderFavicons: false },
+    // Valores de partida (Bulwark 1.16+): solo para lo que el usuario no ha
+    // elegido; puede cambiarlos.
+    defaults: {
+      // Los favicons de los remitentes los pide el servidor de Bulwark a
+      // cada dominio que escribe (también los corta la pasarela).
+      senderFavicons: false,
+      // La firma al final de lo que se escribe, encima de la cita.
+      signaturePosition: 'above_quote',
+      // «Deshacer envío» durante 10 s: el motor retiene el mensaje
+      // (FUTURERELEASE) y cancelarlo no deja rastro fuera.
+      sendDelaySeconds: 10,
+    },
     themePolicy: {
       disabledBuiltinThemes: [],
       disabledThemes: [],

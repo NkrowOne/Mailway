@@ -1,0 +1,1373 @@
+/*
+ * Lo que Mailway añade al correo web nuevo (Bulwark): la bienvenida («Hemos
+ * cambiado tu bandeja de correo»), el aviso de acceso desde el webmail de
+ * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
+ * por inactividad, y Nubimio con «Cambiar contraseña» en Configuración.
+ *
+ * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
+ * página. Es de Mailway, no de Bulwark: no modifica su código, solo pinta
+ * encima, aislado en un Shadow DOM para que sus estilos no se mezclen, y
+ * mira las peticiones que hace (envuelve fetch y XMLHttpRequest).
+ *
+ * - Bienvenida: cuando la bandeja está lista pregunta a /_mailway/bienvenida
+ *   (la pasarela sabe quién ha accedido por una cookie firmada y pregunta al
+ *   panel). Solo se muestra a los buzones que ya existían cuando su empresa
+ *   pasó al correo web nuevo, y una sola vez: al cerrarla o terminarla se
+ *   avisa al panel y no vuelve a salir en ningún dispositivo.
+ * - Acceso: si el webmail rechaza a alguien que ha escrito bien su contraseña
+ *   porque su buzón es de otra empresa (cabecera X-Mailway-Acceso de la
+ *   pasarela), se le explica en vez de dejarle con «contraseña incorrecta».
+ * - Sesión: cuando el servidor de correo deja de aceptar la contraseña (se ha
+ *   cambiado en «Mi buzón» o el buzón se ha suspendido), o tras 30 minutos
+ *   sin actividad en una sesión sin «Recordarme», se cierra la sesión y se
+ *   vuelve al acceso con un aviso, como en Roundcube (ver «Sesión con el
+ *   servidor de correo»).
+ * - Nubimio, la empresa que da el servicio: una línea bajo el formulario de
+ *   acceso y, en Configuración, su bloque con la guía de la bandeja (la misma
+ *   bienvenida, a petición), «Cambiar contraseña» (el «Mi buzón» del
+ *   cliente, que da el panel), soporte y su web.
+ *
+ * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
+ * claro u oscuro y el color del webmail de cada cliente, y lo firma el
+ * servicio con su logotipo (Ajustes → Correo web nuevo), no el cliente.
+ *
+ * Los elementos que resalta son los mismos que usa el recorrido de Bulwark
+ * (data-tour) y, en su diseño de móvil, que no los marca, la barra inferior,
+ * el buscador y el botón del menú por sus propios atributos. Si una versión
+ * de Bulwark los cambia, el paso se muestra sin resaltar nada.
+ */
+(function () {
+  'use strict';
+
+  // Solo en la página principal: nunca dentro de un marco del propio webmail.
+  if (window.__mailwayBienvenida || window.top !== window.self) return;
+  window.__mailwayBienvenida = true;
+
+  var RUTA = '/_mailway/bienvenida';
+  var SESION_VISTA = 'mailway.bienvenida.cerrada';
+  // Por debajo de este ancho Bulwark pasa a su diseño de móvil (su «md»).
+  var ANCHO_MOVIL = 768;
+  // Separación entre la tarjeta, los bordes y lo que resalta.
+  var HUECO = 12;
+
+  function consulta(media) {
+    return Boolean(window.matchMedia && window.matchMedia(media).matches);
+  }
+  function tactil() {
+    return consulta('(pointer: coarse)');
+  }
+  function menosMovimiento() {
+    return consulta('(prefers-reduced-motion: reduce)');
+  }
+  function disenoMovil() {
+    return window.innerWidth < ANCHO_MOVIL;
+  }
+
+  /* ------------------------------- Utilidades ------------------------------- */
+
+  function el(etiqueta, atributos, hijos) {
+    var nodo = document.createElement(etiqueta);
+    for (var k in atributos || {}) {
+      if (k === 'texto') nodo.textContent = atributos[k];
+      else if (k.indexOf('on') === 0) nodo.addEventListener(k.slice(2), atributos[k]);
+      else nodo.setAttribute(k, atributos[k]);
+    }
+    (hijos || []).forEach(function (h) {
+      if (h) nodo.appendChild(typeof h === 'string' ? document.createTextNode(h) : h);
+    });
+    return nodo;
+  }
+
+  function oscuro() {
+    return document.documentElement.classList.contains('dark');
+  }
+
+  /** ¿Se ve el elemento? (en pantalla, con tamaño y sin ocultar). */
+  function visible(nodo) {
+    if (!nodo || !nodo.isConnected) return false;
+    var r = nodo.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 &&
+      r.top < window.innerHeight && r.left < window.innerWidth)) return false;
+    var estilo = window.getComputedStyle(nodo);
+    return estilo.visibility !== 'hidden' && estilo.opacity !== '0';
+  }
+
+  function primeroVisible(selectores) {
+    for (var i = 0; i < selectores.length; i++) {
+      var nodos = document.querySelectorAll(selectores[i]);
+      for (var j = 0; j < nodos.length; j++) if (visible(nodos[j])) return nodos[j];
+    }
+    return null;
+  }
+
+  function solapan(a, b) {
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  }
+
+  function ampliar(r, margen) {
+    return { left: r.left - margen, top: r.top - margen, right: r.right + margen, bottom: r.bottom + margen };
+  }
+
+  /** ¿Está escribiendo? Entonces no se le quita el foco. */
+  function escribiendo() {
+    var activo = document.activeElement;
+    if (!activo || activo === document.body) return false;
+    return activo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName);
+  }
+
+  /** Barra de navegación inferior de Bulwark (móvil y tableta), si se ve. */
+  function barraInferior() {
+    var barra = document.querySelector('nav[data-mobile-navigation]');
+    return visible(barra) ? barra.getBoundingClientRect() : null;
+  }
+
+  /* -------------------------------- Estilos -------------------------------- */
+
+  var CSS = [
+    ':host{all:initial}',
+    '*{box-sizing:border-box}',
+    '[hidden]{display:none!important}',
+    '.tarjeta{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:368px;max-width:calc(100vw - 24px);',
+    'max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;',
+    'background:var(--color-popover,#fff);color:var(--color-popover-foreground,#111);',
+    'border:1px solid var(--color-border,rgba(0,0,0,.12));border-radius:14px;',
+    'box-shadow:0 16px 40px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);',
+    'font:14px/1.5 var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);',
+    '-webkit-font-smoothing:antialiased;',
+    'opacity:0;transform:translateY(8px);transition:opacity .18s ease-out,transform .18s ease-out}',
+    '.tarjeta.abierta{opacity:1;transform:none}',
+    '.tarjeta.oculta{display:none}',
+    '.cabecera{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 12px 0 18px;min-height:46px}',
+    '.marca{display:flex;align-items:center;gap:10px;min-width:0}',
+    '.marca img{display:block;max-height:28px;max-width:150px;width:auto;height:auto;object-fit:contain}',
+    '.placa{display:block;padding:5px 8px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}',
+    '.placa img{max-height:22px}',
+    '.nubimio{display:block;height:22px;width:auto;aspect-ratio:4137/874;color:#131928}',
+    '.nubimio.en-oscuro{color:#f4f4f7}',
+    '.nubimio-cursor{animation:mw-cursor 1.05s steps(1,end) 4}',
+    '@keyframes mw-cursor{0%{opacity:1}50%{opacity:0}100%{opacity:1}}',
+    '@media (prefers-reduced-motion:reduce){.nubimio-cursor{animation:none}}',
+    '@media (forced-colors:active){.nubimio{color:CanvasText}.nubimio-cursor{fill:CanvasText}}',
+    '.iniciales{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:8px;',
+    'font-weight:600;font-size:12px;background:var(--color-primary,#0f766e);color:var(--color-primary-foreground,#fff)}',
+    '.nombre{font-weight:600;font-size:13px;color:var(--color-muted-foreground,#555);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.cerrar{flex:none;display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin:0;padding:0;',
+    'border:0;border-radius:8px;background:transparent;color:var(--color-muted-foreground,#555);cursor:pointer}',
+    '.cerrar:hover{background:var(--color-muted,rgba(0,0,0,.06));color:var(--color-foreground,#111)}',
+    '.cuerpo{padding:10px 18px 4px}',
+    '.paso{margin:0 0 2px;font-size:12px;font-weight:500;color:var(--color-muted-foreground,#666)}',
+    'h2{margin:0 0 6px;font-size:16px;line-height:1.35;font-weight:600;color:var(--color-popover-foreground,#111);letter-spacing:-.005em}',
+    '.texto{margin:0;color:var(--color-muted-foreground,#444)}',
+    '.texto+.texto{margin-top:8px}',
+    'a,.enlace{color:var(--color-primary,#0f766e);text-decoration:underline;text-underline-offset:2px;border-radius:3px;white-space:nowrap}',
+    '.enlace{font:inherit;font-weight:500;padding:0;margin:0;border:0;background:none;cursor:pointer}',
+    '.pie{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 14px 14px 18px}',
+    '.puntos{display:flex;gap:6px}',
+    '.puntos span{width:6px;height:6px;border-radius:50%;background:var(--color-border,rgba(0,0,0,.18));transition:width .18s}',
+    '.puntos span.actual{width:16px;border-radius:3px;background:var(--color-primary,#0f766e)}',
+    '.acciones{display:flex;gap:8px;margin-left:auto}',
+    'button.boton{font:inherit;font-weight:500;font-size:13px;min-height:34px;padding:0 14px;border-radius:9px;cursor:pointer;',
+    'border:1px solid transparent;white-space:nowrap}',
+    '.primario{background:var(--color-primary,#0f766e);color:var(--color-primary-foreground,#fff)}',
+    '.primario:hover{filter:brightness(1.06)}',
+    '.secundario{background:transparent;color:var(--color-foreground,#111);border-color:var(--color-border,rgba(0,0,0,.15))}',
+    '.secundario:hover{background:var(--color-muted,rgba(0,0,0,.05))}',
+    'button:focus-visible,a:focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0f766e));outline-offset:2px}',
+    '.foco{position:fixed;z-index:2147482999;pointer-events:none;border-radius:12px;',
+    'box-shadow:0 0 0 2px var(--color-primary,#0f766e),0 0 0 6px color-mix(in srgb,var(--color-primary,#0f766e) 22%,transparent);',
+    'transition:left .2s ease-out,top .2s ease-out,width .2s ease-out,height .2s ease-out,border-radius .2s ease-out,opacity .15s;opacity:0}',
+    '.foco.activo{opacity:1}',
+    '.aviso .cuerpo{padding-bottom:16px}',
+    '.etiqueta{color:var(--color-muted-foreground,#555)}.etiqueta svg{flex:none}',
+    // Móvil: hoja a todo el ancho, encima de la barra inferior de Bulwark
+    // (la distancia al borde la pone colocar()); botones de dedo.
+    '@media (max-width:767px){.tarjeta{left:12px;right:12px!important;width:auto;max-width:none}',
+    '.cerrar{width:40px;height:40px}button.boton{min-height:44px;padding:0 16px}.pie{padding:12px 14px 14px 18px}',
+    '.aviso{bottom:calc(12px + env(safe-area-inset-bottom,0px))}}',
+    '@media (prefers-reduced-motion:reduce){.tarjeta,.foco,.puntos span{transition:none}.tarjeta{transform:none}}',
+    '@media (forced-colors:active){.tarjeta{border:1px solid CanvasText}.foco{outline:3px solid Highlight;outline-offset:2px}}',
+    '@media print{:host{display:none}}',
+  ].join('');
+
+  /* ------------------------------ Contenedor ------------------------------- */
+
+  var raiz = null;
+
+  function raizSombra() {
+    if (raiz) return raiz;
+    var anfitrion = el('div', { id: 'mailway-bienvenida' });
+    document.body.appendChild(anfitrion);
+    raiz = anfitrion.attachShadow({ mode: 'open' });
+    raiz.appendChild(el('style', { texto: CSS }));
+    return raiz;
+  }
+
+  var ICONO_CERRAR =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+  function botonCerrar(etiqueta, alPulsar) {
+    var b = el('button', { type: 'button', class: 'cerrar', 'aria-label': etiqueta, title: 'Cerrar', onclick: alPulsar });
+    b.innerHTML = ICONO_CERRAR;
+    return b;
+  }
+
+  /** Solo imágenes incrustadas (data URL) de los tipos que admite el panel. */
+  function logoValido(url) {
+    return typeof url === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url) ? url : null;
+  }
+
+  function iniciar(nombre) {
+    var palabras = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+    var letras = palabras.length > 1 ? palabras[0][0] + palabras[1][0] : (palabras[0] || '?').slice(0, 2);
+    return letras.toUpperCase();
+  }
+
+  /*
+   * Logotipo de Nubimio («nubimio_»), la empresa que da el servicio: el de su
+   * repositorio (src/components/sitio/Marca.astro), en vector. Las letras van
+   * en su tinta (#131928) o, con el tema oscuro, en su claro (#f4f4f7); el
+   * guion es su cursor cian y parpadea 4 veces al aparecer, como en su web
+   * (sin fundido, 1,05 s por ciclo; nunca con «reducir movimiento»).
+   */
+  var NUBIMIO_LETRAS =
+    'M0 723.2V223.2H123.4L128.5 291.2Q153 252.2 191.2 231.7Q229.5 211.2 279.5 211.2Q339.7 211.2 382.5 235.2Q425.3 259.2 447.8 309.7Q470.2 360.2 470.2 440.2V723.2H339.7V467.2Q339.7 415.2 327.4 385.7Q315.2 356.2 292.7 344.2Q270.3 332.2 240.7 331.2Q187.7 330.2 159.1 363.7Q130.6 397.2 130.6 461.2V723.2Z M760.4 735.2Q700.2 735.2 657.4 711.2Q614.5 687.2 592.1 636.7Q569.6 586.2 569.6 506.2V223.2H700.2V479.2Q700.2 531.2 712.4 560.7Q724.7 590.2 747.1 602.2Q769.6 614.2 798.1 615.2Q851.2 616.2 880.2 582.7Q909.3 549.2 909.3 485.2V223.2H1039.9V723.2H916.4L911.3 655.2Q885.8 693.2 847.6 714.2Q809.3 735.2 760.4 735.2Z M1455.9 735.2Q1402.9 735.2 1362.8 713.2Q1322.8 691.2 1287.4 651.2L1283.3 723.2H1156.4V23.2H1289.5V292.2Q1324.9 253.2 1364.4 232.2Q1403.9 211.2 1455.9 211.2Q1527.7 211.2 1580.2 243.2Q1632.7 275.2 1661.8 334.2Q1691 393.2 1691 473.2Q1691 552.2 1661.8 611.7Q1632.7 671.2 1580.2 703.2Q1527.7 735.2 1455.9 735.2ZM1422.6 618.2Q1460.1 618.2 1489.7 599.2Q1519.4 580.2 1536.5 547.7Q1553.7 515.2 1553.7 473.2Q1553.7 431.2 1537 398.7Q1520.4 366.2 1490.8 347.7Q1461.1 329.2 1423.7 329.2Q1387.3 329.2 1358.7 347.7Q1330.1 366.2 1309.8 398.7Q1289.5 431.2 1289.5 473.2Q1289.5 515.2 1309.8 548.2Q1330.1 581.2 1358.2 599.7Q1386.2 618.2 1422.6 618.2Z M1784.2 723.2V223.2H1914.7V723.2ZM1849.4 161Q1816.1 161 1791.7 137.1Q1767.3 113.2 1767.3 80.5Q1767.3 47.9 1791.7 23.9Q1816.1 0 1849.4 0Q1883.8 0 1907.7 23.9Q1931.6 47.9 1931.6 80.5Q1931.6 113.2 1907.7 137.1Q1883.8 161 1849.4 161Z M2034 723.2V223.2H2151.4L2156.2 289.2Q2178.5 251.2 2213.5 231.2Q2248.4 211.2 2292 211.2Q2350.2 211.2 2390.5 237.2Q2430.7 263.2 2449.2 318.2Q2471.5 266.2 2510.3 238.7Q2549.1 211.2 2599.5 211.2Q2684.9 211.2 2730 266.7Q2775.1 322.2 2774.1 437.2V723.2H2650.9V467.2Q2650.9 415.2 2639.8 385.7Q2628.6 356.2 2609.7 344.2Q2590.8 332.2 2564.6 331.2Q2517.1 330.2 2491.9 363.7Q2466.6 397.2 2466.6 461.2V723.2H2342.5V467.2Q2342.5 415.2 2331.3 385.7Q2320.2 356.2 2301.3 344.2Q2282.3 332.2 2256.1 331.2Q2208.6 330.2 2183.4 363.7Q2158.2 397.2 2158.2 461.2V723.2Z M2885.2 723.2V223.2H3015.8V723.2ZM2950.5 161Q2917.2 161 2892.8 137.1Q2868.4 113.2 2868.4 80.5Q2868.4 47.9 2892.8 23.9Q2917.2 0 2950.5 0Q2984.9 0 3008.7 23.9Q3032.6 47.9 3032.6 80.5Q3032.6 113.2 3008.7 137.1Q2984.9 161 2950.5 161Z M3375.1 735.2Q3297.6 735.2 3237.4 701.7Q3177.2 668.2 3143.1 609.2Q3108.9 550.2 3108.9 473.2Q3108.9 396.2 3142.6 337.2Q3176.2 278.2 3236.4 244.7Q3296.6 211.2 3373.1 211.2Q3451.6 211.2 3511.3 244.7Q3571 278.2 3604.6 337.2Q3638.3 396.2 3638.3 473.2Q3638.3 550.2 3605.1 609.2Q3572 668.2 3512.3 701.7Q3452.6 735.2 3375.1 735.2ZM3375.1 617.2Q3413.9 617.2 3442.9 598.7Q3472 580.2 3488.8 547.7Q3505.7 515.2 3505.7 473.2Q3505.7 431.2 3488.8 398.7Q3472 366.2 3441.9 347.7Q3411.8 329.2 3373.1 329.2Q3335.3 329.2 3305.2 347.7Q3275.2 366.2 3258.8 398.2Q3242.5 430.2 3242.5 473.2Q3242.5 515.2 3259.3 547.7Q3276.2 580.2 3306.3 598.7Q3336.4 617.2 3375.1 617.2Z';
+
+  function logoNubimio() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    // marcaVisual se vuelve a pintar si cambia el tema.
+    svg.setAttribute('class', oscuro() ? 'nubimio en-oscuro' : 'nubimio');
+    svg.setAttribute('viewBox', '0 0 4137 874');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Nubimio');
+    svg.setAttribute('translate', 'no');
+    var titulo = document.createElementNS(ns, 'title');
+    titulo.textContent = 'Nubimio';
+    var letras = document.createElementNS(ns, 'path');
+    letras.setAttribute('fill', 'currentColor');
+    letras.setAttribute('d', NUBIMIO_LETRAS);
+    var cursor = document.createElementNS(ns, 'rect');
+    cursor.setAttribute('class', 'nubimio-cursor');
+    cursor.setAttribute('x', '3667');
+    cursor.setAttribute('y', '741');
+    cursor.setAttribute('width', '470');
+    cursor.setAttribute('height', '133');
+    cursor.setAttribute('fill', '#0bb5d8');
+    svg.appendChild(titulo);
+    svg.appendChild(letras);
+    svg.appendChild(cursor);
+    return svg;
+  }
+
+  /**
+   * Logotipo del servicio (el de quien da el correo, no el del cliente). Sin
+   * uno propio subido en Ajustes, el de Nubimio. Con uno propio: el oscuro con
+   * el tema oscuro y, si no lo hay, el normal sobre una placa clara; si no
+   * carga, sus iniciales y su nombre.
+   */
+  function marcaVisual(marca) {
+    var contenedor = el('div', { class: 'marca' });
+    var claro = logoValido(marca.logoClaro);
+    var oscuroUrl = logoValido(marca.logoOscuro);
+    var url = oscuro() ? oscuroUrl || claro : claro || oscuroUrl;
+    if (!url) {
+      contenedor.appendChild(logoNubimio());
+      return contenedor;
+    }
+    var conTexto = function () {
+      contenedor.replaceChildren(
+        el('div', { class: 'iniciales', 'aria-hidden': 'true', texto: iniciar(marca.nombre) }),
+        el('span', { class: 'nombre', texto: marca.nombre }),
+      );
+    };
+    var img = el('img', { src: url, alt: marca.nombre });
+    img.addEventListener('error', conTexto);
+    contenedor.appendChild(oscuro() && url !== oscuroUrl ? el('span', { class: 'placa' }, [img]) : img);
+    return contenedor;
+  }
+
+  /* --------------------------- Banner de Bulwark --------------------------- */
+
+  /*
+   * Bulwark trae su propio aviso de bienvenida («Bienvenido a tu buzón», con
+   * «Iniciar tour»). Mientras se ve el nuestro queda oculto (con una regla en
+   * la página, así que también si aparece después), para no repetir lo mismo
+   * dos veces; al terminar se cierra (o, si se elige, se lanza su recorrido
+   * guiado). Se reconoce por su icono de bombilla; si una versión lo cambia,
+   * simplemente no se toca.
+   */
+  var REGLA_BANNER = '[role="complementary"]:has(.tabler-icon-bulb){display:none!important}';
+
+  function bannerDeBulwark() {
+    var candidatos = document.querySelectorAll('[role="complementary"]');
+    for (var i = 0; i < candidatos.length; i++) {
+      if (candidatos[i].querySelector('.tabler-icon-bulb')) return candidatos[i];
+    }
+    return null;
+  }
+
+  function botonDelBanner(icono) {
+    var banner = bannerDeBulwark();
+    var botones = banner ? banner.querySelectorAll('button') : [];
+    for (var i = 0; i < botones.length; i++) if (botones[i].querySelector(icono)) return botones[i];
+    return null;
+  }
+
+  function ocultarBanner() {
+    var estilo = el('style', { id: 'mailway-bienvenida-banner', texto: REGLA_BANNER });
+    document.head.appendChild(estilo);
+    return function mostrarBanner() {
+      // Después de que Bulwark lo retire: así no se le ve cerrarse.
+      setTimeout(function () {
+        estilo.remove();
+      }, 600);
+    };
+  }
+
+  /* ------------------------------- Pasos ----------------------------------- */
+
+  // Barra inferior de Bulwark en móvil y tableta: sus enlaces no llevan
+  // data-tour; se reconocen por su destino (/es/calendar…).
+  function enBarra(destino) {
+    return 'nav[data-mobile-navigation] a[href$="/' + destino + '"]';
+  }
+
+  /*
+   * Cada paso dice qué resaltar como una lista de grupos de selectores: de
+   * cada grupo se toma el primero que se vea, y se resalta lo que ocupan
+   * todos juntos (calendario y contactos van uno junto al otro).
+   */
+  function pasosPara(datos, repaso) {
+    var f = datos.funciones || {};
+    var ambos = f.calendario && f.contactos;
+    var extras = ambos ? ', con calendario y contactos' : f.calendario ? ', con calendario' : f.contactos ? ', con contactos' : '';
+    var pasos = [
+      repaso
+        ? {
+          titulo: 'Guía de la bandeja',
+          texto: function () {
+            return ['Lo básico de tu correo, paso a paso.'];
+          },
+          secundario: 'Cerrar',
+          principal: 'Empezar la guía',
+        }
+        : {
+          titulo: 'Hemos cambiado tu bandeja de correo',
+          texto: function () {
+            return ['Tu correo tiene una bandeja nueva' + extras + '. Tus mensajes y carpetas siguen igual.'];
+          },
+          secundario: 'Omitir',
+          principal: 'Ver lo básico',
+        },
+      {
+        titulo: 'Escribe un mensaje',
+        texto: function (movil) {
+          return [movil || tactil()
+            ? 'Pulsa el botón del lápiz para escribir un mensaje nuevo.'
+            : 'Pulsa «Redactar» (el lápiz) o la tecla C para escribir un mensaje nuevo.'];
+        },
+        objetivo: [['[data-tour="compose-button"]']],
+      },
+      {
+        titulo: 'Busca en tu correo',
+        texto: function (movil) {
+          return [movil || tactil()
+            ? 'Busca mensajes por remitente, asunto o contenido.'
+            : 'Busca mensajes por remitente, asunto o contenido. Atajo: tecla /.'];
+        },
+        objetivo: [['[data-tour="search-input"]', '[data-mobile-mail-search]', '[data-tour="nav-search"]']],
+      },
+      {
+        titulo: 'Organiza tus mensajes',
+        texto: function (movil) {
+          return [movil
+            ? 'Las carpetas están en el menú. Desliza un mensaje para archivarlo o eliminarlo; mantenlo pulsado para ver más opciones.'
+            : 'Las carpetas están en la barra lateral. Arrastra un mensaje a una carpeta o pulsa con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
+        },
+        objetivo: [['[data-tour="sidebar"]', '[data-sidebar-toggle]']],
+      },
+    ];
+    if (f.calendario || f.contactos) {
+      var grupos = [];
+      if (f.calendario) grupos.push(['[data-tour="nav-calendar"]', enBarra('calendar')]);
+      if (f.contactos) grupos.push(['[data-tour="nav-contacts"]', enBarra('contacts')]);
+      pasos.push({
+        titulo: ambos ? 'Calendario y contactos' : f.calendario ? 'Tu calendario' : 'Tus contactos',
+        texto: function (movil) {
+          var lineas = [(ambos ? 'Están' : 'Está') + ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.'];
+          if (f.contactos) {
+            lineas.push('Tus contactos y grupos del correo anterior se copian aquí solos.');
+          }
+          return lineas;
+        },
+        objetivo: grupos,
+      });
+    }
+    pasos.push({
+      titulo: 'Personaliza tu correo',
+      texto: function () {
+        return [
+          'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
+          'Tus firmas del correo anterior se copian solas.',
+        ];
+      },
+      enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
+      objetivo: [['[data-tour="nav-settings"]', enBarra('settings')]],
+      principal: 'Empezar',
+      final: true,
+    });
+    return pasos;
+  }
+
+  /** Lo que ocupa lo que resalta el paso (la unión de sus grupos), o null. */
+  function zonaDe(paso) {
+    if (!paso || !paso.objetivo) return null;
+    var zona = null;
+    var forma = null;
+    paso.objetivo.forEach(function (grupo) {
+      var nodo = primeroVisible(grupo);
+      if (!nodo) return;
+      var r = nodo.getBoundingClientRect();
+      if (!zona) {
+        zona = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        forma = nodo;
+      } else {
+        zona = {
+          left: Math.min(zona.left, r.left),
+          top: Math.min(zona.top, r.top),
+          right: Math.max(zona.right, r.right),
+          bottom: Math.max(zona.bottom, r.bottom),
+        };
+        forma = null;
+      }
+    });
+    if (zona) zona.redondo = Boolean(forma && esRedondo(forma));
+    return zona;
+  }
+
+  /** Un botón redondo (el de redactar) se resalta con un anillo redondo. */
+  function esRedondo(nodo) {
+    var r = nodo.getBoundingClientRect();
+    var radio = parseFloat(window.getComputedStyle(nodo).borderTopLeftRadius) || 0;
+    return Math.abs(r.width - r.height) < 2 && radio >= r.width / 2 - 1;
+  }
+
+  /* ------------------------------- Bienvenida ------------------------------ */
+
+  var abierta = null;
+
+  /** Con `opciones.repaso`, la guía a petición: no se anota como vista ni toca el banner de Bulwark. */
+  function mostrarBienvenida(datos, opciones) {
+    var repaso = Boolean(opciones && opciones.repaso);
+    var sombra = raizSombra();
+    var pasos = pasosPara(datos, repaso);
+    var actual = 0;
+    var cerrada = false;
+    var focoAnterior = document.activeElement;
+    var mostrarBanner = ocultarBanner();
+
+    var foco = el('div', { class: 'foco', 'aria-hidden': 'true' });
+    var marca = marcaVisual(datos.marca);
+    var titulo = el('h2', { id: 'mw-titulo' });
+    var texto = el('div', { id: 'mw-texto' });
+    var contador = el('p', { class: 'paso' });
+    var puntos = el('div', { class: 'puntos', 'aria-hidden': 'true' });
+    var acciones = el('div', { class: 'acciones' });
+    for (var i = 1; i < pasos.length; i++) puntos.appendChild(el('span'));
+
+    var cabecera = el('div', { class: 'cabecera' }, [marca, botonCerrar(repaso ? 'Cerrar la guía' : 'Cerrar la bienvenida', function () { cerrar(); })]);
+    var tarjeta = el(
+      'div',
+      { class: 'tarjeta', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'mw-titulo', 'aria-describedby': 'mw-texto' },
+      [
+        cabecera,
+        // Cada paso nuevo se anuncia entero, no solo su botón.
+        el('div', { class: 'cuerpo', 'aria-live': 'polite' }, [contador, titulo, texto]),
+        el('div', { class: 'pie' }, [puntos, acciones]),
+      ],
+    );
+    tarjeta.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        // Que no le llegue a Bulwark (cerraría su banner o el mensaje abierto).
+        e.stopPropagation();
+        e.preventDefault();
+        cerrar();
+      } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        var destino = actual + (e.key === 'ArrowRight' ? 1 : -1);
+        if (destino >= 0 && destino < pasos.length) {
+          e.stopPropagation();
+          e.preventDefault();
+          ir(destino);
+        }
+      }
+    });
+    sombra.appendChild(foco);
+    sombra.appendChild(tarjeta);
+
+    function boton(textoBoton, clase, alPulsar) {
+      return el('button', { type: 'button', class: 'boton ' + clase, texto: textoBoton, onclick: alPulsar });
+    }
+
+    /*
+     * Coloca el anillo sobre lo que resalta el paso y la tarjeta donde no lo
+     * tape: abajo a la derecha (en móvil, a todo el ancho y encima de la
+     * barra inferior de Bulwark) y, si ahí lo taparía, encima de ello, debajo
+     * o, en escritorio, a su izquierda.
+     */
+    function colocar() {
+      if (cerrada || tarjeta.classList.contains('oculta')) return;
+      var zona = zonaDe(pasos[actual]);
+      var vw = document.documentElement.clientWidth || window.innerWidth;
+      var vh = window.innerHeight;
+      if (zona) {
+        // El anillo, dentro de la pantalla aunque lo resaltado toque el borde
+        // (en móvil, «Configuración» llega hasta el borde derecho).
+        var margen = 4;
+        var izquierda = Math.max(2, zona.left - margen);
+        var arribaFoco = Math.max(2, zona.top - margen);
+        foco.style.left = izquierda + 'px';
+        foco.style.top = arribaFoco + 'px';
+        foco.style.width = Math.min(vw - 2, zona.right + margen) - izquierda + 'px';
+        foco.style.height = Math.min(vh - 2, zona.bottom + margen) - arribaFoco + 'px';
+        foco.style.borderRadius = zona.redondo ? '50%' : '12px';
+        foco.classList.add('activo');
+      } else {
+        foco.classList.remove('activo');
+      }
+
+      var movil = disenoMovil();
+      var borde = movil ? HUECO : 20;
+      var barra = barraInferior();
+      var abajo = barra ? Math.max(borde, vh - barra.top + HUECO) : borde;
+      var ancho = tarjeta.offsetWidth;
+      var alto = tarjeta.offsetHeight;
+      var derecha = movil ? HUECO : borde;
+      var posicion = { abajo: abajo, arriba: null, derecha: derecha };
+      var rect = function (p) {
+        var top = p.arriba !== null ? p.arriba : vh - p.abajo - alto;
+        var right = vw - p.derecha;
+        return { left: right - ancho, top: top, right: right, bottom: top + alto };
+      };
+      // Dentro de la pantalla, nunca sobre la barra inferior y sin tapar nada.
+      var cabe = function (p) {
+        var r = rect(p);
+        return r.top >= HUECO && r.left >= HUECO && r.bottom <= vh - abajo + 0.5 &&
+          (!zona || !solapan(r, ampliar(zona, 8)));
+      };
+      if (zona && !cabe(posicion)) {
+        var opciones = [
+          { abajo: vh - zona.top + HUECO, arriba: null, derecha: derecha },
+          { abajo: null, arriba: zona.bottom + HUECO, derecha: derecha },
+        ];
+        if (!movil) opciones.push({ abajo: abajo, arriba: null, derecha: vw - zona.left + HUECO });
+        for (var k = 0; k < opciones.length; k++) {
+          if (cabe(opciones[k])) {
+            posicion = opciones[k];
+            break;
+          }
+        }
+      }
+      // Sin barra inferior, por encima de la zona segura del teléfono.
+      tarjeta.style.bottom = posicion.arriba !== null ? 'auto'
+        : barra ? posicion.abajo + 'px' : 'calc(' + posicion.abajo + 'px + env(safe-area-inset-bottom, 0px))';
+      tarjeta.style.top = posicion.arriba === null ? 'auto' : posicion.arriba + 'px';
+      tarjeta.style.right = posicion.derecha + 'px';
+    }
+
+    function pintar() {
+      var paso = pasos[actual];
+      var movil = disenoMovil();
+      contador.textContent = actual === 0 ? '' : 'Paso ' + actual + ' de ' + (pasos.length - 1);
+      contador.hidden = actual === 0;
+      titulo.textContent = paso.titulo;
+      texto.replaceChildren();
+      paso.texto(movil).forEach(function (linea) {
+        texto.appendChild(el('p', { class: 'texto', texto: linea }));
+      });
+      if (paso.enlace) {
+        var parrafo = texto.lastChild;
+        parrafo.appendChild(document.createTextNode(' ' + paso.enlace.antes));
+        parrafo.appendChild(el('a', { href: paso.enlace.url, target: '_blank', rel: 'noopener', texto: paso.enlace.texto }));
+        parrafo.appendChild(document.createTextNode(paso.enlace.despues));
+      }
+      // El recorrido guiado de Bulwark, si su banner sigue ahí para lanzarlo.
+      if (paso.final && botonDelBanner('.tabler-icon-player-play')) {
+        texto.appendChild(el('p', { class: 'texto' }, [
+          el('button', { type: 'button', class: 'enlace', texto: 'Ver el recorrido guiado', onclick: function () { cerrar({ tour: true }); } }),
+        ]));
+      }
+      puntos.hidden = actual === 0;
+      Array.prototype.forEach.call(puntos.children, function (p, i) {
+        p.className = i === actual - 1 ? 'actual' : '';
+      });
+      acciones.replaceChildren();
+      acciones.appendChild(actual === 0
+        ? boton(paso.secundario, 'secundario', function () { cerrar(); })
+        : boton('Atrás', 'secundario', function () { ir(actual - 1); }));
+      var principal = boton(paso.principal || 'Siguiente', 'primario', function () {
+        if (paso.final) cerrar();
+        else ir(actual + 1);
+      });
+      acciones.appendChild(principal);
+      colocar();
+      return principal;
+    }
+
+    function ir(indice) {
+      actual = Math.max(0, Math.min(pasos.length - 1, indice));
+      pintar().focus({ preventScroll: true });
+    }
+
+    // Mientras hay un diálogo de Bulwark encima (el editor, un menú modal…),
+    // la tarjeta se aparta para no tapar sus botones.
+    function vigilar() {
+      if (cerrada) return;
+      var dialogo = document.querySelector('[data-tour="composer"], [role="dialog"][aria-modal="true"], [role="alertdialog"]');
+      var apartar = Boolean(dialogo && visible(dialogo));
+      tarjeta.classList.toggle('oculta', apartar);
+      if (apartar) foco.classList.remove('activo');
+      else colocar();
+    }
+    var vigilancia = setInterval(vigilar, 500);
+    window.addEventListener('resize', colocar);
+    window.addEventListener('scroll', colocar, true);
+
+    // Si cambia el tema mientras se ve, el logotipo que toca.
+    var tema = new MutationObserver(function () {
+      var nueva = marcaVisual(datos.marca);
+      cabecera.replaceChild(nueva, marca);
+      marca = nueva;
+    });
+    tema.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+    function retirar() {
+      cerrada = true;
+      abierta = null;
+      clearInterval(vigilancia);
+      tema.disconnect();
+      window.removeEventListener('resize', colocar);
+      window.removeEventListener('scroll', colocar, true);
+      tarjeta.classList.remove('abierta');
+      foco.classList.remove('activo');
+      var teniaFoco = raiz.activeElement !== null;
+      setTimeout(function () {
+        tarjeta.remove();
+        foco.remove();
+      }, menosMovimiento() ? 0 : 200);
+      // El foco vuelve a donde estaba, si sigue ahí.
+      if (teniaFoco && focoAnterior && focoAnterior !== document.body && focoAnterior.isConnected &&
+        typeof focoAnterior.focus === 'function') {
+        focoAnterior.focus({ preventScroll: true });
+      }
+    }
+
+    function cerrar(opciones) {
+      if (cerrada) return;
+      retirar();
+      if (repaso) {
+        mostrarBanner();
+        return;
+      }
+      try {
+        sessionStorage.setItem(SESION_VISTA, '1');
+      } catch (e) {
+        /* sin almacenamiento */
+      }
+      // Una sola vez: el panel lo anota para todos sus dispositivos.
+      fetch(RUTA, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(function () {});
+      // El nuestro ya ha dado la bienvenida: el de Bulwark se cierra, salvo
+      // que se quiera su recorrido guiado (que también lo cierra).
+      var destino = botonDelBanner(opciones && opciones.tour ? '.tabler-icon-player-play' : '.tabler-icon-x');
+      if (destino) destino.click();
+      mostrarBanner();
+    }
+
+    abierta = { retirar: function () { retirar(); mostrarBanner(); } };
+    var principal = pintar();
+    requestAnimationFrame(function () {
+      tarjeta.classList.add('abierta');
+      // Al teclado, la tarjeta; salvo que esté escribiendo en otro sitio.
+      if (!escribiendo()) principal.focus({ preventScroll: true });
+    });
+  }
+
+  /* ------------------------- Cuándo preguntar ------------------------------ */
+
+  /** La pantalla de acceso de Bulwark (no cualquier campo de contraseña de sus ajustes). */
+  function pantallaDeAcceso() {
+    return Boolean(document.querySelector('input#password[type="password"]') && document.querySelector('input#username'));
+  }
+
+  /** La bandeja está a la vista (no la pantalla de acceso). */
+  function bandejaLista() {
+    return Boolean(document.querySelector('[data-tour="email-list"], [data-tour="sidebar"]')) && !pantallaDeAcceso();
+  }
+
+  var preguntado = false;
+  // «Mi buzón» del cliente (Configuración → «Cambiar contraseña»): lo da el
+  // panel con la bienvenida, se muestre o no.
+  var miBuzonUrl = null;
+  var enlacePedido = false;
+
+  function quizaBienvenida() {
+    if (pantallaDeAcceso()) {
+      // Ha cerrado sesión (o aún no ha accedido): se preguntará de nuevo por
+      // quien acceda; lo que estuviera abierto era de la sesión anterior.
+      preguntado = false;
+      guiaPendiente = false;
+      miBuzonUrl = null;
+      enlacePedido = false;
+      if (abierta) abierta.retirar();
+      return;
+    }
+    if (guiaPendiente) {
+      // La guía pedida desde Configuración se abre al volver a la bandeja.
+      if (abierta || !bandejaLista() || enAjustes()) return;
+      guiaPendiente = false;
+      preguntado = true;
+      pedirBienvenida({ repaso: true });
+      return;
+    }
+    if (!preguntado && bandejaLista()) {
+      preguntado = true;
+      enlacePedido = true;
+      cerrarAviso();
+      pedirBienvenida({});
+    } else if (!enlacePedido && document.querySelector('[data-testid="settings-about"]')) {
+      // Configuración sin pasar por la bandeja (una sesión recordada que se
+      // abre ahí): solo hace falta el enlace.
+      enlacePedido = true;
+      pedirBienvenida({ soloEnlace: true });
+    }
+  }
+
+  /** Solo enlaces https sin nada que pueda romper el atributo (lo comprueba también la pasarela). */
+  function urlSegura(url) {
+    return typeof url === 'string' && url.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null;
+  }
+
+  function pedirBienvenida(opciones) {
+    var repaso = Boolean(opciones.repaso);
+    fetch(RUTA + (repaso ? '?repaso=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (datos) {
+        if (!datos) return;
+        miBuzonUrl = urlSegura(datos.miBuzonUrl) || miBuzonUrl;
+        if (opciones.soloEnlace || datos.mostrar !== true || !datos.marca || typeof datos.marca.nombre !== 'string') return;
+        // Ya cerrada en esta pestaña (el panel la anota, pero el aviso puede no haber llegado).
+        if (!repaso && leer('sessionStorage', SESION_VISTA) === '1') return;
+        // Un momento para que la bandeja termine de pintarse.
+        setTimeout(function () {
+          if (!abierta && bandejaLista()) mostrarBienvenida(datos, { repaso: repaso });
+        }, 600);
+      })
+      .catch(function () {});
+  }
+
+  /* ------------------------------ Nubimio ---------------------------------- */
+
+  /*
+   * Nubimio, la empresa que da el servicio, dentro del correo:
+   *  - en la pantalla de acceso, una línea bajo el formulario;
+   *  - en Configuración, junto a la tarjeta «Acerca de» de Bulwark, su bloque
+   *    con la guía de la bandeja (la misma bienvenida, a petición), soporte y
+   *    su web.
+   * Cada uno en su propio Shadow DOM dentro del sitio de Bulwark; si una
+   * versión de Bulwark cambia ese sitio, no se pinta nada.
+   */
+  var NUBIMIO_WEB = 'https://www.nubimio.com';
+  var NUBIMIO_SOPORTE = 'mailto:hola@nubimio.com';
+  var guiaPendiente = false;
+
+  var CSS_NUBIMIO = [
+    ':host{all:initial;display:block}',
+    '*{box-sizing:border-box}',
+    '.bloque{font:12px/1.5 var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);',
+    'color:var(--color-muted-foreground,#666);-webkit-font-smoothing:antialiased}',
+    '.nubimio{display:block;width:auto;aspect-ratio:4137/874;color:#131928}',
+    '.nubimio.en-oscuro{color:#f4f4f7}',
+    'a,button{font:inherit;color:inherit;text-decoration:none;border-radius:4px}',
+    'a:hover,button:hover{color:var(--color-foreground,#111);text-decoration:underline;text-underline-offset:2px}',
+    'a:focus-visible,button:focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0f766e));outline-offset:2px}',
+    'button{background:none;border:0;padding:0;margin:0;cursor:pointer}',
+    '.acceso{display:flex;justify-content:center;margin-top:10px}',
+    '.acceso a{display:inline-flex;align-items:center;gap:6px;opacity:.8}',
+    '.acceso a:hover{opacity:1;text-decoration:none}',
+    '.acceso .nubimio{height:11px}',
+    '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
+    '.ajustes .logo{display:inline-block;margin-bottom:6px}',
+    '.ajustes .nubimio{height:13px}',
+    // Uno debajo de otro: en la barra lateral de Configuración no caben tres en una línea.
+    '.enlaces{display:flex;flex-direction:column;align-items:flex-start;gap:2px}',
+    '.nubimio-cursor{animation:none}',
+    '@media (forced-colors:active){.nubimio{color:CanvasText}.nubimio-cursor{fill:CanvasText}}',
+  ].join('');
+
+  function bloqueNubimio(id, clase, hijos) {
+    var anfitrion = el('div', { id: id, translate: 'no' });
+    var sombra = anfitrion.attachShadow({ mode: 'open' });
+    sombra.appendChild(el('style', { texto: CSS_NUBIMIO }));
+    sombra.appendChild(el('div', { class: 'bloque ' + clase }, hijos));
+    return anfitrion;
+  }
+
+  /** Bajo el formulario de acceso: «Correo gestionado por nubimio_». */
+  /*
+   * La pantalla de acceso llega pintada desde el servidor y React la recorre
+   * después («hidratación»). Un nodo añadido antes dentro de lo que pinta
+   * Bulwark no coincide con lo que espera, y React rehace la página entera
+   * (su error 418; con el equipo cargado pasa a menudo). React marca cada
+   * nodo que ya ha recorrido, hijos incluidos, con una propiedad
+   * __reactFiber$…: hasta verla no se añade nada dentro.
+   */
+  function hidratado(nodo) {
+    return Boolean(nodo) && Object.keys(nodo).some(function (clave) {
+      return clave.indexOf('__reactFiber$') === 0;
+    });
+  }
+
+  function nubimioEnAcceso() {
+    if (!pantallaDeAcceso() || document.getElementById('mailway-nubimio-acceso')) return;
+    var formulario = document.querySelector('input#password').closest('form');
+    // El pie de Bulwark (empresa del cliente y sus enlaces) va justo después
+    // de la tarjeta del formulario; la línea de Nubimio, al final de ese pie.
+    var pie = null;
+    for (var nodo = formulario; nodo && nodo !== document.body; nodo = nodo.parentElement) {
+      var siguiente = nodo.nextElementSibling;
+      if (siguiente && siguiente.classList.contains('mt-6') && siguiente.classList.contains('items-center')) {
+        pie = siguiente;
+        break;
+      }
+    }
+    if (!pie || !hidratado(pie)) return;
+    var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Correo gestionado por', logoNubimio()]);
+    pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [enlace]));
+  }
+
+  /**
+   * En Configuración, después de «Acerca de»: guía, «Cambiar contraseña»,
+   * soporte y web de Nubimio. El enlace a «Mi buzón» se añade en cuanto el
+   * panel lo da (puede llegar después de pintar el bloque).
+   */
+  function nubimioEnAjustes() {
+    var acerca = document.querySelector('[data-testid="settings-about"]');
+    if (!acerca || !hidratado(acerca.parentElement)) return;
+    var existente = document.getElementById('mailway-nubimio-ajustes');
+    if (existente) {
+      enlaceContrasena(existente.shadowRoot);
+      return;
+    }
+    var guia = el('button', {
+      type: 'button',
+      texto: 'Guía de la bandeja',
+      onclick: function () {
+        // La guía señala la bandeja: se vuelve a ella con la navegación de
+        // Bulwark (una carga completa cerraría la sesión que no se recuerda)
+        // y allí se abre.
+        guiaPendiente = true;
+        var correo = enlaceAlCorreo();
+        if (correo) correo.click();
+        else location.assign('/');
+      },
+    });
+    // El logotipo lleva a nubimio.com; debajo, la guía y el soporte. Con
+    // ellos ya se ve quién da el servicio: sin «Correo gestionado por».
+    var web = el('a', { class: 'logo', href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'nubimio.com' }, [
+      logoNubimio(),
+    ]);
+    var bloque = bloqueNubimio('mailway-nubimio-ajustes', 'ajustes', [
+      web,
+      el('div', { class: 'enlaces' }, [guia, el('a', { class: 'soporte', href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
+    ]);
+    acerca.insertAdjacentElement('afterend', bloque);
+    enlaceContrasena(bloque.shadowRoot);
+  }
+
+  /*
+   * «Cambiar contraseña», entre la guía y el soporte: Bulwark no cambia
+   * contraseñas (sin su pestaña Seguridad), se hace en «Mi buzón», que
+   * conserva las contraseñas de aplicación y cierra las sesiones del portal.
+   * Al cambiarla, esta sesión se cierra sola (ver «Sesión con el servidor de
+   * correo»).
+   */
+  function enlaceContrasena(sombra) {
+    if (!miBuzonUrl || !sombra || sombra.querySelector('a.contrasena')) return;
+    var enlaces = sombra.querySelector('.enlaces');
+    if (!enlaces) return;
+    enlaces.insertBefore(
+      el('a', { class: 'contrasena', href: miBuzonUrl, target: '_blank', rel: 'noopener', texto: 'Cambiar contraseña' }),
+      enlaces.querySelector('a.soporte'),
+    );
+  }
+
+  /**
+   * El enlace «Correo» de Bulwark: el de la barra lateral (escritorio) o el
+   * de la barra inferior (móvil, sin ancla data-tour: el que lleva a la raíz
+   * o a la de su idioma). Primero el que se ve.
+   */
+  function enlaceAlCorreo() {
+    var candidatos = [].slice.call(document.querySelectorAll('a[data-tour="nav-mail"], nav[data-mobile-navigation] a[href]'))
+      .filter(function (a) {
+        if (a.getAttribute('data-tour') === 'nav-mail') return true;
+        try {
+          return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/i.test(new URL(a.href, location.href).pathname);
+        } catch (e) {
+          return false;
+        }
+      });
+    return candidatos.filter(visible)[0] || candidatos[0] || null;
+  }
+
+  /** Configuración está a la vista (su ruta es /<idioma>/settings/...). */
+  function enAjustes() {
+    return /\/settings(\/|$)/.test(location.pathname);
+  }
+
+  /** Si cambia el tema, el logotipo de los bloques pasa a su tinta o a su claro. */
+  function temaNubimio() {
+    ['mailway-nubimio-acceso', 'mailway-nubimio-ajustes'].forEach(function (id) {
+      var anfitrion = document.getElementById(id);
+      var svg = anfitrion && anfitrion.shadowRoot && anfitrion.shadowRoot.querySelector('svg.nubimio');
+      if (svg) svg.classList.toggle('en-oscuro', oscuro());
+    });
+  }
+
+  setInterval(function () {
+    nubimioEnAcceso();
+    nubimioEnAjustes();
+    temaNubimio();
+  }, 1000);
+
+  setInterval(quizaBienvenida, 1000);
+
+  /* --------------------------- Aviso de acceso ----------------------------- */
+
+  var avisoAbierto = null;
+
+  var ICONO_AVISO =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/>' +
+    '<path d="M12 8v4M12 16h.01"/></svg>';
+
+  function cerrarAviso() {
+    if (!avisoAbierto) return;
+    avisoAbierto.remove();
+    avisoAbierto = null;
+    window.removeEventListener('resize', colocarAviso);
+  }
+
+  /** El recuadro de acceso de Bulwark (el del formulario, con su sombra). */
+  function recuadroDeAcceso() {
+    var campo = document.querySelector('input#password');
+    var nodo = campo && campo.closest('form');
+    for (var n = nodo; n && n !== document.body; n = n.parentElement) {
+      if (window.getComputedStyle(n).boxShadow !== 'none') return n.getBoundingClientRect();
+    }
+    return nodo ? nodo.getBoundingClientRect() : null;
+  }
+
+  /*
+   * Junto al recuadro de acceso, donde se mira tras pulsar «Acceder»: a su
+   * derecha si cabe; si no, abajo (en móvil, a todo el ancho), sin taparlo
+   * si hay sitio debajo o encima.
+   */
+  function colocarAviso() {
+    if (!avisoAbierto) return;
+    var aviso = avisoAbierto;
+    aviso.style.left = aviso.style.top = aviso.style.right = aviso.style.bottom = '';
+    var recuadro = recuadroDeAcceso();
+    if (!recuadro) return;
+    var vw = document.documentElement.clientWidth || window.innerWidth;
+    var vh = window.innerHeight;
+    var ancho = aviso.offsetWidth;
+    var alto = aviso.offsetHeight;
+    if (!disenoMovil() && vw - recuadro.right >= ancho + 24 + 20) {
+      aviso.style.left = recuadro.right + 24 + 'px';
+      aviso.style.right = 'auto';
+      aviso.style.top = Math.max(HUECO, Math.min(recuadro.top, vh - alto - 20)) + 'px';
+      aviso.style.bottom = 'auto';
+    } else if (vh - recuadro.bottom < alto + 2 * HUECO && recuadro.top >= alto + 2 * HUECO) {
+      aviso.style.top = HUECO + 'px';
+      aviso.style.bottom = 'auto';
+    }
+  }
+
+  /** Aviso junto al recuadro de acceso: el de la empresa equivocada o el de la sesión cerrada. */
+  function mostrarAviso(titulo, texto) {
+    var sombra = raizSombra();
+    cerrarAviso();
+    var etiqueta = el('div', { class: 'marca etiqueta' });
+    etiqueta.innerHTML = ICONO_AVISO;
+    etiqueta.appendChild(el('span', { class: 'nombre', texto: 'Acceso al correo' }));
+    var tarjeta = el('div', { class: 'tarjeta aviso abierta', role: 'alert' }, [
+      el('div', { class: 'cabecera' }, [etiqueta, botonCerrar('Cerrar el aviso', cerrarAviso)]),
+      el('div', { class: 'cuerpo' }, [el('h2', { texto: titulo }), el('p', { class: 'texto', texto: texto })]),
+    ]);
+    tarjeta.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        cerrarAviso();
+      }
+    });
+    sombra.appendChild(tarjeta);
+    avisoAbierto = tarjeta;
+    colocarAviso();
+    // Bulwark pinta su propio error a la vez y el recuadro crece: se vuelve
+    // a colocar cuando ha terminado.
+    setTimeout(colocarAviso, 150);
+    setTimeout(colocarAviso, 600);
+    window.addEventListener('resize', colocarAviso);
+  }
+
+  function mostrarAvisoAcceso() {
+    mostrarAviso(
+      'No puedes acceder desde aquí',
+      'Tu buzón no pertenece a la empresa de esta página. Accede a tu correo desde la dirección de tu empresa.',
+    );
+  }
+
+  /* ------------------------ Sesión con el servidor de correo ------------------------ */
+
+  /*
+   * El navegador habla JMAP directamente con el servidor de correo (otro
+   * origen), con la contraseña del buzón en Authorization. Cuando deja de
+   * valer (se ha cambiado en «Mi buzón» o el buzón se ha suspendido), Bulwark
+   * 1.17 no vuelve al acceso: reintenta sin fin, y cada intento es un fallo
+   * de acceso desde la IP del usuario que el servidor de correo acaba
+   * bloqueando, también para IMAP y SMTP (README, «Riesgos conocidos»).
+   *
+   *  - Se miran las respuestas del servidor de correo a fetch y a
+   *    XMLHttpRequest (las subidas), las dos únicas vías por las que Bulwark
+   *    le envía credenciales: sus avisos en tiempo real van por fetch, y
+   *    EventSource no puede llevar Authorization (y tras un 401 no reintenta).
+   *  - Un 401 a una credencial que ya había funcionado en esta página, o
+   *    cualquier 401 fuera de la pantalla de acceso (una sesión recordada con
+   *    la contraseña de antes), cierra la sesión. En la pantalla de acceso,
+   *    un 401 es una contraseña mal escrita: no se toca.
+   *  - Cerrar: desde ese momento ninguna petición con credenciales sale hacia
+   *    el servidor de correo (Bulwark recibe un 401 sin que haya red), se
+   *    borran las cookies de «Recordarme» de todas las cuentas
+   *    (DELETE /api/auth/session?all=true) y lo que Bulwark guarda en el
+   *    navegador al cerrar sesión, se avisa a las demás pestañas y se vuelve
+   *    al acceso, que muestra el aviso de Roundcube (mailway_sesion). Al
+   *    servidor de correo llegan uno o dos fallos por pestaña, no cientos.
+   *  - Inactividad, como Roundcube (session_lifetime de 30 minutos en
+   *    roundcube/mailway.php): si ninguna cuenta de este navegador pidió
+   *    «Recordarme», la sesión se cierra tras 30 minutos sin actividad en
+   *    ninguna de sus pestañas (la última actividad se comparte en
+   *    localStorage). Con «Recordarme», la sesión dura lo que Bulwark diga.
+   */
+  var AVISO_SESION = 'mailway.sesion.aviso'; // sessionStorage: por qué se cerró (clave o inactividad)
+  var FIN_SESION = 'mailway.sesion.fin'; // localStorage: señal para las demás pestañas
+  var ACTIVIDAD = 'mailway.sesion.actividad'; // localStorage: última actividad (ms)
+  var RECORDAR = 'mailway.sesion.recordar'; // sessionStorage: «Recordarme» al acceder ('1' o '0')
+  var INACTIVIDAD_MS = 30 * 60 * 1000;
+  // Como mucho una escritura de la actividad cada 15 s: el ratón da muchos eventos.
+  var ANOTAR_CADA_MS = 15 * 1000;
+  var TEXTOS_SESION = {
+    clave: 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.',
+    inactividad: 'Tu sesión ha caducado por inactividad. Vuelve a acceder.',
+  };
+  // Lo que Bulwark 1.17 borra del navegador al cerrar sesión (stores/auth-store.ts,
+  // performFullLogout, y lib/sign-out-cleanup.ts): nada de las cuentas se queda
+  // para quien use después el mismo equipo.
+  var ALMACEN_DE_SESION = [
+    'auth-storage', 'account-registry', 'email-snapshot', 'identity-storage', 'contact-storage', 'calendar-storage',
+    'calendar-notification-storage', 'pro-tabs', 'search-history-storage', 'files-favorites', 'files-recent-files',
+    'files-last-parent-id', 'files-path-stack',
+  ];
+
+  var fetchOriginal = window.fetch;
+  var aceptadas = {}; // huellas de las credenciales que el servidor de correo ha aceptado en esta página
+  var conSesion = false;
+  var cerrando = false;
+  var ultimaActividad = 0;
+
+  function leer(tipo, clave) {
+    try {
+      return window[tipo].getItem(clave);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function guardar(tipo, clave, valor) {
+    try {
+      if (valor === null) window[tipo].removeItem(clave);
+      else window[tipo].setItem(clave, valor);
+    } catch (e) {
+      /* sin almacenamiento */
+    }
+  }
+
+  /** Huella (FNV-1a) de la cabecera: se recuerda qué credencial funcionó sin guardarla. */
+  function huella(texto) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < texto.length; i++) {
+      h ^= texto.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return texto.length + ':' + h.toString(16);
+  }
+
+  /** ¿Va a otro origen? Con credenciales, solo puede ser el servidor de correo. */
+  function ajena(url) {
+    try {
+      var destino = new URL(String(url), location.href);
+      return /^https?:$/.test(destino.protocol) && destino.origin !== location.origin;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function urlDe(entrada) {
+    if (typeof entrada === 'string') return entrada;
+    return entrada && (entrada.url || entrada.href) || null;
+  }
+
+  /** La cabecera Authorization de una llamada a fetch (objeto, Headers, lista o Request). */
+  function autorizacionDe(entrada, init) {
+    var cabeceras = init && init.headers;
+    if (!cabeceras && entrada && typeof entrada === 'object' && entrada.headers) cabeceras = entrada.headers;
+    if (!cabeceras) return null;
+    if (typeof cabeceras.get === 'function') return cabeceras.get('Authorization');
+    var i;
+    if (Array.isArray(cabeceras)) {
+      for (i = 0; i < cabeceras.length; i++) {
+        if (cabeceras[i] && /^authorization$/i.test(cabeceras[i][0])) return cabeceras[i][1];
+      }
+      return null;
+    }
+    for (i in cabeceras) if (/^authorization$/i.test(i)) return cabeceras[i];
+    return null;
+  }
+
+  /** La pantalla de acceso (también para añadir otra cuenta), donde un 401 es una contraseña mal escrita. */
+  function enAcceso() {
+    return /\/login\/?$/.test(location.pathname) || pantallaDeAcceso();
+  }
+
+  function alResponder(cabecera, estado) {
+    if (cerrando) return;
+    var h = huella(String(cabecera));
+    if (estado >= 200 && estado < 300) {
+      aceptadas[h] = true;
+      if (!conSesion) {
+        // La sesión empieza ahora en esta pestaña: cuenta como actividad.
+        conSesion = true;
+        anotarActividad(true);
+      }
+    } else if (estado === 401 && (aceptadas[h] || !enAcceso())) {
+      cerrarSesion('clave');
+    }
+  }
+
+  /** Lo que recibe Bulwark en lugar de ir al servidor de correo una vez cerrada la sesión. */
+  function respuestaSinRed() {
+    return new Response('{"status":401}', { status: 401, statusText: 'Unauthorized', headers: { 'Content-Type': 'application/json' } });
+  }
+
+  /** El acceso en el idioma de la página (/es/login), como lo calcula Bulwark. */
+  function rutaDeAcceso() {
+    var m = location.pathname.match(/^\/([a-z]{2}(?:-[A-Z]{2})?)(?=\/|$)/);
+    return '/' + (m ? m[1] : document.documentElement.lang || 'es') + '/login';
+  }
+
+  function olvidarSesion() {
+    ALMACEN_DE_SESION.forEach(function (clave) {
+      guardar('localStorage', clave, null);
+    });
+    guardar('localStorage', ACTIVIDAD, null);
+    guardar('sessionStorage', RECORDAR, null);
+    // El aviso de sesión caducada de Bulwark repetiría el nuestro.
+    guardar('sessionStorage', 'session_expired', null);
+  }
+
+  function cerrarSesion(motivo, desdeOtraPestana) {
+    if (cerrando) return;
+    cerrando = true;
+    guardar('sessionStorage', AVISO_SESION, motivo);
+    if (!desdeOtraPestana) {
+      // Las demás pestañas lo ven como un evento «storage»: la clave no tiene que quedarse.
+      guardar('localStorage', FIN_SESION, motivo + ' ' + Date.now());
+      guardar('localStorage', FIN_SESION, null);
+    }
+    olvidarSesion();
+    // Bulwark puede volver a escribir su estado mientras tanto: se borra otra vez al salir.
+    window.addEventListener('pagehide', olvidarSesion);
+    var ido = false;
+    var irAlAcceso = function () {
+      if (ido) return;
+      ido = true;
+      olvidarSesion();
+      location.replace(rutaDeAcceso());
+    };
+    // Primero las cookies de «Recordarme»: sin ellas, la sesión no vuelve al
+    // recargar. Si no responde en 3 s, se sale igual (keepalive la termina).
+    setTimeout(irAlAcceso, 3000);
+    try {
+      fetchOriginal
+        .call(window, '/api/auth/session?all=true', { method: 'DELETE', credentials: 'same-origin', keepalive: true })
+        .then(irAlAcceso, irAlAcceso);
+    } catch (e) {
+      irAlAcceso();
+    }
+  }
+
+  /*
+   * ¿Pidió alguna cuenta de este navegador «Recordarme»? Lo dice el registro
+   * de cuentas de Bulwark (account-registry, el mismo para todas las
+   * pestañas); sin él, lo marcado al acceder en esta pestaña. Ante la duda,
+   * se da por recordada: no se cierra una sesión que se pidió conservar.
+   */
+  function recordada() {
+    var registro = null;
+    try {
+      registro = JSON.parse(leer('localStorage', 'account-registry') || 'null');
+    } catch (e) {
+      registro = null;
+    }
+    var cuentas = registro && registro.state && registro.state.accounts;
+    if (Array.isArray(cuentas) && cuentas.length > 0) {
+      return cuentas.some(function (c) {
+        return !c || c.rememberMe !== false;
+      });
+    }
+    return leer('sessionStorage', RECORDAR) !== '0';
+  }
+
+  /** ¿Lleva la sesión sin «Recordarme» más de 30 minutos sin actividad en ninguna pestaña? */
+  function caducada(ahora) {
+    if (cerrando || !conSesion || enAcceso() || recordada()) return false;
+    var ultima = Math.max(Number(leer('localStorage', ACTIVIDAD)) || 0, ultimaActividad);
+    return ultima > 0 && ahora - ultima >= INACTIVIDAD_MS;
+  }
+
+  function comprobarInactividad() {
+    if (caducada(Date.now())) cerrarSesion('inactividad');
+  }
+
+  function anotarActividad(forzar) {
+    if (cerrando) return;
+    var ahora = Date.now();
+    if (!forzar && ahora - ultimaActividad < ANOTAR_CADA_MS) return;
+    // Al volver tras la inactividad (el equipo dormía y los temporizadores no
+    // corrían), el primer clic no la renueva: cierra la sesión.
+    if (!forzar && caducada(ahora)) {
+      cerrarSesion('inactividad');
+      return;
+    }
+    ultimaActividad = ahora;
+    guardar('localStorage', ACTIVIDAD, String(ahora));
+  }
+
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'].forEach(function (tipo) {
+    window.addEventListener(tipo, function () {
+      anotarActividad(false);
+    }, { capture: true, passive: true });
+  });
+  setInterval(comprobarInactividad, 15000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') comprobarInactividad();
+  });
+  window.addEventListener('focus', comprobarInactividad);
+
+  // Otra pestaña ha cerrado la sesión: sus cuentas son también las de esta.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== FIN_SESION || !e.newValue || !conSesion || enAcceso()) return;
+    cerrarSesion(e.newValue.indexOf('inactividad') === 0 ? 'inactividad' : 'clave', true);
+  });
+
+  // Al acceder: si se ha marcado «Recordarme» (sin la casilla, Bulwark
+  // recuerda o no según su configuración: lo dirá su registro de cuentas).
+  document.addEventListener('submit', function (e) {
+    var formulario = e.target;
+    if (!formulario || typeof formulario.querySelector !== 'function' || !formulario.querySelector('input#password')) return;
+    var casilla = formulario.querySelector('input[type="checkbox"]');
+    guardar('sessionStorage', RECORDAR, casilla && !casilla.checked ? '0' : '1');
+    anotarActividad(true);
+    // Quien vuelve a acceder ya ha leído el aviso.
+    cerrarAviso();
+  }, true);
+
+  /** En el acceso, por qué se cerró la sesión (una sola vez). */
+  function avisoDeSesion() {
+    if (!pantallaDeAcceso()) return;
+    var motivo = leer('sessionStorage', AVISO_SESION);
+    if (!motivo) return;
+    guardar('sessionStorage', AVISO_SESION, null);
+    mostrarAviso('Se ha cerrado la sesión', TEXTOS_SESION[motivo] || TEXTOS_SESION.clave);
+  }
+  setInterval(avisoDeSesion, 500);
+
+  if (typeof fetchOriginal === 'function') {
+    window.fetch = function (entrada, init) {
+      var cabecera = null;
+      try {
+        if (ajena(urlDe(entrada))) cabecera = autorizacionDe(entrada, init);
+      } catch (e) {
+        cabecera = null;
+      }
+      // Sesión cerrada: nada con credenciales vuelve a salir hacia el servidor de correo.
+      if (cabecera && cerrando) return Promise.resolve(respuestaSinRed());
+      var promesa = fetchOriginal.apply(window, arguments);
+      try {
+        if (cabecera) {
+          promesa.then(function (r) {
+            alResponder(cabecera, r.status);
+          }, function () {});
+        } else {
+          // Bulwark pregunta a /api/auth/verify antes de acceder. Se mira solo
+          // la cabecera de la respuesta, nunca el cuerpo ni lo que se envía.
+          var url = urlDe(entrada);
+          if (url && /\/api\/auth\/verify$/i.test(new URL(url, location.href).pathname)) {
+            promesa.then(function (r) {
+              if (r && r.headers && r.headers.get('X-Mailway-Acceso') === 'otro-cliente') mostrarAvisoAcceso();
+            }, function () {});
+          }
+        }
+      } catch (e) {
+        /* nunca romper una petición de Bulwark */
+      }
+      return promesa;
+    };
+  }
+
+  // Las subidas de adjuntos (con progreso) van por XMLHttpRequest.
+  var XHR = window.XMLHttpRequest;
+  if (XHR && XHR.prototype) {
+    var abrirXhr = XHR.prototype.open;
+    var cabeceraXhr = XHR.prototype.setRequestHeader;
+    var enviarXhr = XHR.prototype.send;
+    XHR.prototype.open = function (metodo, url) {
+      this.__mailway = { url: url, autorizacion: null };
+      return abrirXhr.apply(this, arguments);
+    };
+    XHR.prototype.setRequestHeader = function (nombre, valor) {
+      if (this.__mailway && /^authorization$/i.test(String(nombre))) this.__mailway.autorizacion = valor;
+      return cabeceraXhr.apply(this, arguments);
+    };
+    XHR.prototype.send = function () {
+      var xhr = this;
+      var datos = xhr.__mailway;
+      var cabecera = datos && datos.autorizacion && ajena(datos.url) ? datos.autorizacion : null;
+      if (cabecera && cerrando) {
+        // Como una petición que no llega: error, sin red.
+        setTimeout(function () {
+          xhr.dispatchEvent(new ProgressEvent('error'));
+          xhr.dispatchEvent(new ProgressEvent('loadend'));
+        }, 0);
+        return undefined;
+      }
+      if (cabecera) {
+        xhr.addEventListener('loadend', function () {
+          if (xhr.status) alResponder(cabecera, xhr.status);
+        });
+      }
+      return enviarXhr.apply(this, arguments);
+    };
+  }
+})();

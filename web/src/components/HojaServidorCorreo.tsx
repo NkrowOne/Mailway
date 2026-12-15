@@ -14,7 +14,9 @@ import {
   type CuentaCloudflare,
   type EngineStatus,
   type EngineTlsStatus,
+  type EstadoAntispam,
   type RecommendedResult,
+  type ResultadoAntispam,
 } from '../lib/motor';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
@@ -206,6 +208,7 @@ export function HojaServidorCorreo() {
           <code className="codigo text-sm">sudo bash deploy/instalar.sh --comprobar</code>.
         </p>
       )}
+      <CorreoNoDeseado enMantenimiento={data.maintenance.active} />
       {cambiaNombre && (
         <DialogoCambioNombre
           open={confirmarAplicar}
@@ -525,6 +528,149 @@ function EmisionCertificado({
           </div>
         </form>
       )}
+    </div>
+  );
+}
+
+/* --------------------------- Correo no deseado --------------------------- */
+
+/**
+ * Filtro de correo no deseado del motor: las reglas de Stalwart, las de
+ * Mailway (suplantación de marcas y frases de phishing) y las listas de
+ * bloqueo estrictas. El vigilante lo aplica solo cada hora; aquí se ve su
+ * estado y se puede aplicar ya (también descarga las reglas de Stalwart).
+ */
+function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const estado = useQuery({
+    queryKey: ['engine-antispam'],
+    queryFn: () => api.get<EstadoAntispam>('/api/engine/antispam'),
+    staleTime: 60_000,
+  });
+  const aplicar = useMutation({
+    mutationFn: () => api.post<ResultadoAntispam>('/api/engine/antispam'),
+    onSuccess: (res) => {
+      if (res.errors.length > 0) toast('error', `El servidor de correo ha rechazado parte del filtro: ${res.errors[0]}`);
+      else if (res.warnings.length > 0) toast('error', res.warnings[0]!);
+      else toast('ok', 'Filtro de correo no deseado aplicado.');
+      void queryClient.invalidateQueries({ queryKey: ['engine-antispam'] });
+    },
+    onError: (err) =>
+      toast('error', err instanceof ApiError ? err.message : 'No se ha podido aplicar el filtro de correo no deseado.'),
+  });
+
+  let contenido: ReactNode;
+  if (estado.isPending) {
+    contenido = <Cargando label="Cargando el filtro de correo no deseado…" />;
+  } else if (estado.isError || !estado.data) {
+    contenido = (
+      <div className="px-4 pb-3">
+        <BandaError
+          texto={
+            estado.error instanceof ApiError
+              ? estado.error.message
+              : 'No se ha podido cargar el estado del filtro de correo no deseado. Vuelve a intentarlo.'
+          }
+          onRetry={() => void estado.refetch()}
+        />
+      </div>
+    );
+  } else if (!estado.data.status) {
+    contenido = (
+      <div className="px-4 pb-3">
+        <BandaError
+          texto={`No se ha podido leer el filtro en el servidor de correo: ${estado.data.error ?? 'sin respuesta'}.`}
+          onRetry={() => void estado.refetch()}
+        />
+      </div>
+    );
+  } else {
+    const d = estado.data;
+    const s = d.status!;
+    // Recién pedidas, el motor aún las está descargando (en 0.16 lo hace una tarea).
+    const descargando =
+      !s.rules.loaded && d.rulesRequestedAt !== null && Date.now() - d.rulesRequestedAt < 2 * 60 * 60 * 1000;
+    const filas: Fila[] = [
+      {
+        concepto: 'Filtro del servidor de correo',
+        valor: s.enabled
+          ? `Activo${s.spamThreshold !== null ? `; correo no deseado desde ${s.spamThreshold.toLocaleString('es-ES')} puntos` : ''}`
+          : 'Desactivado',
+        veredicto: s.enabled ? 'normal' : 'fuera',
+      },
+      {
+        concepto: 'Reglas de Stalwart',
+        valor: s.rules.loaded
+          ? s.rules.version
+            ? `Versión ${s.rules.version}`
+            : `${s.rules.count ?? 0} reglas`
+          : descargando
+            ? 'Descargándose'
+            : 'Sin descargar',
+        veredicto: s.rules.loaded ? 'normal' : descargando ? 'vigilar' : 'fuera',
+        nota: s.rules.loaded
+          ? undefined
+          : (d.warnings[0] ??
+            'El servidor de correo las descarga de github.com por HTTPS. Sin ellas, casi todo el correo no deseado llega a la bandeja de entrada.'),
+      },
+      {
+        concepto: 'Suplantación de bancos y marcas',
+        valor: s.mailwayRules ? 'Aplicada' : 'Pendiente',
+        veredicto: s.mailwayRules ? 'normal' : 'fuera',
+        nota: s.mailwayRules
+          ? undefined
+          : 'Reglas de Mailway para el remitente que dice ser un banco, Correos o Hacienda sin escribir desde su dominio.',
+      },
+      {
+        concepto: 'Listas de bloqueo',
+        valor: s.strictDnsbl ? 'Solo cuentan los listados reales' : 'Pendientes',
+        veredicto: s.strictDnsbl ? 'normal' : 'fuera',
+      },
+    ];
+    contenido = (
+      <>
+        {d.errors.length > 0 && (
+          <div className="px-4 pb-3">
+            <BandaError texto={`La última aplicación tuvo errores: ${d.errors.join(' · ')}`} />
+          </div>
+        )}
+        <div>
+          {filas.map((fila) => (
+            <FilaEstado key={fila.concepto} {...fila} />
+          ))}
+        </div>
+        <p className="max-w-[75ch] px-4 pt-3 text-sm text-tinta-2">
+          El correo no deseado va a la carpeta «Junk Mail» de cada buzón. El filtro aprende de lo que cada titular
+          mueve a esa carpeta o saca de ella, también con «Marcar como Spam» y «Este mensaje no es spam» en el
+          webmail.
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <div className="border-t border-regla pb-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pb-2 pt-4">
+        <h3 className="rotulo">Correo no deseado</h3>
+        {estado.data?.checkedAt ? (
+          <span className="text-sm text-tinta-3">Comprobado {formatDate(estado.data.checkedAt)}</span>
+        ) : null}
+      </div>
+      {contenido}
+      <div className="flex flex-wrap gap-2 px-4 pt-3">
+        <Button
+          variant="perfil"
+          busy={aplicar.isPending}
+          disabled={enMantenimiento || estado.isPending}
+          onClick={() => aplicar.mutate()}
+        >
+          Aplicar y actualizar reglas
+        </Button>
+      </div>
+      <AvisoEspera activo={aplicar.isPending} className="px-4 pt-2">
+        Aplicando el filtro y descargando las reglas de Stalwart. Puede tardar un minuto.
+      </AvisoEspera>
     </div>
   );
 }

@@ -102,7 +102,7 @@ export interface Client {
   createdAt: number;
   /** Referencia en un sistema externo; «skyway:…» si lo gestiona Skyway. */
   externalRef: string | null;
-  /** Correo web de sus webmail propios: Roundcube o el nuevo (beta). Servidores anteriores no lo envían. */
+  /** Correo web de sus webmail propios: el nuevo (el principal) o Roundcube. Servidores anteriores no lo envían. */
   webmailMotor?: 'roundcube' | 'bulwark';
   plan?: Plan;
   usage?: ClientUsage;

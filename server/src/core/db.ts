@@ -880,6 +880,88 @@ const migrations: Migracion[] = [
       anadirColumna(base, 'client_domains', 'automatico', 'INTEGER NOT NULL DEFAULT 0');
     },
   },
+  {
+    id: '022-bienvenida-del-correo-web',
+    sql: `
+      -- Cuándo pasó el cliente de Roundcube al correo web nuevo (Bulwark).
+      -- Los buzones que ya existían entonces ven una sola vez la bienvenida
+      -- «Hemos cambiado tu bandeja de correo». NULL: nunca ha cambiado (un
+      -- cliente que nace con Bulwark no tiene nada que «cambiar»).
+      ALTER TABLE clients ADD COLUMN bulwark_desde INTEGER;
+
+      -- Cuándo cerró el titular esa bienvenida (o la terminó): ya no se le
+      -- vuelve a mostrar en ningún dispositivo.
+      ALTER TABLE mailboxes ADD COLUMN bienvenida_correo_web_at INTEGER;
+
+      -- Logotipo del servicio (la empresa que da el correo, no cada cliente):
+      -- el de los avisos que reciben todos los titulares, como esa bienvenida.
+      CREATE TABLE servicio_marca_imagenes (
+        hueco TEXT PRIMARY KEY CHECK (hueco IN ('logoClaro', 'logoOscuro')),
+        mime TEXT NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'image/webp')),
+        data BLOB NOT NULL,
+        sha256 TEXT NOT NULL,
+        ancho INTEGER NOT NULL,
+        alto INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    // El correo web nuevo (Bulwark) pasa a ser el principal: los clientes
+    // nuevos nacen con él. Guardar cualquier ajuste del correo web nuevo
+    // escribía también «roundcube», el valor de entonces, sin que nadie lo
+    // hubiera elegido; se cambia una sola vez y lo que la administración
+    // elija después se respeta. Los clientes que ya existen no cambian: los
+    // pasa la administración. El CASE evita leer un valor que no sea JSON.
+    id: '023-correo-web-nuevo-principal',
+    sql: `
+      UPDATE settings
+      SET value = json_set(value, '$.paraNuevos', 'bulwark'), updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+      WHERE key = 'correo_web_general'
+        AND CASE WHEN json_valid(value) THEN json_extract(value, '$.paraNuevos') = 'roundcube' ELSE 0 END;
+    `,
+  },
+  {
+    // Último nombre que el panel puso en la identidad de envío JMAP del buzón
+    // (Stalwart 0.16, modules/identidades.ts): como la preferencia
+    // mailway_nombre de Roundcube, distingue el nombre que puso el panel del
+    // que el titular escribió en el correo web. NULL: el panel aún no la ha
+    // tocado.
+    id: '024-nombre-de-la-identidad',
+    aplicar: (base) => {
+      anadirColumna(base, 'mailboxes', 'identidad_nombre', 'TEXT');
+    },
+  },
+  {
+    // Traspaso de Roundcube al correo web nuevo (modules/traspasoroundcube.ts):
+    // una fila por buzón de un cliente que pasa a Bulwark, para copiar sus
+    // contactos, grupos, identidades y firmas una sola vez y reintentarlo si
+    // falla. `contactos_at` e `identidades_at` marcan cada parte ya copiada:
+    // si fallan las identidades, los contactos no se vuelven a leer.
+    id: '025-traspaso-de-roundcube',
+    sql: `
+      CREATE TABLE IF NOT EXISTS roundcube_traspasos (
+        mailbox_id TEXT PRIMARY KEY REFERENCES mailboxes(id) ON DELETE CASCADE,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        estado TEXT NOT NULL DEFAULT 'pendiente'
+          CHECK (estado IN ('pendiente', 'hecho', 'sin_datos', 'fallido')),
+        intentos INTEGER NOT NULL DEFAULT 0,
+        siguiente_intento INTEGER NOT NULL DEFAULT 0,
+        ultimo_error TEXT,
+        contactos INTEGER NOT NULL DEFAULT 0,
+        grupos INTEGER NOT NULL DEFAULT 0,
+        identidades INTEGER NOT NULL DEFAULT 0,
+        contactos_at INTEGER,
+        identidades_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_roundcube_traspasos_pendientes
+        ON roundcube_traspasos(estado, siguiente_intento);
+      CREATE INDEX IF NOT EXISTS idx_roundcube_traspasos_cliente
+        ON roundcube_traspasos(client_id);
+    `,
+  },
 ];
 
 /**

@@ -439,6 +439,29 @@ function terminarCambioDeUsuario(mailboxId: string, anterior: string, usuario: s
      WHERE id = ?`,
   ).run(usuario, anterior, mailboxId);
   fallosSinRespuesta.delete(mailboxId);
+  const fila = avisosCambioDeUsuario.length > 0 ? leerBuzon(mailboxId) : null;
+  if (!fila) return;
+  const nuevo = loginDe(fila);
+  for (const aviso of avisosCambioDeUsuario) {
+    try {
+      aviso(mailboxId, anterior, nuevo);
+    } catch {
+      // Un aviso nunca deshace ni impide el cambio de usuario.
+    }
+  }
+}
+
+type AvisoCambioDeUsuario = (mailboxId: string, anterior: string, nuevo: string) => void;
+const avisosCambioDeUsuario: AvisoCambioDeUsuario[] = [];
+
+/**
+ * Para quien guarda algo por el usuario con el que se entra (los ajustes del
+ * correo web nuevo, ajustesbulwark.ts): se le avisa, sin esperarle, cada vez
+ * que un buzón pasa a entrar con otro usuario, por cualquier vía. Se registra
+ * así, y no importándolo aquí, para que este módulo no cree ciclos.
+ */
+export function avisarAlCambiarUsuario(aviso: AvisoCambioDeUsuario): void {
+  avisosCambioDeUsuario.push(aviso);
 }
 
 /** Deshace la marca: el principal sigue con su nombre anterior. */

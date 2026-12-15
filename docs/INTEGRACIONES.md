@@ -137,7 +137,7 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 | Método y ruta | Quién | Descripción |
 |---|---|---|
 | `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16, JMAP), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. |
-| `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. |
+| `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
 | `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. |
 | `DELETE /api/integrations/clients/:id/link` | administración | Quita la referencia (no borra nada más) → `{ client }`. Con `?externalRef=<referencia>` solo la quita si sigue siendo esa (ver debajo); sin el parámetro, siempre. |
@@ -173,7 +173,7 @@ comprobación y la llamada: si el cliente lleva otra referencia, responde
 | `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `notes`. Los dos límites de envío se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
 | `GET /api/clients` | Clientes con `plan` y `usage` (`{ domains, mailboxes, aliases, apiKeys, messagesLast30d }`). |
 | `POST /api/clients` | `{ name, planId, contactEmail?, notes?, user?: { email, name, password? } }` → `{ client, user?, password? }` (`password` solo si se generó). |
-| `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `roundcube` (el predeterminado) o `bulwark` (sección 7.4). |
+| `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `bulwark` (el correo web nuevo, el principal) o `roundcube` (la alternativa); sección 7.4. |
 | `PATCH /api/clients/:id` | `{ name?, contactEmail?, planId?, notes?, suspended? }` → `{ client, suspension? }`. Un plan por debajo del uso actual: `409 plan_below_usage`. Suspender o reactivar se aplica a todos los buzones en el motor (como al suspender un buzón: no inician sesión y el correo les sigue llegando): `suspension = { updated, skipped, failed: [{ email, error }] }`; repetir la petición reintenta los fallidos. |
 | `DELETE /api/clients/:id` | `409 client_has_domains` si aún tiene dominios. |
 | `POST /api/clients/:id/users` | `{ email, name, password? }`. Correo repetido: `409 user_exists`. |
@@ -1458,9 +1458,9 @@ exigen la sesión del panel (`403 session_required` con un token).
 
 ### 6.3 Webmail
 
-Roundcube es el webmail de la instancia y el predeterminado de cada cliente;
-la administración puede cambiar los webmail propios de un cliente al correo
-web nuevo (beta), con sus diferencias (sección 7.4).
+Roundcube es el webmail de la instancia y la alternativa de cada cliente: los
+webmail propios de los clientes usan el correo web nuevo, el principal, salvo
+los que siguen con Roundcube (sección 7.4, con sus diferencias).
 
 Roundcube, en español, con cambio de contraseña (**Ajustes → Contraseña**),
 filtros, reenvío y aviso de ausencia (**Ajustes → Filtros**, por ManageSieve),
@@ -1497,6 +1497,28 @@ El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
   como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
+- `POST /api/webmail/acceso` `{ host, user }` → `{ permitido }`: si ese buzón
+  (dirección o usuario del motor) puede usar ese webmail. En un webmail de
+  marca de un cliente, solo sus buzones; en la dirección general, todos. El
+  webmail lo pregunta después de que el motor acepte la contraseña y deja
+  pasar si el panel no responde. Lo usan el complemento `mailway_acceso` de
+  Roundcube y la pasarela de Bulwark.
+- `POST /api/webmail/bienvenida` `{ host, user, repaso? }` →
+  `{ mostrar, marca: { nombre, logoClaro, logoOscuro }, funciones, miBuzonUrl }`:
+  la bienvenida del correo web nuevo (solo la pasarela de Bulwark, con el
+  usuario que Bulwark acaba de comprobar). `mostrar` solo es `true` para un
+  buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
+  cerrado; los logotipos (los del servicio, no los del cliente) van como data
+  URL. Sin logotipo propio, `marca` es `{ nombre: 'Nubimio', logoClaro: null,
+  logoOscuro: null }` y el script pinta el de Nubimio. Con `repaso: true` (la
+  «Guía de la bandeja» de Configuración), `mostrar` es `true` para cualquier
+  buzón de un cliente con el correo web nuevo, aunque ya la cerrara.
+  `miBuzonUrl` (https: el «Mi buzón» del panel de marca activo del cliente o
+  el general; `null` si no es https) llega siempre para los buzones de un
+  cliente con el correo web nuevo, también con `mostrar: false`: es el
+  enlace «Cambiar contraseña» de Configuración.
+  `POST /api/webmail/bienvenida/vista` `{ host, user }` →
+  `{ ok, marcada }`: no se vuelve a mostrar en ningún dispositivo.
 
 ---
 
@@ -1663,18 +1685,21 @@ no está disponible.
   directamente. **No lo instales con Skyway 0.34**: Traefik solo admite un
   proveedor HTTP y el fichero sustituiría al puente.
 
-### 7.4 Correo web nuevo (beta)
+### 7.4 Correo web nuevo
 
-Además de Roundcube, Mailway puede servir a cada cliente el **correo web
-nuevo** (Bulwark): interfaz actual, calendario y contactos del servidor,
-aplicación instalable y la marca del cliente. Se elige **por cliente** y solo
-cambia sus **webmail propios** (sección 7.1): la dirección general del webmail
-sigue siendo Roundcube. Lo que se gana y se pierde frente a Roundcube está en
+El **correo web nuevo** (Bulwark) es el correo web principal de Mailway:
+interfaz actual, calendario y contactos del servidor, aplicación instalable y
+la marca del cliente. **Roundcube** queda como alternativa. Se elige **por
+cliente** y solo cambia sus **webmail propios** (sección 7.1): la dirección
+general del webmail sigue siendo Roundcube. Los clientes nuevos empiezan con
+el correo web nuevo (Ajustes → Correo web nuevo puede elegir Roundcube para
+ellos); los que ya existían siguen con Roundcube hasta que la administración
+los pasa, en su ficha o todos a la vez, y nunca cambian solos. Lo que se gana y se pierde frente a Roundcube está en
 `deploy/bulwark/README.md` («Frente a Roundcube») y en la propia ficha.
 
-**Requisitos.** Bulwark instalado junto al panel (`sudo mailway bulwark on`,
-solo con Stalwart 0.16; ver
-[DESPLIEGUE-SKYWAY.md, sección 11.1](DESPLIEGUE-SKYWAY.md#111-bulwark-el-correo-web-beta)),
+**Requisitos.** Bulwark instalado junto al panel (el instalador lo activa por
+defecto con Stalwart 0.16 y `sudo mailway bulwark off|on` lo cambia; ver
+[DESPLIEGUE-SKYWAY.md, sección 11.1](DESPLIEGUE-SKYWAY.md#111-bulwark-el-correo-web-nuevo)),
 con las tres variables del panel (sin las tres, no está disponible):
 
 | Variable | Qué es |
@@ -1693,21 +1718,82 @@ versión anterior los webmail de esos clientes pasan solos a Roundcube.
 | `PUT /api/clients/:id/webmail` | administración (también su token de gestión) | `{ motor: 'roundcube' \| 'bulwark' }` → lo mismo que el anterior. |
 | `PATCH /api/clients/:id/webmail/marca` | acceso al cliente | `{ nombre?, nombreCorto?, empresa?, privacidadUrl?, avisoLegalUrl?, colorTema?, colorFondo? }` → `{ marca }`. Solo cambian los campos que llegan; un texto vacío vuelve al valor por defecto. |
 | `GET /api/settings/correo-web` | administración | Ajustes de toda la instancia: `{ estado: { disponible, motivo, enServicio, motivoServicio }, ajustes: { paraNuevos, calendario, contactos, archivos, relePush }, clientes: { total, conBulwark } }`. |
-| `PUT /api/settings/correo-web` | administración | Cualquier parte de `ajustes` → lo mismo. Con `paraNuevos: 'bulwark'`, los clientes nuevos nacen con el correo web nuevo: exige que se pueda servir ya (`409 bulwark_unavailable`, `409 bulwark_requires_016`) y abre el CORS del motor antes de guardar, como el primer cliente que lo elige. |
+| `PUT /api/settings/correo-web` | administración | Cualquier parte de `ajustes` → lo mismo. `paraNuevos` es `bulwark` por defecto: los clientes nuevos nacen con el correo web nuevo. Elegirlo exige que se pueda servir ya (`409 bulwark_unavailable`, `409 bulwark_requires_016`) y abre el CORS del motor antes de guardar, como al elegirlo para un cliente; `roundcube` hace que nazcan con Roundcube. |
 | `POST /api/settings/correo-web/todos` | administración | `{ motor: 'roundcube' \| 'bulwark' }` → `{ cambiados, … }`: pasa a todos los clientes de una vez (mismas condiciones que elegirlo para uno). Cada cliente recibe su entrada `client.webmail_changed` en la Actividad y se puede cambiar después en su ficha. |
 | `GET\|PUT\|DELETE /api/clients/:id/webmail/marca/imagenes/:hueco` | acceso al cliente | `hueco`: `logoClaro`, `logoOscuro`, `favicon` o `icono`. `GET` devuelve la imagen; `PUT { imagen }` (data URL en base64) → `{ imagen: { tipo, bytes, ancho, alto, actualizada, url } }`; `DELETE` → `{ ok }`. |
+| `GET /api/settings/marca-servicio` | administración | Logotipo del servicio (el de quien da el correo, igual para todos los clientes), que firma la bienvenida del correo web nuevo: `{ nombre, imagenes: { logoClaro, logoOscuro } }`. |
+| `GET\|PUT\|DELETE /api/settings/marca-servicio/imagenes/:hueco` | administración | `hueco`: `logoClaro` o `logoOscuro`. Mismas reglas y respuestas que las imágenes de marca de un cliente. |
 
 **Elegir.** Volver a Roundcube se puede siempre. El correo web nuevo exige que
 esté disponible (`409 bulwark_unavailable`, con el motivo en `error`) y
 Stalwart 0.16 (`409 bulwark_requires_016`); durante la actualización del motor,
-`503 engine_maintenance`. El **primer cliente** que lo elige abre el CORS del
-motor (aplica los ajustes recomendados, sección 2.9) **antes** de guardar la
+`503 engine_maintenance`. Si el CORS del motor está cerrado, elegirlo lo abre
+(aplica los ajustes recomendados, sección 2.9) **antes** de guardar la
 elección: tarda 15 segundos o más, así que no pongas a esta ruta un tiempo de
 espera corto. Si el motor no lo acepta, `502 bulwark_cors_failed` y el cliente
-sigue con Roundcube. Cuando el último vuelve a Roundcube, el panel lo cierra
-en segundo plano. Las rutas de Traefik siguen la elección en el siguiente
-sondeo (unos segundos); quien tenga el webmail abierto tendrá que volver a
-entrar.
+sigue con Roundcube. Cuando ya nadie lo necesita (ningún cliente con el
+correo web nuevo y Roundcube para los clientes nuevos), el panel lo cierra en
+segundo plano; el vigilante lo vuelve a abrir si hace falta (Bulwark recién
+activado, el motor recién migrado). Las rutas de Traefik siguen la elección
+en el siguiente sondeo (unos segundos); quien tenga el webmail abierto tendrá
+que volver a entrar.
+
+**Clientes nuevos.** `POST /api/clients` y `POST
+/api/integrations/clients/ensure` crean el cliente con el correo web nuevo
+cuando es el de los clientes nuevos y está disponible con Stalwart 0.16; si
+no, con Roundcube. Como al elegirlo, el alta abre antes el CORS del motor si
+estaba cerrado (la respuesta puede tardar esos 15 segundos). Si el motor no
+lo acepta o está en mantenimiento, el alta no falla: el cliente se crea con
+Roundcube, su Actividad lo anota (`client.webmail_fallback`, con el `code`
+del motivo) y la administración recibe un aviso («… ha empezado con
+Roundcube») que se resuelve al elegirle el correo web nuevo o al pasar a
+todos. `client.webmailMotor` en la respuesta dice con cuál ha empezado.
+
+**Traspaso desde Roundcube.** Al pasar un cliente al correo web nuevo (su
+ficha o «todos») se copian al motor en segundo plano, una vez por buzón, su
+libreta de Roundcube (con fotos y grupos), sus identidades (nombre,
+responder a, CCO) y sus firmas. Repetirlo no duplica nada y lo borrado
+después no vuelve; volver a elegir el correo web nuevo reintenta los
+fallidos. Si el exportador no responde o el token no coincide, aviso
+`roundcube_traspaso` y reintento solo; un buzón que falla 8 veces queda
+«fallido» con un aviso en su cliente. Actividad:
+`mailbox.roundcube_copied`. Variable opcional del panel:
+`MAILWAY_ROUNDCUBE_TRASPASO_URL` (por defecto `http://mailway-webmail:8081`).
+
+**Remitente y ajustes.** El nombre del remitente (la identidad JMAP de cada
+buzón) sigue al nombre visible del panel al cambiarlo y al pasar el cliente
+al correo web nuevo, con la regla de `mailway_perfil`: lo que el titular
+escribió en el correo web se respeta. Tras actualizar dispositivos en un
+cambio de dominio, el panel traslada los ajustes y plantillas de Bulwark del
+usuario anterior al nuevo (Actividad: `mailbox.webmail_settings_moved`)
+mientras la dirección anterior siga en la cuenta.
+
+**Bienvenida.** Al pasar un cliente de Roundcube al correo web nuevo se anota
+cuándo (`bulwark_desde`; elegirlo otra vez no mueve la fecha). Cada buzón que
+ya existía entonces ve, la primera vez que accede, una bienvenida abajo a la
+derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
+redactar, buscar, ordenar, calendario y contactos si la política los deja, y
+Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
+(cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
+sube en Ajustes → Correo web nuevo; sin uno propio, el de Nubimio, la empresa
+que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
+que nacen con el correo web nuevo no la ven. Cualquier buzón puede repasarla
+desde Configuración → «Guía de la bandeja», que no la anota otra vez.
+
+**Sesión.** Como en Roundcube, el correo web nuevo cierra la sesión con un
+aviso cuando la contraseña deja de valer (cambiada en «Mi buzón» o buzón
+suspendido), en todas las pestañas y sin reintentar con la anterior, y tras
+30 minutos sin actividad si no se marcó «Recordarme». Un navegador en un
+idioma que Bulwark no tiene lo ve en español.
+
+**Nubimio en el correo web nuevo.** Bajo el formulario de acceso, «Correo
+gestionado por» y el logotipo de Nubimio (enlace a nubimio.com). En
+Configuración, después de «Acerca de», su bloque: el logotipo (enlace a
+nubimio.com) y, uno debajo de otro, «Guía de la bandeja», «Cambiar
+contraseña» (abre «Mi buzón» del cliente) y «Soporte» (`hola@nubimio.com`).
+Es igual para todos los clientes: la
+marca de cada uno (nombre, logotipos, web y enlaces legales) sigue en su
+pantalla de acceso.
 
 **Marca.** La edita quien gestiona los dominios propios del cliente (la
 administración y los usuarios del cliente, como la marca blanca), y se puede

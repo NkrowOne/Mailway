@@ -105,7 +105,9 @@ updates:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
-  # Webmail, extractor, Traefik propio, las pasarelas (nginx) y Bulwark
+  # Webmail, extractor, Traefik propio, las pasarelas (nginx), el resolutor
+  # DNS del motor (unbound: sus parches llegan solos en «parches-compose», con
+  # los servidores raíz y el ancla de DNSSEC al día) y Bulwark
   # (deploy/docker-compose.*.yml).
   #
   # Bulwark solo recibe parches (1.13.x), en un PR propio que no se fusiona

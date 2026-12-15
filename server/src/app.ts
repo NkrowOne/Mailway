@@ -31,12 +31,15 @@ import { registerProfileRoutes } from './modules/perfil';
 import { registerInviteRoutes } from './modules/invitaciones';
 import { registerPasswordResetRoutes } from './modules/restablecimientos';
 import { registerEngineOpsRoutes } from './modules/engineops';
+import { registerAntispamRoutes } from './modules/antispam';
 import { registerFormRoutes } from './modules/forms';
 import { registerSetupEmailRoutes } from './modules/envioconfiguracion';
 import { registerCorreoWebRoutes } from './modules/correoweb';
 import { registerDemoRoutes } from './modules/demo';
 import { registerNombreServidorRoutes } from './modules/nombreservidor';
 import { registerIpServidorRoutes } from './modules/ipservidor';
+import { registerWebmailAccesoRoutes } from './modules/webmailacceso';
+import { registerMarcaServicioRoutes } from './modules/marcaservicio';
 
 const MUTANTES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -207,12 +210,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerInviteRoutes(app);
   registerPasswordResetRoutes(app);
   registerEngineOpsRoutes(app);
+  registerAntispamRoutes(app);
   registerFormRoutes(app);
   registerSetupEmailRoutes(app);
   registerCorreoWebRoutes(app);
   registerDemoRoutes(app);
   registerNombreServidorRoutes(app);
   registerIpServidorRoutes(app);
+  registerWebmailAccesoRoutes(app);
+  registerMarcaServicioRoutes(app);
 
   // Producción: sirve la web compilada (SPA) desde el mismo proceso.
   const webDist = options.webDist ?? path.resolve(__dirname, '../../web/dist');

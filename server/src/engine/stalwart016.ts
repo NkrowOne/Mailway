@@ -3,6 +3,7 @@ import { HttpError, upstream } from '../core/errors';
 import { isValidHostname, normalizeHostname } from '../core/hostnames';
 import { motorNoAdmite, RutaDeGestionAusente } from './errores';
 import {
+  CAPACIDAD_ENVIO,
   CAPACIDAD_STALWART,
   ClienteJmap,
   errorDeObjeto,
@@ -14,16 +15,20 @@ import {
   type RespuestasJmap,
 } from './jmap';
 import { analizarZonaBind } from './zonabind';
+import { listas016, listasDesactivadas016, PREFIJO_MAILWAY, PUNTUACIONES_MAILWAY, reglas016 } from './antispam';
 import {
   fusionarDirecciones,
   type AcmeInput,
+  type AntispamResult,
   type CreatedAppPassword,
   type CreateMailboxInput,
   type EngineAcmeStatus,
+  type EngineAntispamStatus,
   type EngineApi,
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
   type EngineSettings,
@@ -411,6 +416,57 @@ export function analizarRed(valor: string): Red | null {
 function cubre(a: Red, b: Red): boolean {
   if (a.familia !== b.familia || a.prefijo > b.prefijo) return false;
   return (b.base & mascara(a.familia === 4 ? 32 : 128, a.prefijo)) === a.base;
+}
+
+/* ---------------------------- Correo no deseado ---------------------------- */
+
+interface ObjetoSpam {
+  id: string;
+  name?: string;
+  enable?: boolean;
+  [propiedad: string]: unknown;
+}
+interface EtiquetaSpam {
+  id: string;
+  '@type'?: string;
+  tag?: string;
+  score?: number;
+}
+interface LeidoAntispam {
+  activo: boolean;
+  umbral: number | null;
+  /** Reglas de Stalwart (las que no son de Mailway). */
+  reglasDeSerie: number;
+  reglasMailway: ObjetoSpam[];
+  listas: ObjetoSpam[];
+  etiquetas: EtiquetaSpam[];
+}
+
+/** JSON con las claves ordenadas: compara objetos sin depender del orden de sus propiedades. */
+function canonico(valor: unknown): string {
+  if (Array.isArray(valor)) return `[${valor.map(canonico).join(',')}]`;
+  if (valor && typeof valor === 'object') {
+    return `{${Object.keys(valor as object)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonico((valor as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(valor ?? null);
+}
+
+/** ¿El objeto del motor tiene ya todas las propiedades deseadas (salvo el tipo)? */
+function coincide(actual: ObjetoSpam, deseado: Record<string, unknown>): boolean {
+  return Object.entries(deseado).every(([k, v]) => k === '@type' || canonico(actual[k]) === canonico(v));
+}
+
+/**
+ * Lo deseado para un `update`: sin el tipo (no cambia) ni el nombre, que en
+ * 0.16 es de solo lectura (con él, el motor rechaza el cambio entero:
+ * «invalidPatch: Cannot modify read-only property»; comprobado con 0.16.27).
+ */
+function paraActualizar(deseado: Record<string, unknown>): Record<string, unknown> {
+  const { '@type': _tipo, name: _nombre, ...resto } = deseado;
+  return resto;
 }
 
 /* --------------------------------- Driver ---------------------------------- */
@@ -1587,6 +1643,153 @@ export class Stalwart016Engine implements MailEngine {
     return { pending, oldestSeconds: Math.max(0, Math.round((Date.now() - Math.min(...altas)) / 1000)) };
   }
 
+  /* --------------------------- Correo no deseado ---------------------------- */
+
+  private async leerAntispam(): Promise<LeidoAntispam> {
+    const etiquetas = Object.keys(PUNTUACIONES_MAILWAY);
+    const res = await this.peticion([
+      ['x:SpamSettings/get', { ids: ['singleton'], properties: ['enable', 'scoreSpam'] }, 's'],
+      ['x:SpamDnsblServer/get', { ids: null }, 'd'],
+      ...etiquetas.flatMap((tag, i): LlamadaJmap[] => [
+        ['x:SpamTag/query', { filter: { tag } }, `tq${i}`],
+        ['x:SpamTag/get', { '#ids': { resultOf: `tq${i}`, name: 'x:SpamTag/query', path: '/ids' } }, `tg${i}`],
+      ]),
+    ]);
+    const nombres = await this.listarTodos<ObjetoSpam>('SpamRule', ['name']);
+    const propias = nombres.filter((r) => r.name?.startsWith(PREFIJO_MAILWAY)).map((r) => r.id);
+    const ajustes = res.de<ConLista<{ enable?: boolean; scoreSpam?: number }>>('s').list?.[0] ?? {};
+    return {
+      activo: ajustes.enable !== false,
+      umbral: typeof ajustes.scoreSpam === 'number' ? ajustes.scoreSpam : null,
+      reglasDeSerie: nombres.length - propias.length,
+      reglasMailway: propias.length > 0 ? await this.lista<ObjetoSpam>('SpamRule', { ids: propias }) : [],
+      listas: res.de<ConLista<ObjetoSpam>>('d').list ?? [],
+      etiquetas: etiquetas.flatMap((_t, i) => res.de<ConLista<EtiquetaSpam>>(`tg${i}`).list ?? []),
+    };
+  }
+
+  /** ¿Están las listas de serie que se sustituyen desactivadas (o creadas ya desactivadas)? */
+  private static listasDeSerieDesactivadas(leido: LeidoAntispam): boolean {
+    return listasDesactivadas016().every(({ nombre }) =>
+      leido.listas.some((l) => l.name === nombre && l.enable === false),
+    );
+  }
+
+  async getAntispamStatus(): Promise<EngineAntispamStatus> {
+    const leido = await this.leerAntispam();
+    const reglasBien = reglas016().every((d) => leido.reglasMailway.some((r) => r.name === d.name && coincide(r, d)));
+    const etiquetasBien = Object.entries(PUNTUACIONES_MAILWAY).every(([tag, score]) =>
+      leido.etiquetas.some((t) => t.tag === tag && t['@type'] === 'Score' && t.score === score),
+    );
+    const listasBien = listas016().every((d) => leido.listas.some((l) => l.name === d.name && coincide(l, d)));
+    return {
+      enabled: leido.activo,
+      rules: { loaded: leido.reglasDeSerie > 0, version: null, count: leido.reglasDeSerie },
+      mailwayRules: reglasBien && etiquetasBien,
+      strictDnsbl: listasBien && Stalwart016Engine.listasDeSerieDesactivadas(leido),
+      spamThreshold: leido.umbral,
+    };
+  }
+
+  /**
+   * Crea o corrige las reglas, listas y etiquetas de Mailway y desactiva las
+   * listas de serie que sustituyen. Si una de esas aún no existe (las reglas
+   * de Stalwart no se han descargado), se crea ya desactivada con su nombre:
+   * al descargarlas, Stalwart actualiza su contenido y conserva el `enable`
+   * local, así que nunca llegan a estar activas. Las reglas de Stalwart las
+   * descarga el propio motor con su tarea de mantenimiento (y el panel la
+   * pide cada semana: el motor solo la lanza en su primer arranque).
+   */
+  async applyAntispam(opts: { updateRules?: boolean } = {}): Promise<AntispamResult> {
+    const leido = await this.leerAntispam();
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    const reglas = { create: {} as Record<string, unknown>, update: {} as Record<string, unknown> };
+    reglas016().forEach((d, i) => {
+      const actual = leido.reglasMailway.find((r) => r.name === d.name);
+      if (!actual) reglas.create[`r${i}`] = d;
+      else if (!coincide(actual, d)) reglas.update[actual.id] = paraActualizar(d);
+    });
+    const listas = { create: {} as Record<string, unknown>, update: {} as Record<string, unknown> };
+    listas016().forEach((d, i) => {
+      const actual = leido.listas.find((l) => l.name === d.name);
+      if (!actual) listas.create[`l${i}`] = d;
+      else if (!coincide(actual, d)) listas.update[actual.id] = paraActualizar(d);
+    });
+    listasDesactivadas016().forEach(({ nombre, tipo }, i) => {
+      const actual = leido.listas.find((l) => l.name === nombre);
+      if (!actual) {
+        listas.create[`s${i}`] = {
+          '@type': tipo,
+          name: nombre,
+          enable: false,
+          zone: { match: {}, else: 'false' },
+          tag: { match: {}, else: 'false' },
+        };
+      } else if (actual.enable !== false) {
+        listas.update[actual.id] = { enable: false };
+      }
+    });
+    const etiquetas = { create: {} as Record<string, unknown>, update: {} as Record<string, unknown> };
+    Object.entries(PUNTUACIONES_MAILWAY).forEach(([tag, score], i) => {
+      const actual = leido.etiquetas.find((t) => t.tag === tag);
+      if (!actual) etiquetas.create[`t${i}`] = { '@type': 'Score', tag, score };
+      else if (actual['@type'] !== 'Score' || actual.score !== score) etiquetas.update[actual.id] = { '@type': 'Score', score };
+    });
+
+    const llamadas: LlamadaJmap[] = [];
+    const vacio = (c: { create: object; update: object }) =>
+      Object.keys(c.create).length === 0 && Object.keys(c.update).length === 0;
+    if (!vacio(reglas)) llamadas.push(['x:SpamRule/set', reglas, 'r']);
+    if (!vacio(listas)) llamadas.push(['x:SpamDnsblServer/set', listas, 'l']);
+    if (!vacio(etiquetas)) llamadas.push(['x:SpamTag/set', etiquetas, 't']);
+
+    let changed = false;
+    if (llamadas.length > 0) {
+      const res = await this.peticion(llamadas);
+      for (const [, cambios, id] of llamadas) {
+        const r = res.de<ResultadoSet>(id);
+        const c = cambios as { create: Record<string, { name?: string; tag?: string }>; update: Record<string, unknown> };
+        for (const [clave, objeto] of Object.entries(c.create)) {
+          try {
+            idCreado(r, clave, `${objeto.name ?? objeto.tag} en el filtro de correo no deseado`);
+            changed = true;
+          } catch (err) {
+            if (!(err instanceof ErrorDeObjetoJmap)) throw err;
+            errors.push(err.message);
+          }
+        }
+        for (const idObjeto of Object.keys(c.update)) {
+          try {
+            comprobarActualizado(r, idObjeto, 'un elemento del filtro de correo no deseado');
+            changed = true;
+          } catch (err) {
+            if (!(err instanceof ErrorDeObjetoJmap)) throw err;
+            errors.push(err.message);
+          }
+        }
+      }
+    }
+    if (changed) errors.push(...(await this.recargar()));
+
+    let rulesRequested = false;
+    if (opts.updateRules || leido.reglasDeSerie === 0) {
+      rulesRequested = true;
+      try {
+        const res = await this.uno<ResultadoSet>('x:Task/set', {
+          create: { u: { '@type': 'SpamFilterMaintenance', maintenanceType: 'updateRules' } },
+        });
+        idCreado(res, 'u', 'la tarea que descarga las reglas del filtro de correo no deseado');
+      } catch (err) {
+        // Lo de Mailway ya está aplicado: que la descarga no se pueda pedir
+        // (un 0.16 sin la tarea, el motor ocupado) no lo deshace; se repite.
+        warnings.push((err as Error).message);
+      }
+    }
+    return { changed, rulesRequested, errors, warnings };
+  }
+
   /* --------------------------- Recepción externa ---------------------------- */
 
   /**
@@ -1817,4 +2020,47 @@ export class Stalwart016Engine implements MailEngine {
     return ids;
   }
 
+  /* ------------------------- Identidades de envío -------------------------- */
+
+  /**
+   * Id de la cuenta, preguntado siempre al motor: con un id viejo de la caché
+   * (cuenta borrada y creada de nuevo) `Identity/*` no responde «no existe»
+   * sino `serverUnavailable`, y no habría forma de distinguirlo de un fallo.
+   */
+  private async cuentaSinCache(login: string): Promise<string> {
+    const id = await this.buscarCuenta(login, false);
+    if (!id) {
+      throw errorDeObjeto({ type: 'notFound' }, `el buzón ${login.trim().toLowerCase()}`);
+    }
+    return id;
+  }
+
+  /**
+   * `Identity/get` con la credencial de administración sobre la cuenta del
+   * buzón: el id de la cuenta JMAP es el de `x:Account`, y el administrador
+   * de recuperación puede leer y escribir las identidades de cualquier
+   * cuenta (comprobado con Stalwart 0.16.27; un usuario corriente recibe
+   * `forbidden`). Si la cuenta no tiene ninguna, el motor las crea al leerlas:
+   * una por dirección, con la descripción o, sin ella, con la dirección.
+   */
+  async getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    const cuentaId = await this.cuentaSinCache(login);
+    const res = await this.jmap.peticion(
+      [['Identity/get', { accountId: cuentaId, properties: ['id', 'name', 'email'] }, 'c']],
+      { capacidades: [CAPACIDAD_ENVIO] },
+    );
+    const lista = res.de<ConLista<{ id?: unknown; name?: unknown; email?: unknown }>>('c').list ?? [];
+    return lista
+      .filter((i) => typeof i.id === 'string' && typeof i.email === 'string')
+      .map((i) => ({ id: i.id as string, name: typeof i.name === 'string' ? i.name : '', email: i.email as string }));
+  }
+
+  async setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    const cuentaId = await this.cuentaSinCache(login);
+    const res = await this.jmap.peticion(
+      [['Identity/set', { accountId: cuentaId, update: { [identityId]: { name } } }, 'c']],
+      { capacidades: [CAPACIDAD_ENVIO] },
+    );
+    comprobarActualizado(res.de<ResultadoSet>('c'), identityId, `la identidad de envío de ${login.trim().toLowerCase()}`);
+  }
 }

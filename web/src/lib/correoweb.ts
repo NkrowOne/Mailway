@@ -1,13 +1,16 @@
 import type { SincronizacionCorreoWeb } from './api';
 
 /*
-  Correo web de cada cliente: Roundcube (el predeterminado) o el correo web
-  nuevo (Bulwark, beta), y la marca de cada cliente para este último. Tipos
+  Correo web de cada cliente: el correo web nuevo (Bulwark, el principal) o
+  Roundcube (la alternativa), y la marca de cada cliente para el nuevo. Tipos
   de GET /api/clients/:id/webmail y textos que comparten la ficha del
   cliente, «Marca blanca» y el resumen.
 */
 
 export type MotorCorreoWeb = 'roundcube' | 'bulwark';
+
+/** En el orden en que se ofrecen: el principal primero. */
+export const MOTORES_CORREO_WEB: readonly MotorCorreoWeb[] = ['bulwark', 'roundcube'];
 
 export const HUECOS_IMAGEN = ['logoClaro', 'logoOscuro', 'favicon', 'icono'] as const;
 export type HuecoImagen = (typeof HUECOS_IMAGEN)[number];
@@ -58,7 +61,13 @@ export interface EstadoCorreoWeb {
 
 export const NOMBRE_MOTOR: Record<MotorCorreoWeb, string> = {
   roundcube: 'Roundcube',
-  bulwark: 'Correo web nuevo (beta)',
+  bulwark: 'Correo web nuevo',
+};
+
+/** Su papel, junto al nombre en las listas: «Correo web nuevo · principal». */
+export const PAPEL_MOTOR: Record<MotorCorreoWeb, string> = {
+  bulwark: 'principal',
+  roundcube: 'alternativa',
 };
 
 /** Lo que es cada uno, en una frase: lo comparten la ficha del cliente y Ajustes. */
@@ -76,7 +85,7 @@ export const RUTA_AJUSTES_CORREO_WEB = `/ajustes#${ANCLA_AJUSTES_CORREO_WEB}`;
 
 /** Lo que vale para toda la instancia: Bulwark tiene una sola política, no una por dominio. */
 export interface AjustesCorreoWeb {
-  /** Con el que empiezan los clientes nuevos (el nuevo, solo si está en servicio). */
+  /** Con el que empiezan los clientes nuevos: el nuevo (lo predeterminado), si está en servicio; si no, Roundcube. */
   paraNuevos: MotorCorreoWeb;
   /** Calendario y tareas. */
   calendario: boolean;

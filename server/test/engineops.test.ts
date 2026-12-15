@@ -16,7 +16,8 @@ import {
   type EngineTlsStatus,
 } from '../src/modules/engineops';
 import { MAX_FORMULARIOS_POR_CLIENTE } from '../src/modules/forms';
-import { setInstanceSettings } from '../src/modules/settings';
+import { deleteSetting, setInstanceSettings } from '../src/modules/settings';
+import { AJUSTES_CORREO_WEB_POR_DEFECTO, guardarAjustesCorreoWeb } from '../src/modules/webmailmotor';
 import { adminContext, createClient, type TestContext } from './helpers';
 
 /*
@@ -174,13 +175,16 @@ test('el límite de contraseñas de aplicación del motor cubre las del panel, l
   assert.ok(MAX_CONTRASENAS_APLICACION_MOTOR >= MAX_ACTIVE_APP_PASSWORDS + MAX_FORMULARIOS_POR_CLIENTE + 50);
 });
 
-test('el CORS del motor sigue al correo web nuevo: solo con Bulwark disponible y algún cliente que lo use', () => {
+test('el CORS del motor sigue al correo web nuevo: con Bulwark disponible, si los clientes nuevos nacen con él o alguno lo usa', () => {
   const original = { ...config.bulwark };
   try {
     config.bulwark.url = 'http://mailway-bulwark:3000';
     config.bulwark.adminPassword = 'clave';
     config.bulwark.backendUrl = 'http://mailway-bulwark-gw:8080';
-    assert.equal(recommendedInput(HOST).permissiveCors, false, 'sin clientes que lo usen, cerrado');
+    // Lo predeterminado: los clientes nuevos nacen con el nuevo.
+    assert.equal(recommendedInput(HOST).permissiveCors, true, 'el próximo cliente nace con él');
+    guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
+    assert.equal(recommendedInput(HOST).permissiveCors, false, 'con Roundcube para los nuevos y sin clientes que lo usen, cerrado');
     db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id = ?`).run(clientId);
     assert.equal(recommendedInput(HOST).permissiveCors, true);
     // Quien lo aplica justo antes de guardar la elección lo fija a mano.
@@ -189,6 +193,7 @@ test('el CORS del motor sigue al correo web nuevo: solo con Bulwark disponible y
     assert.equal(recommendedInput(HOST).permissiveCors, false, 'sin Bulwark disponible no hace falta');
   } finally {
     Object.assign(config.bulwark, original);
+    deleteSetting('correo_web_general');
     db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE id = ?`).run(clientId);
   }
 });
