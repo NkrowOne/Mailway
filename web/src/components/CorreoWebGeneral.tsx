@@ -486,7 +486,7 @@ const URL_LOGO = '/api/settings/marca-servicio';
 const LOGOS: Record<'logoClaro' | 'logoOscuro', { titulo: string; ayuda: string; fondoOscuro?: boolean }> = {
   logoClaro: {
     titulo: 'Logotipo',
-    ayuda: 'El de tu empresa, la que da el servicio. Apaisado y con fondo transparente.',
+    ayuda: 'Opcional: sin él, el de Nubimio. Apaisado y con fondo transparente.',
   },
   logoOscuro: {
     titulo: 'Logotipo para el modo oscuro',
@@ -514,7 +514,8 @@ function LogoServicio() {
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
           Firma la bienvenida que ven los titulares la primera vez que acceden tras pasar al correo web nuevo. Es
-          el mismo para todos los clientes. PNG, JPEG o WebP de hasta 512 KB; no se admiten SVG.
+          el mismo para todos los clientes. Sin uno propio, la bienvenida lleva el de Nubimio. PNG, JPEG o WebP de
+          hasta 512 KB; no se admiten SVG.
         </p>
       </div>
       {consulta.isPending ? (

@@ -290,7 +290,7 @@ hay bienvenida: Bulwark nunca depende del panel.
   marca como vista. Con `sub_filter`, cada página carga
   `/_mailway/bienvenida.js`, que la pinta abajo a la derecha en un Shadow DOM
   con los colores de Bulwark y el logotipo del servicio (Ajustes → Correo web
-  nuevo): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
+  nuevo; sin uno propio, el de Nubimio, en vector dentro del script): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
   al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
   comprime ella; el resto sigue pidiendo compresión.

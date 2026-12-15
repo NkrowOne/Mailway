@@ -396,7 +396,7 @@ const MOSTRAR = new Set((process.env.MWB_BIENVENIDA || '').split(',').filter(Boo
 const vistas = new Set();
 const llamadas = [];
 
-/** PNG de 96×32 de un solo color: el logotipo mientras nadie pone otro. */
+/** PNG de 96×32 de un solo color: un logotipo propio del servicio (sin él, la bienvenida lleva el de Nubimio). */
 function pngSencillo() {
   const trozo = (tipo, datos) => {
     const cabecera = Buffer.alloc(4);
@@ -435,7 +435,7 @@ http.createServer((peticion, respuesta) => {
     try { datos = cuerpo ? JSON.parse(cuerpo) : {}; } catch { return responder(400, { error: 'JSON', code: 'bad_request' }); }
     if (ruta === '/_ensayo/estado') return responder(200, { llamadas, vistas: [...vistas] });
     if (ruta === '/_ensayo/reiniciar') { vistas.clear(); llamadas.length = 0; return responder(200, { ok: true }); }
-    if (ruta === '/_ensayo/logo') { logos.claro = datos.claro || logos.claro; logos.oscuro = datos.oscuro || null; return responder(200, { ok: true }); }
+    if (ruta === '/_ensayo/logo') { logos.claro = datos.claro ?? null; logos.oscuro = datos.oscuro ?? null; return responder(200, { ok: true }); }
     if (peticion.method !== 'POST' || peticion.headers['x-mailway-token'] !== TOKEN) {
       return responder(401, { error: 'El token del webmail no es válido.', code: 'webmail_token_invalid' });
     }

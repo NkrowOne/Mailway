@@ -220,8 +220,8 @@ async function recorrerPasos(pagina, zonas, donde) {
     return c;
   };
 
-  // Logotipo del servicio: «Nubimio» dibujado con el canvas de Chromium, un
-  // PNG de verdad para la bienvenida (sin versión oscura).
+  // Un logotipo propio del servicio para la parte del tema oscuro: «Nubimio»
+  // dibujado con el canvas de Chromium, un PNG de verdad (sin versión oscura).
   const lienzo = await (await nuevoContexto()).newPage();
   const logo = await lienzo.evaluate(() => {
     const c = document.createElement('canvas');
@@ -245,7 +245,8 @@ async function recorrerPasos(pagina, zonas, donde) {
     g.fillText('Nubimio', 100, 47);
     return c.toDataURL('image/png');
   });
-  await panel('logo', { method: 'PUT', body: JSON.stringify({ claro: logo, oscuro: null }) });
+  // Primero sin logotipo propio: la bienvenida lleva el de Nubimio (vector).
+  await panel('logo', { method: 'PUT', body: JSON.stringify({ claro: null, oscuro: null }) });
 
   const contexto = await nuevoContexto();
   const pagina = await contexto.newPage();
@@ -270,10 +271,20 @@ async function recorrerPasos(pagina, zonas, donde) {
   let g = await geometria(pagina, []);
   comprobar('abajo a la derecha', g.ancho - g.tarjeta.r <= 24 && g.alto - g.tarjeta.b <= 24, JSON.stringify(g.tarjeta));
   comprobar('con su título', g.titulo === 'Hemos cambiado tu bandeja de correo', g.titulo);
-  const imagen = await tarjetaDe(pagina).locator('.marca img').evaluate((i) => ({ src: i.src.slice(0, 22), ancho: i.naturalWidth, alt: i.alt }))
-    .catch(() => null);
-  comprobar('firmada con el logotipo PNG del servicio (Nubimio), cargado', Boolean(imagen && imagen.src === 'data:image/png;base64,' && imagen.ancho > 0 && imagen.alt === 'Nubimio'),
-    JSON.stringify(imagen));
+  const nubimio = await tarjetaDe(pagina).locator('.marca svg.nubimio').evaluate((svg) => {
+    const r = svg.getBoundingClientRect();
+    const cursor = svg.querySelector('.nubimio-cursor');
+    return {
+      etiqueta: svg.getAttribute('aria-label'),
+      letras: getComputedStyle(svg).color,
+      cursor: cursor && cursor.getAttribute('fill'),
+      alto: Math.round(r.height),
+      ancho: Math.round(r.width),
+    };
+  }).catch(() => null);
+  comprobar('sin logotipo propio, firmada con el de Nubimio (vector, su tinta y su cursor cian)',
+    Boolean(nubimio && nubimio.etiqueta === 'Nubimio' && nubimio.letras === 'rgb(19, 25, 40)' && nubimio.cursor === '#0bb5d8' &&
+      nubimio.alto === 22 && nubimio.ancho > 90), JSON.stringify(nubimio));
   comprobar('el foco va a su botón principal', g.enFoco === 'Ver lo básico', String(g.enFoco));
   const banner = await bannerDe(pagina).count();
   if (banner > 0) comprobar('el banner de bienvenida de Bulwark no se ve mientras tanto', !(await bannerDe(pagina).first().isVisible()));
@@ -328,6 +339,8 @@ async function recorrerPasos(pagina, zonas, donde) {
   // --------------------------- Bienvenida: tema oscuro, Esc, menos movimiento
   await panel('reiniciar', { method: 'POST' });
   vistas.length = 0;
+  // Con un logotipo propio del servicio (PNG, sin versión oscura).
+  await panel('logo', { method: 'PUT', body: JSON.stringify({ claro: logo, oscuro: null }) });
   const oscuro = await (await nuevoContexto({ colorScheme: 'dark', reducedMotion: 'reduce' })).newPage();
   await acceder(oscuro, WEBMAIL);
   await bandejaVisible(oscuro);

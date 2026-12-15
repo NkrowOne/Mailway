@@ -742,7 +742,8 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   como vista exige el `Origin` del propio webmail. El script solo lee la
   cabecera `X-Mailway-Acceso` de la respuesta de `/api/auth/verify`, nunca
   el cuerpo ni lo que se envía. El logotipo del servicio que la firma se
-  sube en Ajustes con las mismas reglas que las imágenes de marca.
+  sube en Ajustes con las mismas reglas que las imágenes de marca (sin él, el
+  de Nubimio, que el script lleva dentro: nada se pide fuera).
 - **Licencia AGPL-3.0**: la imagen se usa sin modificar y solo se configura;
   cualquier parche obligaría a ofrecer su código a los usuarios
   (`SOURCE_CODE_URL`). La bienvenida y la comprobación de acceso viven en la

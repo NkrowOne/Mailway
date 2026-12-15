@@ -109,6 +109,18 @@ export interface MarcaBienvenida {
   logoOscuro: string | null;
 }
 
+/**
+ * Quién firma la bienvenida: el logotipo del servicio subido en Ajustes (con
+ * el nombre de la instancia) o, sin él, Nubimio, la empresa que da Mailway:
+ * el script de la pasarela lleva su logotipo en vector.
+ */
+export function marcaDeLaBienvenida(): MarcaBienvenida {
+  const logoClaro = logoServicioComoDataUrl('logoClaro');
+  const logoOscuro = logoServicioComoDataUrl('logoOscuro');
+  if (!logoClaro && !logoOscuro) return { nombre: 'Nubimio', logoClaro: null, logoOscuro: null };
+  return { nombre: getInstanceSettings().brandName, logoClaro, logoOscuro };
+}
+
 export interface Bienvenida {
   mostrar: boolean;
   marca?: MarcaBienvenida;
@@ -126,11 +138,7 @@ export function bienvenidaPara(host: string, usuario: string): Bienvenida {
   return {
     mostrar: true,
     // La da el servicio, no la empresa del cliente: su logotipo, no el del webmail.
-    marca: {
-      nombre: getInstanceSettings().brandName,
-      logoClaro: logoServicioComoDataUrl('logoClaro'),
-      logoOscuro: logoServicioComoDataUrl('logoOscuro'),
-    },
+    marca: marcaDeLaBienvenida(),
     funciones: { calendario: ajustes.calendario, contactos: ajustes.contactos },
     miBuzonUrl: entrada?.loginWebsiteUrl ?? null,
   };

@@ -6,6 +6,7 @@ import { getEngine } from '../src/engine';
 import { anotarApiDelMotor, olvidarApiDelMotorParaPruebas } from '../src/engine/apiconocida';
 import type { EngineSettingsStatus, MailEngine } from '../src/engine/types';
 import { esperarTareasCorreoWeb } from '../src/modules/correoweb';
+import { marcaDeLaBienvenida } from '../src/modules/webmailacceso';
 import { setInstanceSettings } from '../src/modules/settings';
 import { bulwarkFalso, CONTRASENA, type BulwarkFalso } from './bulwark-falso';
 import { adminContext, createClient, createDomain, createMailbox, type TestContext } from './helpers';
@@ -184,7 +185,7 @@ describe('bienvenida del correo web nuevo', () => {
     try {
       const a = await empresa('Acme Asesores');
       const vecino = await empresa('Vecino');
-      setInstanceSettings({ brandName: 'Nubimio' });
+      setInstanceSettings({ brandName: 'Servicio de Correo' });
       const subida = await ctx.app.inject({
         method: 'PUT',
         url: '/api/settings/marca-servicio/imagenes/logoClaro',
@@ -229,7 +230,7 @@ describe('bienvenida del correo web nuevo', () => {
       assert.equal(cuerpo.mostrar, true);
       // La firma el servicio (su nombre y su logotipo), no la empresa del cliente.
       assert.deepEqual(cuerpo.marca, {
-        nombre: 'Nubimio',
+        nombre: 'Servicio de Correo',
         logoClaro: `data:image/png;base64,${png().toString('base64')}`,
         logoOscuro: null,
       });
@@ -378,5 +379,17 @@ describe('logotipo del servicio', () => {
     res = await como(ctx.adminCookie, 'GET', base);
     assert.equal(res.json().imagenes.logoOscuro, null);
     assert.equal((await como(ctx.adminCookie, 'GET', `${base}/imagenes/logoOscuro`)).statusCode, 404);
+  });
+
+  test('sin logotipo propio, la bienvenida la firma Nubimio (el script lleva su logotipo)', async () => {
+    const base = '/api/settings/marca-servicio';
+    await como(ctx.adminCookie, 'DELETE', `${base}/imagenes/logoClaro`);
+    await como(ctx.adminCookie, 'DELETE', `${base}/imagenes/logoOscuro`);
+    setInstanceSettings({ brandName: 'Otro nombre' });
+    assert.deepEqual(marcaDeLaBienvenida(), { nombre: 'Nubimio', logoClaro: null, logoOscuro: null });
+
+    const imagen = `data:image/png;base64,${png().toString('base64')}`;
+    await como(ctx.adminCookie, 'PUT', `${base}/imagenes/logoOscuro`, { imagen });
+    assert.deepEqual(marcaDeLaBienvenida(), { nombre: 'Otro nombre', logoClaro: null, logoOscuro: imagen });
   });
 });

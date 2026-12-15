@@ -1509,7 +1509,8 @@ El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
   usuario que Bulwark acaba de comprobar). `mostrar` solo es `true` para un
   buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
   cerrado; los logotipos (los del servicio, no los del cliente) van como data
-  URL. `POST /api/webmail/bienvenida/vista` `{ host, user }` →
+  URL. Sin logotipo propio, `marca` es `{ nombre: 'Nubimio', logoClaro: null,
+  logoOscuro: null }` y el script pinta el de Nubimio. `POST /api/webmail/bienvenida/vista` `{ host, user }` →
   `{ ok, marcada }`: no se vuelve a mostrar en ningún dispositivo.
 
 ---
@@ -1732,7 +1733,8 @@ derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
 redactar, buscar, ordenar, calendario y contactos si la política los deja, y
 Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
 (cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
-sube en Ajustes → Correo web nuevo. Los buzones creados después y los clientes
+sube en Ajustes → Correo web nuevo; sin uno propio, el de Nubimio, la empresa
+que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
 que nacen con el correo web nuevo no la ven.
 
 **Marca.** La edita quien gestiona los dominios propios del cliente (la
