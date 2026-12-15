@@ -77,22 +77,22 @@ $config['proxy_whitelist'] = array_values(array_filter(array_map(
     explode(',', $mailwayEnv('MAILWAY_PROXY_WHITELIST', '172.16.0.0/12,192.168.0.0/16,10.0.0.0/8'))
 )));
 
-// Diseño anterior: un cliente con el correo web nuevo (Bulwark) puede volver
-// un tiempo a este webmail desde su propio dominio. La pasarela de Bulwark lo
-// sirve en https://webmail.<dominio>/anterior/, quita el prefijo y pone
+// Roundcube dentro de Bulwark: un cliente con Bulwark puede usar también
+// este webmail desde su propio dominio. La pasarela de Bulwark lo
+// sirve en https://webmail.<dominio>/roundcube/, quita el prefijo y pone
 // siempre la cabecera X-Mailway-Diseno: anterior (la que mande el navegador
 // se reemplaza). Roundcube no puede deducir el prefijo de la petición, así
 // que se le da escrito: las redirecciones (al acceder y al salir) van a
-// /anterior/ y sus cookies quedan bajo esa ruta, sin mezclarse con las de
+// /roundcube/ y sus cookies quedan bajo esa ruta, sin mezclarse con las de
 // Bulwark. Del valor de la cabecera solo se comprueba si es «anterior»; nunca
 // se copia en la configuración. Quien la mande a mano al webmail general solo
 // consigue, para sí mismo, enlaces que no funcionan.
 $mailwayDisenoAnterior = ($_SERVER['HTTP_X_MAILWAY_DISENO'] ?? '') === 'anterior';
 if ($mailwayDisenoAnterior) {
-    $config['request_path'] = '/anterior/';
-    $config['session_path'] = '/anterior/';
+    $config['request_path'] = '/roundcube/';
+    $config['session_path'] = '/roundcube/';
 }
-// mailway_theme muestra el aviso del diseño anterior con este valor.
+// mailway_theme pone «Usar Bulwark» con este valor.
 $config['mailway_diseno_anterior'] = $mailwayDisenoAnterior;
 unset($mailwayDisenoAnterior);
 

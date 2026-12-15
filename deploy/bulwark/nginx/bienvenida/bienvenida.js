@@ -1,9 +1,10 @@
 /*
- * Lo que Mailway añade al correo web nuevo (Bulwark): la bienvenida («Hemos
+ * Lo que Mailway añade a Bulwark: la bienvenida («Hemos
  * cambiado tu bandeja de correo»), el aviso de acceso desde el webmail de
  * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
- * por inactividad, Nubimio con «Cambiar contraseña» en Configuración y la
- * vuelta al diseño anterior (Roundcube).
+ * por inactividad, Nubimio con «Cambiar contraseña» en Configuración, el
+ * paso a Roundcube, una sesión por buzón (sin añadir otra cuenta) y un texto
+ * de Bulwark más corto.
  *
  * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
  * página. Es de Mailway, no de Bulwark: no modifica su código, solo pinta
@@ -13,7 +14,7 @@
  * - Bienvenida: cuando la bandeja está lista pregunta a /_mailway/bienvenida
  *   (la pasarela sabe quién ha accedido por una cookie firmada y pregunta al
  *   panel). Solo se muestra a los buzones que ya existían cuando su empresa
- *   pasó al correo web nuevo, y una sola vez: al cerrarla o terminarla se
+ *   pasó a Bulwark, y una sola vez: al cerrarla o terminarla se
  *   avisa al panel y no vuelve a salir en ningún dispositivo.
  * - Acceso: si el webmail rechaza a alguien que ha escrito bien su contraseña
  *   porque su buzón es de otra empresa (cabecera X-Mailway-Acceso de la
@@ -27,16 +28,21 @@
  *   acceso y, en Configuración, su bloque con la guía de la bandeja (la misma
  *   bienvenida, a petición), «Cambiar contraseña» (el «Mi buzón» del
  *   cliente, que da el panel), soporte y su web.
- * - Diseño anterior: mientras se ofrezca, «Volver al diseño anterior» en
- *   Configuración y «Usar el diseño anterior» en la pantalla de acceso
- *   llevan a Roundcube en /anterior/ (/_mailway/diseno-anterior, que lo
- *   recuerda con una cookie). Si se ofrece lo dice la pasarela en la etiqueta
- *   de este script (data-diseno-anterior="1"): los enlaces salen con la
- *   página, sin esperar a otra petición, y sin esa marca no salen.
+ * - Roundcube: mientras se ofrezca, «Usar Roundcube» en Configuración y en la
+ *   pantalla de acceso lleva a Roundcube en /roundcube/
+ *   (/_mailway/usar-roundcube, que lo recuerda con una cookie). Si se ofrece
+ *   lo dice la pasarela en la etiqueta de este script
+ *   (data-diseno-anterior="1"): los enlaces salen con la página, sin esperar
+ *   a otra petición, y sin esa marca no salen.
+ * - Una sesión, un buzón: sin «Agregar cuenta» ni «Añadir otra cuenta» en el
+ *   selector de cuentas, la barra y Configuración, ni la copia de la lista de
+ *   cuentas (ver «Una sesión, un buzón»).
+ * - Textos: el aviso para activar las notificaciones en segundo plano, en una
+ *   frase (ver «Textos de Bulwark, más cortos»).
  *
  * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
  * claro u oscuro y el color del webmail de cada cliente, y lo firma el
- * servicio con su logotipo (Ajustes → Correo web nuevo), no el cliente.
+ * servicio con su logotipo (Ajustes → Bulwark), no el cliente.
  *
  * Los elementos que resalta son los mismos que usa el recorrido de Bulwark
  * (data-tour) y, en su diseño de móvil, que no los marca, la barra inferior,
@@ -49,7 +55,7 @@
   // La etiqueta que añade la pasarela; solo se puede leer ahora, mientras el
   // script se ejecuta por primera vez.
   var etiqueta = document.currentScript;
-  var DISENO_ANTERIOR = Boolean(etiqueta && etiqueta.getAttribute('data-diseno-anterior') === '1');
+  var CON_ROUNDCUBE = Boolean(etiqueta && etiqueta.getAttribute('data-diseno-anterior') === '1');
 
   // Solo en la página principal: nunca dentro de un marco del propio webmail.
   if (window.__mailwayBienvenida || window.top !== window.self) return;
@@ -367,7 +373,7 @@
         : {
           titulo: 'Hemos cambiado tu bandeja de correo',
           texto: function () {
-            return ['Tu correo tiene una bandeja nueva' + extras + '. Tus mensajes y carpetas siguen igual.'];
+            return ['Tu correo ahora usa Bulwark' + extras + '. Tus mensajes y carpetas siguen igual.'];
           },
           secundario: 'Omitir',
           principal: 'Ver lo básico',
@@ -409,7 +415,7 @@
         texto: function (movil) {
           var lineas = [(ambos ? 'Están' : 'Está') + ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.'];
           if (f.contactos) {
-            lineas.push('Tus contactos y grupos del correo anterior se importarán en «Contactos».');
+            lineas.push('Tus contactos y grupos de Roundcube se importarán en «Contactos».');
           }
           return lineas;
         },
@@ -421,7 +427,7 @@
       texto: function () {
         return [
           'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
-          'Tus firmas del correo anterior se importarán en «Configuración».',
+          'Tus firmas de Roundcube se importarán en «Configuración».',
         ];
       },
       enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
@@ -784,17 +790,17 @@
   /*
    * Nubimio, la empresa que da el servicio, dentro del correo:
    *  - en la pantalla de acceso, una línea bajo el formulario y, debajo,
-   *    «Usar el diseño anterior» mientras se ofrezca;
+   *    «Usar Roundcube» mientras se ofrezca;
    *  - en Configuración, junto a la tarjeta «Acerca de» de Bulwark, su bloque
    *    con la guía de la bandeja (la misma bienvenida, a petición), soporte,
-   *    «Volver al diseño anterior» mientras se ofrezca y su web.
+   *    «Usar Roundcube» mientras se ofrezca y su web.
    * Cada uno en su propio Shadow DOM dentro del sitio de Bulwark; si una
    * versión de Bulwark cambia ese sitio, no se pinta nada.
    */
   var NUBIMIO_WEB = 'https://www.nubimio.com';
   var NUBIMIO_SOPORTE = 'mailto:hola@nubimio.com';
-  // En la misma pestaña: la pasarela guarda la elección y lleva a /anterior/.
-  var DISENO_ANTERIOR_URL = '/_mailway/diseno-anterior';
+  // En la misma pestaña: la pasarela guarda la elección y lleva a /roundcube/.
+  var USAR_ROUNDCUBE_URL = '/_mailway/usar-roundcube';
   var guiaPendiente = false;
 
   var CSS_NUBIMIO = [
@@ -811,7 +817,7 @@
     '.acceso{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:10px}',
     '.acceso a{display:inline-flex;align-items:center;gap:6px;opacity:.8}',
     '.acceso a:hover{opacity:1;text-decoration:none}',
-    '.acceso a.anterior:hover{text-decoration:underline}',
+    '.acceso a.roundcube:hover{text-decoration:underline}',
     '.acceso .nubimio{height:11px}',
     '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
     '.ajustes .logo{display:inline-block;margin-bottom:6px}',
@@ -862,13 +868,13 @@
     var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Correo gestionado por', logoNubimio()]);
     pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [
       enlace,
-      DISENO_ANTERIOR ? el('a', { class: 'anterior', href: DISENO_ANTERIOR_URL, texto: 'Usar el diseño anterior' }) : null,
+      CON_ROUNDCUBE ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
     ]));
   }
 
   /**
    * En Configuración, después de «Acerca de»: guía, «Cambiar contraseña»,
-   * soporte, «Volver al diseño anterior» y web de Nubimio. El enlace a «Mi
+   * soporte, «Usar Roundcube» y web de Nubimio. El enlace a «Mi
    * buzón» se añade en cuanto el panel lo da (puede llegar después de pintar
    * el bloque).
    */
@@ -903,7 +909,7 @@
       el('div', { class: 'enlaces' }, [
         guia,
         el('a', { class: 'soporte', href: NUBIMIO_SOPORTE, texto: 'Soporte' }),
-        DISENO_ANTERIOR ? el('a', { class: 'anterior', href: DISENO_ANTERIOR_URL, texto: 'Volver al diseño anterior' }) : null,
+        CON_ROUNDCUBE ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
       ]),
     ]);
     acerca.insertAdjacentElement('afterend', bloque);
@@ -966,6 +972,129 @@
   }, 1000);
 
   setInterval(quizaBienvenida, 1000);
+
+  /* ------------------------- Una sesión, un buzón -------------------------- */
+
+  /*
+   * Cada webmail de marca es de una empresa y cada sesión del navegador, de
+   * un buzón. Bulwark deja añadir otra cuenta desde su selector de cuentas
+   * (en la barra, en la cabecera del móvil y en Mountain View), desde la
+   * lista de cuentas de la barra y desde Configuración → Cuenta → «Cuentas
+   * conectadas», y guardar la lista de cuentas (con sus contraseñas, si se
+   * pide) en su servidor (Configuración → Cuenta, con los ajustes avanzados;
+   * la política ya la apaga). La pasarela cierra el acceso en modo «añadir
+   * otra cuenta» y la API de la copia; aquí se ocultan los botones.
+   *
+   * Quien ya tuviera varias cuentas en este navegador las sigue viendo: puede
+   * cambiar de una a otra, quitarlas y cerrar su sesión, pero no añadir más.
+   *
+   * Solo CSS, nunca quitando nodos de React: una hoja adoptada por el
+   * documento, que no añade nada al DOM y no se cruza con la hidratación, o,
+   * en un navegador sin ellas, una <style> en <head> cuando React ya lo ha
+   * recorrido (ver hidratado). Los selectores son atributos de Bulwark
+   * (data-testid, data-settings-section) y su icono «+» (Tabler), no sus
+   * textos, que cambian con el idioma. Si una versión los cambia, el botón
+   * vuelve a verse, pero la pasarela sigue sin dejar añadir la cuenta.
+   */
+  var CSS_CUENTAS = [
+    // Selector de cuentas (todas sus variantes) y su separador, que quedaría vacío.
+    '[data-testid="add-account"]{display:none!important}',
+    '[role="menu"] div:has(> [data-testid="add-account"]:only-child){display:none!important}',
+    // Lista de cuentas de la barra (Configuración → Apariencia): su «+».
+    'button.rounded-full.border-dashed:has(> svg.tabler-icon-plus){display:none!important}',
+    // Configuración → Cuenta → «Cuentas conectadas»: «Añadir cuenta».
+    '[data-settings-section="browser"] button:has(> svg.tabler-icon-plus){display:none!important}',
+    // La copia de la lista de cuentas, en Configuración → Cuenta (después de
+    // su primera sección). La otra «backup», la copia de los ajustes en
+    // «Copia de seguridad y restablecer», sigue a la vista.
+    '[data-settings-section="profile"] ~ [data-settings-section="backup"]{display:none!important}',
+  ].join('');
+
+  var hojaCuentas = null;
+
+  /** La hoja de «Una sesión, un buzón» en el documento (otra vez, si alguien la quita). */
+  function instalarHojaCuentas() {
+    try {
+      if (typeof CSSStyleSheet === 'function' && typeof CSSStyleSheet.prototype.replaceSync === 'function' &&
+        Array.isArray(document.adoptedStyleSheets)) {
+        if (!hojaCuentas) {
+          var hoja = new CSSStyleSheet();
+          hoja.replaceSync(CSS_CUENTAS);
+          hojaCuentas = hoja;
+        }
+        if (document.adoptedStyleSheets.indexOf(hojaCuentas) === -1) {
+          document.adoptedStyleSheets = document.adoptedStyleSheets.concat([hojaCuentas]);
+        }
+        return;
+      }
+    } catch (e) {
+      /* sin hojas adoptadas: la <style> de abajo */
+    }
+    if (document.getElementById('mailway-cuentas') || !hidratado(document.head)) return;
+    document.head.appendChild(el('style', { id: 'mailway-cuentas', texto: CSS_CUENTAS }));
+  }
+
+  /* ---------------------- Textos de Bulwark, más cortos --------------------- */
+
+  /*
+   * El aviso para activar las notificaciones en segundo plano (y su sección
+   * en Configuración → Notificaciones) explica el relé de Bulwark: basta con
+   * lo que hace. Se cambia el nodo de texto que coincide exactamente, nunca
+   * el HTML, y solo dentro de lo que React ya ha recorrido (ver hidratado).
+   * React compara con lo que pintó, no con la página, así que no lo vuelve a
+   * escribir mientras su texto no cambie; si cambia (otro idioma), se mira de
+   * nuevo. Un nodo que React aún no ha recorrido se intenta cada segundo.
+   */
+  var TEXTOS_CORTOS = {
+    'Recibe notificaciones del sistema para correo nuevo cuando este sitio está cerrado. Se entrega a través del relay push de Bulwark; el relay nunca ve el contenido del correo.':
+      'Recibe un aviso cuando llegue correo nuevo, aunque tengas el correo cerrado.',
+    'Receive system notifications for new mail when this site is closed. Delivered via the Bulwark push relay; the relay never sees mail content.':
+      'Get notified when new mail arrives, even with your mail closed.',
+  };
+  var TEXTOS_LARGOS = Object.keys(TEXTOS_CORTOS);
+  var textosPendientes = [];
+
+  function acortarTexto(nodo) {
+    if (!Object.prototype.hasOwnProperty.call(TEXTOS_CORTOS, nodo.nodeValue)) return;
+    if (hidratado(nodo.parentElement)) nodo.nodeValue = TEXTOS_CORTOS[nodo.nodeValue];
+    else if (textosPendientes.indexOf(nodo) === -1) textosPendientes.push(nodo);
+  }
+
+  function acortarEn(nodo) {
+    if (nodo.nodeType === Node.TEXT_NODE) {
+      acortarTexto(nodo);
+      return;
+    }
+    if (nodo.nodeType !== Node.ELEMENT_NODE) return;
+    // Casi nada de lo que pinta Bulwark lleva estos textos: se mira de una vez.
+    var contenido = nodo.textContent || '';
+    if (!TEXTOS_LARGOS.some(function (largo) { return contenido.indexOf(largo) !== -1; })) return;
+    var recorrido = document.createTreeWalker(nodo, NodeFilter.SHOW_TEXT);
+    for (var texto = recorrido.nextNode(); texto; texto = recorrido.nextNode()) acortarTexto(texto);
+  }
+
+  function reintentarTextos() {
+    var pendientes = textosPendientes;
+    textosPendientes = [];
+    pendientes.forEach(function (nodo) {
+      if (nodo.isConnected) acortarTexto(nodo);
+    });
+  }
+
+  instalarHojaCuentas();
+  // Antes de que se pinte: el observador corre en cuanto React cambia el DOM.
+  new MutationObserver(function (cambios) {
+    for (var i = 0; i < cambios.length; i++) {
+      if (cambios[i].type === 'characterData') acortarTexto(cambios[i].target);
+      else for (var j = 0; j < cambios[i].addedNodes.length; j++) acortarEn(cambios[i].addedNodes[j]);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  acortarEn(document.body);
+
+  setInterval(function () {
+    instalarHojaCuentas();
+    reintentarTextos();
+  }, 1000);
 
   /* --------------------------- Aviso de acceso ----------------------------- */
 
@@ -1169,7 +1298,7 @@
     return null;
   }
 
-  /** La pantalla de acceso (también para añadir otra cuenta), donde un 401 es una contraseña mal escrita. */
+  /** La pantalla de acceso, donde un 401 es una contraseña mal escrita. */
   function enAcceso() {
     return /\/login\/?$/.test(location.pathname) || pantallaDeAcceso();
   }

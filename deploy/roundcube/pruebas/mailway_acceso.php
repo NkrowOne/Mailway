@@ -20,8 +20,8 @@
  * respuesta en 2 s se accede; sin las variables no hace nada; las sesiones ya
  * abiertas se comprueban una vez (página normal, AJAX y marco) y otra vez si
  * cambia el nombre; la entrada con llave denegada retira su contraseña
- * temporal; el diseño anterior detrás de la pasarela de Bulwark (aviso, rutas
- * y cookies bajo /anterior/, y la contraseña solo por el formulario); y el
+ * temporal; Roundcube dentro de la pasarela de Bulwark («Usar Bulwark», rutas
+ * y cookies bajo /roundcube/, y la contraseña solo por el formulario); y el
  * orden y el montaje en los dos compose.
  *
  * Necesita la carpeta deploy entera (lee los compose):
@@ -890,25 +890,24 @@ comprobar(
     'el registro no contiene el código de un solo uso de la vuelta (va en la URL) ni la contraseña temporal'
 );
 
-/* ----------------------------- Diseño anterior ----------------------------- */
+/* ------------------------- Roundcube dentro de Bulwark ---------------------- */
 
-// La pasarela de Bulwark sirve este Roundcube en /anterior/ con la cabecera
-// X-Mailway-Diseno: anterior. El servidor integrado de PHP lleva /anterior/
+// La pasarela de Bulwark sirve este Roundcube en /roundcube/ con la cabecera
+// X-Mailway-Diseno: anterior. El servidor integrado de PHP lleva /roundcube/
 // al index.php de la raíz, como la pasarela al quitar el prefijo; las cookies
-// con Path=/anterior/ solo viajan en esas peticiones, como en el navegador.
+// con Path=/roundcube/ solo viajan en esas peticiones, como en el navegador.
 const DISENO = ['X-Mailway-Diseno' => 'anterior'];
-const TEXTO_DISENO = 'Este buzón se actualizará en breve al nuevo diseño. Puedes usar esta versión mientras tanto o '
-    . '<a href="/_mailway/nuevo-diseno" target="_top">cambiar ahora al nuevo</a>.';
+const USAR_BULWARK = '<a class="mw-usar-bulwark" href="/_mailway/usar-bulwark" target="_top">';
 
 function intentosImap(): int
 {
     return is_file(TMP . '/imap.jsonl') ? count(file(TMP . '/imap.jsonl', \FILE_IGNORE_NEW_LINES | \FILE_SKIP_EMPTY_LINES)) : 0;
 }
 
-/** POST del diseño anterior: [estado HTTP, Location, cuerpo, Set-Cookie]. */
+/** POST a Roundcube dentro de Bulwark: [estado HTTP, Location, cuerpo, Set-Cookie]. */
 function enviarAnterior(array $navegador, string $consulta, string $host, array $campos): array
 {
-    $respuesta = $navegador['con']->request('POST', '/anterior/' . $consulta, [
+    $respuesta = $navegador['con']->request('POST', '/roundcube/' . $consulta, [
         'headers' => ['Host' => $host] + DISENO,
         'form_params' => $campos,
     ]);
@@ -919,59 +918,54 @@ function enviarAnterior(array $navegador, string $consulta, string $host, array 
     ];
 }
 
-/** El formulario de acceso del diseño anterior, enviado a $destino (por defecto, el suyo). */
+/** El formulario de acceso de Roundcube dentro de Bulwark, enviado a $destino (por defecto, el suyo). */
 function accederAnterior(array $navegador, string $host, string $usuario, string $clave, ?string $destino = null): array
 {
-    [, , $pagina] = pedir($navegador, '/anterior/?_task=login', $host, DISENO);
+    [, , $pagina] = pedir($navegador, '/roundcube/?_task=login', $host, DISENO);
     preg_match('/name="_token" value="([^"]+)"/', $pagina, $m);
     preg_match('/<form[^>]*id="login-form"[^>]*action="([^"]+)"/', $pagina, $accion);
 
-    return enviarAnterior($navegador, $destino ?? substr(html_entity_decode($accion[1] ?? ''), strlen('/anterior/')), $host, [
+    return enviarAnterior($navegador, $destino ?? substr(html_entity_decode($accion[1] ?? ''), strlen('/roundcube/')), $host, [
         '_token' => $m[1] ?? '', '_task' => 'login', '_action' => 'login', '_timezone' => 'Europe/Madrid', '_url' => '',
         '_user' => $usuario, '_pass' => $clave,
     ]);
 }
 
 $v = navegador();
-$respuesta = $v['con']->request('GET', '/anterior/', ['headers' => ['Host' => 'webmail.a.test'] + DISENO]);
+$respuesta = $v['con']->request('GET', '/roundcube/', ['headers' => ['Host' => 'webmail.a.test'] + DISENO]);
 $pagina = (string) $respuesta->getBody();
 $galletas = implode("\n", $respuesta->getHeader('Set-Cookie'));
 comprobar(
-    $respuesta->getStatusCode() === 200 && str_contains($pagina, '<div id="mailway-diseno" role="note">')
-        && str_contains($pagina, TEXTO_DISENO) && str_contains($pagina, 'id="mailway-diseno-cerrar"')
-        && preg_match('/<body[^>]*class="[^"]*mailway-con-aviso/', $pagina)
-        && preg_match('/<form[^>]*id="login-form"[^>]*action="\/anterior\/\?_task=login"/', $pagina)
-        && str_contains($pagina, 'plugins/mailway_theme/diseno.js')
-        && preg_match('/roundcube_sessid=[^;]+;.*path=\/anterior\//i', $galletas),
-    'el diseño anterior muestra el aviso, envía el acceso a /anterior/ y deja sus cookies bajo /anterior/',
+    $respuesta->getStatusCode() === 200
+        && preg_match('/<div id="mailway-ofrecido-acceso">\s*' . preg_quote(USAR_BULWARK, '/') . '/', $pagina)
+        && !str_contains($pagina, 'mailway-diseno') && !str_contains($pagina, 'se actualizará')
+        && preg_match('/<form[^>]*id="login-form"[^>]*action="\/roundcube\/\?_task=login"/', $pagina)
+        && preg_match('/roundcube_sessid=[^;]+;.*path=\/roundcube\//i', $galletas),
+    'dentro de Bulwark, el acceso ofrece «Usar Bulwark» sin avisos, va a /roundcube/ y deja sus cookies bajo /roundcube/',
     $respuesta->getStatusCode() . ' ' . $galletas
 );
 [, , $sinCabecera] = pedir(navegador(), '?_task=login', 'webmail.a.test');
-$cerrado = navegador();
-[, , $conCerrado] = pedir($cerrado, '/anterior/?_task=login', 'webmail.a.test', DISENO + ['Cookie' => 'mw_aviso_diseno=0']);
 comprobar(
-    !str_contains($sinCabecera, 'mailway-diseno') && !str_contains($sinCabecera, 'diseno.js')
-        && str_contains($sinCabecera, 'action="/?_task=login"') && !str_contains($conCerrado, 'id="mailway-diseno"')
-        && str_contains($conCerrado, 'id="login-form"'),
-    'sin la cabecera no hay aviso ni prefijo; con el aviso cerrado en la sesión del navegador, tampoco hay aviso'
+    !str_contains($sinCabecera, 'mw-usar-bulwark') && str_contains($sinCabecera, 'action="/?_task=login"'),
+    'sin la cabecera no hay «Usar Bulwark» ni prefijo'
 );
 
 $antes = count(peticionesPanel());
 $r = accederAnterior($v, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
 $accesos = accesosDesde($antes);
 comprobar(
-    $r[0] === 302 && str_starts_with($r[1], '/anterior/?_task=mail') && !empty(sesion($v)['user_id'])
-        && preg_match('/roundcube_sessauth=[^;]+;.*path=\/anterior\//i', $r[3])
+    $r[0] === 302 && str_starts_with($r[1], '/roundcube/?_task=mail') && !empty(sesion($v)['user_id'])
+        && preg_match('/roundcube_sessauth=[^;]+;.*path=\/roundcube\//i', $r[3])
         && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube'],
-    'el buzón del cliente accede por el diseño anterior: vuelve a /anterior/ y el panel comprueba el nombre como siempre',
+    'el buzón del cliente accede a Roundcube dentro de Bulwark: vuelve a /roundcube/ y el panel comprueba el nombre como siempre',
     "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
 );
-[$http, , $correo] = pedir($v, '/anterior/?_task=mail', 'webmail.a.test', DISENO);
-[$httpMarco, , $marco] = pedir($v, '/anterior/?_task=settings&_action=preferences&_framed=1', 'webmail.a.test', DISENO);
+[$http, , $correo] = pedir($v, '/roundcube/?_task=mail', 'webmail.a.test', DISENO);
+[$httpMarco, , $marco] = pedir($v, '/roundcube/?_task=settings&_action=preferences&_framed=1', 'webmail.a.test', DISENO);
 comprobar(
-    $http === 200 && str_contains($correo, 'id="mailway-diseno"') && str_contains($correo, '"comm_path":"/anterior/?_task=mail"')
-        && $httpMarco === 200 && !str_contains($marco, 'id="mailway-diseno"'),
-    'dentro, el aviso sale en la página del correo y no en los marcos',
+    $http === 200 && str_contains($correo, '<div id="mailway-bulwark">') && str_contains($correo, '"comm_path":"/roundcube/?_task=mail"')
+        && $httpMarco === 200 && !str_contains($marco, 'id="mailway-bulwark"'),
+    'dentro, «Usar Bulwark» sale al pie de las carpetas y no en los marcos',
     "{$http} {$httpMarco}"
 );
 
@@ -980,7 +974,7 @@ $d = navegador();
 $r = accederAnterior($d, 'webmail.a.test', 'olga@b.test', 'Clave-de-olga-1');
 comprobar(
     $r[0] === 302 && str_contains($r[1], '_mwacceso=1') && empty(sesion($d)['user_id']),
-    'el buzón de otro cliente tampoco accede por el diseño anterior',
+    'el buzón de otro cliente tampoco accede a Roundcube dentro de Bulwark',
     "{$r[0]} {$r[1]} " . json_encode(accesosDesde($antes))
 );
 
@@ -993,12 +987,12 @@ $r = accederAnterior($e, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1', '?_ta
 $r2 = accederAnterior($e, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1', '?_task=mail&_x=_task=login');
 comprobar(
     $r[0] === 401 && $r2[0] === 401 && empty(sesion($e)['user_id']) && intentosImap() === $imap,
-    'en el diseño anterior, la contraseña solo se acepta por el formulario (POST a ?_task=login), sin preguntar al IMAP',
+    'dentro de Bulwark, la contraseña solo se acepta por el formulario (POST a ?_task=login), sin preguntar al IMAP',
     "{$r[0]} {$r[1]} {$r2[0]} " . (intentosImap() - $imap)
 );
 $f = navegador();
 $r = acceder($f, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
-comprobar(dentro($r, $f), 'sin la cabecera del diseño anterior, el acceso sigue como siempre', "{$r[0]} {$r[1]}");
+comprobar(dentro($r, $f), 'sin la cabecera de Bulwark, el acceso sigue como siempre', "{$r[0]} {$r[1]}");
 
 /* ---------------------------------- Registros -------------------------------- */
 

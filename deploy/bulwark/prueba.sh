@@ -26,29 +26,35 @@
 #     un buzón de otro cliente con la contraseña buena no accede y recibe el
 #     motivo (X-Mailway-Acceso); con la mala, la respuesta de siempre; si el
 #     panel no responde, se deja pasar;
-#   - la bienvenida del correo web nuevo: la cookie firmada de la identidad
+#   - la bienvenida de Mailway: la cookie firmada de la identidad
 #     (atada al nombre, sin aceptar alteraciones), /_mailway/bienvenida (con
 #     y sin cookie, la vista desde otro sitio y desde el propio), el script
 #     servido y añadido a las páginas, y la CSP que lo admite;
 #   - el español cuando el navegador no pide un idioma de Bulwark, y el
 #     cierre de la sesión de todas las cuentas que usa bienvenida.js;
-#   - el diseño anterior: Roundcube real (la imagen y los ficheros de
-#     deploy/roundcube de los compose, con IMAP y SMTP del motor) en
-#     /anterior/ de cada webmail: la cookie que lo elige y la que lo deja, la
-#     raíz con ella, la pasarela sana sin Roundcube, las cabeceras que le
-#     llegan (X-Mailway-Diseno siempre de la pasarela), sus recursos bajo
-#     /anterior/, el acceso y la bandeja, un adjunto de 20 MB, el buzón de
-#     otro cliente rechazado (mailway_acceso), el acceso que no llega por el
-#     formulario descartado, el límite solo en los envíos del formulario, y
-#     una pasarela con el diseño anterior retirado (MAILWAY_DISENO_ANTERIOR=0);
+#   - una sesión, un buzón: el acceso de Bulwark en modo «añadir otra
+#     cuenta» lleva a la raíz (también con %XX, mayúsculas, // y ..) y la
+#     copia de la lista de cuentas (/api/account-archive) da 404;
+#   - Roundcube: el real (la imagen y los ficheros de deploy/roundcube de los
+#     compose, con IMAP y SMTP del motor) en /roundcube/ de cada webmail: la
+#     cookie que lo elige y la que lo deja, la raíz con ella, las direcciones
+#     de antes (/anterior/ y sus rutas de la pasarela), la pasarela sana sin
+#     Roundcube, las cabeceras que le llegan (X-Mailway-Diseno siempre de la
+#     pasarela), sus recursos bajo /roundcube/, el acceso y la bandeja, un
+#     adjunto de 20 MB, el buzón de otro cliente rechazado (mailway_acceso),
+#     el acceso que no llega por el formulario descartado, el límite solo en
+#     los envíos del formulario, y una pasarela con Roundcube retirado
+#     (MAILWAY_DISENO_ANTERIOR=0);
 #   - con Playwright, un Chromium real (prueba-navegador.cjs: también la
 #     bienvenida, el aviso de acceso denegado, «Cambiar contraseña» en
-#     Configuración, el idioma, el cierre por inactividad, el diseño anterior
-#     desde el acceso y desde Configuración (escritorio y móvil), su aviso y
-#     la vuelta al nuevo, sin enlaces cuando está retirado y, con pestañas
-#     abiertas, el cierre de la sesión al cambiar la contraseña: como mucho
-#     dos 401 del motor por navegador; MWB_PESTANA_SEGUNDOS alarga cuánto se
-#     mira después).
+#     Configuración, el idioma, el cierre por inactividad, «Usar Roundcube»
+#     desde el acceso y desde Configuración (escritorio y móvil), su «Usar
+#     Bulwark», sin enlaces cuando está retirado, una sesión por buzón (sin
+#     «Agregar cuenta» en el selector, la barra ni Configuración, y quien ya
+#     tenía dos cuentas las sigue usando), el aviso de las notificaciones en
+#     una frase y, con pestañas abiertas, el cierre de la sesión al cambiar
+#     la contraseña: como mucho dos 401 del motor por navegador;
+#     MWB_PESTANA_SEGUNDOS alarga cuánto se mira después).
 #
 #   bash deploy/bulwark/prueba.sh              # código 1 si alguna comprobación falla
 #   bash deploy/bulwark/prueba.sh --conservar  # deja la pila en marcha para mirarla
@@ -361,13 +367,13 @@ ASUNTO_EVA="Hola Eva $(openssl rand -hex 4)"
 dejar_mensaje eva@cliente.test "$CLAVE_EVA" "$ASUNTO_EVA"
 ok 'segundo buzón (eva@cliente.test) con su mensaje'
 
-# Un tercero para el diseño anterior (Roundcube), también limpio.
+# Un tercero para Roundcube (y la segunda cuenta del navegador), también limpio.
 CLAVE_RITA="Prueba-Rita-$(openssl rand -hex 6)"
 jmap_ok "$(jq -n --arg d "$DOMINIO" --arg h "$(openssl passwd -6 "$CLAVE_RITA")" "{$USING,\"methodCalls\":[[\"x:Account/set\",{\"create\":{\"u\":{\"@type\":\"User\",\"name\":\"rita\",\"domainId\":\$d,\"description\":\"Rita de Cliente\",\"credentials\":{\"0\":{\"@type\":\"Password\",\"secret\":\$h}}}}},\"a\"]]}")" >/dev/null ||
   detener 'No se ha podido crear el tercer buzón.'
 ASUNTO_RITA="Hola Rita $(openssl rand -hex 4)"
 dejar_mensaje rita@cliente.test "$CLAVE_RITA" "$ASUNTO_RITA"
-ok 'tercer buzón (rita@cliente.test) con su mensaje, para el diseño anterior'
+ok 'tercer buzón (rita@cliente.test) con su mensaje, para Roundcube'
 
 # ----------------------------------------------------------------- Bulwark --
 
@@ -506,7 +512,7 @@ docker run -d --name mwb-panel --label "$ETIQUETA" --network mwb-borde --ip "$B.
   --entrypoint node "$IMAGEN_BULWARK" /ensayo/panel.js >/dev/null || detener 'No arranca el doble del panel.'
 esperar 'el doble del panel' curl -fsS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado"
 
-# Roundcube, el diseño anterior, como en deploy/docker-compose.mail.yml: la
+# Roundcube, como en deploy/docker-compose.mail.yml: la
 # misma imagen, el mismo entorno y los mismos ficheros de deploy/roundcube,
 # con IMAP y SMTP del motor por la red exenta y el doble del panel. Al
 # principio solo en esa red: la pasarela arranca sin poder llegar a él, y
@@ -549,10 +555,10 @@ docker run -d --name mwb-eco --label "$ETIQUETA" --network mwb-eco --ip "$E.40" 
   --network-alias mailway-bulwark --network-alias mailway-webmail --entrypoint node "$IMAGEN_BULWARK" \
   -e "const h=require('http'),f=(q,s)=>{s.setHeader('content-type','application/json');s.end(JSON.stringify(Object.assign({'x-eco-ruta':q.url,'x-eco-metodo':q.method},q.headers)))};h.createServer(f).listen(3000);h.createServer(f).listen(80)" >/dev/null
 arrancar_pasarela mwb-pasarela-eco mwb-eco "$E.30" || detener 'No arranca la pasarela de eco.'
-# Otra igual, con el diseño anterior retirado (correo.retirado.test).
+# Otra igual, con Roundcube retirado (correo.retirado.test).
 arrancar_pasarela mwb-pasarela-retirada mwb-borde "$B.31" -e MAILWAY_DISENO_ANTERIOR=0 \
   -e MAILWAY_PANEL_INTERNAL_URL=http://mwb-panel:4100 -e MAILWAY_WEBMAIL_TOKEN="$TOKEN_WEBMAIL" ||
-  detener 'No arranca la pasarela con el diseño anterior retirado.'
+  detener 'No arranca la pasarela con Roundcube retirado.'
 
 # Traefik como el de Skyway (sin trustedIPs). mail.mwb.test lleva el
 # middleware que retira Forwarded; mail-crudo.mwb.test es el mismo motor sin él.
@@ -684,6 +690,51 @@ comprobar 'por la red interna: /admin existe' '200' "$(curl -sS -o /dev/null -w 
 comprobar 'por la red interna: la API de administración pide sesión' '401' "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PUERTO_BULWARK/api/admin/config")"
 comprobar 'por la red interna: administración activa solo con contraseña' 'true false' \
   "$(curl -sS "http://127.0.0.1:$PUERTO_BULWARK/api/admin/auth" | jq -r '"\(.enabled) \(.stalwartAutoLogin)"')"
+
+# ------------------------------------------------- Una sesión, un buzón --
+
+seccion 'Una sesión, un buzón'
+SALIDA=$(cliente mwb-calle "$C.51" <<'EOF'
+W=https://webmail.cliente.test
+c() { curl -sS --path-as-is --cacert /ca.pem "$@"; }
+# El acceso en modo «añadir otra cuenta», como lo pide Bulwark (también la
+# navegación de la propia aplicación, con _rsc) y escrito de otras formas que
+# Bulwark lee igual.
+for ruta in '/es/login?mode=add-account' '/login?mode=add-account' '/en/login?mode=add-account' '/zh-TW/login?mode=add-account' \
+  '/es/login?username=ana%40cliente.test&mode=add-account' '/es/login?mode=add-account&_rsc=1a2b3' '/es/login?mode=add%2Daccount' \
+  '/es/login?mod%65=add-account' '/ES/LOGIN?mode=add-account' '//es//login?mode=add-account' '/es/log%69n?mode=add-account' \
+  '/es/login/?mode=add-account' '/es/./login?mode=add-account' '/es/x/../login?mode=add-account'; do
+  echo "AGREGAR $ruta $(c -o /dev/null -w '%{http_code} %{redirect_url}' "$W$ruta")"
+done
+c -D /tmp/a.cab -o /dev/null "$W/es/login?mode=add-account"
+echo "AGREGAR-CABECERAS $(tr -d '\r' </tmp/a.cab | sed -n 's/^cache-control: //Ip') | $(tr -d '\r' </tmp/a.cab | sed -n 's/^strict-transport-security: //Ip')"
+# Lo que no lo pide sigue llegando a Bulwark.
+for ruta in /es/login '/es/login?mode=otro' '/es/login?modes=add-account' '/es/login?username=add-account' '/es/mail?mode=add-account'; do
+  echo "SIGUE $ruta $(c -o /dev/null -w '%{http_code}' "$W$ruta")"
+done
+# La copia de la lista de cuentas en el servidor de Bulwark.
+for ruta in /api/account-archive /API/Account-Archive /api/%61ccount-archive //api//account-archive/ \
+  /api/account-archive/../account-archive '/api/account-archive?account=x'; do
+  echo "COPIA $ruta $(c -w ' %{http_code}' "$W$ruta")"
+done
+for metodo in PUT DELETE; do
+  echo "COPIA-$metodo $(c -w ' %{http_code}' -X "$metodo" -H 'Origin: https://webmail.cliente.test' -H 'content-type: application/json' -d '{}' \
+    "$W/api/account-archive")"
+done
+EOF
+)
+comprobar 'el acceso en modo «añadir otra cuenta» lleva a la raíz (con _rsc, %XX, mayúsculas, //, .. y cualquier idioma)' '' \
+  "$(grep '^AGREGAR /' <<<"$SALIDA" | awk '$3 != "302" || $4 != "https://webmail.cliente.test/" {print $2, $3, $4}')"
+comprobar 'las 14 variantes del acceso en ese modo se han probado' '14' "$(grep -c '^AGREGAR /' <<<"$SALIDA")"
+comprobar 'sin caché y con HSTS' 'AGREGAR-CABECERAS no-store | max-age=31536000' "$(grep '^AGREGAR-CABECERAS' <<<"$SALIDA")"
+comprobar 'el acceso de siempre y lo que no pide ese modo siguen llegando a Bulwark' '' \
+  "$(grep '^SIGUE ' <<<"$SALIDA" | awk '$3 != "200" {print $2, $3}')"
+comprobar 'la copia de la lista de cuentas: 404 de la pasarela (también %XX, mayúsculas, // y ..)' '' \
+  "$(grep -E '^COPIA(-| )' <<<"$SALIDA" | grep -v ' {"error":"Not found"} 404$')"
+comprobar 'las 8 peticiones a la copia se han probado' '8' "$(grep -cE '^COPIA(-| )' <<<"$SALIDA")"
+# Por dentro, Bulwark sí abre ese modo: lo cierra la pasarela.
+comprobar 'por la red interna: Bulwark sí sirve el acceso en ese modo' '200' \
+  "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: webmail.cliente.test' "http://127.0.0.1:$PUERTO_BULWARK/es/login?mode=add-account")"
 
 # ------------------------------------------------------------------ Marca --
 
@@ -873,7 +924,7 @@ comprobar 'la guía no anota nada en el panel' '["webmail.cliente.test eva@clien
   "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .vistas)"
 contiene 'el script de la bienvenida se sirve como JavaScript' "$(grep '^SCRIPT' <<<"$SALIDA")" 'SCRIPT 200 application/javascript; charset=utf-8'
 comprobar 'nada más bajo /_mailway/' 'OTRA 404' "$(grep '^OTRA' <<<"$SALIDA")"
-comprobar 'cada página lleva el script una sola vez (con el diseño anterior ofrecido), y la pasarela la comprime' 'PAGINA 1 gzip' "$(grep '^PAGINA' <<<"$SALIDA")"
+comprobar 'cada página lleva el script una sola vez (con Roundcube ofrecido), y la pasarela la comprime' 'PAGINA 1 gzip' "$(grep '^PAGINA' <<<"$SALIDA")"
 contiene 'la CSP de Bulwark admite scripts del mismo origen' "$(grep '^CSP' <<<"$SALIDA")" "script-src 'self' 'nonce-"
 no_contiene 'sin strict-dynamic (que anularía self)' "$(grep '^CSP' <<<"$SALIDA")" 'strict-dynamic'
 # La contraseña mala no recibe el motivo: la misma respuesta que siempre.
@@ -1001,58 +1052,58 @@ REGISTRO=$(docker logs mwb-pasarela 2>/dev/null | grep '"ruta":"/api/auth/verify
 contiene 'el registro de la pasarela anota la IP del visitante tras Cloudflare' "$REGISTRO" '"ip":"203.0.113.20"'
 contiene 'y la del visitante directo que intentó falsearla' "$REGISTRO" "\"ip\":\"$C.52\""
 
-# --------------------------------------------------------- Diseño anterior --
+# --------------------------------------------------------------- Roundcube --
 
-seccion 'Diseño anterior (Roundcube en /anterior/)'
-# Antes de que la pasarela pueda llegar a Roundcube: sigue sana y /anterior/
+seccion 'Roundcube (en /roundcube/)'
+# Antes de que la pasarela pueda llegar a Roundcube: sigue sana y /roundcube/
 # responde 502 (su nombre se resuelve en cada petición, no al arrancar).
 SALIDA=$(cliente mwb-calle "$C.99" <<'EOF'
-curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/anterior/
+curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/roundcube/
 EOF
 )
-comprobar 'sin Roundcube, la pasarela arranca, sigue sana y /anterior/ responde 502' 'ok 502' \
+comprobar 'sin Roundcube, la pasarela arranca, sigue sana y /roundcube/ responde 502' 'ok 502' \
   "$(docker exec mwb-pasarela wget -qO- http://127.0.0.1:8081/salud 2>/dev/null) $SALIDA"
 MWB_ESPERA=240 esperar 'Roundcube (primer arranque)' docker exec mwb-roundcube curl -fsS -o /dev/null http://127.0.0.1/
 docker network connect --alias mailway-webmail mwb-borde mwb-roundcube
 esperar 'Roundcube a través de la pasarela' docker exec mwb-pasarela wget -qO /dev/null --header 'Host: webmail.cliente.test' \
-  http://127.0.0.1:8080/anterior/
+  http://127.0.0.1:8080/roundcube/
 ok 'con Roundcube en la red de Traefik, la pasarela llega a él sin reiniciarse'
 
 # Lo que le llega a Roundcube (el eco en su lugar).
-campos_anterior='"\(.["x-eco-metodo"]) \(.["x-eco-ruta"])|\(.["x-mailway-diseno"])|\(.["x-forwarded-for"])|\(.["x-real-ip"])|\(.["cf-connecting-ip"] // "-")|\(.forwarded // "-")|\(.["true-client-ip"] // "-")|\(.["x-forwarded-prefix"] // "-")|\(.host)|\(.["x-forwarded-proto"])|\(.["accept-encoding"] // "-")|\(.["accept-language"] // "-")"'
-comprobar 'a Roundcube llega la ruta sin /anterior/, X-Mailway-Diseno de la pasarela (no la del navegador), una sola IP y la codificación y el idioma del navegador' \
+campos_roundcube='"\(.["x-eco-metodo"]) \(.["x-eco-ruta"])|\(.["x-mailway-diseno"])|\(.["x-forwarded-for"])|\(.["x-real-ip"])|\(.["cf-connecting-ip"] // "-")|\(.forwarded // "-")|\(.["true-client-ip"] // "-")|\(.["x-forwarded-prefix"] // "-")|\(.host)|\(.["x-forwarded-proto"])|\(.["accept-encoding"] // "-")|\(.["accept-language"] // "-")"'
+comprobar 'a Roundcube llega la ruta sin /roundcube/, X-Mailway-Diseno de la pasarela (no la del navegador), una sola IP y la codificación y el idioma del navegador' \
   "GET /?_task=mail&_x=1|anterior|$C.57|$C.57|-|-|-|-|eco.cliente.test|https|gzip, br|fi-FI" \
-  "$(eco_ruta mwb-calle "$C.57" '/anterior/?_task=mail&_x=1' -H 'X-Mailway-Diseno: nuevo' -H 'X-Forwarded-For: 203.0.113.9' \
+  "$(eco_ruta mwb-calle "$C.57" '/roundcube/?_task=mail&_x=1' -H 'X-Mailway-Diseno: nuevo' -H 'X-Forwarded-For: 203.0.113.9' \
     -H 'CF-Connecting-IP: 203.0.113.9' -H 'Forwarded: for=203.0.113.9' -H 'True-Client-IP: 203.0.113.9' \
-    -H 'X-Forwarded-Prefix: /otro' -H 'Accept-Encoding: gzip, br' -H 'Accept-Language: fi-FI' | jq -r "$campos_anterior")"
+    -H 'X-Forwarded-Prefix: /otro' -H 'Accept-Encoding: gzip, br' -H 'Accept-Language: fi-FI' | jq -r "$campos_roundcube")"
 comprobar 'tras Cloudflare, la IP del visitante también para Roundcube' '203.0.113.11|anterior' \
-  "$(eco_ruta mwb-cf "$IP_CF_1" '/anterior/' -H 'CF-Connecting-IP: 203.0.113.11' | jq -r '"\(.["x-forwarded-for"])|\(.["x-mailway-diseno"])"')"
+  "$(eco_ruta mwb-cf "$IP_CF_1" '/roundcube/' -H 'CF-Connecting-IP: 203.0.113.11' | jq -r '"\(.["x-forwarded-for"])|\(.["x-mailway-diseno"])"')"
 
 SALIDA=$(cliente mwb-calle "$C.100" -e "CLAVE=$CLAVE_RITA" -e "ASUNTO=$ASUNTO_RITA" <<'EOF'
 W=https://webmail.cliente.test
 c() { curl -sS --cacert /ca.pem "$@"; }
 estado() { tr -d '\r' <"$1" | head -n1 | awk '{print $2}'; }
 cabecera() { tr -d '\r' <"$1" | sed -n "s/^$2: //Ip" | head -n1; }
-# Una dirección de Roundcube (relativa a /anterior/, absoluta o completa) como ruta.
+# Una dirección de Roundcube (relativa a /roundcube/, absoluta o completa) como ruta.
 ruta() {
   case $1 in
     https://*) printf '/%s' "${1#https://*/}" ;;
     /*) printf '%s' "$1" ;;
-    ./*) printf '/anterior/%s' "${1#./}" ;;
-    *) printf '/anterior/%s' "$1" ;;
+    ./*) printf '/roundcube/%s' "${1#./}" ;;
+    *) printf '/roundcube/%s' "$1" ;;
   esac
 }
 # acceder <base> <tarro> <ruta del POST> <buzón> <contraseña> <prefijo>: el formulario de acceso de Roundcube.
 acceder() {
-  c -c "$2" -b "$2" -o "/tmp/$6.html" "$1/anterior/"
+  c -c "$2" -b "$2" -o "/tmp/$6.html" "$1/roundcube/"
   local token
   token=$(sed -n 's/.*name="_token" value="\([^"]*\)".*/\1/p' "/tmp/$6.html" | head -n1)
   c -c "$2" -b "$2" -D "/tmp/$6.cab" -o /dev/null "$1$3" --data-urlencode "_token=$token" -d _task=login -d _action=login \
     -d _timezone=Europe/Madrid -d _url= --data-urlencode "_user=$4" --data-urlencode "_pass=$5"
   echo "$6 $(estado "/tmp/$6.cab") $(cabecera "/tmp/$6.cab" location)"
 }
-# Elegir el diseño anterior, la raíz con la cookie y volver al nuevo.
-c -D /tmp/e.cab -o /dev/null $W/_mailway/diseno-anterior
+# Elegir Roundcube, la raíz con la cookie y volver a Bulwark.
+c -D /tmp/e.cab -o /dev/null $W/_mailway/usar-roundcube
 echo "ELEGIR $(estado /tmp/e.cab) $(cabecera /tmp/e.cab location)"
 echo "ELEGIR-GALLETA $(cabecera /tmp/e.cab set-cookie)"
 echo "ELEGIR-CABECERAS $(cabecera /tmp/e.cab cache-control) | $(cabecera /tmp/e.cab strict-transport-security)"
@@ -1061,15 +1112,19 @@ echo "RAIZ-CON $(estado /tmp/r.cab) $(cabecera /tmp/r.cab location) | $(cabecera
 echo "RAIZ-SIN $(c -o /dev/null -w '%{http_code} %{redirect_url}' $W/)"
 echo "RAIZ-OTRA $(c -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Cookie: mw_diseno=nuevo' $W/)"
 echo "PAGINA-CON $(c -o /dev/null -w '%{http_code}' -H 'Cookie: mw_diseno=anterior' -H 'Accept-Language: es' $W/es/login)"
-c -D /tmp/n.cab -o /dev/null $W/_mailway/nuevo-diseno
-echo "NUEVO $(estado /tmp/n.cab) $(cabecera /tmp/n.cab location)"
-echo "NUEVO-GALLETA $(cabecera /tmp/n.cab set-cookie)"
-echo "SIN-BARRA $(c -o /dev/null -w '%{http_code} %{redirect_url}' $W/anterior)"
-# La pantalla de acceso de Roundcube y todo lo que carga, bajo /anterior/.
+c -D /tmp/n.cab -o /dev/null $W/_mailway/usar-bulwark
+echo "BULWARK $(estado /tmp/n.cab) $(cabecera /tmp/n.cab location)"
+echo "BULWARK-GALLETA $(cabecera /tmp/n.cab set-cookie)"
+echo "SIN-BARRA $(c -o /dev/null -w '%{http_code} %{redirect_url}' $W/roundcube)"
+# Las direcciones de antes de llamarse así (marcadores, páginas abiertas).
+for ruta in /anterior '/anterior/?_task=mail' /_mailway/diseno-anterior /_mailway/nuevo-diseno; do
+  echo "ANTES $ruta $(c -o /dev/null -w '%{http_code} %{redirect_url}' "$W$ruta")"
+done
+# La pantalla de acceso de Roundcube y todo lo que carga, bajo /roundcube/.
 J=/tmp/rita
-c -c $J -b $J -D /tmp/a.cab -o /tmp/a.html $W/anterior/
-echo "ACCESO $(estado /tmp/a.cab) $(grep -c 'name="_user"' /tmp/a.html) $(grep -c 'id="mailway-diseno"' /tmp/a.html)"
-echo "GALLETAS $(tr -d '\r' </tmp/a.cab | grep -i '^set-cookie: roundcube' | grep -ci 'path=/anterior/') $(tr -d '\r' </tmp/a.cab | grep -ci '^set-cookie: roundcube')"
+c -c $J -b $J -D /tmp/a.cab -o /tmp/a.html $W/roundcube/
+echo "ACCESO $(estado /tmp/a.cab) $(grep -c 'name="_user"' /tmp/a.html) $(grep -c 'class="mw-usar-bulwark"' /tmp/a.html)"
+echo "GALLETAS $(tr -d '\r' </tmp/a.cab | grep -i '^set-cookie: roundcube' | grep -ci 'path=/roundcube/') $(tr -d '\r' </tmp/a.cab | grep -ci '^set-cookie: roundcube')"
 echo "FORMULARIO $(grep -o '<form[^>]*name="login-form"[^>]*>' /tmp/a.html | sed -n 's/.*action="\([^"]*\)".*/\1/p' | sed 's/&amp;/\&/g')"
 for u in $(grep -oE '(src|href)="[^"#]+"' /tmp/a.html | sed -E 's/^[a-z]+="//; s/"$//; s/&amp;/\&/g' | sort -u); do
   case $u in
@@ -1080,66 +1135,71 @@ for u in $(grep -oE '(src|href)="[^"#]+"' /tmp/a.html | sed -E 's/^[a-z]+="//; s
   echo "RECURSO $(c -o /dev/null -w '%{http_code}' "$W$r") $r"
 done
 # Acceso con el buzón y la bandeja, lista por AJAX y POST de la aplicación sin límite.
-acceder $W $J '/anterior/?_task=login' rita@cliente.test "$CLAVE" ENTRA
-c -c $J -b $J -o /tmp/m.html "$W/anterior/?_task=mail&_mbox=INBOX"
-echo "BANDEJA $(grep -o '"task":"[a-z]*"' /tmp/m.html | head -n1) $(grep -c 'id="messagelist"' /tmp/m.html) $(grep -c 'id="mailway-diseno"' /tmp/m.html)"
+acceder $W $J '/roundcube/?_task=login' rita@cliente.test "$CLAVE" ENTRA
+c -c $J -b $J -o /tmp/m.html "$W/roundcube/?_task=mail&_mbox=INBOX"
+echo "BANDEJA $(grep -o '"task":"[a-z]*"' /tmp/m.html | head -n1) $(grep -c 'id="messagelist"' /tmp/m.html) $(grep -c 'class="mw-usar-bulwark"' /tmp/m.html)"
 RT=$(grep -o '"request_token":"[^"]*"' /tmp/m.html | head -n1 | cut -d'"' -f4)
-echo "LISTA $(c -b $J -H "X-Roundcube-Request: $RT" "$W/anterior/?_task=mail&_action=list&_mbox=INBOX&_remote=1" | grep -c "$ASUNTO")"
+echo "LISTA $(c -b $J -H "X-Roundcube-Request: $RT" "$W/roundcube/?_task=mail&_action=list&_mbox=INBOX&_remote=1" | grep -c "$ASUNTO")"
 echo "REFRESCOS $(for i in $(seq 1 50); do c -b $J -o /dev/null -w '%{http_code}\n' -H "X-Roundcube-Request: $RT" -d '_mbox=INBOX&_remote=1' \
-  "$W/anterior/?_task=mail&_action=refresh"; done | sort | uniq -c | awk '{print $2 "x" $1}' | tr '\n' ' ')"
+  "$W/roundcube/?_task=mail&_action=refresh"; done | sort | uniq -c | awk '{print $2 "x" $1}' | tr '\n' ' ')"
 # Un adjunto de 20 MB (Roundcube admite 25 MB; la pasarela, 30).
-c -c $J -b $J -D /tmp/r.cab -o /dev/null "$W/anterior/?_task=mail&_action=compose"
+c -c $J -b $J -D /tmp/r.cab -o /dev/null "$W/roundcube/?_task=mail&_action=compose"
 REDACTAR=$(cabecera /tmp/r.cab location)
 ID=$(sed -n 's/.*[?&]_id=\([^&]*\).*/\1/p' <<<"$REDACTAR")
 c -c $J -b $J -o /dev/null "$W$(ruta "$REDACTAR")"
 head -c 20000000 /dev/urandom >/tmp/adjunto.bin
 echo "ADJUNTO $(c -b $J -H "X-Roundcube-Request: $RT" -F '_attachments[]=@/tmp/adjunto.bin;filename=adjunto.bin;type=application/octet-stream' \
-  "$W/anterior/?_task=mail&_action=upload&_id=$ID&_uploadid=upload1&_from=compose&_remote=1" | grep -o 'add2attachment_list' | head -n1)"
-c -b $J -o /tmp/s.html "$W/anterior/?_task=logout&_token=$RT"
-c -b $J -o /tmp/s2.html "$W/anterior/?_task=mail"
+  "$W/roundcube/?_task=mail&_action=upload&_id=$ID&_uploadid=upload1&_from=compose&_remote=1" | grep -o 'add2attachment_list' | head -n1)"
+c -b $J -o /tmp/s.html "$W/roundcube/?_task=logout&_token=$RT"
+c -b $J -o /tmp/s2.html "$W/roundcube/?_task=mail"
 echo "SALIR $(grep -c 'name="_user"' /tmp/s.html) $(grep -o '<form[^>]*name="login-form"[^>]*>' /tmp/s.html | sed -n 's/.*action="\([^"]*\)".*/\1/p') \
 $(grep -c 'name="_user"' /tmp/s2.html) $(grep -c 'id="messagelist"' /tmp/s2.html)"
 # El buzón de otro cliente, con su contraseña buena: mailway_acceso cierra la sesión.
-acceder https://webmail.otro.test /tmp/otro '/anterior/?_task=login' rita@cliente.test "$CLAVE" OTRO
-c -c /tmp/otro -b /tmp/otro -o /tmp/o.html "https://webmail.otro.test/anterior/?_task=mail"
+acceder https://webmail.otro.test /tmp/otro '/roundcube/?_task=login' rita@cliente.test "$CLAVE" OTRO
+c -c /tmp/otro -b /tmp/otro -o /tmp/o.html "https://webmail.otro.test/roundcube/?_task=mail"
 echo "OTRO-DESPUES $(grep -c 'name="_user"' /tmp/o.html) $(grep -c 'id="messagelist"' /tmp/o.html)"
 # La contraseña buena por otro camino que el formulario (_action en el cuerpo): se descarta.
-acceder $W /tmp/esquiva '/anterior/?_task=mail' rita@cliente.test "$CLAVE" ESQUIVA
-c -c /tmp/esquiva -b /tmp/esquiva -o /tmp/q.html "$W/anterior/?_task=mail"
+acceder $W /tmp/esquiva '/roundcube/?_task=mail' rita@cliente.test "$CLAVE" ESQUIVA
+c -c /tmp/esquiva -b /tmp/esquiva -o /tmp/q.html "$W/roundcube/?_task=mail"
 echo "ESQUIVA-DESPUES $(grep -c 'name="_user"' /tmp/q.html) $(grep -c 'id="messagelist"' /tmp/q.html)"
 EOF
 )
-comprobar 'elegir el diseño anterior: 302 a /anterior/' 'ELEGIR 302 /anterior/' "$(grep '^ELEGIR ' <<<"$SALIDA")"
+comprobar 'elegir Roundcube: 302 a /roundcube/' 'ELEGIR 302 /roundcube/' "$(grep '^ELEGIR ' <<<"$SALIDA")"
 comprobar 'con la cookie que lo recuerda un año (Secure, HttpOnly, Lax)' \
   'ELEGIR-GALLETA mw_diseno=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax' "$(grep '^ELEGIR-GALLETA' <<<"$SALIDA")"
 comprobar 'sin caché y con HSTS' 'ELEGIR-CABECERAS no-store | max-age=31536000' "$(grep '^ELEGIR-CABECERAS' <<<"$SALIDA")"
-comprobar 'la raíz con la cookie lleva a /anterior/ (con HSTS)' 'RAIZ-CON 302 /anterior/ | max-age=31536000' "$(grep '^RAIZ-CON' <<<"$SALIDA")"
+comprobar 'la raíz con la cookie lleva a /roundcube/ (con HSTS)' 'RAIZ-CON 302 /roundcube/ | max-age=31536000' "$(grep '^RAIZ-CON' <<<"$SALIDA")"
 comprobar 'la raíz sin ella, o con otro valor, es Bulwark' 'RAIZ-SIN 307 https://webmail.cliente.test/es RAIZ-OTRA 307 https://webmail.cliente.test/es' \
   "$(grep -E '^RAIZ-(SIN|OTRA)' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
 comprobar 'con la cookie, las páginas de Bulwark se siguen viendo (solo cambia la raíz)' 'PAGINA-CON 200' "$(grep '^PAGINA-CON' <<<"$SALIDA")"
-comprobar 'volver al nuevo: 302 a la raíz' 'NUEVO 302 /' "$(grep '^NUEVO ' <<<"$SALIDA")"
-comprobar 'y caduca la cookie' 'NUEVO-GALLETA mw_diseno=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax' "$(grep '^NUEVO-GALLETA' <<<"$SALIDA")"
-comprobar '/anterior sin barra: a /anterior/' 'SIN-BARRA 302 https://webmail.cliente.test/anterior/' "$(grep '^SIN-BARRA' <<<"$SALIDA")"
-comprobar 'la pantalla de acceso de Roundcube en /anterior/, con el aviso del diseño anterior' 'ACCESO 200 1 1' "$(grep '^ACCESO' <<<"$SALIDA")"
-comprobar 'las cookies de Roundcube, solo bajo /anterior/' 'sí' \
+comprobar 'volver a Bulwark: 302 a la raíz' 'BULWARK 302 /' "$(grep '^BULWARK ' <<<"$SALIDA")"
+comprobar 'y caduca la cookie' 'BULWARK-GALLETA mw_diseno=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax' "$(grep '^BULWARK-GALLETA' <<<"$SALIDA")"
+comprobar '/roundcube sin barra: a /roundcube/' 'SIN-BARRA 302 https://webmail.cliente.test/roundcube/' "$(grep '^SIN-BARRA' <<<"$SALIDA")"
+comprobar 'las direcciones de antes (/anterior/, /_mailway/diseno-anterior y /_mailway/nuevo-diseno) llevan a las de ahora' \
+  "ANTES /anterior 302 https://webmail.cliente.test/roundcube/ ANTES /anterior/?_task=mail 302 https://webmail.cliente.test/roundcube/ \
+ANTES /_mailway/diseno-anterior 302 https://webmail.cliente.test/_mailway/usar-roundcube \
+ANTES /_mailway/nuevo-diseno 302 https://webmail.cliente.test/_mailway/usar-bulwark" \
+  "$(grep '^ANTES ' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
+comprobar 'la pantalla de acceso de Roundcube en /roundcube/, con «Usar Bulwark»' 'ACCESO 200 1 1' "$(grep '^ACCESO' <<<"$SALIDA")"
+comprobar 'las cookies de Roundcube, solo bajo /roundcube/' 'sí' \
   "$(sed -n 's/^GALLETAS //p' <<<"$SALIDA" | awk '{print ($1 >= 1 && $1 == $2) ? "sí" : $0}')"
-comprobar 'el formulario de acceso envía a /anterior/?_task=login' 'FORMULARIO /anterior/?_task=login' \
-  "$(grep '^FORMULARIO' <<<"$SALIDA" | sed 's#FORMULARIO \./#FORMULARIO /anterior/#')"
+comprobar 'el formulario de acceso envía a /roundcube/?_task=login' 'FORMULARIO /roundcube/?_task=login' \
+  "$(grep '^FORMULARIO' <<<"$SALIDA" | sed 's#FORMULARIO \./#FORMULARIO /roundcube/#')"
 RECURSOS=$(grep '^RECURSO ' <<<"$SALIDA")
-MALOS=$(awk '$2 != "200" || $3 !~ /^\/anterior\//' <<<"$RECURSOS" | tr '\n' ' ')
-comprobar 'todo lo que carga la pantalla de acceso de Roundcube está bajo /anterior/ y responde 200' 'sí' \
+MALOS=$(awk '$2 != "200" || $3 !~ /^\/roundcube\//' <<<"$RECURSOS" | tr '\n' ' ')
+comprobar 'todo lo que carga la pantalla de acceso de Roundcube está bajo /roundcube/ y responde 200' 'sí' \
   "$(if [ -n "$MALOS" ]; then echo "no: $MALOS"; elif [ "$(grep -c . <<<"$RECURSOS")" -lt 5 ]; then echo "solo: $RECURSOS"; else echo sí; fi)"
 grep '^EXTERNO ' <<<"$SALIDA" | sed 's/^EXTERNO /info - enlace externo en el acceso de Roundcube: /'
-comprobar 'el único enlace a /_mailway/ es el del aviso, para volver al nuevo' 'ENLACE /_mailway/nuevo-diseno' "$(grep '^ENLACE ' <<<"$SALIDA")"
-comprobar 'acceso con el buzón: Roundcube lleva al correo bajo /anterior/' 'sí' \
-  "$(grep '^ENTRA ' <<<"$SALIDA" | awk '{print ($2 == "302" && $3 ~ /^(https:\/\/webmail\.cliente\.test)?\/anterior\/\?_task=mail/) ? "sí" : $0}')"
-comprobar 'la bandeja de Roundcube, con el aviso' 'BANDEJA "task":"mail" 1 1' "$(grep '^BANDEJA' <<<"$SALIDA")"
+comprobar 'el único enlace a /_mailway/ es «Usar Bulwark»' 'ENLACE /_mailway/usar-bulwark' "$(grep '^ENLACE ' <<<"$SALIDA")"
+comprobar 'acceso con el buzón: Roundcube lleva al correo bajo /roundcube/' 'sí' \
+  "$(grep '^ENTRA ' <<<"$SALIDA" | awk '{print ($2 == "302" && $3 ~ /^(https:\/\/webmail\.cliente\.test)?\/roundcube\/\?_task=mail/) ? "sí" : $0}')"
+comprobar 'la bandeja de Roundcube, con «Usar Bulwark»' 'BANDEJA "task":"mail" 1 1' "$(grep '^BANDEJA' <<<"$SALIDA")"
 comprobar 'la lista de mensajes por AJAX trae el de la bandeja' 'LISTA 1' "$(grep '^LISTA' <<<"$SALIDA")"
 comprobar 'los POST de la aplicación no se limitan (50 seguidos)' 'REFRESCOS 200x50 ' "$(grep '^REFRESCOS' <<<"$SALIDA")"
 comprobar 'un adjunto de 20 MB se sube por la pasarela' 'ADJUNTO add2attachment_list' "$(grep '^ADJUNTO' <<<"$SALIDA")"
-comprobar 'salir cierra la sesión y vuelve al acceso bajo /anterior/' 'SALIR 1 /anterior/?_task=login 1 0' "$(grep '^SALIR' <<<"$SALIDA")"
+comprobar 'salir cierra la sesión y vuelve al acceso bajo /roundcube/' 'SALIR 1 /roundcube/?_task=login 1 0' "$(grep '^SALIR' <<<"$SALIDA")"
 comprobar 'el buzón de otro cliente, con la contraseña buena, no accede (mailway_acceso)' 'sí' \
-  "$(grep '^OTRO ' <<<"$SALIDA" | awk '{print ($2 == "302" && $3 ~ /\/anterior\/\?_task=login&_mwacceso=1/) ? "sí" : $0}')"
+  "$(grep '^OTRO ' <<<"$SALIDA" | awk '{print ($2 == "302" && $3 ~ /\/roundcube\/\?_task=login&_mwacceso=1/) ? "sí" : $0}')"
 comprobar 'y se queda sin sesión' 'OTRO-DESPUES 1 0' "$(grep '^OTRO-DESPUES' <<<"$SALIDA")"
 contiene 'Roundcube pregunta al panel por ese buzón en ese webmail' "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .llamadas)" \
   '{"ruta":"/api/webmail/acceso","host":"webmail.otro.test","usuario":"rita@cliente.test","repaso":false}'
@@ -1148,7 +1208,7 @@ comprobar 'y no deja sesión' 'ESQUIVA-DESPUES 1 0' "$(grep '^ESQUIVA-DESPUES' <
 
 # Límite: solo los envíos del formulario de acceso, por IP real.
 SALIDA=$(cliente mwb-calle "$C.101" <<'EOF'
-W=https://webmail.cliente.test/anterior
+W=https://webmail.cliente.test/roundcube
 for i in $(seq 1 60); do
   curl -sS -o /dev/null -w 'ACCESO %{http_code}\n' --cacert /ca.pem -d "_task=login&_action=login&_user=nadie$i@cliente.test&_pass=mala" "$W/?_task=login"
 done
@@ -1162,7 +1222,7 @@ comprobar 'el formulario de acceso de Roundcube se limita por IP (60 seguidos: a
   "$([ "$LIMITADOS" -ge 10 ] && [ "$LIMITADOS" -le 19 ] && echo sí || echo "no: $LIMITADOS con 429")"
 comprobar 'y desde esa misma IP, el resto de POST de Roundcube sigue sin límite' '' "$(grep '^OTRO 429' <<<"$SALIDA")"
 
-# El diseño anterior retirado (MAILWAY_DISENO_ANTERIOR=0): nadie se queda en él.
+# Roundcube retirado (MAILWAY_DISENO_ANTERIOR=0): nadie se queda en él.
 SALIDA=$(cliente mwb-calle "$C.102" <<'EOF'
 R=https://correo.retirado.test
 c() { curl -sS --cacert /ca.pem "$@"; }
@@ -1172,22 +1232,22 @@ resumen() { # resumen <etiqueta> <curl…>: estado, Location y Set-Cookie de mw_
   c -D /tmp/x.cab -o /dev/null "$@"
   echo "$etiqueta $(tr -d '\r' </tmp/x.cab | head -n1 | awk '{print $2}') $(tr -d '\r' </tmp/x.cab | sed -n 's/^location: //Ip') | $(tr -d '\r' </tmp/x.cab | sed -n 's/^set-cookie: \(mw_diseno=.*\)/\1/Ip')"
 }
-resumen ELEGIR $R/_mailway/diseno-anterior
-resumen ANTERIOR "$R/anterior/?_task=mail"
+resumen ELEGIR $R/_mailway/usar-roundcube
+resumen ROUNDCUBE "$R/roundcube/?_task=mail"
 resumen RAIZ-CON -H 'Cookie: mw_diseno=anterior' $R/
 resumen RAIZ-SIN $R/
-resumen NUEVO $R/_mailway/nuevo-diseno
+resumen BULWARK $R/_mailway/usar-bulwark
 c -o /tmp/p.html --compressed -H 'Sec-Fetch-Dest: document' -H 'Accept-Language: es' $R/es/login
 echo "PAGINA $(grep -o '<script src="/_mailway/bienvenida.js" data-diseno-anterior="[^"]*" defer></script>' /tmp/p.html)"
 EOF
 )
 CADUCADA='mw_diseno=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax'
-comprobar 'retirado: elegir el diseño anterior lleva a la raíz y caduca la cookie' "ELEGIR 302 / | $CADUCADA" "$(grep '^ELEGIR' <<<"$SALIDA")"
-comprobar 'retirado: /anterior/ lleva a la raíz y caduca la cookie' "ANTERIOR 302 / | $CADUCADA" "$(grep '^ANTERIOR' <<<"$SALIDA")"
+comprobar 'retirado: elegir Roundcube lleva a la raíz y caduca la cookie' "ELEGIR 302 / | $CADUCADA" "$(grep '^ELEGIR' <<<"$SALIDA")"
+comprobar 'retirado: /roundcube/ lleva a la raíz y caduca la cookie' "ROUNDCUBE 302 / | $CADUCADA" "$(grep '^ROUNDCUBE' <<<"$SALIDA")"
 comprobar 'retirado: la raíz con la cookie es Bulwark y la caduca' "RAIZ-CON 307 /es | $CADUCADA" "$(grep '^RAIZ-CON' <<<"$SALIDA")"
 comprobar 'retirado: la raíz sin la cookie no toca cookies' 'RAIZ-SIN 307 /es | ' "$(grep '^RAIZ-SIN' <<<"$SALIDA")"
-comprobar 'retirado: volver al nuevo sigue funcionando' "NUEVO 302 / | $CADUCADA" "$(grep '^NUEVO' <<<"$SALIDA")"
-comprobar 'retirado: el script de cada página lo sabe (sin enlaces al diseño anterior)' \
+comprobar 'retirado: volver a Bulwark sigue funcionando' "BULWARK 302 / | $CADUCADA" "$(grep '^BULWARK' <<<"$SALIDA")"
+comprobar 'retirado: el script de cada página lo sabe (sin enlaces a Roundcube)' \
   'PAGINA <script src="/_mailway/bienvenida.js" data-diseno-anterior="0" defer></script>' "$(grep '^PAGINA' <<<"$SALIDA")"
 
 # ------------------------------------------------- Bloqueo automático --
@@ -1321,7 +1381,7 @@ TODO=$(for c in mwb-pasarela mwb-pasarela-retirada mwb-bulwark mwb-stalwart mwb-
   docker exec mwb-roundcube sh -c 'cat /var/www/html/logs/* 2>/dev/null')
 no_contiene 'ningún registro contiene la contraseña del buzón' "$TODO" "$CLAVE_ANA"
 no_contiene 'ni la del buzón con el que se prueba el acceso por cliente' "$TODO" "$CLAVE_EVA"
-no_contiene 'ni la del buzón del diseño anterior (Roundcube)' "$TODO" "$CLAVE_RITA"
+no_contiene 'ni la del buzón con el que se prueba Roundcube' "$TODO" "$CLAVE_RITA"
 no_contiene 'ni el secreto del webmail que comparten la pasarela y el panel' "$TODO" "$TOKEN_WEBMAIL"
 no_contiene 'ningún registro contiene la contraseña de administración de Bulwark' "$TODO" "$CLAVE_ADMIN_BULWARK"
 
@@ -1334,17 +1394,18 @@ seccion 'Navegador (Playwright)'
 # reintentos de Bulwark bloquearían la IP del navegador (umbral de prueba).
 # MWB_PESTANA_SEGUNDOS (por defecto 20) es cuánto se mira, tras el cierre,
 # que no llegue ningún 401 más. Con MWB_CAPTURAS=<carpeta>, guarda ahí
-# capturas del diseño anterior (acceso y bandeja, escritorio y móvil).
+# capturas (Nubimio, Roundcube, el selector de cuentas, Configuración y el
+# aviso de las notificaciones).
 PLAYWRIGHT=${MWB_PLAYWRIGHT:-playwright}
 if (cd "$RAIZ" && node -e "require.resolve(process.argv[1])" "$PLAYWRIGHT") >/dev/null 2>&1; then
   # Los nombres de prueba nunca deben ir por un proxy de salida.
   PROPIOS=webmail.cliente.test,webmail.otro.test,mail.mwb.test,correo.retirado.test
   (cd "$RAIZ" && no_proxy="${no_proxy:-}${no_proxy:+,}$PROPIOS" NO_PROXY="${NO_PROXY:-}${NO_PROXY:+,}$PROPIOS" \
     MWB_PLAYWRIGHT="$PLAYWRIGHT" MWB_PUERTO_TRAEFIK="$PUERTO_TRAEFIK" MWB_PUERTO_MOTOR="$PUERTO_MOTOR" \
-    MWB_PUERTO_PANEL="$PUERTO_PANEL" \
+    MWB_PUERTO_PANEL="$PUERTO_PANEL" MWB_PUERTO_BULWARK="$PUERTO_BULWARK" \
     MWB_ADMIN_MOTOR="$CLAVE_MOTOR" MWB_BUZON=eva@cliente.test MWB_CLAVE="$CLAVE_EVA" MWB_CUENTA_ID="$CUENTA_EVA" \
     MWB_ASUNTO="$ASUNTO_EVA" MWB_PESTANA_SEGUNDOS="${MWB_PESTANA_SEGUNDOS:-0}" \
-    MWB_BUZON_ANTERIOR=rita@cliente.test MWB_CLAVE_ANTERIOR="$CLAVE_RITA" MWB_ASUNTO_ANTERIOR="$ASUNTO_RITA" \
+    MWB_BUZON_ROUNDCUBE=rita@cliente.test MWB_CLAVE_ROUNDCUBE="$CLAVE_RITA" MWB_ASUNTO_ROUNDCUBE="$ASUNTO_RITA" \
     MWB_CAPTURAS="${MWB_CAPTURAS:-}" \
     node "$AQUI/prueba-navegador.cjs") >"$TMP/navegador.log" 2>&1
   cat "$TMP/navegador.log"

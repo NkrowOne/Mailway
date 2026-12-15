@@ -563,54 +563,137 @@ test('pasarela: el español cuando el navegador no pide un idioma de Bulwark', (
   assert.match(conf, /proxy_set_header Accept-Language \$mw_idioma;/);
 });
 
-test('pasarela: el diseño anterior (Roundcube en /anterior/) con la cabecera fijada y el límite solo en el acceso', () => {
+test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite solo en el acceso', () => {
   const conf = leer('deploy/bulwark/nginx/nginx.conf');
   // Roundcube se resuelve en cada uso: la pasarela arranca y sirve Bulwark aunque no esté.
   assert.match(conf, /^env MAILWAY_DISENO_ANTERIOR;$/m);
   assert.match(conf, /upstream roundcube \{[^}]*server mailway-webmail:80 resolve;[^}]*\}/);
-  const anterior = /location \^~ \/anterior\/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
-  assert.ok(anterior, 'falta location ^~ /anterior/');
+  const roundcube = /location \^~ \/roundcube\/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
+  assert.ok(roundcube, 'falta location ^~ /roundcube/');
   // Quita el prefijo y la cabecera la pone siempre la pasarela, nunca el navegador.
-  assert.match(anterior, /proxy_pass http:\/\/roundcube\/;/);
-  assert.match(anterior, /proxy_set_header X-Mailway-Diseno anterior;/);
-  assert.match(anterior, /proxy_set_header Host \$http_host;/);
-  assert.match(anterior, /proxy_set_header X-Forwarded-For \$mw_ip_real;/);
+  assert.match(roundcube, /proxy_pass http:\/\/roundcube\/;/);
+  assert.match(roundcube, /proxy_set_header X-Mailway-Diseno anterior;/);
+  assert.match(roundcube, /proxy_set_header Host \$http_host;/);
+  assert.match(roundcube, /proxy_set_header X-Forwarded-For \$mw_ip_real;/);
   for (const cabecera of ['Forwarded', 'CF-Connecting-IP', 'True-Client-IP']) {
-    assert.match(anterior, new RegExp(`proxy_set_header ${cabecera} "";`), cabecera);
+    assert.match(roundcube, new RegExp(`proxy_set_header ${cabecera} "";`), cabecera);
   }
-  assert.doesNotMatch(anterior, /sub_filter/);
+  assert.doesNotMatch(roundcube, /sub_filter/);
   // Retirado (MAILWAY_DISENO_ANTERIOR=0): vuelve a la raíz y olvida la elección.
-  assert.match(anterior, /if \(\$mw_diseno_anterior = 0\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
+  assert.match(roundcube, /if \(\$mw_diseno_anterior = 0\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
   // El límite solo cuenta los POST a «?_task=login», con la misma condición
   // que el guarda de mailway_acceso (sin ella, Roundcube no intenta el acceso).
   assert.match(conf, /"~\^POST\\\|\(\?:\.\*&\)\?_task=login\(\?:&\|\$\)" 1;/);
   assert.ok(leer('deploy/roundcube/mailway_acceso/mailway_acceso.php').includes("'/(?:^|&)_task=login(?:&|$)/'"));
-  assert.match(anterior, /limit_req zone=mw_anterior_ip /);
-  assert.match(anterior, /limit_req zone=mw_anterior_instancia /);
+  assert.match(roundcube, /limit_req zone=mw_anterior_ip /);
+  assert.match(roundcube, /limit_req zone=mw_anterior_instancia /);
+  assert.match(conf, /location = \/roundcube \{\s*return 302 \/roundcube\/;\s*\}/);
   // La elección: un año, de todo el webmail, sin JavaScript ni otros sitios.
+  // El valor de la cookie es el de siempre: quien ya la tenía sigue en Roundcube.
   assert.ok(conf.includes('"mw_diseno=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax"'));
-  assert.match(conf, /location = \/_mailway\/diseno-anterior \{[^}]*return 302 \$mw_destino_diseno;\s*\}/);
-  assert.match(conf, /location = \/_mailway\/nuevo-diseno \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
-  assert.match(conf, /location = \/ \{\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/anterior\/;\s*\}/);
+  assert.match(conf, /map \$mw_diseno_anterior \$mw_destino_diseno \{\s*"0"\s+\/;\s*default \/roundcube\/;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/usar-roundcube \{[^}]*return 302 \$mw_destino_diseno;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/usar-bulwark \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
+  assert.match(conf, /location = \/ \{\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/roundcube\/;\s*\}/);
+  // Las direcciones de antes (marcadores, páginas abiertas) llevan a las de
+  // ahora, sin copiar nada de la petición en la redirección.
+  assert.match(conf, /location = \/anterior \{\s*return 302 \/roundcube\/;\s*\}/);
+  assert.match(conf, /location \^~ \/anterior\/ \{\s*return 302 \/roundcube\/;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/diseno-anterior \{\s*return 302 \/_mailway\/usar-roundcube;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/nuevo-diseno \{\s*return 302 \/_mailway\/usar-bulwark;\s*\}/);
   // Bulwark sabe si se ofrece por la etiqueta del script, en todas sus páginas.
   const etiquetas = conf.match(/<script src="\/_mailway\/bienvenida\.js" data-diseno-anterior="\$mw_diseno_anterior" defer><\/script>/g) ?? [];
   assert.equal(etiquetas.length, 2);
   assert.match(leer('deploy/bulwark/nginx/mailway.js'), /export default \{[^}]*disenoAnterior[^}]*\}/);
+  // Roundcube genera sus direcciones bajo /roundcube/ y enlaza con la ruta de la pasarela que vuelve a Bulwark.
+  const configRoundcube = leer('deploy/roundcube/mailway.php');
+  assert.ok(configRoundcube.includes("$config['request_path'] = '/roundcube/';"));
+  assert.ok(configRoundcube.includes("$config['session_path'] = '/roundcube/';"));
+  assert.ok(leer('deploy/roundcube/mailway_theme/mailway_theme.php').includes("'/_mailway/usar-bulwark'"));
   // Activo salvo con 0, en los dos compose.
   for (const compose of ['deploy/docker-compose.mail.yml', 'deploy/docker-compose.standalone.yml']) {
     assert.ok(leer(compose).includes('MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}'), compose);
   }
 });
 
-test('script de la pasarela: el diseño anterior y la guía sin promesas de copia', () => {
+test('script de la pasarela: Roundcube por su nombre y la guía sin promesas de copia', () => {
   const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
   assert.ok(script.includes("getAttribute('data-diseno-anterior') === '1'"));
-  assert.ok(script.includes("var DISENO_ANTERIOR_URL = '/_mailway/diseno-anterior';"));
-  assert.ok(script.includes("texto: 'Usar el diseño anterior'"));
-  assert.ok(script.includes("texto: 'Volver al diseño anterior'"));
-  assert.ok(script.includes('Tus contactos y grupos del correo anterior se importarán en «Contactos».'));
-  assert.ok(script.includes('Tus firmas del correo anterior se importarán en «Configuración».'));
+  assert.ok(script.includes("var USAR_ROUNDCUBE_URL = '/_mailway/usar-roundcube';"));
+  // El mismo enlace en la pantalla de acceso y en Configuración.
+  assert.equal(script.match(/texto: 'Usar Roundcube'/g)?.length, 2);
+  assert.ok(script.includes('Tus contactos y grupos de Roundcube se importarán en «Contactos».'));
+  assert.ok(script.includes('Tus firmas de Roundcube se importarán en «Configuración».'));
   assert.doesNotMatch(script, /se copian/);
+  // Bulwark y Roundcube son dos opciones: ninguno es el «nuevo» ni el «anterior».
+  const textos = [...script.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!);
+  const conNombreViejo = textos.filter((t) => /diseño (?:anterior|nuevo)|nuevo diseño|correo (?:web )?anterior|Volver al /i.test(t));
+  assert.deepEqual(conNombreViejo, []);
+});
+
+test('pasarela: una sesión, un buzón (sin el acceso para añadir otra cuenta ni la copia de la lista de cuentas)', () => {
+  const conf = leer('deploy/bulwark/nginx/nginx.conf');
+  // El acceso en modo «añadir otra cuenta»: la página, en cualquier idioma, con la consulta que lo pide.
+  assert.match(conf, /js_set \$mw_agregar_cuenta_consulta mailway\.agregarCuenta;/);
+  const mapa = /map \$uri \$mw_agregar_cuenta \{\s*default 0;\s*"~\*([^"]+)" \$mw_agregar_cuenta_consulta;\s*\}/.exec(conf);
+  assert.ok(mapa, 'falta el mapa de $mw_agregar_cuenta');
+  const pagina = new RegExp(mapa[1]!, 'i');
+  for (const ruta of ['/login', '/es/login', '/es/login/', '/zh-TW/login', '/ES/LOGIN']) assert.ok(pagina.test(ruta), ruta);
+  for (const ruta of ['/es/mail', '/es/loginx', '/api/login', '/es/x/login', '/']) assert.ok(!pagina.test(ruta), ruta);
+  // Va a la raíz sin la consulta, antes de servir la página (y sin caché).
+  const raiz = /\n {8}location \/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
+  assert.match(raiz, /^\s*(?:#[^\n]*\n\s*)*if \(\$mw_agregar_cuenta\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/;\s*\}/);
+  // La copia de la lista de cuentas en el servidor de Bulwark: 404 sin preguntarle.
+  const copia = /location ~\* (\^\/api\/account-archive\(\?:\/\|\$\)) \{\s*default_type application\/json;\s*return 404 '\{"error":"Not found"\}';\s*\}/.exec(conf);
+  assert.ok(copia, 'falta el bloqueo de /api/account-archive');
+  const rutaCopia = new RegExp(copia[1]!, 'i');
+  for (const ruta of ['/api/account-archive', '/API/Account-Archive', '/api/account-archive/x']) assert.ok(rutaCopia.test(ruta), ruta);
+  assert.ok(!rutaCopia.test('/api/account-archives'));
+
+  // La consulta se lee como Bulwark (URLSearchParams): nombre y valor decodificados.
+  const mailway = leer('deploy/bulwark/nginx/mailway.js');
+  assert.match(mailway, /export default \{[^}]*agregarCuenta[^}]*\}/);
+  const fuente = ['decodificarConsulta', 'agregarCuenta'].map((nombre) => {
+    const cuerpo = new RegExp(`function ${nombre}\\([\\s\\S]*?\\n\\}\\n`).exec(mailway)?.[0];
+    assert.ok(cuerpo, nombre);
+    return cuerpo;
+  }).join('\n');
+  const agregarCuenta = new Function(`${fuente}\nreturn agregarCuenta;`)() as (r: { variables: { args?: string } }) => string;
+  const pide = (args?: string) => agregarCuenta({ variables: { args } });
+  for (const args of ['mode=add-account', 'username=ana%40cliente.test&mode=add-account', 'mode=add-account&_rsc=1a2b',
+    'mode=add%2Daccount', 'mod%65=add-account', 'MODE=Add-Account', 'mode=+add-account+']) {
+    assert.equal(pide(args), '1', args);
+  }
+  for (const args of [undefined, '', 'mode=otro', 'modes=add-account', 'username=add-account', 'mode', 'mode=add-accounts',
+    'mobile_redirect_uri=bulwarkmobile%3A%2F%2Fauth%2Fcallback']) {
+    assert.equal(pide(args), '0', String(args));
+  }
+});
+
+test('script de la pasarela: una sesión, un buzón y el aviso de las notificaciones en una frase', () => {
+  const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
+  // Solo CSS con atributos estables de Bulwark (no sus textos), en una hoja adoptada.
+  for (const regla of [
+    '[data-testid="add-account"]{display:none!important}',
+    '[role="menu"] div:has(> [data-testid="add-account"]:only-child){display:none!important}',
+    'button.rounded-full.border-dashed:has(> svg.tabler-icon-plus){display:none!important}',
+    '[data-settings-section="browser"] button:has(> svg.tabler-icon-plus){display:none!important}',
+    '[data-settings-section="profile"] ~ [data-settings-section="backup"]{display:none!important}',
+  ]) {
+    assert.ok(script.includes(`'${regla}'`), regla);
+  }
+  assert.ok(script.includes('document.adoptedStyleSheets = document.adoptedStyleSheets.concat([hojaCuentas]);'));
+  // Sin hojas adoptadas, la <style> solo en un <head> que React ya ha recorrido.
+  assert.ok(script.includes("if (document.getElementById('mailway-cuentas') || !hidratado(document.head)) return;"));
+  // El aviso de Bulwark, en una frase: se cambia el texto exacto, nunca el HTML.
+  const largo = 'Recibe notificaciones del sistema para correo nuevo cuando este sitio está cerrado. Se entrega a través del relay push de ' +
+    'Bulwark; el relay nunca ve el contenido del correo.';
+  const corto = 'Recibe un aviso cuando llegue correo nuevo, aunque tengas el correo cerrado.';
+  assert.ok(script.includes(`'${largo}':\n      '${corto}',`));
+  assert.match(corto, /^[^.]+\.$/);
+  assert.doesNotMatch(corto, /se va a|\bsol[oa]\b/i);
+  assert.ok(script.includes('if (hidratado(nodo.parentElement)) nodo.nodeValue = TEXTOS_CORTOS[nodo.nodeValue];'));
+  assert.ok(script.includes(".observe(document.body, { childList: true, subtree: true, characterData: true });"));
 });
 
 test('script de la pasarela: la sesión se cierra como en Roundcube', () => {

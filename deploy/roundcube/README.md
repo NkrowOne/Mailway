@@ -72,6 +72,34 @@ Ficheros:
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
 - `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
   que se muestra una vez a cada buzón (solo se cargan cuando toca).
+- `nubimio.svg`: el logotipo de Nubimio (el mismo vector que la bienvenida de
+  Bulwark), en línea para que siga el color del texto.
+
+**Ofrecido por Nubimio.** Bajo el formulario de acceso, al pie de la columna
+de carpetas, en la presentación de la guía y en «Acerca de», un enlace
+discreto «Ofrecido por nubimio_» a https://www.nubimio.com (otra pestaña,
+`rel="noopener noreferrer"`). Sale también con marca blanca: es quien da el
+servicio, no la marca del cliente.
+
+**Guía del correo.** La primera vez que un buzón abre la bandeja, una
+presentación centrada («Te enseñamos a usar tu correo») y cinco pasos sobre la
+interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
+deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
+y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
+no sale del globo y los atajos de Roundcube no se disparan) y respeta
+«reducir movimiento». Al omitirla o terminarla se guarda `mailway_guia = 1`
+en las preferencias del buzón con la acción `plugin.mailway_guia` (solo POST,
+con sesión y con el token en la cabecera `X-Roundcube-Request`) y no vuelve a
+salir. «Ver la guía», en Configuración > Preferencias > Interfaz de usuario y
+en «Acerca de», la repite (`?_task=mail&_mwguia=1`) sin guardar nada. Nunca se
+carga en marcos, en la ventana aparte, al redactar ni fuera de la bandeja.
+Sale igual en el webmail general y dentro de Bulwark. Prueba:
+`pruebas/mailway_theme.php`:
+
+```sh
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_theme.php
+```
 
 El tema es Elastic, el que trae la imagen de Roundcube (no hay que mantener
 una copia). `mailway.php` lo fija para todos (`skin` en `dont_override`):

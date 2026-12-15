@@ -284,6 +284,12 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
   consulta** (el acceso con token y la vuelta de OAuth llevan secretos en
   ella), sin cabeceras.
 - `127.0.0.1:8081/salud`, solo dentro del contenedor, para el healthcheck.
+- La API de la copia de la lista de cuentas (`/api/account-archive` y lo que
+  cuelga de ella) responde 404, con cualquier método.
+- El acceso en modo «añadir otra cuenta» (`/login?mode=add-account`, con o
+  sin idioma y con cualquier codificación, también en las navegaciones del
+  cliente con `_rsc`) se redirige a `/` sin caché: con sesión vuelve a la
+  bandeja y sin ella muestra el acceso normal.
 
 Los rangos de Cloudflare se cambian en `cloudflare/rangos.txt` y se regeneran
 con `bash deploy/bulwark/cloudflare/generar.sh`; las pruebas fallan si
@@ -344,6 +350,15 @@ hay bienvenida: Bulwark nunca depende del panel.
   respuestas del motor y una huella de la cabecera `Authorization` que
   funcionó, nunca la credencial. Inserta sus bloques solo cuando React ya ha
   recorrido ese nodo.
+- **Una sesión, un buzón.** El script oculta con CSS (hojas adoptadas, sin
+  nodos nuevos) «Agregar cuenta» del selector, el «+» de la barra lateral,
+  «Añadir cuenta» de «Cuentas conectadas» y la «Copia de la lista de cuentas»
+  de los ajustes avanzados. Quien ya tenía otras cuentas puede cambiar entre
+  ellas, elegir la predeterminada y cerrar sesión de una o de todas, pero no
+  añadir más.
+- **Aviso de las notificaciones en una frase**: «Recibe un aviso cuando
+  llegue correo nuevo, aunque tengas el correo cerrado.» Se cambia el nodo de
+  texto exacto y solo cuando React ya lo ha hidratado.
 - **Español por defecto**: el `map` de `Accept-Language` de `nginx.conf`
   (sección «Valores de `bulwark.env`»).
 - Bulwark sigue sin modificar (AGPL): su CSP admite scripts del mismo origen
@@ -391,6 +406,11 @@ a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
 - Adjuntos: pasan a Roundcube según llegan (`proxy_request_buffering off`),
   sin ocupar el `/tmp` de la pasarela. Los 30 MB de la pasarela cubren los
   25 MB de Roundcube.
+- Las direcciones de antes redirigen a las nuevas con destinos fijos:
+  `/anterior` y `/anterior/…` a `/roundcube/`, `/_mailway/diseno-anterior` a
+  `/_mailway/usar-roundcube` y `/_mailway/nuevo-diseno` a
+  `/_mailway/usar-bulwark`. La cookie sigue valiendo `mw_diseno=anterior`,
+  así que se respeta lo que cada usuario eligió.
 - El script sabe si se ofrece por el atributo `data-diseno-anterior` de su
   etiqueta, que pone la pasarela: los enlaces salen con la página, sin otra
   petición.
@@ -442,7 +462,7 @@ interruptores explícitos:
 | `debugModeEnabled` | no | Herramientas de depuración para usuarios finales. |
 | `filesEnabled` | no (Ajustes) | Archivos del motor: ocupan la cuota del buzón. |
 | `calendarEnabled`, `calendarTasksEnabled`, `contactsEnabled` | sí (Ajustes) | Calendario y contactos del motor (JMAP/CalDAV/CardDAV). |
-| `accountArchiveEnabled`, `accountArchivePasswordsEnabled` | no | Copia de la lista de cuentas (y sus contraseñas) en el servidor de Bulwark. |
+| `accountArchiveEnabled`, `accountArchivePasswordsEnabled` | no | Copia de la lista de cuentas (y sus contraseñas) en el servidor de Bulwark; la pasarela también la cierra (404 en `/api/account-archive`). |
 | `smimeEnabled` | no | S/MIME y PGP son complementos desde Bulwark 1.7.6 (el interruptor ya no hace nada) y los complementos van apagados. Se firma y cifra desde los clientes de escritorio. |
 | resto | valor de Bulwark | Plantillas, etiquetas, temas incluidos… |
 | `defaultSidebarApps` | «Mi buzón» | Enlace al panel en la barra lateral, en otra pestaña. Es de toda la instancia (la política no es por nombre): el enlace de cada cliente es el del pie del acceso. |
@@ -687,7 +707,9 @@ cabecera `Forwarded`; los accesos por tokens, inicio de sesión único y
 vincular un móvil cerrados; la política con candado y «deshacer envío»
 (retener y cancelar en el motor); el idioma según el navegador; el cierre de
 sesión que borra las cookies de sesión y la de la bienvenida; límites y
-registros sin secretos. Un doble del panel
+registros sin secretos; una sección «Una sesión, un buzón» con curl
+(variantes de `mode=add-account` → 302 a `/`, negativas → 200 y la API de la
+copia → 404). Un doble del panel
 (`node` en la imagen de Bulwark) responde a `mailway.js`: cada webmail solo
 para su cliente (la contraseña buena de otro cliente se rechaza; sin el
 panel, se accede igual) y la bienvenida (cookie firmada, una sola vez). Con
@@ -700,7 +722,10 @@ español; fr y en, los suyos), el cierre por inactividad en dos pestañas con
 el reloj de Playwright (y ninguno con «Recordarme»), el cambio de contraseña
 con tres pestañas abiertas (aviso, como mucho dos 401 por navegador, sin
 restos ni cookies, la contraseña nueva entra), sin pestaña Seguridad, sin
-violaciones de la CSP ni peticiones a terceros). `MWB_PESTANA_SEGUNDOS` (20
+violaciones de la CSP ni peticiones a terceros; el aviso de las
+notificaciones, el selector y los ajustes con una y con dos cuentas (cambiar
+de cuenta, sin «Agregar cuenta»), el «+» de la barra oculto y la entrada
+directa en modo añadir que vuelve a la bandeja). `MWB_PESTANA_SEGUNDOS` (20
 por defecto) es cuánto se sigue mirando tras ese cierre.
 
 Roundcube dentro de Bulwark se ensaya con un Roundcube real en `/roundcube/`
