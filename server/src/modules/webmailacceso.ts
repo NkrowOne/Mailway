@@ -8,6 +8,7 @@ import { ajustesCorreoWeb, motorCorreoWebEnServicio } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
 import { logoServicioComoDataUrl } from './marcaservicio';
 import { getInstanceSettings } from './settings';
+import { anotarDisenoAnterior } from './traspasoroundcube';
 
 /*
  * Quién puede acceder a cada webmail, y la bienvenida del correo web nuevo.
@@ -25,7 +26,10 @@ import { getInstanceSettings } from './settings';
  *  - La pasarela de Bulwark (deploy/bulwark/nginx/mailway.js), en las rutas
  *    con las que Bulwark comprueba el acceso y guarda la sesión.
  * Los dos dejan pasar si el panel no responde: el webmail nunca depende del
- * panel para funcionar.
+ * panel para funcionar. Roundcube lo dice (`webmail: "roundcube"`): si el
+ * buzón es de un cliente con el correo web nuevo, ha entrado en el diseño
+ * anterior y lo que cree o cambie allí se copiará al nuevo
+ * (traspasoroundcube.ts). Anotarlo nunca cambia la respuesta.
  *
  * La bienvenida («Hemos cambiado tu bandeja de correo») la pinta un script de
  * la pasarela de Bulwark, una vez por buzón y solo a los que ya existían
@@ -50,6 +54,8 @@ const consultaSchema = z.object({
   user: z.string().trim().min(1).max(320),
   /** Bienvenida: verla otra vez a petición del titular (Configuración → «Guía de la bandeja»). */
   repaso: z.boolean().optional(),
+  /** Quién pregunta por el acceso: «roundcube» (mailway_acceso). Un valor desconocido no es un error. */
+  webmail: z.string().max(40).optional(),
 });
 
 /** Cliente dueño de un webmail propio, o null si el nombre no es de ningún cliente. */
@@ -204,9 +210,12 @@ export function registerWebmailAccesoRoutes(app: FastifyInstance): void {
    */
   app.post('/api/webmail/acceso', async (req, reply) => {
     exigirTokenWebmail(req.headers['x-mailway-token']);
-    const { host, user } = consultaSchema.parse(req.body ?? {});
+    const { host, user, webmail } = consultaSchema.parse(req.body ?? {});
     reply.header('Cache-Control', 'no-store');
-    return { permitido: accesoWebmailPermitido(host, user) };
+    const permitido = accesoWebmailPermitido(host, user);
+    // Solo anota (nunca lanza ni habla con el motor): el acceso no espera a nada.
+    if (permitido && webmail === 'roundcube') anotarDisenoAnterior(user);
+    return { permitido };
   });
 
   /*

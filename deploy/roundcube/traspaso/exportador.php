@@ -22,6 +22,12 @@
  *   no coinciden con ningún usuario y tampoco.
  * - Solo los datos que se van a copiar, normalizados y con topes: nada de
  *   preferencias, respuestas, direcciones recogidas ni contraseñas.
+ * - Con `desde` (segundos UTC), solo lo cambiado desde entonces: el panel
+ *   vuelve a mirar lo que el titular crea o cambia en Roundcube después de la
+ *   primera copia (el diseño anterior detrás de Bulwark). Lo decide la
+ *   columna `changed`, que Roundcube pone al crear, cambiar y borrar
+ *   contactos, grupos e identidades; un contacto añadido a un grupo solo deja
+ *   la fecha de su fila en contactgroupmembers, y uno quitado no deja nada.
  */
 class mailway_traspaso
 {
@@ -56,9 +62,10 @@ class mailway_traspaso
      * Petición validada, o null si no tiene la forma esperada. `usuarios` es
      * una lista de {usuario, desde, hasta}: segundos UTC, `hasta` null si el
      * usuario sigue siendo del buzón. Un usuario repetido invalida la petición
-     * (no se sabría qué periodo vale).
+     * (no se sabría qué periodo vale). `desde` (opcional, en las dos
+     * peticiones) limita la respuesta a lo cambiado desde ese momento.
      *
-     * @return array{que: string, usuarios: array<string, array{desde: int, hasta: int|null}>, fila: int, despuesDe: int, limite: int}|null
+     * @return array{que: string, usuarios: array<string, array{desde: int, hasta: int|null}>, fila: int, despuesDe: int, limite: int, desde: int|null}|null
      */
     public static function validarPeticion($datos): ?array
     {
@@ -87,7 +94,13 @@ class mailway_traspaso
             }
             $lista[$direccion] = ['desde' => $desde, 'hasta' => $hasta];
         }
-        $peticion = ['que' => $que, 'usuarios' => $lista, 'fila' => 0, 'despuesDe' => 0, 'limite' => 0];
+        $cambiosDesde = $datos['desde'] ?? null;
+        if ($cambiosDesde !== null && (!is_int($cambiosDesde) || $cambiosDesde < 0)) {
+            return null;
+        }
+        $peticion = [
+            'que' => $que, 'usuarios' => $lista, 'fila' => 0, 'despuesDe' => 0, 'limite' => 0, 'desde' => $cambiosDesde,
+        ];
         if ($que === 'contactos') {
             $fila = $datos['fila'] ?? null;
             $despuesDe = $datos['despuesDe'] ?? 0;
@@ -129,15 +142,24 @@ class mailway_traspaso
 
     /**
      * Filas de users del buzón (en el orden de los usuarios pedidos), sus
-     * identidades y sus grupos, y cuántos contactos tiene cada fila.
+     * identidades y sus grupos, y cuántos contactos tiene cada fila. `ahora`
+     * es la hora de la base (segundos UTC) antes de leer nada: el `desde` de
+     * la vez siguiente, con el mismo reloj que `changed`.
+     *
+     * Con `desde`, solo lo cambiado desde entonces: los contactos que cuenta
+     * cada fila, las identidades y los grupos (cambiados o con algún miembro
+     * añadido; con todos sus miembros). Cada fila lleva además en `previos`
+     * el id más alto de lo que no ha cambiado desde entonces (borrado o no):
+     * todo lo que tiene un id menor o igual ya existía.
      *
      * @param array<string, array{desde: int, hasta: int|null}> $usuarios
      */
-    public static function resumen(rcube_db $db, string $host, array $usuarios): array
+    public static function resumen(rcube_db $db, string $host, array $usuarios, ?int $desde = null): array
     {
+        $ahora = self::ahora($db);
         $filas = self::filas($db, $host, $usuarios);
         if (!$filas) {
-            return ['filas' => [], 'identidades' => [], 'grupos' => []];
+            return ['filas' => [], 'identidades' => [], 'grupos' => [], 'ahora' => $ahora];
         }
         $ids = array_column($filas, 'fila');
         $lista = $db->array2list($ids, 'integer');
@@ -146,27 +168,34 @@ class mailway_traspaso
         $resultado = self::consulta(
             $db,
             'SELECT `user_id`, COUNT(*) AS `total` FROM ' . $db->table_name('contacts', true)
-            . " WHERE `user_id` IN ({$lista}) AND `del` <> 1 GROUP BY `user_id`",
+            . " WHERE `user_id` IN ({$lista}) AND `del` <> 1" . self::cambiadoDesde($db, '`changed`', $desde)
+            . ' GROUP BY `user_id`',
         );
         while ($fila = $db->fetch_assoc($resultado)) {
             $cuentas[(int) $fila['user_id']] = (int) $fila['total'];
         }
+        $previos = $desde === null ? [] : self::previos($db, $lista, $desde);
         foreach ($filas as &$f) {
             $f['contactos'] = $cuentas[$f['fila']] ?? 0;
+            if ($desde !== null) {
+                $f['previos'] = $previos[$f['fila']] ?? ['contactos' => 0, 'grupos' => 0, 'identidades' => 0];
+            }
         }
         unset($f);
 
         return [
             'filas' => $filas,
-            'identidades' => self::identidades($db, $lista),
-            'grupos' => self::grupos($db, $lista),
+            'identidades' => self::identidades($db, $lista, $desde),
+            'grupos' => self::grupos($db, $lista, $desde),
+            'ahora' => $ahora,
         ];
     }
 
     /**
      * Una página de contactos de una fila del buzón, por orden de contact_id.
      * La fila tiene que ser una de las del buzón (los mismos usuarios y los
-     * mismos periodos): un número de fila suelto no da acceso a nada.
+     * mismos periodos): un número de fila suelto no da acceso a nada. Con
+     * `desde`, solo los cambiados desde entonces.
      *
      * @param array<string, array{desde: int, hasta: int|null}> $usuarios
      *
@@ -178,7 +207,8 @@ class mailway_traspaso
         array $usuarios,
         int $fila,
         int $despuesDe,
-        int $limite
+        int $limite,
+        ?int $desde = null
     ): ?array {
         $filas = self::filas($db, $host, $usuarios);
         if (!in_array($fila, array_column($filas, 'fila'), true)) {
@@ -188,7 +218,8 @@ class mailway_traspaso
         $resultado = $db->limitquery(
             'SELECT `contact_id`, `name`, `email`, `firstname`, `surname`, `vcard` FROM '
             . $db->table_name('contacts', true)
-            . ' WHERE `user_id` = ? AND `del` <> 1 AND `contact_id` > ? ORDER BY `contact_id`',
+            . ' WHERE `user_id` = ? AND `del` <> 1 AND `contact_id` > ?' . self::cambiadoDesde($db, '`changed`', $desde)
+            . ' ORDER BY `contact_id`',
             0,
             $limite + 1,
             $fila,
@@ -375,14 +406,17 @@ class mailway_traspaso
         return $salida;
     }
 
-    /** Identidades no borradas, con la predeterminada de cada fila primero (como rcube_user::list_identities). */
-    private static function identidades(rcube_db $db, string $lista): array
+    /**
+     * Identidades no borradas (con `desde`, las cambiadas desde entonces), con
+     * la predeterminada de cada fila primero (como rcube_user::list_identities).
+     */
+    private static function identidades(rcube_db $db, string $lista, ?int $desde): array
     {
         $responder = $db->quote_identifier('reply-to');
         $resultado = $db->limitquery(
             "SELECT `identity_id`, `user_id`, `standard`, `name`, `organization`, `email`, {$responder} AS `responder`,"
             . ' `bcc`, `signature`, `html_signature` FROM ' . $db->table_name('identities', true)
-            . " WHERE `user_id` IN ({$lista}) AND `del` <> 1"
+            . " WHERE `user_id` IN ({$lista}) AND `del` <> 1" . self::cambiadoDesde($db, '`changed`', $desde)
             . ' ORDER BY `user_id`, `standard` DESC, `name` ASC, `email` ASC, `identity_id` ASC',
             0,
             self::MAX_IDENTIDADES,
@@ -415,12 +449,22 @@ class mailway_traspaso
         return $salida;
     }
 
-    /** Grupos no borrados con sus miembros no borrados. */
-    private static function grupos(rcube_db $db, string $lista): array
+    /**
+     * Grupos no borrados con sus miembros no borrados. Con `desde`, los
+     * cambiados desde entonces (creados o renombrados) y los que tienen algún
+     * miembro añadido desde entonces, siempre con todos sus miembros.
+     */
+    private static function grupos(rcube_db $db, string $lista, ?int $desde): array
     {
+        $cambiados = '';
+        if ($desde !== null) {
+            $cambiados = ' AND (' . self::segundos($db, 'g.`changed`') . ' >= ' . $desde . ' OR EXISTS (SELECT 1 FROM '
+                . $db->table_name('contactgroupmembers', true) . ' m WHERE m.`contactgroup_id` = g.`contactgroup_id`'
+                . ' AND ' . self::segundos($db, 'm.`created`') . ' >= ' . $desde . '))';
+        }
         $resultado = $db->limitquery(
-            'SELECT `contactgroup_id`, `user_id`, `name` FROM ' . $db->table_name('contactgroups', true)
-            . " WHERE `user_id` IN ({$lista}) AND `del` <> 1 ORDER BY `user_id`, `contactgroup_id`",
+            'SELECT g.`contactgroup_id`, g.`user_id`, g.`name` FROM ' . $db->table_name('contactgroups', true) . ' g'
+            . " WHERE g.`user_id` IN ({$lista}) AND g.`del` <> 1{$cambiados} ORDER BY g.`user_id`, g.`contactgroup_id`",
             0,
             self::MAX_GRUPOS,
         );
@@ -457,6 +501,62 @@ class mailway_traspaso
         }
 
         return array_values($grupos);
+    }
+
+    /**
+     * Por fila, el id más alto de los contactos, grupos e identidades que no
+     * han cambiado desde `desde`, borrados o no: lo que tenga un id menor o
+     * igual ya existía entonces (los ids solo crecen).
+     *
+     * @return array<int, array{contactos: int, grupos: int, identidades: int}>
+     */
+    private static function previos(rcube_db $db, string $lista, int $desde): array
+    {
+        $salida = [];
+        foreach (['contacts' => ['contactos', 'contact_id'], 'contactgroups' => ['grupos', 'contactgroup_id'], 'identities' => ['identidades', 'identity_id']] as $tabla => [$clave, $columna]) {
+            $resultado = self::consulta(
+                $db,
+                "SELECT `user_id`, MAX(`{$columna}`) AS `maximo` FROM " . $db->table_name($tabla, true)
+                . " WHERE `user_id` IN ({$lista}) AND " . self::segundos($db, '`changed`') . " < {$desde} GROUP BY `user_id`",
+            );
+            while ($fila = $db->fetch_assoc($resultado)) {
+                $usuario = (int) $fila['user_id'];
+                $salida[$usuario] ??= ['contactos' => 0, 'grupos' => 0, 'identidades' => 0];
+                $salida[$usuario][$clave] = (int) $fila['maximo'];
+            }
+        }
+
+        return $salida;
+    }
+
+    /** Hora de la base en segundos UTC: el mismo reloj con el que Roundcube escribe `changed`. */
+    private static function ahora(rcube_db $db): int
+    {
+        $fila = $db->fetch_assoc(self::consulta($db, 'SELECT ' . self::segundos($db, $db->now()) . ' AS `ahora`'));
+
+        return (int) ($fila['ahora'] ?? time());
+    }
+
+    /**
+     * Una fecha de la base en segundos UTC, comparable con un número. En
+     * SQLite strftime() devuelve texto, y sin el CAST cualquier texto es mayor
+     * que cualquier número: el filtro no filtraría nada.
+     */
+    private static function segundos(rcube_db $db, string $expresion): string
+    {
+        $segundos = $db->unixtimestamp($expresion);
+
+        return $db->db_provider === 'sqlite' ? "CAST({$segundos} AS INTEGER)" : $segundos;
+    }
+
+    /**
+     * Condición «cambiado desde», o nada sin `desde`. El número va en la
+     * consulta (es un entero validado): como parámetro, Roundcube lo citaría
+     * como texto.
+     */
+    private static function cambiadoDesde(rcube_db $db, string $columna, ?int $desde): string
+    {
+        return $desde === null ? '' : ' AND ' . self::segundos($db, $columna) . ' >= ' . $desde;
     }
 
     /** @return mixed Resultado de la consulta; lanza si falla */

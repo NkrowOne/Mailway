@@ -25,7 +25,7 @@ import {
 } from '../src/modules/traspasodatos';
 import { activarMantenimiento, desactivarMantenimiento } from '../src/modules/mantenimiento';
 import { adminContext, createClient, createDomain, createMailbox, type TestContext } from './helpers';
-import { arrancarExportadorFalso, type ExportadorFalso } from './exportador-falso';
+import { arrancarExportadorFalso, type ExportadorFalso, type FilaFalsa } from './exportador-falso';
 
 const TOKEN = 'token-del-webmail-para-el-traspaso';
 const PNG = Buffer.from(
@@ -370,7 +370,8 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
 
     // Y repetir la copia entera (la marca perdida) no duplica nada.
     db.prepare(
-      `UPDATE roundcube_traspasos SET estado = 'pendiente', contactos_at = NULL, identidades_at = NULL WHERE mailbox_id = ?`,
+      `UPDATE roundcube_traspasos SET estado = 'pendiente', contactos_at = NULL, identidades_at = NULL, siguiente_intento = 0
+       WHERE mailbox_id = ?`,
     ).run(ana.mailboxId);
     reanudarTraspasosRoundcube();
     await esperarTraspasosRoundcube();
@@ -602,5 +603,319 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
 
   test('programarlo nunca lanza, ni con un cliente que no existe', () => {
     assert.doesNotThrow(() => programarTraspasoRoundcube('no-existe'));
+  });
+
+  /* ------------------- Copia de lo cambiado después en Roundcube ------------------- */
+
+  /** Lo que pregunta Roundcube (mailway_acceso) cuando el titular accede; la pasarela de Bulwark no manda `webmail`. */
+  function acceder(user: string, extra: Record<string, unknown> = { webmail: 'roundcube' }, host = 'webmail.general.test') {
+    return ctx.app.inject({
+      method: 'POST',
+      url: '/api/webmail/acceso',
+      headers: { 'x-mailway-token': TOKEN },
+      payload: { host, user, ...extra },
+    });
+  }
+
+  function anteriorAt(mailboxId: string): number | null {
+    const fila = db.prepare('SELECT anterior_at FROM roundcube_traspasos WHERE mailbox_id = ?').get(mailboxId) as
+      | { anterior_at: number | null }
+      | undefined;
+    return fila?.anterior_at ?? null;
+  }
+
+  /** Le toca mirar lo cambiado ya (sin esperar la hora) y el trabajador termina. */
+  async function mirarCambios(mailboxId: string): Promise<void> {
+    db.prepare('UPDATE roundcube_traspasos SET siguiente_intento = 0 WHERE mailbox_id = ?').run(mailboxId);
+    reanudarTraspasosRoundcube();
+    await esperarTraspasosRoundcube();
+  }
+
+  function actividadDe(clientId: string): Record<string, unknown>[] {
+    return (
+      db
+        .prepare(`SELECT detail FROM audit_log WHERE action = 'mailbox.roundcube_copied' AND client_id = ? ORDER BY rowid`)
+        .all(clientId) as { detail: string }[]
+    ).map((f) => JSON.parse(f.detail));
+  }
+
+  /** Copia hecha, el titular accede al diseño anterior y Roundcube queda como lo deja la prueba. */
+  async function copiadoYEnElAnterior(local = 'ana') {
+    const ana = await clienteConBuzon(local);
+    const datos: FilaFalsa = datosDeAna(ana.email);
+    exportador.filas.push(datos);
+    aBulwark(ana.clientId);
+    await traspasar(ana.clientId);
+    assert.equal(filaTraspaso(ana.mailboxId)!.estado, 'hecho');
+    const res = await acceder(ana.email);
+    assert.equal(res.json().permitido, true);
+    exportador.peticiones = [];
+    return { ...ana, datos, cuenta: destinoMemoriaTraspaso.de(ana.email)!, uid: (id: number) => uidTraspaso(ana.mailboxId, 10, 'contacto', id) };
+  }
+
+  test('acceder a Roundcube con el correo web nuevo anota el buzón; nada más lo anota', async () => {
+    const ana = await clienteConBuzon();
+    aBulwark(ana.clientId);
+    // La pasarela de Bulwark (sin `webmail`) y un valor desconocido: no.
+    assert.equal((await acceder(ana.email, {})).json().permitido, true);
+    assert.equal((await acceder(ana.email, { webmail: 'otro' })).statusCode, 200);
+    assert.equal(filaTraspaso(ana.mailboxId), undefined);
+    // Un webmail de otro cliente no le deja entrar: tampoco se anota.
+    const otro = await clienteConBuzon('otro');
+    db.prepare(
+      `INSERT INTO client_domains (id, client_id, hostname, kind, status, activated_at, created_at)
+       VALUES ('wld_traspaso_otro', ?, ?, 'webmail', 'active', ?, ?)`,
+    ).run(otro.clientId, `webmail.${otro.dominio}`, Date.now(), Date.now());
+    assert.equal((await acceder(ana.email, { webmail: 'roundcube' }, `webmail.${otro.dominio}`)).json().permitido, false);
+    assert.equal(filaTraspaso(ana.mailboxId), undefined);
+    // Un cliente con Roundcube: su webmail es Roundcube, no hay nada que llevar al nuevo.
+    assert.equal((await acceder(otro.email, { webmail: 'roundcube' }, `webmail.${otro.dominio}`)).json().permitido, true);
+    assert.equal(filaTraspaso(otro.mailboxId), undefined);
+
+    const antes = Date.now();
+    assert.equal((await acceder(ana.email.toUpperCase())).json().permitido, true);
+    const fila = filaTraspaso(ana.mailboxId)!;
+    // Sin primera copia: nace sin datos, y su primera vuelta lo mira todo.
+    assert.equal(fila.estado, 'sin_datos');
+    assert.ok(anteriorAt(ana.mailboxId)! >= antes);
+    // Solo anota: ni el exportador ni el motor.
+    assert.equal(exportador.peticiones.length, 0);
+    assert.equal(destinoMemoriaTraspaso.de(ana.email), null);
+  });
+
+  test('si no se puede anotar, el acceso sigue igual', async () => {
+    const ana = await clienteConBuzon();
+    aBulwark(ana.clientId);
+    const consola = console.error;
+    console.error = () => {};
+    db.exec('ALTER TABLE roundcube_traspasos RENAME TO roundcube_traspasos_aparte');
+    try {
+      const res = await acceder(ana.email);
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json().permitido, true);
+    } finally {
+      db.exec('ALTER TABLE roundcube_traspasos_aparte RENAME TO roundcube_traspasos');
+      console.error = consola;
+    }
+    assert.equal(filaTraspaso(ana.mailboxId), undefined);
+  });
+
+  test('un buzón sin primera copia que entra en Roundcube lleva al motor todo lo suyo', async () => {
+    const ana = await clienteConBuzon();
+    exportador.filas.push(datosDeAna(ana.email));
+    aBulwark(ana.clientId);
+    await acceder(ana.email);
+    reanudarTraspasosRoundcube();
+    await esperarTraspasosRoundcube();
+    const fila = filaTraspaso(ana.mailboxId)!;
+    assert.equal(fila.estado, 'hecho', fila.ultimo_error ?? '');
+    assert.deepEqual([fila.contactos, fila.grupos, fila.identidades], [3, 1, 1]);
+    assert.equal(destinoMemoriaTraspaso.de(ana.email)!.tarjetas.length, 4);
+    // Todo: sin `desde`.
+    assert.equal(exportador.peticiones[0]!.desde, undefined);
+    assert.ok(fila.siguiente_intento > Date.now());
+  });
+
+  test('copia lo creado y lo cambiado en Roundcube después, sin pisar el correo web nuevo ni resucitar lo borrado', async () => {
+    const ana = await copiadoYEnElAnterior();
+    const desde = (db.prepare('SELECT roundcube_desde FROM roundcube_traspasos WHERE mailbox_id = ?').get(ana.mailboxId) as {
+      roundcube_desde: number;
+    }).roundcube_desde;
+    assert.ok(desde > 0);
+
+    // Como mucho una vez por hora: recién copiado, aún no toca.
+    reanudarTraspasosRoundcube();
+    await esperarTraspasosRoundcube();
+    assert.equal(exportador.peticiones.length, 0);
+
+    // En el correo web nuevo, el titular borra a Luisa y cambia el duplicado.
+    const titular = destinoMemoriaTraspaso.comoTitular(ana.email);
+    titular.borrarTarjeta(ana.uid(2));
+    titular.cambiarTarjeta(ana.uid(3), { name: { full: 'Luisa (copia)' } });
+    // En Roundcube: uno nuevo, Pepe cambia de teléfono, Luisa y el duplicado también cambian, y el grupo suma al nuevo.
+    const ahora = segundos();
+    const [pepe, luisa, duplicado] = ana.datos.contactos;
+    Object.assign(pepe!, { telefonos: [{ tipo: 'mobile', valor: '611 111 111' }], cambio: ahora });
+    Object.assign(luisa!, { notas: 'Cambiada en Roundcube', cambio: ahora });
+    Object.assign(duplicado!, { nombre: 'Duplicado de Luisa 2', cambio: ahora });
+    ana.datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: ahora });
+    Object.assign(ana.datos.grupos![0]!, { miembros: [1, 2, 4], cambio: ahora });
+
+    await mirarCambios(ana.mailboxId);
+    const fila = filaTraspaso(ana.mailboxId)!;
+    assert.equal(fila.ultimo_error, null);
+    assert.equal(fila.estado, 'hecho');
+    assert.equal(fila.contactos, 4);
+    assert.ok(fila.siguiente_intento > Date.now() + 50 * 60_000);
+    // Solo lo cambiado desde la copia.
+    assert.ok(exportador.peticiones.every((p) => p.desde === desde), JSON.stringify(exportador.peticiones));
+
+    const tarjeta = (uid: string) => ana.cuenta.tarjetas.find((t) => t.uid === uid);
+    assert.ok(tarjeta(ana.uid(4)), 'el nuevo, con su UID fijo');
+    assert.match(JSON.stringify(tarjeta(ana.uid(1))!.phones), /611 111 111/);
+    assert.ok(tarjeta(ana.uid(1))!.media, 'la foto sigue');
+    assert.equal(tarjeta(ana.uid(2)), undefined, 'borrado en el correo web nuevo: no vuelve');
+    assert.equal(tarjeta(ana.uid(3))!.name.full, 'Luisa (copia)', 'cambiado en el correo web nuevo: manda el nuevo');
+    const grupo = ana.cuenta.tarjetas.find((t) => t.kind === 'group')!;
+    assert.ok(grupo.members[ana.uid(4)] && grupo.members[ana.uid(1)]);
+    assert.equal(ana.cuenta.tarjetas.length, 4);
+
+    const actividad = actividadDe(ana.clientId);
+    assert.equal(actividad.length, 2);
+    assert.deepEqual(actividad[1], {
+      email: ana.email,
+      cambiosRoundcube: true,
+      contactos: 1,
+      contactosActualizados: 1,
+      gruposActualizados: 1,
+    });
+
+    // Sin nada nuevo: desde el momento de esa copia (lo de ese mismo segundo
+    // vuelve a venir, y no cambia nada), sin escribir ni dejar actividad.
+    exportador.peticiones = [];
+    const estado = ana.cuenta.estados.tarjetas;
+    await mirarCambios(ana.mailboxId);
+    assert.equal(exportador.peticiones[0]!.que, 'resumen');
+    assert.ok(exportador.peticiones[0]!.desde! >= ahora);
+    assert.equal(ana.cuenta.estados.tarjetas, estado);
+    assert.equal(actividadDe(ana.clientId).length, 2);
+  });
+
+  test('lo borrado en el correo web nuevo y sin cambios en Roundcube no se vuelve a crear, ni mirándolo todo', async () => {
+    const ana = await copiadoYEnElAnterior();
+    destinoMemoriaTraspaso.comoTitular(ana.email).borrarTarjeta(ana.uid(1));
+    await mirarCambios(ana.mailboxId);
+    // Nada cambiado en Roundcube: ni páginas de contactos ni el motor.
+    assert.deepEqual(exportador.peticiones.map((p) => p.que), ['resumen']);
+    // Aunque se pierda el momento de la última copia y venga todo.
+    db.prepare('UPDATE roundcube_traspasos SET roundcube_desde = NULL WHERE mailbox_id = ?').run(ana.mailboxId);
+    exportador.peticiones = [];
+    await mirarCambios(ana.mailboxId);
+    assert.ok(exportador.peticiones.some((p) => p.que === 'contactos' && p.desde === undefined));
+    assert.equal(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(1)), undefined);
+    assert.equal(ana.cuenta.tarjetas.length, 3);
+    assert.equal(ana.cuenta.identidades.length, 1);
+    assert.equal(actividadDe(ana.clientId).length, 1);
+  });
+
+  test('las identidades: la firma cambiada en Roundcube se sustituye sin duplicar; la que el titular cambió, no', async () => {
+    const ana = await copiadoYEnElAnterior();
+    const identidad = ana.datos.identidades![0]!;
+    Object.assign(identidad, { firma: '<p>Ana García · Ventas</p>', cambio: segundos() });
+    await mirarCambios(ana.mailboxId);
+    assert.equal(ana.cuenta.identidades.length, 1);
+    assert.equal(ana.cuenta.identidades[0]!.htmlSignature, '<p>Ana García · Ventas</p>');
+    assert.equal(ana.cuenta.identidades[0]!.name, 'Ana García');
+    assert.equal(actividadDe(ana.clientId).at(-1)!.identidadesActualizadas, 1);
+
+    // El titular la cambia en el correo web nuevo: desde entonces manda ese cambio.
+    destinoMemoriaTraspaso.comoTitular(ana.email).cambiarIdentidad(ana.cuenta.identidades[0]!.id, { name: 'Ana (móvil)' });
+    Object.assign(identidad, { firma: '<p>Otra firma</p>', cambio: segundos() });
+    await mirarCambios(ana.mailboxId);
+    assert.equal(ana.cuenta.identidades.length, 1);
+    assert.equal(ana.cuenta.identidades[0]!.name, 'Ana (móvil)');
+    assert.equal(ana.cuenta.identidades[0]!.htmlSignature, '<p>Ana García · Ventas</p>');
+  });
+
+  test('si el motor ya no sabe qué cambió, lo que ya estaba no se sustituye; lo nuevo sí se crea', async () => {
+    const ana = await copiadoYEnElAnterior();
+    destinoMemoriaTraspaso.comoTitular(ana.email).olvidarCambios();
+    const ahora = segundos();
+    Object.assign(ana.datos.contactos[0]!, { telefonos: [{ tipo: 'mobile', valor: '622 222 222' }], cambio: ahora });
+    ana.datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: ahora });
+    await mirarCambios(ana.mailboxId);
+    assert.doesNotMatch(JSON.stringify(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(1))!.phones), /622 222 222/);
+    assert.ok(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(4)));
+
+    // Lo creado en esa vuelta sí sigue a Roundcube después.
+    Object.assign(ana.datos.contactos[3]!, { nombre: 'Marta Nueva Ruiz', cambio: segundos() });
+    await mirarCambios(ana.mailboxId);
+    assert.equal(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(4))!.name.full, 'Marta Nueva Ruiz');
+  });
+
+  test('si el titular cambia sus contactos mientras se copian, no se escribe encima: espera y no pisa su cambio', async () => {
+    const ana = await copiadoYEnElAnterior();
+    const ahora = segundos();
+    Object.assign(ana.datos.contactos[0]!, { telefonos: [{ tipo: 'mobile', valor: '633 333 333' }], cambio: ahora });
+    ana.datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: ahora });
+    let una = true;
+    destinoMemoriaTraspaso.fallo = (op) => {
+      if (op === 'crearTarjetas' && una) {
+        una = false;
+        destinoMemoriaTraspaso.comoTitular(ana.email).cambiarTarjeta(ana.uid(1), { notes: { n1: { note: 'Del titular' } } });
+      }
+      return null;
+    };
+    await mirarCambios(ana.mailboxId);
+    let fila = filaTraspaso(ana.mailboxId)!;
+    assert.match(fila.ultimo_error ?? '', /han cambiado/);
+    assert.ok(fila.siguiente_intento > Date.now() && fila.siguiente_intento < Date.now() + 10 * 60_000);
+    assert.equal(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(4)), undefined);
+
+    await mirarCambios(ana.mailboxId);
+    fila = filaTraspaso(ana.mailboxId)!;
+    assert.equal(fila.ultimo_error, null);
+    const pepe = ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(1))!;
+    assert.equal(pepe.notes.n1.note, 'Del titular');
+    assert.doesNotMatch(JSON.stringify(pepe.phones), /633 333 333/);
+    assert.ok(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(4)));
+  });
+
+  test('una copia de una versión anterior: no resucita lo borrado ni pisa lo copiado, y sigue lo creado después', async () => {
+    const ana = await copiadoYEnElAnterior();
+    // Así queda la fila de una copia hecha antes de esta versión.
+    const copia = Date.now() - 120_000;
+    db.prepare(
+      `UPDATE roundcube_traspasos SET seguimiento = NULL, roundcube_desde = NULL, contactos_at = ?, identidades_at = ?
+       WHERE mailbox_id = ?`,
+    ).run(copia, copia + 1000, ana.mailboxId);
+    destinoMemoriaTraspaso.comoTitular(ana.email).borrarTarjeta(ana.uid(2));
+    const ahora = segundos();
+    Object.assign(ana.datos.contactos[0]!, { telefonos: [{ tipo: 'mobile', valor: '644 444 444' }], cambio: ahora });
+    ana.datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: ahora });
+    await mirarCambios(ana.mailboxId);
+    assert.equal(filaTraspaso(ana.mailboxId)!.ultimo_error, null);
+    assert.equal(exportador.peticiones[0]!.desde, Math.floor(copia / 1000));
+    assert.doesNotMatch(JSON.stringify(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(1))!.phones), /644 444 444/);
+    assert.equal(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(2)), undefined);
+    assert.ok(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(4)));
+
+    Object.assign(ana.datos.contactos[3]!, { nombre: 'Marta Nueva Ruiz', cambio: segundos() });
+    await mirarCambios(ana.mailboxId);
+    assert.equal(ana.cuenta.tarjetas.find((t) => t.uid === ana.uid(4))!.name.full, 'Marta Nueva Ruiz');
+  });
+
+  test('no se mira con el cliente en Roundcube ni pasados 30 días del último acceso', async () => {
+    const ana = await copiadoYEnElAnterior();
+    ana.datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: segundos() });
+    db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE id = ?`).run(ana.clientId);
+    await mirarCambios(ana.mailboxId);
+    assert.equal(exportador.peticiones.length, 0);
+    assert.ok(filaTraspaso(ana.mailboxId)!.siguiente_intento > Date.now());
+
+    aBulwark(ana.clientId);
+    db.prepare('UPDATE roundcube_traspasos SET anterior_at = ? WHERE mailbox_id = ?').run(Date.now() - 31 * 86_400_000, ana.mailboxId);
+    await mirarCambios(ana.mailboxId);
+    assert.equal(exportador.peticiones.length, 0);
+    assert.equal(ana.cuenta.tarjetas.length, 4);
+  });
+
+  test('al volver de Roundcube, se copia lo cambiado allí mientras tanto', async () => {
+    const ana = await clienteConBuzon();
+    const datos: FilaFalsa = datosDeAna(ana.email);
+    exportador.filas.push(datos);
+    aBulwark(ana.clientId);
+    await traspasar(ana.clientId);
+    // Vuelve a Roundcube y, mientras, el titular crea un contacto allí.
+    db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE id = ?`).run(ana.clientId);
+    datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: segundos() });
+    // Y vuelve al correo web nuevo (como pasarABulwark: bulwark_desde es ahora).
+    db.prepare(`UPDATE clients SET webmail_motor = 'bulwark', bulwark_desde = ? WHERE id = ?`).run(Date.now() + 1, ana.clientId);
+    exportador.peticiones = [];
+    programarTraspasoRoundcube(ana.clientId);
+    await esperarTraspasosRoundcube();
+    assert.ok(anteriorAt(ana.mailboxId));
+    await mirarCambios(ana.mailboxId);
+    assert.ok(destinoMemoriaTraspaso.de(ana.email)!.tarjetas.find((t) => t.uid === uidTraspaso(ana.mailboxId, 10, 'contacto', 4)));
   });
 });

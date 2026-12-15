@@ -102,7 +102,7 @@ try {
     }
     $host = mailway_traspaso::hostDeAlmacen($rcube->config->get('imap_host', 'localhost:143'));
     if ($peticion['que'] === 'resumen') {
-        mailway_traspaso_responder(200, mailway_traspaso::resumen($db, $host, $peticion['usuarios']));
+        mailway_traspaso_responder(200, mailway_traspaso::resumen($db, $host, $peticion['usuarios'], $peticion['desde']));
     }
     $pagina = mailway_traspaso::contactos(
         $db,
@@ -111,6 +111,7 @@ try {
         $peticion['fila'],
         $peticion['despuesDe'],
         $peticion['limite'],
+        $peticion['desde'],
     );
     if ($pagina === null) {
         mailway_traspaso_responder(404, ['error' => 'fila_no_encontrada']);

@@ -73,6 +73,8 @@ export const identidadExportadaSchema = z.object({
 });
 export type IdentidadExportada = z.infer<typeof identidadExportadaSchema>;
 
+const idsSchema = z.number().int().nonnegative();
+
 export const resumenExportadoSchema = z.object({
   filas: z
     .array(
@@ -81,6 +83,8 @@ export const resumenExportadoSchema = z.object({
         usuario: z.string().max(320),
         creado: z.number().int().nonnegative(),
         contactos: z.number().int().nonnegative(),
+        /** Con `desde`: el id más alto de lo que no ha cambiado desde entonces (ya existía). */
+        previos: z.object({ contactos: idsSchema, grupos: idsSchema, identidades: idsSchema }).optional(),
       }),
     )
     .max(10),
@@ -95,6 +99,12 @@ export const resumenExportadoSchema = z.object({
       }),
     )
     .max(500),
+  /**
+   * Hora de la base de Roundcube (segundos UTC) antes de leer: el `desde` de
+   * la vez siguiente, con el mismo reloj que su columna `changed`. Un
+   * exportador anterior no la manda.
+   */
+  ahora: z.number().int().nonnegative().optional(),
 });
 export type ResumenExportado = z.infer<typeof resumenExportadoSchema>;
 
@@ -733,6 +743,8 @@ export interface IdentidadNueva {
   textSignature: string;
   htmlSignature: string;
   recortada: boolean;
+  /** Identidades de Roundcube que representa («fila:id»): dos iguales van juntas. */
+  origenes: string[];
 }
 
 /** Identidad que ya tiene el buzón en el motor. */
@@ -794,8 +806,11 @@ export function identidadesParaMotor(
       textSignature: firmas.textSignature,
       htmlSignature: firmas.htmlSignature,
       recortada: firmas.recortada,
+      origenes: [`${i.fila}:${i.id}`],
     };
-    if (!identidades.some((x) => mismaIdentidad(x, nueva))) identidades.push(nueva);
+    const igual = identidades.find((x) => mismaIdentidad(x, nueva));
+    if (igual) igual.origenes.push(...nueva.origenes);
+    else identidades.push(nueva);
   });
   return { identidades, omitidas };
 }
@@ -840,8 +855,8 @@ function sinTocar(e: IdentidadMotor): boolean {
 
 export interface CambiosIdentidad {
   name?: string;
-  replyTo?: DireccionJmap[];
-  bcc?: DireccionJmap[];
+  replyTo?: DireccionJmap[] | null;
+  bcc?: DireccionJmap[] | null;
   textSignature?: string;
   htmlSignature?: string;
 }
@@ -851,6 +866,8 @@ export interface PlanIdentidades {
   actualizar: { id: string; cambios: CambiosIdentidad }[];
   /** Las que el motor ya tenía (o no traían nada nuevo). */
   iguales: number;
+  /** La identidad del motor que representa a cada una que ya tenía o se completa (no las que se crean). */
+  asignadas: { nueva: IdentidadNueva; id: string }[];
 }
 
 /**
@@ -866,12 +883,13 @@ export interface PlanIdentidades {
 export function planIdentidades(existentes: IdentidadMotor[], nuevas: IdentidadNueva[]): PlanIdentidades {
   const estado = existentes.map((e) => ({ ...e }));
   const usadas = new Set<string>();
-  const plan: PlanIdentidades = { crear: [], actualizar: [], iguales: 0 };
+  const plan: PlanIdentidades = { crear: [], actualizar: [], iguales: 0, asignadas: [] };
   for (const n of nuevas) {
     const igual = estado.find((e) => !usadas.has(e.id) && cubierta(e, n)) ?? estado.find((e) => cubierta(e, n));
     if (igual) {
       usadas.add(igual.id);
       plan.iguales += 1;
+      plan.asignadas.push({ nueva: n, id: igual.id });
       continue;
     }
     const libre = estado.find((e) => !usadas.has(e.id) && e.email.toLowerCase() === n.email && sinTocar(e));
@@ -885,9 +903,150 @@ export function planIdentidades(existentes: IdentidadMotor[], nuevas: IdentidadN
       Object.assign(libre, cambios);
       usadas.add(libre.id);
       plan.actualizar.push({ id: libre.id, cambios });
+      plan.asignadas.push({ nueva: n, id: libre.id });
       continue;
     }
     plan.crear.push(n);
   }
   return plan;
+}
+
+/**
+ * Lo que hay que cambiar en una identidad del motor para que diga lo mismo
+ * que la de Roundcube (que se cambió después de copiarla), o null si ya lo
+ * dice. Las firmas, «responder a» y CCO se sustituyen también cuando en
+ * Roundcube han quedado vacíos: la identidad es la que se copió y nadie la ha
+ * tocado en el correo web nuevo. El nombre vacío no: al copiarla tampoco se
+ * quitó el que ya tenía la identidad del motor.
+ */
+export function cambiosDeIdentidad(e: IdentidadMotor, n: IdentidadNueva): CambiosIdentidad | null {
+  const cambios: CambiosIdentidad = {};
+  if (n.name && e.name !== n.name) cambios.name = n.name;
+  if (e.textSignature !== n.textSignature) cambios.textSignature = n.textSignature;
+  if (e.htmlSignature !== n.htmlSignature) cambios.htmlSignature = n.htmlSignature;
+  if (direccionesDistintas(e.replyTo, n.replyTo)) cambios.replyTo = n.replyTo;
+  if (direccionesDistintas(e.bcc, n.bcc)) cambios.bcc = n.bcc;
+  return Object.keys(cambios).length ? cambios : null;
+}
+
+/** Listas de direcciones distintas (direcciones o nombres), sin importar el orden. */
+function direccionesDistintas(a: DireccionJmap[] | null, b: DireccionJmap[] | null): boolean {
+  const texto = (l: DireccionJmap[] | null) =>
+    (l ?? []).map((d) => `${d.email.toLowerCase()}\u0000${d.name ?? ''}`).sort().join('\u0001');
+  return texto(a) !== texto(b);
+}
+
+/* ------------------------- Copia de lo cambiado después ------------------------- */
+
+/**
+ * Propiedades de una tarjeta de contacto que escribe el traspaso: las que se
+ * comparan y se sustituyen al copiar un contacto que cambió en Roundcube.
+ * `uid`, `kind` y `addressBookIds` no se tocan.
+ */
+const PROPIEDADES_CONTACTO = [
+  'name',
+  'nicknames',
+  'organizations',
+  'titles',
+  'emails',
+  'phones',
+  'addresses',
+  'links',
+  'onlineServices',
+  'anniversaries',
+  'notes',
+  'media',
+] as const;
+
+/** Valor normalizado para comparar: sin claves vacías y con las claves en orden. */
+function normalizado(valor: unknown): unknown {
+  if (Array.isArray(valor)) return valor.map(normalizado);
+  if (valor && typeof valor === 'object') {
+    const salida: Record<string, unknown> = {};
+    for (const clave of Object.keys(valor).sort()) {
+      const v = (valor as Record<string, unknown>)[clave];
+      if (v !== undefined && v !== null) salida[clave] = normalizado(v);
+    }
+    return salida;
+  }
+  return valor;
+}
+
+/**
+ * Parche de ContactCard/set para que una tarjeta del motor diga lo mismo que
+ * `datos` (una tarjeta de tarjetaDeContacto), o null si ya lo dice. Lo que el
+ * contacto ya no tiene se quita (null).
+ */
+export function parcheDeContacto(actual: Record<string, unknown>, datos: Record<string, unknown>): Record<string, unknown> | null {
+  const parche: Record<string, unknown> = {};
+  for (const propiedad of PROPIEDADES_CONTACTO) {
+    const nuevo = datos[propiedad] ?? null;
+    if (JSON.stringify(normalizado(actual[propiedad] ?? null)) !== JSON.stringify(normalizado(nuevo))) {
+      parche[propiedad] = nuevo;
+    }
+  }
+  return Object.keys(parche).length ? parche : null;
+}
+
+/** Ids más altos de Roundcube ya vistos de una fila: contactos, grupos e identidades. */
+export interface IdsVistos {
+  c: number;
+  g: number;
+  i: number;
+}
+
+const idsVistosSchema = z.object({ c: idsSchema, g: idsSchema, i: idsSchema });
+
+/** Tarjetas cambiadas en el motor que se recuerdan como mucho; con más, ya no se actualiza ninguna. */
+export const MAX_TARJETAS_CAMBIADAS = 50_000;
+
+/**
+ * Lo que el traspaso de un buzón recuerda entre copias (columna
+ * `seguimiento` de roundcube_traspasos):
+ * - `vistos`: por fila de Roundcube, el id más alto ya copiado (o mirado) de
+ *   cada tipo. Los ids de Roundcube solo crecen: lo que falta en el motor con
+ *   un id menor o igual ya se copió (o se descartó) y el titular lo borró en
+ *   el correo web nuevo; nunca se vuelve a crear.
+ * - `tarjetas` e `identidades`: el estado JMAP de cada tipo tras la última
+ *   escritura del traspaso (o la última lectura sin escribir). Lo que el
+ *   motor dice que cambió desde entonces lo cambió el titular (o un cliente
+ *   suyo) y no se pisa.
+ * - `cambiadas`: ids de las tarjetas del motor que el titular ha cambiado
+ *   desde que existen (o de las que no se sabe: las que ya estaban cuando el
+ *   motor no podía decir qué cambió). Nunca se sustituyen.
+ * - `sinActualizar`: hay demasiadas para recordarlas; ya no se sustituye
+ *   ninguna tarjeta (solo se crean las nuevas).
+ * - `identidadesMotor`: la identidad del motor de cada una de Roundcube
+ *   («fila:id» → id), las únicas que se sustituyen. La que el titular cambia
+ *   sale de aquí.
+ */
+export const seguimientoSchema = z.object({
+  vistos: z.record(z.string().regex(/^\d{1,12}$/), idsVistosSchema),
+  tarjetas: z.string().max(200).optional(),
+  identidades: z.string().max(200).optional(),
+  cambiadas: z.array(z.string().max(200)).max(MAX_TARJETAS_CAMBIADAS).optional(),
+  sinActualizar: z.boolean().optional(),
+  identidadesMotor: z.record(z.string().max(40), z.string().max(200)).optional(),
+});
+export type Seguimiento = z.infer<typeof seguimientoSchema>;
+
+/** El seguimiento guardado, o null si no hay (copia de una versión anterior) o no se entiende. */
+export function leerSeguimiento(texto: string | null): Seguimiento | null {
+  if (!texto) return null;
+  try {
+    const r = seguimientoSchema.safeParse(JSON.parse(texto));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function idVisto(seg: Seguimiento, fila: number, tipo: keyof IdsVistos): number {
+  return seg.vistos[String(fila)]?.[tipo] ?? 0;
+}
+
+/** Anota que se ha visto (copiado o mirado) el elemento `id` de esa fila. */
+export function verId(seg: Seguimiento, fila: number, tipo: keyof IdsVistos, id: number): void {
+  const actual = (seg.vistos[String(fila)] ??= { c: 0, g: 0, i: 0 });
+  actual[tipo] = Math.max(actual[tipo], id);
 }

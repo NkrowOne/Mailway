@@ -333,9 +333,14 @@ lo decide el panel, que conoce los nombres y los buzones de cada cliente:
 ```
 POST <MAILWAY_PANEL_INTERNAL_URL>/api/webmail/acceso
 X-Mailway-Token: <MAILWAY_WEBMAIL_TOKEN>
-{"host": "webmail.cliente.es", "user": "<usuario del motor de la sesión>"}
+{"host": "webmail.cliente.es", "user": "<usuario del motor de la sesión>", "webmail": "roundcube"}
 → 200 {"permitido": true | false}
 ```
+
+`webmail` dice al panel que pregunta Roundcube (la pasarela de Bulwark usa la
+misma ruta sin él). Si el buzón es de un cliente que ya usa el correo web
+nuevo, el panel anota que usa este diseño para copiar después al nuevo lo que
+cambie aquí (ver «Traspaso al correo web nuevo»). No cambia la respuesta.
 
 - **Al acceder** (gancho `login_after`), con la contraseña o con la llave de
   acceso ya aceptadas, pregunta por el nombre por el que se ha llegado y el
@@ -510,7 +515,14 @@ ese periodo. Una fila más antigua es de otra persona que tuvo la misma
 dirección (quizá de otro cliente) y nunca sale; las apartadas
 (`#apartado-<id>`) tampoco. `resumen` da las filas, sus identidades y grupos;
 `contactos`, una página de 200 contactos de una de esas filas (y nada si la
-fila no es del buzón). Solo lo que se copia, normalizado y con topes: nada de
+fila no es del buzón). Con `desde` (segundos UTC del reloj de la base de
+Roundcube), solo lo cambiado desde entonces según la columna `changed`, que
+Roundcube pone al día al crear, cambiar o borrar: los contactos y las
+identidades cambiados y los grupos cambiados o con un miembro añadido después
+(con todos sus miembros). Cada fila trae además `previos`: el id más alto de
+sus contactos, grupos e identidades que no han cambiado desde entonces.
+`resumen` devuelve siempre `ahora`, el reloj de la base, desde el que el panel
+pide la vez siguiente. Solo lo que se copia, normalizado y con topes: nada de
 preferencias, mensajes, direcciones recogidas ni contraseñas. Nunca escribe.
 
 **Qué hace el panel con ello** (`server/src/modules/traspasoroundcube.ts`):
@@ -524,9 +536,24 @@ etiquetas y atributos que admite Bulwark (sin scripts, manejadores ni enlaces
 tope del motor (2047 bytes; si no cabe, sin las imágenes incrustadas o solo en
 texto). Una identidad solo se copia si su dirección es de la cuenta; la que
 crea el motor se completa en vez de duplicarla. Lo que el titular borre
-después en el correo web nuevo no vuelve: volver a elegir Bulwark solo
-reintenta los buzones que fallaron. Si el exportador no responde, avisa en
-el panel y lo reintenta solo.
+después en el correo web nuevo no vuelve, y volver a elegir Bulwark reintenta
+los buzones que fallaron. Si el exportador no responde, avisa en el panel y
+lo reintenta solo.
+
+**Lo cambiado después.** Si el titular vuelve a usar Roundcube (el diseño
+anterior detrás de Bulwark, o su cliente vuelve a Roundcube un tiempo),
+`mailway_acceso` lo anota en el panel al acceder, y durante 30 días el panel
+pide aquí, como mucho una vez por hora y buzón, solo lo cambiado desde la
+última copia (`desde`). Lo nuevo se crea con su identificador fijo. Lo ya
+copiado se sustituye solo si nadie lo ha cambiado en el correo web nuevo
+desde la última escritura del panel: el panel guarda el estado JMAP de la
+cuenta tras escribir, le pregunta al motor qué ha cambiado desde entonces y
+escribe los contactos con `ifInState`. Lo que falta en el motor con un id que
+el panel ya había visto lo borró el titular y no se vuelve a crear; los ids
+de Roundcube solo crecen. Por eso no conviene ejecutar `bin/cleandb.sh` de
+Roundcube (Mailway no lo hace): al purgar los borrados, SQLite podría
+reutilizar un id. Los borrados en Roundcube no se copian, y los grupos solo
+suman miembros, porque Roundcube no deja rastro de un miembro quitado.
 
 Tras actualizar, recrea el webmail para que Apache cargue el sitio (el
 `.conf` se monta como fichero suelto y Apache lo lee al arrancar):
@@ -538,7 +565,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.mail.yml up -d --
 La prueba `pruebas/traspaso.php` usa la biblioteca y el esquema SQLite de la
 imagen real: crea filas, contactos (con foto), grupos e identidades con las
 clases de Roundcube y comprueba la validación, los periodos, las páginas, el
-aislamiento entre filas y la entrada HTTP con el servidor integrado de PHP:
+aislamiento entre filas, lo cambiado desde un momento (`desde`, `previos` y
+`ahora`) y la entrada HTTP con el servidor integrado de PHP:
 
 ```sh
 docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \

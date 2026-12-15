@@ -962,6 +962,30 @@ const migrations: Migracion[] = [
         ON roundcube_traspasos(client_id);
     `,
   },
+  {
+    // Lo que el titular crea o cambia en Roundcube después de la primera
+    // copia (el diseño anterior detrás de Bulwark) se copia también
+    // (modules/traspasoroundcube.ts, «Copia de lo cambiado después»):
+    // - `anterior_at`: último acceso del buzón a Roundcube con su cliente ya
+    //   en Bulwark (o vuelta del cliente desde Roundcube). Durante 30 días se
+    //   mira, como mucho cada hora (`siguiente_intento`), qué ha cambiado.
+    // - `roundcube_desde`: segundos UTC (reloj de la base de Roundcube) desde
+    //   los que hay cambios por copiar. NULL: copia de una versión anterior.
+    // - `seguimiento`: JSON con lo que hace falta para no resucitar ni pisar
+    //   nada (ids de Roundcube ya vistos, estados JMAP del motor tras la
+    //   última escritura, tarjetas que el titular ha cambiado e identidades
+    //   del motor de cada una de Roundcube).
+    // Las filas de los buzones que nunca tuvieron una (creados después de
+    // pasar a Bulwark) nacen al acceder a Roundcube.
+    id: '026-traspaso-de-lo-cambiado-despues',
+    aplicar: (base) => {
+      anadirColumna(base, 'roundcube_traspasos', 'anterior_at', 'INTEGER');
+      anadirColumna(base, 'roundcube_traspasos', 'roundcube_desde', 'INTEGER');
+      anadirColumna(base, 'roundcube_traspasos', 'seguimiento', 'TEXT');
+      base.exec(`CREATE INDEX IF NOT EXISTS idx_roundcube_traspasos_anterior
+        ON roundcube_traspasos(anterior_at)`);
+    },
+  },
 ];
 
 /**

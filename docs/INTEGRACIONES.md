@@ -1497,12 +1497,16 @@ El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
   como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
-- `POST /api/webmail/acceso` `{ host, user }` → `{ permitido }`: si ese buzón
-  (dirección o usuario del motor) puede usar ese webmail. En un webmail de
-  marca de un cliente, solo sus buzones; en la dirección general, todos. El
-  webmail lo pregunta después de que el motor acepte la contraseña y deja
-  pasar si el panel no responde. Lo usan el complemento `mailway_acceso` de
-  Roundcube y la pasarela de Bulwark.
+- `POST /api/webmail/acceso` `{ host, user, webmail? }` → `{ permitido }`: si
+  ese buzón (dirección o usuario del motor) puede usar ese webmail. En un
+  webmail de marca de un cliente, solo sus buzones; en la dirección general,
+  todos. El webmail lo pregunta después de que el motor acepte la contraseña
+  y deja pasar si el panel no responde. Lo usan el complemento
+  `mailway_acceso` de Roundcube, que añade `webmail: "roundcube"`, y la
+  pasarela de Bulwark, que no lo manda. Con `webmail: "roundcube"` y el
+  acceso permitido, si el buzón es de un cliente con el correo web nuevo, el
+  panel anota que usa el diseño anterior (ver «Lo cambiado después en
+  Roundcube»); anotarlo no cambia la respuesta ni habla con el motor.
 - `POST /api/webmail/bienvenida` `{ host, user, repaso? }` →
   `{ mostrar, marca: { nombre, logoClaro, logoOscuro }, funciones, miBuzonUrl }`:
   la bienvenida del correo web nuevo (solo la pasarela de Bulwark, con el
@@ -1759,6 +1763,36 @@ fallidos. Si el exportador no responde o el token no coincide, aviso
 «fallido» con un aviso en su cliente. Actividad:
 `mailbox.roundcube_copied`. Variable opcional del panel:
 `MAILWAY_ROUNDCUBE_TRASPASO_URL` (por defecto `http://mailway-webmail:8081`).
+
+**Lo cambiado después en Roundcube.** Lo que el titular crea o cambia en
+Roundcube después de la copia (en el diseño anterior, `/anterior/` de su
+webmail, o mientras su cliente vuelve a Roundcube) también llega al correo
+web nuevo. Cada acceso a Roundcube de un buzón de un cliente con el correo
+web nuevo queda anotado, y volver a elegir el correo web nuevo para un
+cliente que venía de Roundcube anota sus buzones ya copiados. Durante los 30
+días siguientes al último acceso, el panel pide al exportador, como mucho una
+vez por hora y buzón, solo lo cambiado desde la última copia. Lo nuevo se
+crea con el mismo identificador fijo (sin repetir un contacto igual a otro
+que ya tenga). Lo ya copiado se sustituye por la versión de Roundcube solo si
+nadie lo ha cambiado en el correo web nuevo desde la última escritura del
+panel, según el motor; si el titular lo cambió, o el motor ya no puede
+decirlo, se queda como está, y si cambia sus contactos mientras se escriben,
+el panel se para sin escribir encima y lo reintenta a los 5 minutos. Lo que
+el titular borró en el correo web nuevo no vuelve, aunque cambie después en
+Roundcube, y los borrados en Roundcube no se copian. Un grupo suma los
+miembros añadidos y toma el nombre nuevo; quitar un miembro en Roundcube no
+se copia, porque Roundcube no deja rastro. En una identidad cambian el
+nombre, las firmas, responder a y CCO, nunca la dirección. Sin intentos ni
+avisos: lo que falla se vuelve a mirar en una hora. Solo deja actividad si
+copia algo (`mailbox.roundcube_copied`, con «lo cambiado después en
+Roundcube» y los recuentos de creados y actualizados). Límites: en los
+buzones que copió una versión anterior, lo copiado entonces ya no se
+actualiza (solo lo creado después), y si el titular borró en el correo web
+nuevo alguno de los últimos elementos de esa copia y después lo cambió en
+Roundcube, puede volver. Un contacto que coincidió con uno que el titular ya
+tenía no se sigue. Stalwart no admite encadenar las identidades al estado
+del motor, así que un cambio del titular en el mismo instante en que escribe
+el panel podría perderse.
 
 **Remitente y ajustes.** El nombre del remitente (la identidad JMAP de cada
 buzón) sigue al nombre visible del panel al cambiarlo y al pasar el cliente

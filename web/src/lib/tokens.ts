@@ -373,10 +373,13 @@ const RECUENTOS: Record<string, [string, string]> = {
   imagenesRetiradas: ['imagen retirada', 'imágenes retiradas'],
   descartados: ['cliente con la marca de la instancia', 'clientes con la marca de la instancia'],
   contactos: ['contacto', 'contactos'],
+  contactosActualizados: ['contacto actualizado', 'contactos actualizados'],
   grupos: ['grupo', 'grupos'],
+  gruposActualizados: ['grupo actualizado', 'grupos actualizados'],
   omitidos: ['contacto ya existente', 'contactos ya existentes'],
   fotosOmitidas: ['foto sin copiar', 'fotos sin copiar'],
   identidades: ['identidad', 'identidades'],
+  identidadesActualizadas: ['identidad actualizada', 'identidades actualizadas'],
   identidadesOmitidas: ['identidad sin copiar', 'identidades sin copiar'],
   firmasRecortadas: ['firma recortada', 'firmas recortadas'],
 };
@@ -398,6 +401,9 @@ const SOLO_SI_HAY = new Set([
   'fotosOmitidas',
   'identidadesOmitidas',
   'firmasRecortadas',
+  'contactosActualizados',
+  'gruposActualizados',
+  'identidadesActualizadas',
 ]);
 
 /** Valores sí/no con significado propio: se nombran solo cuando aportan algo. */
@@ -412,6 +418,7 @@ const BOOLEANOS: Record<string, [string | null, string | null]> = {
   corsApplied: ['CORS del motor abierto', null],
   marcaCambiada: ['marca cambiada', null],
   politicaCambiada: ['política cambiada', null],
+  cambiosRoundcube: ['lo cambiado después en Roundcube', null],
 };
 
 /** Listas de valores cuyo significado depende de la clave. */
