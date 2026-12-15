@@ -180,3 +180,56 @@ test('una rama a medias (solo la 009 antigua) también se completa', () => {
   ejecutarMigraciones(base);
   assert.deepEqual(esquema(base), esquema(referencia));
 });
+
+/*
+ * Migración 021: la primera versión publicada de 013-webmail-automatico
+ * (98920e5) solo creaba webmail_descartados; la siguiente añadió al mismo id
+ * clients.webmail_automatico y client_domains.automatico. Una base que
+ * ejecutó la primera tenía 013 marcada y le faltaban las dos columnas. SQL
+ * copiado tal cual de aquella versión.
+ */
+const SQL_013_PRIMERA = `
+  CREATE TABLE webmail_descartados (
+    hostname TEXT PRIMARY KEY,
+    client_id TEXT REFERENCES clients(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  );
+`;
+
+test('una base con la primera 013 (sin las columnas del interruptor) recupera el esquema sin perder datos', () => {
+  const referencia = baseVacia();
+  ejecutarMigraciones(referencia);
+
+  const base = baseVacia();
+  ejecutarMigraciones(base, { hasta: '012-entrega-de-la-configuracion' });
+  base.transaction(() => {
+    base.exec(SQL_013_PRIMERA);
+    marcar(base, '013-webmail-automatico');
+  })();
+  const t = Date.now();
+  base.prepare("INSERT INTO plans (id, name, created_at) VALUES ('p', 'Plan', ?)").run(t);
+  base.prepare("INSERT INTO clients (id, name, slug, plan_id, created_at) VALUES ('c', 'Cliente', 'cliente', 'p', ?)").run(t);
+  base
+    .prepare("INSERT INTO client_domains (id, client_id, hostname, kind, status, created_at) VALUES ('w', 'c', 'webmail.cliente.test', 'webmail', 'active', ?)")
+    .run(t);
+  base.prepare("INSERT INTO webmail_descartados (hostname, client_id, created_at) VALUES ('webmail.otro.test', 'c', ?)").run(t);
+
+  ejecutarMigraciones(base);
+  assert.ok(ids(base).includes('021-columnas-del-webmail-automatico'));
+  assert.deepEqual(esquema(base), esquema(referencia));
+  // El interruptor queda activado, como funcionaba aquella versión, y el
+  // webmail que ya existía queda como manual: desactivarlo no lo retira.
+  assert.deepEqual(base.prepare("SELECT webmail_automatico FROM clients WHERE id = 'c'").get(), { webmail_automatico: 1 });
+  assert.deepEqual(base.prepare("SELECT hostname, status, automatico FROM client_domains WHERE id = 'w'").get(), {
+    hostname: 'webmail.cliente.test',
+    status: 'active',
+    automatico: 0,
+  });
+  assert.deepEqual(base.prepare('SELECT hostname FROM webmail_descartados').all(), [{ hostname: 'webmail.otro.test' }]);
+
+  // Repetirlas no hace nada.
+  const aplicadas = ids(base);
+  ejecutarMigraciones(base);
+  assert.deepEqual(ids(base), aplicadas);
+  assert.deepEqual(esquema(base), esquema(referencia));
+});

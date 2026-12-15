@@ -328,7 +328,21 @@ suya.
   suyo con la propiedad comprobada, el registro tiene un valor fijo (CNAME al
   servidor de correo o A a su IP) y con esa cuenta nunca se reemplaza lo que
   haya, ni pidiéndolo (`replaceConflicts` se ignora). Una zona del operador
-  cuyo DNS no aplicó la administración para ese cliente sigue cerrada.
+  cuyo DNS no aplicó la administración para ese cliente sigue cerrada a todo
+  lo que pida alguien.
+  **El webmail automático (`webmail.<dominio>`)**, que Mailway crea y retira
+  solo, sin que nadie lo pida, puede usar además las cuentas de la instancia,
+  pero solo en la zona del propio dominio de correo (o una que lo contenga),
+  con su propiedad comprobada: si no, un dominio cuyo DNS no se aplicó desde
+  Mailway (a mano o desde Skyway) se quedaba sin webmail aunque la cuenta del
+  operador viera su zona. Con ella solo crea el registro si falta (nunca
+  modifica ni reemplaza uno existente) y, al desactivar el automático del
+  cliente, solo borra el suyo (con el comentario de la instancia y apuntando
+  aquí). No abre nada que el cliente no controle ya: la propiedad se prueba
+  con un TXT propio del dominio o con su MX hacia este servidor, así que quien
+  la ha probado decide ya el DNS de ese dominio; el nombre es fijo, cuelga de
+  ese dominio y tiene un valor fijo. Una zona de la instancia más específica
+  que ese dominio (`webmail.<dominio>` como zona propia) no se usa.
 - **Webmail detrás del proxy de Cloudflare**: el registro del webmail de
   marca blanca se crea con proxy. Como el DNS público devuelve entonces IP de
   Cloudflare, la comprobación pregunta a Cloudflare (con la misma cuenta, solo

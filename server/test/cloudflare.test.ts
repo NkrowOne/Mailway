@@ -2884,6 +2884,75 @@ test('webmail automático: no toca un nombre que se usa para otra cosa, no recre
   assert.equal(db.prepare('SELECT 1 FROM webmail_descartados WHERE hostname = ?').get('webmail.auto-libre.es'), undefined);
 });
 
+test('webmail automático: con el DNS del dominio aplicado fuera de Mailway, la cuenta del operador crea webmail.<dominio> en su zona (solo crear)', async (t) => {
+  conWebmailAutomatico(t);
+  setInstanceSettings({ mailHostname: 'mail.plataforma.es', publicIp: '203.0.113.10' });
+  // La cuenta de Cloudflare del operador (la que conecta el instalador) ve las
+  // zonas de sus clientes. El dominio se da de alta sin aplicar su DNS desde
+  // Mailway (a mano o desde Skyway): ninguna cuenta queda guardada en él.
+  const z = cf.zona('fuera-cf.es');
+  const zAjena = cf.zona('webmail.fuera-cf-mas.es');
+  const TOKEN = 'cfut_fueracf0123456789abcdefghijklmnopqrs';
+  cf.token(TOKEN, { zoneIds: [z.id, zAjena.id] });
+  const cuenta = await conectar(ctx.adminCookie, TOKEN);
+  assert.equal(cuenta.statusCode, 200, cuenta.body);
+  t.after(async () => {
+    await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/cloudflare/accounts/${(cuenta.json() as { account: { id: string } }).account.id}`,
+      headers: { cookie: ctx.adminCookie },
+    });
+  });
+  const cliente = await createClient(ctx, { withUser: true });
+  const { domainId } = await createDomain(ctx, cliente.clientId, 'fuera-cf.es');
+  assert.equal(
+    (db.prepare('SELECT cloudflare_account_id FROM domains WHERE id = ?').get(domainId) as { cloudflare_account_id: string | null })
+      .cloudflare_account_id,
+    null,
+  );
+  cf.registro(z.id, { type: 'A', name: 'www.fuera-cf.es', content: '198.51.100.9' });
+
+  const creado = await asegurarWebmailDeDominio(domainId);
+  assert.ok(creado, 'se da de alta');
+  const registro = cf.enZona(z.id).find((r) => r.name === 'webmail.fuera-cf.es');
+  assert.ok(registro, 'y su registro se crea con la cuenta del operador');
+  assert.equal(registro!.type, 'CNAME');
+  assert.equal(registro!.content, 'mail.plataforma.es');
+  assert.equal(registro!.proxied, true);
+  assert.equal(cf.enZona(z.id).find((r) => r.name === 'www.fuera-cf.es')!.content, '198.51.100.9');
+
+  // Desactivar el automático del cliente lo retira con la misma cuenta.
+  const off = await ctx.app.inject({
+    method: 'PUT',
+    url: `/api/clients/${cliente.clientId}/webmail-automatico`,
+    headers: { cookie: cliente.userCookie! },
+    payload: { activo: false },
+  });
+  assert.equal(off.statusCode, 200, off.body);
+  assert.equal(cf.enZona(z.id).some((r) => r.name === 'webmail.fuera-cf.es'), false);
+  assert.equal(cf.enZona(z.id).some((r) => r.name === 'www.fuera-cf.es'), true);
+
+  // Un registro que ya existe y apunta a otro sitio no se toca, tampoco con
+  // la cuenta del operador.
+  const otro = await createClient(ctx);
+  const { domainId: idOcupado } = await createDomain(ctx, otro.clientId, 'fuera-cf-ocupado.es');
+  const zOcupado = cf.zona('fuera-cf-ocupado.es');
+  cf.tokens.get(TOKEN)!.zoneIds.push(zOcupado.id);
+  cf.registro(zOcupado.id, { type: 'A', name: 'webmail.fuera-cf-ocupado.es', content: '198.51.100.7' });
+  cf.llamadas = [];
+  assert.equal(await asegurarWebmailDeDominio(idOcupado), null);
+  assert.deepEqual(modificaciones(), []);
+
+  // Solo en la zona del propio dominio: si la cuenta del operador tiene una
+  // zona más específica para ese nombre, no es la del cliente y no se usa.
+  const tercero = await createClient(ctx);
+  const { domainId: idMas } = await createDomain(ctx, tercero.clientId, 'fuera-cf-mas.es');
+  cf.llamadas = [];
+  assert.equal(await asegurarWebmailDeDominio(idMas), null);
+  assert.deepEqual(modificaciones(), []);
+  assert.equal(cf.enZona(zAjena.id).length, 0);
+});
+
 test('webmail automático: el vigilante prepara los dominios que ya existían y reintenta los pendientes', async (t) => {
   conWebmailAutomatico(t);
   setInstanceSettings({ mailHostname: 'mail.plataforma.es', publicIp: '203.0.113.10' });

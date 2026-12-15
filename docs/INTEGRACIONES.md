@@ -1209,7 +1209,12 @@ indica los servidores de nombres que debes poner en tu registrador.
   dominio. Con esa cuenta solo se crea el registro (o se le activa el proxy),
   nunca se reemplaza un conflicto, aunque se pida `replaceConflicts`. Una zona
   del operador cuyo DNS no aplicó la administración para ese cliente no se
-  toca (docs/SEGURIDAD.md).
+  toca a petición de nadie (docs/SEGURIDAD.md).
+- **El webmail automático** (sección 7.1), que Mailway crea solo, usa además
+  las cuentas de la instancia en la zona del propio dominio de correo, con la
+  propiedad comprobada: así sale aunque el DNS del dominio no se aplicara
+  desde Mailway (a mano o desde Skyway). Con ellas solo crea el registro si
+  falta, nunca lo modifica, y al desactivar el automático solo borra el suyo.
 - Lo que la administración escribe con una cuenta de la instancia queda
   **reservado**: los registros de un dominio (MX, TXT de verificación) siguen
   en la zona del operador aunque el dominio se borre, y probarían la propiedad
@@ -1544,8 +1549,10 @@ webmail que siguen esperando al DNS. Barandillas:
 
 - Solo si el nombre está libre en Cloudflare (aunque lo responda un comodín)
   o ya apunta a este servidor. Si `webmail.<dominio>` existe y apunta a otro
-  sitio (el cliente lo usa para otra cosa), no se toca. Sin una cuenta de
-  Cloudflare que vea la zona, solo si su DNS ya apunta aquí.
+  sitio (el cliente lo usa para otra cosa), no se toca. Vale la cuenta de
+  Cloudflare del operador (la que conecta el instalador) aunque el DNS del
+  dominio no se aplicara desde Mailway (sección 4.3). Sin ninguna cuenta que
+  vea la zona, solo si su DNS ya apunta aquí.
 - Un nombre eliminado a mano no se vuelve a crear; darlo de alta a mano lo
   vuelve a activar.
 - Respeta el máximo de 5 dominios propios por cliente y los nombres

@@ -860,6 +860,26 @@ const migrations: Migracion[] = [
       ALTER TABLE webmail_marca ADD COLUMN color_fondo TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    // `013-webmail-automatico` se publicó dos veces con el mismo id: la
+    // primera (98920e5, en la rama del webmail automático) solo creaba
+    // webmail_descartados, y la siguiente le añadió las dos columnas del
+    // interruptor. Una base que ejecutó la primera tiene 013 en _migrations
+    // pero no las columnas, y cada consulta que las nombra falla (la ficha
+    // del cliente, el resumen de integraciones, el alta automática del
+    // webmail). Se añaden solo si faltan: en el resto de bases no cambia
+    // nada.
+    id: '021-columnas-del-webmail-automatico',
+    aplicar: (base) => {
+      // Activado, como se comportaba aquella versión (no tenía interruptor).
+      anadirColumna(base, 'clients', 'webmail_automatico', 'INTEGER NOT NULL DEFAULT 1');
+      // Los webmail que aquella versión dio de alta sola no se distinguen de
+      // los manuales: quedan como manuales (0), que desactivar el
+      // interruptor no retira. Mejor conservar uno de más que borrar uno que
+      // alguien creó a mano.
+      anadirColumna(base, 'client_domains', 'automatico', 'INTEGER NOT NULL DEFAULT 0');
+    },
+  },
 ];
 
 /**

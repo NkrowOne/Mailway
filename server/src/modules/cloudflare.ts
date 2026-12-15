@@ -1690,20 +1690,38 @@ export async function aplicarDnsDominio(
 /* -------------------------- Marca blanca (webmail) ------------------------ */
 
 /**
- * Cuenta y zona de Cloudflare con las que se aplicó el DNS del dominio de
- * correo del que cuelga `hostname` (el más específico del cliente).
+ * Dominio de correo del que cuelga `hostname` (el más específico del
+ * cliente): su nombre, si tiene la propiedad comprobada y la cuenta y la zona
+ * de Cloudflare con las que se aplicó su DNS.
  */
 function asociacionDelDominioPadre(
   clientId: string,
   hostname: string,
-): { accountId: string | null; zoneId: string | null } {
+): { dominio: string | null; comprobado: boolean; accountId: string | null; zoneId: string | null } {
   const filas = db
-    .prepare('SELECT domain, cloudflare_account_id, cloudflare_zone_id FROM domains WHERE client_id = ?')
-    .all(clientId) as { domain: string; cloudflare_account_id: string | null; cloudflare_zone_id: string | null }[];
+    .prepare('SELECT domain, owner_verified_at, cloudflare_account_id, cloudflare_zone_id FROM domains WHERE client_id = ?')
+    .all(clientId) as {
+    domain: string;
+    owner_verified_at: number | null;
+    cloudflare_account_id: string | null;
+    cloudflare_zone_id: string | null;
+  }[];
   const padre = filas
     .filter((d) => hostname.endsWith(`.${d.domain}`))
     .sort((a, b) => b.domain.length - a.domain.length)[0];
-  return { accountId: padre?.cloudflare_account_id ?? null, zoneId: padre?.cloudflare_zone_id ?? null };
+  return {
+    dominio: padre?.domain ?? null,
+    comprobado: padre?.owner_verified_at != null,
+    accountId: padre?.cloudflare_account_id ?? null,
+    zoneId: padre?.cloudflare_zone_id ?? null,
+  };
+}
+
+/** ¿Es `zona` la del dominio de correo o una que lo contiene (ejemplo.com para correo.ejemplo.com)? */
+function zonaDelDominio(zona: string, dominio: string): boolean {
+  const z = sinPunto(zona).toLowerCase();
+  const d = sinPunto(dominio).toLowerCase();
+  return d === z || d.endsWith(`.${z}`);
 }
 
 /** Registro que debe tener un dominio de marca blanca: CNAME al servidor de correo o, sin nombre, A a la IP. */
@@ -1762,23 +1780,36 @@ function deseadoDeMarcaBlanca(destino: ClientDomain): Deseado {
 async function resolverZonaMarcaBlanca(
   destino: { clientId: string; hostname: string },
   permitirInstancia: boolean,
+  opciones: { enSuZona?: boolean } = {},
 ): Promise<{ resolucion: Resolucion | null; motivo: string }> {
   const host = sinPunto(destino.hostname);
   const padre = asociacionDelDominioPadre(destino.clientId, host);
+  // `enSuZona` (el webmail que Mailway crea y retira solo, nunca a petición
+  // de nadie): también las cuentas de la instancia, pero solo en la zona del
+  // dominio de correo del cliente, con la propiedad comprobada. Sin esto, un
+  // dominio cuyo DNS no se aplicó desde Mailway (a mano o desde Skyway) se
+  // quedaba sin webmail aunque la cuenta del operador viera su zona. Es seguro
+  // por lo mismo que la excepción de abajo: quien ha probado que el dominio es
+  // suyo ya decide su DNS, el nombre cuelga de ese dominio y la cuenta de la
+  // instancia en su nombre solo crea (aplicarDnsMarcaBlanca) o borra el
+  // registro propio que apunta aquí (retirarRegistroMarcaBlanca).
+  const enSuZona = opciones.enSuZona === true && padre.dominio !== null && padre.comprobado;
   const r = await resolverZona(host, {
     clientId: destino.clientId,
     storedAccountId: padre.accountId,
-    permitirInstancia,
+    permitirInstancia: permitirInstancia || enSuZona,
     permitirGuardadaDeInstancia: true,
   });
   // La excepción vale para la MISMA zona en la que ya escribió la
-  // administración: si el token del operador viera además una zona más
-  // específica para este nombre, esa no se ha abierto nunca a este cliente.
+  // administración (o, con `enSuZona`, la del dominio de correo): si el token
+  // del operador viera además una zona más específica para este nombre, esa no
+  // se ha abierto nunca a este cliente.
   if (
     r.resolucion &&
     r.resolucion.cuenta.client_id === null &&
     !permitirInstancia &&
-    r.resolucion.zona.id !== padre.zoneId
+    r.resolucion.zona.id !== padre.zoneId &&
+    !(enSuZona && zonaDelDominio(r.resolucion.zona.name, padre.dominio!))
   ) {
     return {
       resolucion: null,
@@ -1792,16 +1823,21 @@ async function resolverZonaMarcaBlanca(
 /**
  * Apunta un dominio de marca blanca a este servidor en Cloudflare (el webmail,
  * con proxy). `soloCrear` (el alta automática) crea el registro si falta y no
- * modifica uno existente, ni para activarle el proxy. Lanza
- * `400 cloudflare_unavailable` si ninguna cuenta utilizable ve la zona.
+ * modifica uno existente, ni para activarle el proxy. `enSuZona` (solo lo que
+ * hace Mailway sin que nadie lo pida: el alta automática y el reintento del
+ * vigilante) admite además la cuenta de la instancia en la zona del dominio
+ * de correo, y con ella solo crea. Lanza `400 cloudflare_unavailable` si
+ * ninguna cuenta utilizable ve la zona.
  */
 export async function aplicarDnsMarcaBlanca(
   id: string,
-  opts: { permitirInstancia: boolean; replaceConflicts: boolean; soloCrear: boolean },
+  opts: { permitirInstancia: boolean; replaceConflicts: boolean; soloCrear: boolean; enSuZona?: boolean },
 ): Promise<ResultadoAplicacion & { domain: ClientDomain; zone: string }> {
   const destino = getClientDomain(id);
   const base = deseadoDeMarcaBlanca(destino);
-  const { resolucion, motivo } = await resolverZonaMarcaBlanca(destino, opts.permitirInstancia);
+  const { resolucion, motivo } = await resolverZonaMarcaBlanca(destino, opts.permitirInstancia, {
+    enSuZona: opts.enSuZona,
+  });
   if (!resolucion) throw badRequest(motivo, 'cloudflare_unavailable');
   // El proxy, solo si el certificado gratuito de Cloudflare cubre el nombre.
   const deseado: Deseado = {
@@ -1820,7 +1856,7 @@ export async function aplicarDnsMarcaBlanca(
   });
   const resultado = await ejecutarPlan(resolucion.cliente, resolucion.zona.id, cambios, {
     replaceConflicts: opts.replaceConflicts && !enNombreDelCliente,
-    soloCrear: opts.soloCrear,
+    soloCrear: opts.soloCrear || (enNombreDelCliente && opts.enSuZona === true),
   });
   const domain = await refreshClientDomain(id).catch(() => getClientDomain(id));
   return { ...resultado, domain, zone: resolucion.zona.name };
@@ -1840,7 +1876,8 @@ function apuntaAlServidor(r: CfRegistro): boolean {
  * la web), «propio» si ya apunta a este servidor, «ajeno» si es otra cosa (el
  * cliente lo usa para otro servicio: no se toca) y null si ninguna cuenta
  * utilizable ve la zona o Cloudflare no responde. Las cuentas son las que
- * escribirían el registro (resolverZonaMarcaBlanca, sin las de la instancia).
+ * escribirían el registro (resolverZonaMarcaBlanca con `enSuZona`: las de la
+ * instancia, solo en la zona del dominio de correo).
  */
 export async function estadoWebmailEnCloudflare(
   clientId: string,
@@ -1848,7 +1885,7 @@ export async function estadoWebmailEnCloudflare(
 ): Promise<'libre' | 'propio' | 'ajeno' | null> {
   const host = sinPunto(hostname);
   try {
-    const { resolucion } = await resolverZonaMarcaBlanca({ clientId, hostname: host }, false);
+    const { resolucion } = await resolverZonaMarcaBlanca({ clientId, hostname: host }, false, { enSuZona: true });
     if (!resolucion) return null;
     const registros = await existentesPara(resolucion.cliente, resolucion.zona.id, [host]);
     if (registros.length === 0) return 'libre';
@@ -1868,7 +1905,8 @@ export async function estadoWebmailEnCloudflare(
 export async function retirarRegistroMarcaBlanca(destino: ClientDomain): Promise<boolean> {
   const host = sinPunto(destino.hostname);
   try {
-    const { resolucion } = await resolverZonaMarcaBlanca(destino, false);
+    // Las mismas cuentas que pudo usar el alta automática (enSuZona).
+    const { resolucion } = await resolverZonaMarcaBlanca(destino, false, { enSuZona: true });
     if (!resolucion) return false;
     const comentario = comentarioPropio();
     const propios = (await existentesPara(resolucion.cliente, resolucion.zona.id, [host])).filter(

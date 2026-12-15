@@ -258,7 +258,11 @@ prueba que lo reproduce.
   ninguna comprobación de pertenencia puede depender solo del rol.
 - La propiedad del dominio se exige a todos, también a la administración.
 - Las cuentas de Cloudflare de la instancia solo las usa la administración
-  (`soloCliente=1` lo fuerza aunque llegue un token de administración).
+  (`soloCliente=1` lo fuerza aunque llegue un token de administración). Las
+  dos excepciones son del registro del webmail de marca: la cuenta con la que
+  se aplicó el DNS de su dominio y, para el webmail automático (`enSuZona`),
+  las de la instancia en la zona del dominio con la propiedad comprobada; con
+  ellas solo se crea (nunca se modifica ni se reemplaza nada).
 - Rutas públicas (autoconfiguración, `/api/public/*`, portal, webmail): sin
   datos de otros clientes, con límite de peticiones y sin registrar
   credenciales (Autodiscover nunca lee `Authorization`).
