@@ -21,7 +21,7 @@ un Traefik de Skyway simulado del que solo se usa su volumen de certificados
                           los programas de correo; la administración y el
                           autoservicio del motor, 403).
   --bulwark               la de --motor stalwart-0.16 con Bulwark, que la
-                          instalación activa sola (es el correo web principal)
+                          instalación activa sola (activo por defecto con la 0.16)
                           y «instalar.sh --activar-bulwark» deja igual: sus dos contenedores
                           sanos, solo en las redes internas y sin puertos
                           publicados; la API de administración solo por dentro
@@ -1333,12 +1333,12 @@ def prueba_016(pila: Pila) -> None:
 def prueba_bulwark(pila: Pila) -> None:
     pila.preparar(volcado_antiguo=False)
     salida = pila.instalar()
-    # Es el correo web principal: con la 0.16 y deploy/.env sin decir nada,
+    # Activo por defecto: con la 0.16 y deploy/.env sin decir nada,
     # la instalación lo activa y lo deja anotado.
-    assert 'Bulwark:             activo, el correo web principal' in salida, 'el resumen no dice que Bulwark está activo'
+    assert 'Bulwark:             activo;' in salida, 'el resumen no dice que Bulwark está activo'
     assert pila.leer_env().get('MAILWAY_BULWARK') == '1', 'la instalación no anota MAILWAY_BULWARK=1'
     pila.bulwark_sano()
-    registrar('OK: una instalación nueva con Stalwart 0.16 activa Bulwark, el correo web principal.')
+    registrar('OK: una instalación nueva con Stalwart 0.16 activa Bulwark.')
     pila.extractor_correcto(pila.primero)
     pila.crear_buzon()
     pila.comprobar_bulwark()
