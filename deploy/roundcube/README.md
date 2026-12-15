@@ -1,8 +1,8 @@
 # Roundcube en Mailway
 
-Cinco complementos propios (`mailway_theme`, `mailway_perfil`,
-`mailway_sesion`, `mailway_cuentas` y `mailway_llave`), la configuración
-(`mailway.php`) y el diagnóstico que usa el instalador.
+Seis complementos propios (`mailway_theme`, `mailway_perfil`,
+`mailway_sesion`, `mailway_cuentas`, `mailway_llave` y `mailway_acceso`), la
+configuración (`mailway.php`) y el diagnóstico que usa el instalador.
 
 ## Apariencia (`mailway_theme`)
 
@@ -167,8 +167,10 @@ valida esta capa PHP/CSS y la prueba requiere una instancia de Roundcube.
 Para volver al aspecto original, retira `mailway_theme` de la variable de
 complementos y recrea solo el servicio; para dejar de usar el nombre y la
 foto del panel, retira `mailway_perfil` (las identidades conservan el nombre
-que ya tuvieran); `mailway_sesion`, `mailway_cuentas` y `mailway_llave` se
-retiran igual. No hay cambios de esquema ni de datos.
+que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave` y
+`mailway_acceso` se retiran igual (sin `mailway_acceso`, cualquier buzón vuelve
+a poder acceder por el webmail de marca de otro cliente). No hay cambios de
+esquema ni de datos.
 
 ## Cambio de dominio: `mailway_cuentas`
 
@@ -313,3 +315,95 @@ docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
 Para desactivarlo, retira `mailway_llave` de `ROUNDCUBEMAIL_PLUGINS` y recrea
 solo el webmail. No cambia el esquema de Roundcube (usa su tabla
 `cache_shared`).
+
+## Cada webmail de marca, solo para su cliente: `mailway_acceso`
+
+El mismo Roundcube atiende la dirección general del webmail de la instancia y
+los webmail de marca de los clientes (`webmail.<dominio>` y los demás nombres
+propios de tipo «webmail» del cliente). Los clientes son empresas distintas:
+el webmail de marca de una solo acepta los buzones de esa misma empresa. La
+dirección general sigue abierta a todos. Quién puede acceder por cada nombre
+lo decide el panel, que conoce los nombres y los buzones de cada cliente:
+
+```
+POST <MAILWAY_PANEL_INTERNAL_URL>/api/webmail/acceso
+X-Mailway-Token: <MAILWAY_WEBMAIL_TOKEN>
+{"host": "webmail.cliente.es", "user": "<usuario del motor de la sesión>"}
+→ 200 {"permitido": true | false}
+```
+
+- **Al acceder** (gancho `login_after`), con la contraseña o con la llave de
+  acceso ya aceptadas, pregunta por el nombre por el que se ha llegado y el
+  usuario de la sesión. Si el panel responde `"permitido": false`, la sesión
+  se cierra y la pantalla de acceso dice «Esta dirección no puede acceder a
+  este correo web. Accede a tu correo desde el de tu empresa.».
+- **Sesiones ya abiertas** (las de antes de desplegar el complemento, o una
+  abierta por otro nombre si se comparte la cookie entre nombres): se
+  comprueban una vez, en la primera petición (gancho `ready`, con la sesión
+  ya validada por Roundcube). Si no está permitida, el mismo cierre con el
+  mismo aviso, también desde las peticiones AJAX y los marcos (refresco de la
+  bandeja, vista previa), por el camino de una sesión caducada.
+- **Una vez por sesión**: el nombre comprobado queda en la sesión
+  (`mailway_acceso`), también si el panel no contestó, y no se vuelve a
+  preguntar mientras no cambie el nombre. Así no se añade ninguna espera a
+  cada petición.
+
+**Por qué después de la contraseña y no antes** (en `authenticate`): quien no
+la conoce recibe el «Error de inicio de sesión» de siempre sin que se
+pregunte al panel, así que ni el mensaje ni el tiempo de respuesta le dicen
+qué direcciones son buzones de otro cliente. `rcmail::login` ya se ha
+ejecutado al llegar aquí: el primer acceso de un buzón a este Roundcube crea
+su fila de `users`, como cualquier acceso con la contraseña correcta.
+
+**El nombre**: el de la cabecera `Host`, como en `mailway_llave` (Traefik pasa
+el original), en minúsculas y sin puerto, y además sin el punto final de un
+nombre completo y sin un puerto vacío: Traefik lleva al router de
+`webmail.cliente.es` también `webmail.cliente.es.`, `webmail.cliente.es:` y
+`webmail.cliente.es.:443`, y sin normalizarlos no se comprobaría nada. No usa
+`rcube_utils::server_name()`, que con `trusted_host_patterns` devolvería
+«localhost» para un nombre fuera de la lista. Sin un nombre válido no se
+comprueba nada: Traefik solo lleva a Roundcube los nombres de sus reglas.
+
+**Orden**: justo detrás de `mailway_llave` y antes de `mailway_cuentas`,
+`mailway_perfil` y `mailway_sesion` en `ROUNDCUBEMAIL_PLUGINS` (los compose ya
+lo hacen y la prueba lo comprueba). Roundcube ejecuta los ganchos en el orden
+de esa lista:
+
+- Detrás de `mailway_llave`: su `login_after` guarda la sesión de la entrada
+  con llave, y al cerrarla aquí su `session_destroy` retira en el panel la
+  contraseña temporal (sin esperar a que caduque).
+- Antes de los demás: este `login_after` corta la petición, así que no se
+  tocan las identidades ni el nombre de quien no debe estar ni se pide su
+  perfil al panel (que marca el buzón como configurado).
+
+**Fallo abierto**, como `mailway_cuentas`: el webmail nunca depende del panel.
+Sin `MAILWAY_PANEL_INTERNAL_URL` o sin `MAILWAY_WEBMAIL_TOKEN` no hace nada.
+Si el panel no responde (2 segundos como máximo), responde 401 (token
+rechazado), 404 (sin `MAILWAY_WEBMAIL_TOKEN` en el panel o un panel anterior),
+otro error o algo que no es `{"permitido": true | false}`, se deja pasar y se
+anota en el registro de errores de Roundcube con el prefijo `mailway_acceso:`.
+Solo un `"permitido": false` explícito cierra la sesión, y queda anotado con el
+nombre y el dominio del buzón (`@cliente.es`), nunca la dirección completa.
+Los mensajes van al registro sin la dirección de la petición, que en la vuelta
+de una entrada con llave lleva el código de un solo uso.
+
+La prueba `pruebas/mailway_acceso.php` accede como un navegador por el
+`index.php` de la imagen real (configuración `mailway.php`, los complementos
+`mailway_*` en el orden de los compose, IMAP falso y el panel simulado dentro
+del mismo contenedor, sin red), con un segundo Roundcube sin las variables del
+panel que abre las sesiones «de antes del despliegue»: el buzón del cliente en
+su webmail de marca y cualquiera en la dirección general; el de otro cliente
+sin sesión y con el aviso (también por `Webmail.A.Test.:443`); la contraseña
+incorrecta sin preguntar al panel; el panel caído, 401, 404, 500, una
+respuesta no válida y sin respuesta en 2 segundos; sin las variables; las
+sesiones ya abiertas (página, AJAX y marco, una sola pregunta y otra si cambia
+el nombre); la entrada con llave denegada, que retira su contraseña temporal;
+y los registros. Lee los compose, así que necesita la carpeta `deploy` entera:
+
+```sh
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_acceso.php
+```
+
+Para desactivarlo, retira `mailway_acceso` de `ROUNDCUBEMAIL_PLUGINS` y recrea
+solo el webmail. No cambia el esquema de Roundcube.
