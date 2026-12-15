@@ -248,6 +248,12 @@ describe('bienvenida del correo web nuevo', () => {
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: nuevo.email });
       assert.deepEqual(res.json(), { mostrar: false });
 
+      // La guía a petición (repaso): también a un buzón nuevo, nunca fuera de su webmail.
+      res = await pedir('/api/webmail/bienvenida', { host: a.host, user: nuevo.email, repaso: true });
+      assert.equal(res.json().mostrar, true);
+      res = await pedir('/api/webmail/bienvenida', { host: vecino.host, user: a.email, repaso: true });
+      assert.deepEqual(res.json(), { mostrar: false });
+
       // Vista: ya no se muestra (tampoco en otro dispositivo).
       res = await pedir('/api/webmail/bienvenida/vista', { host: a.host, user: a.email });
       assert.equal(res.statusCode, 200);
@@ -256,6 +262,8 @@ describe('bienvenida del correo web nuevo', () => {
       assert.equal(res.json().marcada, false, 'la segunda vez no cambia nada');
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email });
       assert.deepEqual(res.json(), { mostrar: false });
+      res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email, repaso: true });
+      assert.equal(res.json().mostrar, true, 'la guía a petición sigue disponible');
 
       // Marcar desde el webmail de otro cliente no toca nada.
       res = await pedir('/api/webmail/bienvenida/vista', { host: vecino.host, user: a.email });
@@ -320,6 +328,8 @@ describe('bienvenida del correo web nuevo', () => {
       anotarApiDelMotor('rest015');
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email });
       assert.deepEqual(res.json(), { mostrar: false });
+      res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email, repaso: true });
+      assert.deepEqual(res.json(), { mostrar: false }, 'tampoco la guía a petición');
     } finally {
       db.prepare(`UPDATE clients SET webmail_motor = 'roundcube'`).run();
       restaurar();

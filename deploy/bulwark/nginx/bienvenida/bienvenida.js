@@ -14,6 +14,9 @@
  * - Acceso: si el webmail rechaza a alguien que ha escrito bien su contraseña
  *   porque su buzón es de otra empresa (cabecera X-Mailway-Acceso de la
  *   pasarela), se le explica en vez de dejarle con «contraseña incorrecta».
+ * - Nubimio, la empresa que da el servicio: una línea bajo el formulario de
+ *   acceso y, en Configuración, su bloque con la guía de la bandeja (la misma
+ *   bienvenida, a petición), soporte y su web.
  *
  * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
  * claro u oscuro y el color del webmail de cada cliente, y lo firma el
@@ -326,19 +329,28 @@
    * cada grupo se toma el primero que se vea, y se resalta lo que ocupan
    * todos juntos (calendario y contactos van uno junto al otro).
    */
-  function pasosPara(datos) {
+  function pasosPara(datos, repaso) {
     var f = datos.funciones || {};
     var ambos = f.calendario && f.contactos;
     var extras = ambos ? ', con calendario y contactos' : f.calendario ? ', con calendario' : f.contactos ? ', con contactos' : '';
     var pasos = [
-      {
-        titulo: 'Hemos cambiado tu bandeja de correo',
-        texto: function () {
-          return ['Tu correo tiene una bandeja nueva' + extras + '. Tus mensajes y tus carpetas siguen aquí, como antes.'];
+      repaso
+        ? {
+          titulo: 'Guía de la bandeja',
+          texto: function () {
+            return ['Lo básico de tu correo, paso a paso.'];
+          },
+          secundario: 'Cerrar',
+          principal: 'Empezar la guía',
+        }
+        : {
+          titulo: 'Hemos cambiado tu bandeja de correo',
+          texto: function () {
+            return ['Tu correo tiene una bandeja nueva' + extras + '. Tus mensajes y tus carpetas siguen aquí, como antes.'];
+          },
+          secundario: 'Omitir',
+          principal: 'Ver lo básico',
         },
-        secundario: 'Omitir',
-        principal: 'Ver lo básico',
-      },
       {
         titulo: 'Escribe un mensaje',
         texto: function (movil) {
@@ -436,9 +448,11 @@
 
   var abierta = null;
 
-  function mostrarBienvenida(datos) {
+  /** Con `opciones.repaso`, la guía a petición: no se anota como vista ni toca el banner de Bulwark. */
+  function mostrarBienvenida(datos, opciones) {
+    var repaso = Boolean(opciones && opciones.repaso);
     var sombra = raizSombra();
-    var pasos = pasosPara(datos);
+    var pasos = pasosPara(datos, repaso);
     var actual = 0;
     var cerrada = false;
     var focoAnterior = document.activeElement;
@@ -453,7 +467,7 @@
     var acciones = el('div', { class: 'acciones' });
     for (var i = 1; i < pasos.length; i++) puntos.appendChild(el('span'));
 
-    var cabecera = el('div', { class: 'cabecera' }, [marca, botonCerrar('Cerrar la bienvenida', function () { cerrar(); })]);
+    var cabecera = el('div', { class: 'cabecera' }, [marca, botonCerrar(repaso ? 'Cerrar la guía' : 'Cerrar la bienvenida', function () { cerrar(); })]);
     var tarjeta = el(
       'div',
       { class: 'tarjeta', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'mw-titulo', 'aria-describedby': 'mw-texto' },
@@ -642,6 +656,10 @@
     function cerrar(opciones) {
       if (cerrada) return;
       retirar();
+      if (repaso) {
+        mostrarBanner();
+        return;
+      }
       try {
         sessionStorage.setItem(SESION_VISTA, '1');
       } catch (e) {
@@ -684,7 +702,16 @@
       // Ha cerrado sesión (o aún no ha accedido): se preguntará de nuevo por
       // quien acceda; lo que estuviera abierto era de la sesión anterior.
       preguntado = false;
+      guiaPendiente = false;
       if (abierta) abierta.retirar();
+      return;
+    }
+    if (guiaPendiente) {
+      // La guía pedida desde Configuración se abre al volver a la bandeja.
+      if (abierta || !bandejaLista() || enAjustes()) return;
+      guiaPendiente = false;
+      preguntado = true;
+      pedirBienvenida(true);
       return;
     }
     if (preguntado || !bandejaLista()) return;
@@ -695,7 +722,11 @@
     } catch (e) {
       /* sin almacenamiento */
     }
-    fetch(RUTA, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+    pedirBienvenida(false);
+  }
+
+  function pedirBienvenida(repaso) {
+    fetch(RUTA + (repaso ? '?repaso=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
@@ -703,12 +734,126 @@
         if (datos && datos.mostrar === true && datos.marca && typeof datos.marca.nombre === 'string') {
           // Un momento para que la bandeja termine de pintarse.
           setTimeout(function () {
-            if (!abierta && bandejaLista()) mostrarBienvenida(datos);
+            if (!abierta && bandejaLista()) mostrarBienvenida(datos, { repaso: repaso });
           }, 600);
         }
       })
       .catch(function () {});
   }
+
+  /* ------------------------------ Nubimio ---------------------------------- */
+
+  /*
+   * Nubimio, la empresa que da el servicio, dentro del correo:
+   *  - en la pantalla de acceso, una línea bajo el formulario;
+   *  - en Configuración, junto a la tarjeta «Acerca de» de Bulwark, su bloque
+   *    con la guía de la bandeja (la misma bienvenida, a petición), soporte y
+   *    su web.
+   * Cada uno en su propio Shadow DOM dentro del sitio de Bulwark; si una
+   * versión de Bulwark cambia ese sitio, no se pinta nada.
+   */
+  var NUBIMIO_WEB = 'https://www.nubimio.com';
+  var NUBIMIO_SOPORTE = 'mailto:hola@nubimio.com';
+  var guiaPendiente = false;
+
+  var CSS_NUBIMIO = [
+    ':host{all:initial;display:block}',
+    '*{box-sizing:border-box}',
+    '.bloque{font:12px/1.5 var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);',
+    'color:var(--color-muted-foreground,#666);-webkit-font-smoothing:antialiased}',
+    '.nubimio{display:block;width:auto;aspect-ratio:4137/874;color:#131928}',
+    '.nubimio.en-oscuro{color:#f4f4f7}',
+    'a,button{font:inherit;color:inherit;text-decoration:none;border-radius:4px}',
+    'a:hover,button:hover{color:var(--color-foreground,#111);text-decoration:underline;text-underline-offset:2px}',
+    'a:focus-visible,button:focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0f766e));outline-offset:2px}',
+    'button{background:none;border:0;padding:0;margin:0;cursor:pointer}',
+    '.acceso{display:flex;justify-content:center;margin-top:10px}',
+    '.acceso a{display:inline-flex;align-items:center;gap:6px;opacity:.8}',
+    '.acceso a:hover{opacity:1;text-decoration:none}',
+    '.acceso .nubimio{height:11px}',
+    '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
+    '.ajustes .logo{display:inline-block;margin-bottom:4px}',
+    '.ajustes .nubimio{height:13px}',
+    '.ajustes p{margin:0 0 6px}',
+    '.enlaces{display:flex;flex-wrap:wrap;gap:4px 12px}',
+    '.nubimio-cursor{animation:none}',
+    '@media (forced-colors:active){.nubimio{color:CanvasText}.nubimio-cursor{fill:CanvasText}}',
+  ].join('');
+
+  function bloqueNubimio(id, clase, hijos) {
+    var anfitrion = el('div', { id: id, translate: 'no' });
+    var sombra = anfitrion.attachShadow({ mode: 'open' });
+    sombra.appendChild(el('style', { texto: CSS_NUBIMIO }));
+    sombra.appendChild(el('div', { class: 'bloque ' + clase }, hijos));
+    return anfitrion;
+  }
+
+  /** Bajo el formulario de acceso: «Correo gestionado por nubimio_». */
+  function nubimioEnAcceso() {
+    if (!pantallaDeAcceso() || document.getElementById('mailway-nubimio-acceso')) return;
+    var formulario = document.querySelector('input#password').closest('form');
+    // El pie de Bulwark (empresa del cliente y sus enlaces) va justo después
+    // de la tarjeta del formulario; la línea de Nubimio, al final de ese pie.
+    var pie = null;
+    for (var nodo = formulario; nodo && nodo !== document.body; nodo = nodo.parentElement) {
+      var siguiente = nodo.nextElementSibling;
+      if (siguiente && siguiente.classList.contains('mt-6') && siguiente.classList.contains('items-center')) {
+        pie = siguiente;
+        break;
+      }
+    }
+    if (!pie) return;
+    var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Correo gestionado por', logoNubimio()]);
+    pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [enlace]));
+  }
+
+  /** En Configuración, después de «Acerca de»: guía, soporte y web de Nubimio. */
+  function nubimioEnAjustes() {
+    var acerca = document.querySelector('[data-testid="settings-about"]');
+    if (!acerca || document.getElementById('mailway-nubimio-ajustes')) return;
+    var guia = el('button', {
+      type: 'button',
+      texto: 'Guía de la bandeja',
+      onclick: function () {
+        // La guía señala la bandeja: se vuelve a ella con la navegación de
+        // Bulwark (una carga completa cerraría la sesión que no se recuerda)
+        // y allí se abre.
+        guiaPendiente = true;
+        var correo = document.querySelector('a[data-tour="nav-mail"]');
+        if (correo) correo.click();
+        else location.assign('/');
+      },
+    });
+    // El logotipo lleva a nubimio.com; debajo, la guía y el soporte.
+    var web = el('a', { class: 'logo', href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'nubimio.com' }, [
+      logoNubimio(),
+    ]);
+    acerca.insertAdjacentElement('afterend', bloqueNubimio('mailway-nubimio-ajustes', 'ajustes', [
+      web,
+      el('p', { texto: 'Correo gestionado por Nubimio.' }),
+      el('div', { class: 'enlaces' }, [guia, el('a', { href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
+    ]));
+  }
+
+  /** Configuración está a la vista (su ruta es /<idioma>/settings/...). */
+  function enAjustes() {
+    return /\/settings(\/|$)/.test(location.pathname);
+  }
+
+  /** Si cambia el tema, el logotipo de los bloques pasa a su tinta o a su claro. */
+  function temaNubimio() {
+    ['mailway-nubimio-acceso', 'mailway-nubimio-ajustes'].forEach(function (id) {
+      var anfitrion = document.getElementById(id);
+      var svg = anfitrion && anfitrion.shadowRoot && anfitrion.shadowRoot.querySelector('svg.nubimio');
+      if (svg) svg.classList.toggle('en-oscuro', oscuro());
+    });
+  }
+
+  setInterval(function () {
+    nubimioEnAcceso();
+    nubimioEnAjustes();
+    temaNubimio();
+  }, 1000);
 
   setInterval(quizaBienvenida, 1000);
 

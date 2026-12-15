@@ -110,6 +110,36 @@ async function esperarTarjeta(pagina) {
     .then(() => true, () => false);
 }
 
+/**
+ * Un bloque de Nubimio (`mailway-nubimio-acceso` o `mailway-nubimio-ajustes`):
+ * dónde está, su logotipo y sus enlaces, o null si no aparece en 5 s.
+ */
+async function bloqueNubimio(pagina, id) {
+  const sale = await pagina.locator(`#${id} .bloque`).waitFor({ timeout: 5000 }).then(() => true, () => false);
+  if (!sale) return null;
+  return pagina.evaluate((id) => {
+    const sombra = document.getElementById(id).shadowRoot;
+    const svg = sombra.querySelector('svg.nubimio');
+    const caja = (n) => {
+      const r = n.getBoundingClientRect();
+      return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), alto: Math.round(r.height) };
+    };
+    return {
+      texto: sombra.querySelector('.bloque').innerText.replace(/\s+/g, ' ').trim(),
+      enlaces: [...sombra.querySelectorAll('a,button')].map((n) => ({
+        texto: n.innerText.trim(),
+        href: n.getAttribute('href'),
+        nueva: n.getAttribute('target') === '_blank' ? n.getAttribute('rel') : null,
+      })),
+      logo: svg && { etiqueta: svg.getAttribute('aria-label'), color: getComputedStyle(svg).color, ...caja(svg) },
+      caja: caja(document.getElementById(id)),
+      ancho: innerWidth,
+      desborda: document.documentElement.scrollWidth > innerWidth,
+      oscuro: document.documentElement.classList.contains('dark'),
+    };
+  }, id);
+}
+
 /** Banner de bienvenida propio de Bulwark (su icono de bombilla). */
 const bannerDe = (pagina) => pagina.locator('[role="complementary"]', { has: pagina.locator('.tabler-icon-bulb') });
 
@@ -254,6 +284,15 @@ async function recorrerPasos(pagina, zonas, donde) {
   await pagina.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
   comprobar('el navegador llega a la pantalla de acceso en español', /\/es\/login$/.test(pagina.url()), pagina.url());
   comprobar('con el nombre del cliente en el título', (await pagina.title()) === 'Correo de Cliente', await pagina.title());
+  const acceso = await bloqueNubimio(pagina, 'mailway-nubimio-acceso');
+  const formulario = await pagina.locator('#password').evaluate((n) => n.closest('form').getBoundingClientRect().bottom);
+  comprobar('acceso: «Correo gestionado por» y el logotipo de Nubimio, bajo el formulario',
+    Boolean(acceso && acceso.texto === 'Correo gestionado por' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
+      acceso.logo.color === 'rgb(19, 25, 40)' && acceso.logo.alto === 11 && acceso.caja.t > formulario),
+    JSON.stringify(acceso));
+  comprobar('acceso: enlaza con nubimio.com en otra pestaña, sin opener',
+    Boolean(acceso && acceso.enlaces.length === 1 && acceso.enlaces[0].href === 'https://www.nubimio.com' &&
+      acceso.enlaces[0].nueva === 'noopener noreferrer'), JSON.stringify(acceso && acceso.enlaces));
 
   await pagina.fill('#username', process.env.MWB_BUZON);
   await pagina.fill('#password', process.env.MWB_CLAVE);
@@ -336,12 +375,54 @@ async function recorrerPasos(pagina, zonas, donde) {
   comprobar('en Ajustes no está la pestaña Seguridad (contraseña y 2FA van por «Mi buzón»)', apariencia > 0 && seguridad === 0,
     `Apariencia ${apariencia}, Seguridad ${seguridad}`);
 
+  // ------------------------------------------- Nubimio en Configuración
+  const ajustes = await bloqueNubimio(pagina, 'mailway-nubimio-ajustes');
+  const acercaDe = await pagina.locator('[data-testid="settings-about"]').first().evaluate((n) => Math.round(n.getBoundingClientRect().bottom)).catch(() => null);
+  comprobar('Configuración: el bloque de Nubimio va justo después de «Acerca de»',
+    Boolean(ajustes && acercaDe !== null && ajustes.caja.t >= acercaDe && ajustes.caja.t - acercaDe <= 2 && ajustes.logo &&
+      ajustes.logo.etiqueta === 'Nubimio' && ajustes.logo.alto === 13),
+    JSON.stringify({ ajustes, acercaDe }));
+  const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
+  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía y el soporte',
+    Boolean(ajustes && /^Correo gestionado por Nubimio\./.test(ajustes.texto)) &&
+      enlacesAjustes === '=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Soporte=mailto:hola@nubimio.com=',
+    `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
+  const enUnaLinea = await pagina.evaluate(() => {
+    const [a, b] = document.getElementById('mailway-nubimio-ajustes').shadowRoot.querySelectorAll('.enlaces > *');
+    return Math.round(a.getBoundingClientRect().top) === Math.round(b.getBoundingClientRect().top);
+  }).catch(() => false);
+  comprobar('Configuración: la guía y el soporte caben en una línea', enUnaLinea);
+  const llamadasAntes = (await panel('estado')).llamadas.length;
+  await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
+  const guia = await esperarTarjeta(pagina);
+  g = guia ? await geometria(pagina, []) : { titulo: null };
+  comprobar('«Guía de la bandeja» vuelve a la bandeja, sin recargar ni perder la sesión, y abre la guía',
+    guia && g.titulo === 'Guía de la bandeja' && !/\/settings/.test(pagina.url()) && (await pagina.locator('#password').count()) === 0,
+    `${g.titulo} / ${pagina.url()}`);
+  const pedidas = (await panel('estado')).llamadas.slice(llamadasAntes).filter((l) => l.ruta === '/api/webmail/bienvenida');
+  comprobar('la guía se pide al panel como repaso (aunque la bienvenida ya se viera)',
+    pedidas.length === 1 && pedidas[0].repaso === true, JSON.stringify(pedidas));
+  if (guia) {
+    await tarjetaDe(pagina).getByRole('button', { name: 'Empezar la guía' }).click();
+    g = await geometria(pagina, []);
+    comprobar('la guía recorre los mismos pasos', g.titulo === PASOS[0], g.titulo);
+    await tarjetaDe(pagina).getByRole('button', { name: 'Cerrar la guía' }).click();
+    comprobar('× cierra la guía', await tarjetaDe(pagina).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
+    await pagina.waitForTimeout(800);
+    comprobar('cerrar la guía no la anota otra vez en el panel', vistas.join(',') === '204', vistas.join(','));
+  }
+
   // --------------------------- Bienvenida: tema oscuro, Esc, menos movimiento
   await panel('reiniciar', { method: 'POST' });
   vistas.length = 0;
   // Con un logotipo propio del servicio (PNG, sin versión oscura).
   await panel('logo', { method: 'PUT', body: JSON.stringify({ claro: logo, oscuro: null }) });
   const oscuro = await (await nuevoContexto({ colorScheme: 'dark', reducedMotion: 'reduce' })).newPage();
+  await oscuro.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  const accesoOscuro = await bloqueNubimio(oscuro, 'mailway-nubimio-acceso');
+  comprobar('tema oscuro: el logotipo de Nubimio del acceso pasa a su versión clara',
+    Boolean(accesoOscuro && (accesoOscuro.oscuro ? accesoOscuro.logo.color === 'rgb(244, 244, 247)' : accesoOscuro.logo.color === 'rgb(19, 25, 40)')),
+    JSON.stringify(accesoOscuro));
   await acceder(oscuro, WEBMAIL);
   await bandejaVisible(oscuro);
   comprobar('tema oscuro: aparece la bienvenida', await esperarTarjeta(oscuro));
@@ -375,6 +456,11 @@ async function recorrerPasos(pagina, zonas, donde) {
   await panel('reiniciar', { method: 'POST' });
   vistas.length = 0;
   const movil = await (await nuevoContexto(MOVIL)).newPage();
+  await movil.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  const accesoMovil = await bloqueNubimio(movil, 'mailway-nubimio-acceso');
+  comprobar('móvil: la línea de Nubimio del acceso cabe, sin desplazamiento horizontal',
+    Boolean(accesoMovil && accesoMovil.caja.l >= 0 && accesoMovil.caja.r <= accesoMovil.ancho && !accesoMovil.desborda),
+    JSON.stringify(accesoMovil));
   await acceder(movil, WEBMAIL);
   await bandejaVisible(movil);
   comprobar('móvil: aparece la bienvenida', await esperarTarjeta(movil));

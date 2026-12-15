@@ -96,7 +96,7 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
 | `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
-| `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio y el aviso de acceso denegado. No es código de Bulwark. |
+| `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
 | `cloudflare/rangos.txt` | Fuente única de los rangos de Cloudflare (IPv4 e IPv6), también para la pasarela del motor. |
 | `cloudflare/generar.sh` | Regenera `nginx/cloudflare.conf` y `deploy/motor/pasarela/cloudflare.conf`; `--comprobar` falla si alguno no está al día. |
@@ -294,6 +294,20 @@ hay bienvenida: Bulwark nunca depende del panel.
   al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
   comprime ella; el resto sigue pidiendo compresión.
+- Nubimio, la empresa que da el servicio, firma también el correo web:
+  - Acceso: «Correo gestionado por» y su logotipo bajo el formulario, al
+    final del pie de Bulwark (la empresa y los enlaces de cada cliente siguen
+    encima). Enlaza con nubimio.com.
+  - Configuración: después de la tarjeta «Acerca de» de Bulwark, su bloque:
+    el logotipo (enlace a nubimio.com), «Guía de la bandeja» y «Soporte»
+    (`hola@nubimio.com`).
+    La guía es la misma bienvenida a petición
+    (`GET /_mailway/bienvenida?repaso=1`): vuelve a la bandeja con la
+    navegación de Bulwark (una recarga cerraría la sesión que no se recuerda)
+    y no se anota como vista.
+  - Cada bloque va en su Shadow DOM y sigue el tema claro u oscuro. Los
+    enlaces externos abren otra pestaña con `noopener`. Si una versión de
+    Bulwark cambia esos sitios, no se pintan.
 - Bulwark sigue sin modificar (AGPL): su CSP admite scripts del mismo origen
   y el script solo pinta encima y mira las anclas `data-tour` de su interfaz.
   Si una versión las cambia, la bienvenida deja de resaltar ese paso, nada

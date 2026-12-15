@@ -242,7 +242,8 @@ async function acceso(r) {
 /* -------------------------------- Bienvenida -------------------------------- */
 
 /*
- * GET  /_mailway/bienvenida        ¿Se muestra? Con la marca del cliente.
+ * GET  /_mailway/bienvenida        ¿Se muestra? Con la marca del servicio.
+ * GET  /_mailway/bienvenida?repaso=1  La guía otra vez, a petición del titular.
  * POST /_mailway/bienvenida        El titular la ha cerrado: no se vuelve a mostrar.
  * Sin cookie válida (o sin panel), «no se muestra»: nunca un error a la vista.
  */
@@ -264,7 +265,10 @@ async function bienvenida(r) {
     responderJson(r, 405, { error: 'Method not allowed' });
     return;
   }
-  const datos = usuario ? await preguntarPanel('/api/webmail/bienvenida', { host: hostDe(r), user: usuario }) : null;
+  // ?repaso=1: la guía a petición del titular (Configuración → «Guía de la bandeja»).
+  const consulta = { host: hostDe(r), user: usuario };
+  if (r.args.repaso === '1') consulta.repaso = true;
+  const datos = usuario ? await preguntarPanel('/api/webmail/bienvenida', consulta) : null;
   responderJson(r, 200, datos && datos.mostrar === true ? datos : { mostrar: false });
 }
 

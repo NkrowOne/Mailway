@@ -46,6 +46,8 @@ const consultaSchema = z.object({
     .transform((v) => v.replace(/:\d*$/, '').replace(/\.+$/, ''))
     .refine((v) => NOMBRE_HOST_RE.test(v), 'El nombre del webmail no es válido.'),
   user: z.string().trim().min(1).max(320),
+  /** Bienvenida: verla otra vez a petición del titular (Configuración → «Guía de la bandeja»). */
+  repaso: z.boolean().optional(),
 });
 
 /** Cliente dueño de un webmail propio, o null si el nombre no es de ningún cliente. */
@@ -130,9 +132,19 @@ export interface Bienvenida {
   miBuzonUrl?: string | null;
 }
 
-export function bienvenidaPara(host: string, usuario: string): Bienvenida {
+/**
+ * La bienvenida para `usuario` en el webmail `host`. Con `repaso`, la guía a
+ * petición del titular: sale aunque ya la haya visto o su buzón sea nuevo,
+ * pero solo a un buzón del cliente dueño de ese webmail que usa el correo
+ * web nuevo.
+ */
+export function bienvenidaPara(host: string, usuario: string, opciones: { repaso?: boolean } = {}): Bienvenida {
   const buzon = buzonDelWebmail(host, usuario);
-  if (!buzon || !debeVerBienvenida(buzon.mailboxId, buzon.clientId)) return { mostrar: false };
+  if (!buzon) return { mostrar: false };
+  const toca = opciones.repaso
+    ? motorCorreoWebEnServicio(buzon.clientId) === 'bulwark'
+    : debeVerBienvenida(buzon.mailboxId, buzon.clientId);
+  if (!toca) return { mostrar: false };
   const ajustes = ajustesCorreoWeb();
   const entrada = calcularEstadoDeseado().marca.find((e) => e.host === host);
   return {
@@ -181,9 +193,9 @@ export function registerWebmailAccesoRoutes(app: FastifyInstance): void {
    */
   app.post('/api/webmail/bienvenida', async (req, reply) => {
     exigirTokenWebmail(req.headers['x-mailway-token']);
-    const { host, user } = consultaSchema.parse(req.body ?? {});
+    const { host, user, repaso } = consultaSchema.parse(req.body ?? {});
     reply.header('Cache-Control', 'no-store');
-    return bienvenidaPara(host, user);
+    return bienvenidaPara(host, user, { repaso });
   });
 
   app.post('/api/webmail/bienvenida/vista', async (req, reply) => {

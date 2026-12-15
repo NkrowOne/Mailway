@@ -1503,14 +1503,17 @@ El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
   webmail lo pregunta después de que el motor acepte la contraseña y deja
   pasar si el panel no responde. Lo usan el complemento `mailway_acceso` de
   Roundcube y la pasarela de Bulwark.
-- `POST /api/webmail/bienvenida` `{ host, user }` →
+- `POST /api/webmail/bienvenida` `{ host, user, repaso? }` →
   `{ mostrar, marca: { nombre, logoClaro, logoOscuro }, funciones, miBuzonUrl }`:
   la bienvenida del correo web nuevo (solo la pasarela de Bulwark, con el
   usuario que Bulwark acaba de comprobar). `mostrar` solo es `true` para un
   buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
   cerrado; los logotipos (los del servicio, no los del cliente) van como data
   URL. Sin logotipo propio, `marca` es `{ nombre: 'Nubimio', logoClaro: null,
-  logoOscuro: null }` y el script pinta el de Nubimio. `POST /api/webmail/bienvenida/vista` `{ host, user }` →
+  logoOscuro: null }` y el script pinta el de Nubimio. Con `repaso: true` (la
+  «Guía de la bandeja» de Configuración), `mostrar` es `true` para cualquier
+  buzón de un cliente con el correo web nuevo, aunque ya la cerrara.
+  `POST /api/webmail/bienvenida/vista` `{ host, user }` →
   `{ ok, marcada }`: no se vuelve a mostrar en ningún dispositivo.
 
 ---
@@ -1735,7 +1738,15 @@ Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
 (cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
 sube en Ajustes → Correo web nuevo; sin uno propio, el de Nubimio, la empresa
 que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
-que nacen con el correo web nuevo no la ven.
+que nacen con el correo web nuevo no la ven. Cualquier buzón puede repasarla
+desde Configuración → «Guía de la bandeja», que no la anota otra vez.
+
+**Nubimio en el correo web nuevo.** Bajo el formulario de acceso, «Correo
+gestionado por» y el logotipo de Nubimio (enlace a nubimio.com). En
+Configuración, después de «Acerca de», su bloque: el logotipo (enlace a
+nubimio.com), «Guía de la bandeja» y «Soporte» (`hola@nubimio.com`). Es igual para todos los clientes: la
+marca de cada uno (nombre, logotipos, web y enlaces legales) sigue en su
+pantalla de acceso.
 
 **Marca.** La edita quien gestiona los dominios propios del cliente (la
 administración y los usuarios del cliente, como la marca blanca), y se puede

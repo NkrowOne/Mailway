@@ -441,13 +441,15 @@ http.createServer((peticion, respuesta) => {
     }
     const host = String(datos.host || '').toLowerCase();
     const usuario = String(datos.user || '').toLowerCase();
-    llamadas.push({ ruta, host, usuario });
+    llamadas.push({ ruta, host, usuario, repaso: datos.repaso === true });
     const dominio = host.startsWith('webmail.') ? host.slice('webmail.'.length) : null;
     const permitido = !dominio || usuario.endsWith(`@${dominio}`);
     const clave = `${host} ${usuario}`;
     if (ruta === '/api/webmail/acceso') return responder(200, { permitido });
     if (ruta === '/api/webmail/bienvenida') {
-      if (!dominio || !permitido || !MOSTRAR.has(usuario) || vistas.has(clave)) return responder(200, { mostrar: false });
+      // Con «repaso» (la guía que se pide desde Ajustes) se ofrece aunque ya se viera.
+      const toca = datos.repaso === true ? true : MOSTRAR.has(usuario) && !vistas.has(clave);
+      if (!dominio || !permitido || !toca) return responder(200, { mostrar: false });
       return responder(200, {
         mostrar: true,
         marca: { nombre: 'Nubimio', logoClaro: logos.claro, logoOscuro: logos.oscuro },
@@ -726,6 +728,8 @@ echo "ALTERADA $(curl -sS --cacert /ca.pem -H "Cookie: mw_bienvenida=$ALTERADA" 
 echo "VISTA-AJENA $(curl -sS -o /dev/null -w '%{http_code}' -X POST -b /tmp/PROPIO.galletas -H 'Origin: https://atacante.test' --cacert /ca.pem $B)"
 echo "VISTA $(curl -sS -o /dev/null -w '%{http_code}' -X POST -b /tmp/PROPIO.galletas -H 'Origin: https://webmail.cliente.test' --cacert /ca.pem $B)"
 echo "DESPUES $(curl -sS -b /tmp/PROPIO.galletas --cacert /ca.pem $B)"
+echo "REPASO $(curl -sS -b /tmp/PROPIO.galletas --cacert /ca.pem "$B?repaso=1")"
+echo "REPASO-SIN-GALLETA $(curl -sS --cacert /ca.pem "$B?repaso=1")"
 echo "SCRIPT $(curl -sS -o /tmp/b.js -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/_mailway/bienvenida.js) $(wc -c </tmp/b.js)"
 echo "OTRA $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/_mailway/otra)"
 # Una página de verdad, como la pide el navegador (comprimida por la pasarela).
@@ -755,6 +759,11 @@ comprobar 'la vista desde el propio webmail: 204' 'VISTA 204' "$(grep '^VISTA ' 
 comprobar 'el panel la anota una vez, por su usuario y su webmail' '["webmail.cliente.test eva@cliente.test"]' \
   "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .vistas)"
 comprobar 'después de verla, no se vuelve a mostrar' 'DESPUES {"mostrar":false}' "$(grep '^DESPUES' <<<"$SALIDA")"
+comprobar 'la guía a petición (?repaso=1) sí, aunque ya se viera' 'true Nubimio' \
+  "$(sed -n 's/^REPASO //p' <<<"$SALIDA" | jq -r '"\(.mostrar) \(.marca.nombre)"')"
+comprobar 'y sin cookie, tampoco' 'REPASO-SIN-GALLETA {"mostrar":false}' "$(grep '^REPASO-SIN-GALLETA' <<<"$SALIDA")"
+comprobar 'la guía no anota nada en el panel' '["webmail.cliente.test eva@cliente.test"]' \
+  "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .vistas)"
 contiene 'el script de la bienvenida se sirve como JavaScript' "$(grep '^SCRIPT' <<<"$SALIDA")" 'SCRIPT 200 application/javascript; charset=utf-8'
 comprobar 'nada más bajo /_mailway/' 'OTRA 404' "$(grep '^OTRA' <<<"$SALIDA")"
 comprobar 'cada página lleva el script una sola vez, y la pasarela la comprime' 'PAGINA 1 gzip' "$(grep '^PAGINA' <<<"$SALIDA")"
