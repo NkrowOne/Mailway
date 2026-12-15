@@ -7,9 +7,15 @@
 // taparlo, Atrás/Siguiente/Empezar, teclado, Esc y ×, la vista anotada una
 // vez, el banner de Bulwark oculto mientras tanto, tema oscuro, movimiento
 // reducido y móvil; y el aviso cuando un buzón de otro cliente intenta
-// acceder. Con MWB_PESTANA_SEGUNDOS mide además qué hace una pestaña abierta
-// cuando el panel cambia la contraseña del buzón (cuántos 401 llegan al motor
-// desde la IP del usuario).
+// acceder. Lo que el script añade a Bulwark para no perder lo de Roundcube:
+// «Cambiar contraseña» en Configuración (el «Mi buzón» que da el panel), el
+// español cuando el navegador pide un idioma que Bulwark no tiene, el cierre
+// por inactividad de la sesión sin «Recordarme» (con el reloj de Playwright:
+// 30 minutos sin esperarlos, compartido entre pestañas) y, al cambiar la
+// contraseña con pestañas abiertas, el cierre de la sesión con el aviso de
+// Roundcube y como mucho dos 401 del motor por navegador. Con
+// MWB_PESTANA_SEGUNDOS se mira además ese tiempo, tras el cierre, que no
+// llegue ningún 401 más.
 //
 // La lanza prueba.sh, que pasa por el entorno:
 //   MWB_PLAYWRIGHT          módulo de Playwright (por defecto, «playwright»)
@@ -20,7 +26,7 @@
 //   MWB_BUZON, MWB_CLAVE    buzón de prueba y su contraseña
 //   MWB_CUENTA_ID           id de la cuenta en el motor (para cambiar la contraseña)
 //   MWB_ASUNTO              asunto del mensaje que hay en su bandeja
-//   MWB_PESTANA_SEGUNDOS    0 para no medir la pestaña abierta
+//   MWB_PESTANA_SEGUNDOS    segundos que se sigue mirando tras el cierre (por defecto, 20)
 //
 // Salida como la del ensayo: «ok - …», «FALLO - …» e «info - …»; código 1 si
 // alguna comprobación falla.
@@ -36,7 +42,10 @@ const WEBMAIL = 'https://webmail.cliente.test';
 const WEBMAIL_OTRO = 'https://webmail.otro.test';
 const PANEL = `http://127.0.0.1:${process.env.MWB_PUERTO_PANEL}`;
 const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test']);
-const PESTANA_MS = Number(process.env.MWB_PESTANA_SEGUNDOS || 0) * 1000;
+const PESTANA_MS = Math.max(20, Number(process.env.MWB_PESTANA_SEGUNDOS || 0)) * 1000;
+const MI_BUZON = 'https://panel.cliente.test/mi-buzon';
+const AVISO_CLAVE = 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.';
+const AVISO_INACTIVIDAD = 'Tu sesión ha caducado por inactividad. Vuelve a acceder.';
 const MOVIL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
 // Lo que debe resaltar cada paso de la bienvenida: grupos de selectores (de
@@ -84,11 +93,47 @@ async function panel(ruta, opciones) {
   return r.json();
 }
 
-async function acceder(pagina, webmail) {
+let claveActual = process.env.MWB_CLAVE;
+
+async function acceder(pagina, webmail, opciones = {}) {
   await pagina.goto(`${webmail}/`, { waitUntil: 'networkidle' });
   await pagina.fill('#username', process.env.MWB_BUZON);
-  await pagina.fill('#password', process.env.MWB_CLAVE);
+  await pagina.fill('#password', claveActual);
+  if (opciones.recordar) await pagina.locator('label', { hasText: 'Recordarme' }).click();
   await pagina.click('button[type="submit"]');
+}
+
+/**
+ * Lo que queda de la sesión en el navegador: la cuenta en el estado de
+ * Bulwark o en su registro, y el correo y los contactos guardados. La
+ * pantalla de acceso vuelve a escribir su estado vacío ({"state":{}}).
+ */
+function restosDeSesion(pagina) {
+  return pagina.evaluate(() => {
+    const json = (clave) => {
+      try {
+        return JSON.parse(localStorage.getItem(clave) || 'null') || {};
+      } catch {
+        return { roto: true };
+      }
+    };
+    const restos = [];
+    const auth = json('auth-storage');
+    if (auth.roto || (auth.state && (auth.state.username || auth.state.isAuthenticated))) restos.push('auth-storage');
+    const registro = json('account-registry');
+    if (registro.roto || (registro.state && Array.isArray(registro.state.accounts) && registro.state.accounts.length > 0)) restos.push('account-registry');
+    for (const clave of ['email-snapshot', 'identity-storage', 'contact-storage', 'calendar-storage']) {
+      if (localStorage.getItem(clave) !== null) restos.push(clave);
+    }
+    return restos;
+  });
+}
+
+/** El aviso del script en la pantalla de acceso (sesión cerrada u otra empresa): su texto, o null. */
+async function avisoEnAcceso(pagina, timeout) {
+  const aviso = pagina.locator('#mailway-bienvenida .aviso[role="alert"]');
+  const sale = await aviso.waitFor({ timeout }).then(() => true, () => false);
+  return sale ? (await aviso.innerText()).replace(/\s+/g, ' ').trim() : null;
 }
 
 async function bandejaVisible(pagina) {
@@ -226,6 +271,7 @@ async function recorrerPasos(pagina, zonas, donde) {
   const ajenos = new Set();
   const csp = [];
   const errores = [];
+  const hidratacion = [];
   const motor = [];
   const vistas = [];
   // La CA del ensayo no está en el almacén del navegador.
@@ -240,10 +286,17 @@ async function recorrerPasos(pagina, zonas, donde) {
         if (/Content Security Policy|Refused to (connect|load|frame|execute|apply)/i.test(m.text())) csp.push(m.text().slice(0, 200));
         if (m.type() === 'error' && /_mailway|bienvenida/i.test(`${m.text()} ${m.location().url}`)) errores.push(m.text().slice(0, 200));
       });
-      p.on('pageerror', (e) => errores.push(`${e.message}`.slice(0, 200)));
+      // React #418 es de Bulwark 1.17.2: con el navegador lento, su pantalla
+      // de acceso no coincide con la que pintó el servidor y React la rehace
+      // (pasa igual sin la pasarela ni el script, con la CPU frenada). Se
+      // informa sin fallar; cualquier otro error falla.
+      p.on('pageerror', (e) => {
+        const texto = `${`${e.message}`.slice(0, 200)} (en ${p.url()})`;
+        (/Minified React error #418\b/.test(e.message) ? hidratacion : errores).push(texto);
+      });
       p.on('response', (r) => {
         const url = new URL(r.url());
-        if (url.hostname === 'mail.mwb.test') motor.push({ t: Date.now(), estado: r.status(), ruta: `${r.request().method()} ${url.pathname}` });
+        if (url.hostname === 'mail.mwb.test') motor.push({ t: Date.now(), estado: r.status(), ruta: `${r.request().method()} ${url.pathname}`, contexto: c });
         if (url.pathname === '/_mailway/bienvenida' && r.request().method() === 'POST') vistas.push(r.status());
       });
     });
@@ -396,15 +449,19 @@ async function recorrerPasos(pagina, zonas, donde) {
       ajustes.logo.etiqueta === 'Nubimio' && ajustes.logo.alto === 13),
     JSON.stringify({ ajustes, acercaDe }));
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
-  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía y el soporte',
-    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Soporte') &&
-      enlacesAjustes === '=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Soporte=mailto:hola@nubimio.com=',
+  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» (su «Mi buzón», en otra pestaña) y el soporte',
+    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Soporte') &&
+      enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
+        'Soporte=mailto:hola@nubimio.com=',
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
-  const enUnaLinea = await pagina.evaluate(() => {
-    const [a, b] = document.getElementById('mailway-nubimio-ajustes').shadowRoot.querySelectorAll('.enlaces > *');
-    return Math.round(a.getBoundingClientRect().top) === Math.round(b.getBoundingClientRect().top);
+  const enColumna = await pagina.evaluate(() => {
+    const anfitrion = document.getElementById('mailway-nubimio-ajustes');
+    const bloque = anfitrion.getBoundingClientRect();
+    const cajas = [...anfitrion.shadowRoot.querySelectorAll('.enlaces > *')].map((n) => n.getBoundingClientRect());
+    return cajas.length === 3 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
+      (i === 0 || c.top >= cajas[i - 1].bottom - 1) && Math.round(c.left) === Math.round(cajas[0].left));
   }).catch(() => false);
-  comprobar('Configuración: la guía y el soporte caben en una línea', enUnaLinea);
+  comprobar('Configuración: la guía, «Cambiar contraseña» y el soporte, uno debajo de otro y dentro del bloque', enColumna);
   const llamadasAntes = (await panel('estado')).llamadas.length;
   await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
   const guia = await esperarTarjeta(pagina);
@@ -526,39 +583,118 @@ async function recorrerPasos(pagina, zonas, donde) {
     }
   }
 
+  // ------------------------------------------------- Idioma por defecto
+  // Bulwark usa el inglés si el navegador no pide ninguno de sus idiomas; la
+  // pasarela añade el español como última preferencia.
+  for (const [idioma, esperado, recordar] of [['fi-FI', 'es', 'Recordarme'], ['fr-FR', 'fr', 'Se souvenir de moi'], ['en-US', 'en', 'Remember me']]) {
+    const contextoIdioma = await nuevoContexto({ locale: idioma });
+    const p = await contextoIdioma.newPage();
+    await p.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+    await p.locator('#password').waitFor({ timeout: 15000 }).catch(() => {});
+    const casilla = await p.locator('label', { hasText: recordar }).count();
+    const lang = await p.evaluate(() => document.documentElement.lang);
+    comprobar(`navegador en ${idioma}: acceso en «${esperado}»${esperado === 'es' ? ' (Bulwark no tiene ese idioma)' : ''}`,
+      new URL(p.url()).pathname === `/${esperado}/login` && lang === esperado && casilla === 1, `${p.url()} lang=${lang} «${recordar}» ${casilla}`);
+    await contextoIdioma.close();
+  }
+
+  // -------------------------------------------------------- Inactividad
+  // Con el reloj de Playwright: el tiempo pasa sin esperarlo, como un equipo
+  // que se suspende y vuelve. Sin «Recordarme», dos pestañas con su propio
+  // acceso: la actividad en una mantiene viva la otra.
+  const inactivo = await nuevoContexto();
+  await inactivo.clock.install();
+  const [primera, segunda] = [await inactivo.newPage(), await inactivo.newPage()];
+  for (const p of [primera, segunda]) {
+    await acceder(p, WEBMAIL);
+    await bandejaVisible(p);
+  }
+  const marca401Inactividad = motor.filter((m) => m.estado === 401).length;
+  await inactivo.clock.fastForward('20:00');
+  await segunda.mouse.move(300, 300);
+  await segunda.mouse.move(320, 340);
+  await inactivo.clock.fastForward('20:00');
+  await primera.waitForTimeout(1500);
+  comprobar('inactividad: 40 minutos sin tocar una pestaña, con actividad en la otra hace 20, la sesión sigue',
+    /\/mail/.test(primera.url()) && /\/mail/.test(segunda.url()), `${primera.url()} | ${segunda.url()}`);
+  await inactivo.clock.fastForward('31:00');
+  const [avisoPrimera, avisoSegunda] = await Promise.all([avisoEnAcceso(primera, 20000), avisoEnAcceso(segunda, 20000)]);
+  comprobar('inactividad: tras 30 minutos sin actividad en ninguna pestaña, las dos vuelven al acceso con el aviso',
+    avisoPrimera === `Acceso al correo Se ha cerrado la sesión ${AVISO_INACTIVIDAD}` && avisoSegunda === avisoPrimera &&
+      /\/es\/login/.test(primera.url()) && /\/es\/login/.test(segunda.url()),
+    `${avisoPrimera} / ${avisoSegunda} / ${primera.url()} | ${segunda.url()}`);
+  const restos = await restosDeSesion(primera);
+  comprobar('inactividad: sin restos de la sesión en el navegador', restos.length === 0, restos.join(', '));
+  comprobar('inactividad: ningún 401 del motor', motor.filter((m) => m.estado === 401).length === marca401Inactividad);
+  await primera.reload({ waitUntil: 'load' });
+  await primera.locator('#password').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('inactividad: el aviso sale una sola vez', (await avisoEnAcceso(primera, 2000)) === null);
+  await inactivo.close();
+
+  const recordado = await nuevoContexto();
+  await recordado.clock.install();
+  const conRecordarme = await recordado.newPage();
+  await acceder(conRecordarme, WEBMAIL, { recordar: true });
+  await bandejaVisible(conRecordarme);
+  await recordado.clock.fastForward('45:00');
+  await conRecordarme.waitForTimeout(2000);
+  comprobar('inactividad: con «Recordarme», la sesión no caduca', /\/mail/.test(conRecordarme.url()) && (await avisoEnAcceso(conRecordarme, 500)) === null,
+    conRecordarme.url());
+  await recordado.close();
+
+  // ------------------------------------- Contraseña cambiada con pestañas abiertas
+  // Bulwark 1.17 reintentaba sin fin con la contraseña vieja (cientos de 401
+  // desde la IP del usuario). Dos navegadores: el de antes, sin «Recordarme»,
+  // y otro con «Recordarme» y dos pestañas.
+  for (const p of [oscuro, movil]) await p.context().close();
+  const cambio = await nuevoContexto();
+  const [unaPestana, otraPestana] = [await cambio.newPage(), await cambio.newPage()];
+  await acceder(unaPestana, WEBMAIL, { recordar: true });
+  await bandejaVisible(unaPestana);
+  await otraPestana.goto(`${WEBMAIL}/`, { waitUntil: 'load' });
+  comprobar('con «Recordarme», otra pestaña abre la bandeja sin volver a acceder', await bandejaVisible(otraPestana), otraPestana.url());
+  // La primera pestaña del ensayo sigue en la bandeja desde la guía.
+  if (!/\/mail/.test(pagina.url()) || (await pagina.locator('#password').count())) await acceder(pagina, WEBMAIL);
+  await bandejaVisible(pagina);
+
+  const nueva = `Nueva-${Date.now()}`;
+  const hash = execFileSync('openssl', ['passwd', '-6', nueva], { encoding: 'utf8' }).trim();
+  const t0 = Date.now();
+  const r = await jmapAdmin([['x:Account/set', { update: { [process.env.MWB_CUENTA_ID]: { 'credentials/0/secret': hash } } }, 'a']]);
+  comprobar('el panel cambia la contraseña del buzón con tres pestañas abiertas', Boolean(r.methodResponses?.[0]?.[1]?.updated), JSON.stringify(r).slice(0, 200));
+  claveActual = nueva;
+  const avisos = await Promise.all([pagina, unaPestana, otraPestana].map((p) => avisoEnAcceso(p, 240000)));
+  const cierre = Math.round((Date.now() - t0) / 1000);
+  comprobar(`las tres pestañas vuelven al acceso con el aviso de Roundcube (en ${cierre} s)`,
+    avisos.every((a) => a === `Acceso al correo Se ha cerrado la sesión ${AVISO_CLAVE}`) &&
+      [pagina, unaPestana, otraPestana].every((p) => /\/es\/login/.test(p.url())),
+    `${avisos.join(' / ')} / ${[pagina, unaPestana, otraPestana].map((p) => p.url()).join(' | ')}`);
+  await pagina.waitForTimeout(PESTANA_MS);
+  const rechazos = motor.filter((m) => m.t >= t0 && m.estado === 401);
+  const porNavegador = [contexto, cambio].map((c) => rechazos.filter((m) => m.contexto === c).length);
+  console.log(`info - 401 del motor tras el cambio: ${porNavegador.join(' y ')} (sin y con «Recordarme»); instantes (s): ` +
+    `${rechazos.map((m) => Math.round((m.t - t0) / 1000)).join(' ')}; ${rechazos.map((m) => m.ruta).join(', ')}`);
+  comprobar(`como mucho dos 401 del motor por navegador, ninguno más en ${PESTANA_MS / 1000} s`,
+    porNavegador.every((n) => n >= 1 && n <= 2) && rechazos.length === porNavegador.reduce((a, b) => a + b, 0), porNavegador.join(' y '));
+  const restosCambio = await restosDeSesion(unaPestana);
+  comprobar('sin restos de la sesión en el navegador', restosCambio.length === 0, restosCambio.join(', '));
+  const sesionesRecordadas = (await cambio.cookies()).filter((c) => /^jmap_session/.test(c.name));
+  comprobar('las cookies de «Recordarme» se borran', sesionesRecordadas.length === 0, sesionesRecordadas.map((c) => c.name).join(', '));
+  await unaPestana.reload({ waitUntil: 'load' });
+  await unaPestana.waitForTimeout(3000);
+  comprobar('al recargar, la sesión recordada no vuelve (sigue en el acceso, sin más 401)',
+    /\/es\/login/.test(unaPestana.url()) && motor.filter((m) => m.t >= t0 && m.estado === 401).length === rechazos.length, unaPestana.url());
+  await acceder(unaPestana, WEBMAIL);
+  comprobar('con la contraseña nueva se vuelve a acceder (la IP del usuario no queda bloqueada)', await bandejaVisible(unaPestana), unaPestana.url());
+
   comprobar('ninguna violación de la CSP', csp.length === 0, csp.join(' | '));
   comprobar('ningún error de JavaScript en las páginas ni de la bienvenida en la consola', errores.length === 0, errores.join(' | '));
-  comprobar('ninguna petición del navegador a terceros', ajenos.size === 0, [...ajenos].join(', '));
-
-  if (PESTANA_MS > 0) {
-    await pagina.goBack({ waitUntil: 'networkidle' }).catch(() => {});
-    const nuevo = execFileSync('openssl', ['passwd', '-6', `Nueva-${Date.now()}`], { encoding: 'utf8' }).trim();
-    const t0 = Date.now();
-    // Umbral alto mientras se mide: interesa el ritmo de reintentos, no que el
-    // bloqueo de prueba (10 fallos) lo corte a la mitad.
-    const r = await jmapAdmin([
-      ['x:Security/set', { update: { singleton: { authBanRate: { count: 1000, period: 86400000 } } } }, 'u'],
-      ['x:Action/set', { create: { r: { '@type': 'ReloadSettings' } } }, 'r'],
-      ['x:Account/set', { update: { [process.env.MWB_CUENTA_ID]: { 'credentials/0/secret': nuevo } } }, 'a'],
-    ]);
-    comprobar('el panel cambia la contraseña del buzón con la pestaña abierta', Boolean(r.methodResponses?.[2]?.[1]?.updated));
-    await pagina.waitForTimeout(PESTANA_MS);
-    const despues = motor.filter((m) => m.t >= t0);
-    const rechazos = despues.filter((m) => m.estado === 401);
-    const minutos = PESTANA_MS / 60000;
-    console.log(
-      `info - pestaña abierta ${PESTANA_MS / 1000} s tras el cambio: ${rechazos.length} respuestas 401 del motor ` +
-        `(${(rechazos.length / minutos).toFixed(1)} por minuto) desde la IP del usuario; ` +
-        `instantes (s): ${rechazos.map((m) => Math.round((m.t - t0) / 1000)).join(' ')}`,
-    );
-    const porRuta = {};
-    for (const m of rechazos) porRuta[m.ruta] = (porRuta[m.ruta] || 0) + 1;
-    console.log(`info - 401 por petición: ${JSON.stringify(porRuta)}`);
-    const enAcceso = /\/login/.test(pagina.url());
-    console.log(`info - la pestaña ${enAcceso ? 'vuelve a la pantalla de acceso' : `sigue en ${new URL(pagina.url()).pathname} reintentando`}`);
-    const aviso = await pagina.getByText(/Conexión perdida/).count();
-    if (aviso) console.log('info - aviso visible: «Conexión perdida. Intentando reconectar…»');
+  if (hidratacion.length > 0) {
+    const paginas = [...new Set(hidratacion.map((t) => t.replace(/^.* \(en /, '').replace(/\)$/, '')))];
+    console.log(`info - React rehízo la página de Bulwark por no coincidir con la del servidor (#418, suyo con el ` +
+      `navegador lento; ${hidratacion.length} en total): ${paginas.join(', ')}`);
   }
+  comprobar('ninguna petición del navegador a terceros', ajenos.size === 0, [...ajenos].join(', '));
 
   await navegador.close();
   process.exit(fallos > 0 ? 1 : 0);

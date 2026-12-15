@@ -17,8 +17,8 @@
 # HTTP hacia Internet: por ellos viajan contraseñas.
 #
 # Pasarela del motor (mailway-mail-gw) y perfil `bulwark` (Bulwark, el correo
-# web «beta» por cliente, solo con Stalwart 0.16 y solo si se activa con
-# «sudo mailway bulwark on»): como en docker-compose.mail.yml.
+# web principal, que se asigna por cliente, solo con Stalwart 0.16 y solo si
+# se activa con «sudo mailway bulwark on»): como en docker-compose.mail.yml.
 #
 # Los puertos de correo (25, 465, 587, 993, 4190) van directos al host.
 #
@@ -248,6 +248,10 @@ services:
       # Diagnóstico de instalar.sh --comprobar y --probar-acceso (fuera de la
       # raíz web y de /var/roundcube/config).
       - ./roundcube/diagnostico:/opt/mailway:ro
+      # Traspaso al correo web nuevo: exportador interno en el puerto 8081,
+      # sin publicar ni rutas de Traefik (como en docker-compose.mail.yml).
+      - ./roundcube/traspaso:/opt/mailway-traspaso:ro
+      - ./roundcube/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro
     networks:
       - mailway-internal
       - mailway-edge

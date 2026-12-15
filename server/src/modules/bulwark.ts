@@ -2,9 +2,9 @@ import crypto from 'node:crypto';
 import { HttpError, badRequest } from '../core/errors';
 
 /*
- * Bulwark (correo web JMAP que se ofrece como opción «beta» por cliente):
- * la marca por dominio que Mailway le aplica, su política y el cliente de su
- * API de administración.
+ * Bulwark (el correo web nuevo, JMAP, que cada cliente usa en lugar de
+ * Roundcube): la marca por dominio que Mailway le aplica, su política y el
+ * cliente de su API de administración.
  *
  * Este módulo no toca la base de datos ni la configuración del panel: recibe
  * los datos ya leídos y devuelve exactamente lo que Bulwark 1.17 espera. Así

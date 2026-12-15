@@ -1,7 +1,7 @@
 import { HttpError, upstream } from '../core/errors';
 import { normalizeHostname } from '../core/hostnames';
 import { sha512Crypt } from '../core/sha512crypt';
-import { RutaDeGestionAusente } from './errores';
+import { motorNoAdmite, RutaDeGestionAusente } from './errores';
 import {
   ajustesAntispam015,
   clavesDesactivadas015,
@@ -24,6 +24,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
   type EngineSettings,
@@ -888,6 +889,16 @@ export class Stalwart015Engine implements MailEngine {
     // otra operación sin relación.
     await this.reloadDirectory();
     return ids;
+  }
+
+  // Con 0.15 el correo web es Roundcube, que pone el nombre en su propia
+  // identidad (mailway_perfil): el panel no tiene identidades que cuidar.
+  async getIdentities(_login: string): Promise<EngineIdentity[] | null> {
+    return null;
+  }
+
+  async setIdentityName(_login: string, _identityId: string, _name: string): Promise<void> {
+    throw motorNoAdmite('Stalwart 0.15 no tiene identidades de envío que el panel pueda cambiar.');
   }
 
   private async updatePrincipal(name: string, updates: PrincipalUpdate[]): Promise<void> {

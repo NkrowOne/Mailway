@@ -30,14 +30,19 @@
 #     (atada al nombre, sin aceptar alteraciones), /_mailway/bienvenida (con
 #     y sin cookie, la vista desde otro sitio y desde el propio), el script
 #     servido y añadido a las páginas, y la CSP que lo admite;
+#   - el español cuando el navegador no pide un idioma de Bulwark, y el
+#     cierre de la sesión de todas las cuentas que usa bienvenida.js;
 #   - con Playwright, un Chromium real (prueba-navegador.cjs: también la
-#     bienvenida y el aviso de acceso denegado) y, con MWB_PESTANA_SEGUNDOS,
-#     la pestaña abierta tras cambiar la contraseña.
+#     bienvenida, el aviso de acceso denegado, «Cambiar contraseña» en
+#     Configuración, el idioma, el cierre por inactividad y, con pestañas
+#     abiertas, el cierre de la sesión al cambiar la contraseña: como mucho
+#     dos 401 del motor por navegador; MWB_PESTANA_SEGUNDOS alarga cuánto se
+#     mira después).
 #
 #   bash deploy/bulwark/prueba.sh              # código 1 si alguna comprobación falla
 #   bash deploy/bulwark/prueba.sh --conservar  # deja la pila en marcha para mirarla
 #   bash deploy/bulwark/prueba.sh --retirar    # retira una pila conservada
-#   MWB_PLAYWRIGHT=/ruta/node_modules/playwright MWB_PESTANA_SEGUNDOS=300 bash deploy/bulwark/prueba.sh
+#   MWB_PLAYWRIGHT=/ruta/node_modules/playwright bash deploy/bulwark/prueba.sh
 #   MWB_IMAGEN_BULWARK=<imagen> …              # ensaya otra imagen (la CI: las de los compose)
 #
 # Necesita docker, curl, jq, openssl y node ≥ 20 con las dependencias del
@@ -449,12 +454,15 @@ http.createServer((peticion, respuesta) => {
     if (ruta === '/api/webmail/bienvenida') {
       // Con «repaso» (la guía que se pide desde Ajustes) se ofrece aunque ya se viera.
       const toca = datos.repaso === true ? true : MOSTRAR.has(usuario) && !vistas.has(clave);
-      if (!dominio || !permitido || !toca) return responder(200, { mostrar: false });
+      if (!dominio || !permitido) return responder(200, { mostrar: false });
+      // Su «Mi buzón», con la bienvenida o sin ella (Configuración → «Cambiar contraseña»).
+      const miBuzonUrl = `https://panel.${dominio}/mi-buzon`;
+      if (!toca) return responder(200, { mostrar: false, miBuzonUrl });
       return responder(200, {
         mostrar: true,
         marca: { nombre: 'Nubimio', logoClaro: logos.claro, logoOscuro: logos.oscuro },
         funciones: { calendario: true, contactos: true },
-        miBuzonUrl: `https://panel.${dominio}/mi-buzon`,
+        miBuzonUrl,
       });
     }
     if (ruta === '/api/webmail/bienvenida/vista') {
@@ -661,6 +669,10 @@ echo "LOGO $(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --cacert /c
 echo "LOGO-CLIENTE $(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/branding/clientes/cliente/logo.svg)"
 echo "ICONO $(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/api/pwa-icon/192)"
 echo "POLITICA $(curl -sS --cacert /ca.pem https://webmail.cliente.test/api/admin/policy)"
+# Idioma: la primera página redirige al de Accept-Language (el que pase la pasarela).
+for idioma in 'fi-FI,fi;q=0.9' 'fr-FR,fr;q=0.9,en;q=0.8' 'en-US,en;q=0.9' ''; do
+  echo "IDIOMA [$idioma] $(curl -sS -o /dev/null -w '%{redirect_url}' --cacert /ca.pem -H "Accept-Language: $idioma" https://webmail.cliente.test/)"
+done
 EOF
 )
 CONFIG_CLIENTE=$(sed -n 's/^CLIENTE //p' <<<"$SALIDA")
@@ -677,6 +689,9 @@ comprobar 'y el del cliente, en su mismo origen' '200 image/svg+xml' "$(sed -n '
 comprobar 'el icono de la aplicación (PWA) del cliente se genera a partir de su favicon' '200 image/png' "$(sed -n 's/^ICONO //p' <<<"$SALIDA")"
 comprobar 'Bulwark sin las funciones de cuenta de Stalwart ni JMAP propio' 'false false https://mail.mwb.test' \
   "$(jq -r '"\(.stalwartFeaturesEnabled) \(.allowCustomJmapEndpoint) \(.jmapServerUrl)"' <<<"$CONFIG_CLIENTE")"
+comprobar 'navegador en un idioma que Bulwark no tiene (finés) o sin idioma: español; en uno que tiene, el suyo' \
+  'fi-FI,fi;q=0.9=/es fr-FR,fr;q=0.9,en;q=0.8=/fr en-US,en;q=0.9=/en =/es' \
+  "$(sed -n 's#^IDIOMA \[\(.*\)\] https://webmail.cliente.test\(/[a-z-]*\)$#\1=\2#p' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
 comprobar 'política de Mailway (parte pública): complementos, archivos, apps propias y depuración desactivados' \
   'false false false false true true' \
   "$(sed -n 's/^POLITICA //p' <<<"$SALIDA" | jq -r '.features | "\(.pluginsEnabled) \(.filesEnabled) \(.sidebarAppsEnabled) \(.debugModeEnabled) \(.calendarEnabled) \(.contactsEnabled)"')"
@@ -694,6 +709,11 @@ AUTH="Basic $(printf 'ana@cliente.test:%s' "$CLAVE" | base64 -w0)"
 echo "CONTEXTO $(curl -sS -c /tmp/galletas --cacert /ca.pem "${nav[@]}" $W/api/auth/stalwart-context -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"ana@cliente.test\",\"authHeader\":\"$AUTH\"}")"
 echo "POLITICA-COMPLETA $(curl -sS -b /tmp/galletas --cacert /ca.pem $W/api/admin/policy)"
 echo "PASO-X $(curl -sS -o /dev/null -w '%{http_code}' -b /tmp/galletas --cacert /ca.pem "${nav[@]}" $W/api/account/stalwart/jmap -d '{}')"
+# Lo que hace bienvenida.js al cerrar la sesión: borrar las cookies de «Recordarme» de todas las cuentas.
+SALIR=$(curl -sS -o /dev/null -D - -w '%{http_code}' -b /tmp/galletas --cacert /ca.pem -H 'Origin: https://webmail.cliente.test' \
+  -X DELETE "$W/api/auth/session?all=true" | tr -d '\r')
+echo "SALIR $(tail -n1 <<<"$SALIR") $(grep -ciE '^set-cookie: jmap_session(_[0-9]+)?=;.*1970' <<<"$SALIR") \
+$(grep -ciE '^set-cookie: jmap_stalwart_ctx(_[0-9]+)?=;.*1970' <<<"$SALIR") $(grep -ciE '^set-cookie: mw_bienvenida=;.*max-age=0' <<<"$SALIR")"
 # El navegador: la URL JMAP de /api/config y JMAP directo al motor con CORS.
 JMAP=$(curl -sS --cacert /ca.pem $W/api/config | sed -n 's/.*"jmapServerUrl":"\([^"]*\)".*/\1/p')
 SESION=$(curl -sS --cacert /ca.pem -H "Authorization: $AUTH" -H 'Origin: https://webmail.cliente.test' "$JMAP/jmap/session")
@@ -717,6 +737,8 @@ comprobar 'con sesión, la política lleva el correo seguro (con candado) y los 
     .restrictions.replyIdentityMatch.value, .restrictions.replyIdentityMatch.locked, .restrictions.senderFavicons.value,
     .restrictions.senderFavicons.locked, .defaults.signaturePosition, .defaults.sendDelaySeconds, .features.smimeEnabled] | map(tostring) | join(" ")')"
 comprobar 'el paso a los métodos x: de Stalwart no existe ni con sesión' '404' "$(sed -n 's/^PASO-X //p' <<<"$SALIDA")"
+comprobar 'cerrar la sesión de todas las cuentas (DELETE /api/auth/session?all=true) borra sus cookies y la de la bienvenida' \
+  'sí' "$(sed -n 's/^SALIR //p' <<<"$SALIDA" | awk '{print ($1 == 200 && $2 >= 2 && $2 == $3 && $4 == 1) ? "sí" : $0}')"
 contiene 'la bandeja de entrada se lee por JMAP desde el origen del webmail' "$(sed -n 's/^BANDEJA //p' <<<"$SALIDA")" "$ASUNTO"
 
 # ------------------------------------------ Acceso por cliente y bienvenida --
@@ -777,7 +799,8 @@ comprobar 'la vista no se puede anotar desde otro sitio' 'VISTA-AJENA 403' "$(gr
 comprobar 'la vista desde el propio webmail: 204' 'VISTA 204' "$(grep '^VISTA ' <<<"$SALIDA")"
 comprobar 'el panel la anota una vez, por su usuario y su webmail' '["webmail.cliente.test eva@cliente.test"]' \
   "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .vistas)"
-comprobar 'después de verla, no se vuelve a mostrar' 'DESPUES {"mostrar":false}' "$(grep '^DESPUES' <<<"$SALIDA")"
+comprobar 'después de verla, no se vuelve a mostrar, pero sigue el enlace a «Mi buzón» (Configuración)' \
+  'DESPUES {"mostrar":false,"miBuzonUrl":"https://panel.cliente.test/mi-buzon"}' "$(grep '^DESPUES' <<<"$SALIDA")"
 comprobar 'la guía a petición (?repaso=1) sí, aunque ya se viera' 'true Nubimio' \
   "$(sed -n 's/^REPASO //p' <<<"$SALIDA" | jq -r '"\(.mostrar) \(.marca.nombre)"')"
 comprobar 'y sin cookie, tampoco' 'REPASO-SIN-GALLETA {"mostrar":false}' "$(grep '^REPASO-SIN-GALLETA' <<<"$SALIDA")"
@@ -1045,9 +1068,11 @@ no_contiene 'ningún registro contiene la contraseña de administración de Bulw
 
 seccion 'Navegador (Playwright)'
 # Opcional: con Playwright y Chromium instalados (MWB_PLAYWRIGHT=ruta del
-# módulo si no está en el repositorio). MWB_PESTANA_SEGUNDOS=420 mide además
-# la pestaña abierta tras un cambio de contraseña (al final: deja bloqueada
-# la IP del navegador si supera el umbral de prueba).
+# módulo si no está en el repositorio). Al final, cambia la contraseña del
+# buzón con pestañas abiertas: si el script no cerrase la sesión, los
+# reintentos de Bulwark bloquearían la IP del navegador (umbral de prueba).
+# MWB_PESTANA_SEGUNDOS (por defecto 20) es cuánto se mira, tras el cierre,
+# que no llegue ningún 401 más.
 PLAYWRIGHT=${MWB_PLAYWRIGHT:-playwright}
 if (cd "$RAIZ" && node -e "require.resolve(process.argv[1])" "$PLAYWRIGHT") >/dev/null 2>&1; then
   # Los nombres de prueba nunca deben ir por un proxy de salida.

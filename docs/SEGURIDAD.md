@@ -653,10 +653,11 @@ suya.
   extractor escribe la clave privada con ese grupo y permisos 0640 (carpetas
   0750), para lo que conserva solo la capacidad `CHOWN`.
 
-### Bulwark (correo web beta)
+### Bulwark (correo web nuevo)
 
-Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
-(`sudo mailway bulwark on`, solo con Stalwart 0.16) y en beta. Detalle en
+Bulwark es el correo web JMAP que el panel sirve por cliente, el principal
+(con Stalwart 0.16 el instalador lo activa por defecto; `sudo mailway
+bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
 [deploy/bulwark/README.md](../deploy/bulwark/README.md) («Riesgos conocidos»).
 
 - **Dos contenedores sin puertos publicados**: Bulwark (en la red interna y en
@@ -679,8 +680,11 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   orígenes, **sin** `Access-Control-Allow-Credentials`: ninguna cookie viaja
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo
   es el de cualquier cliente JMAP en el navegador). El panel lo abre **solo
-  mientras algún cliente usa Bulwark** y lo cierra cuando el último vuelve a
-  Roundcube. Si se quitan las variables de Bulwark con el CORS abierto
+  mientras hace falta**: algún cliente usa Bulwark o los clientes nuevos van
+  a empezar con él (lo predeterminado, así que con Bulwark activo suele estar
+  abierto). Lo abre antes de guardar cualquier cosa que mande a alguien a
+  Bulwark, también el alta de un cliente (si no puede, el cliente nace con
+  Roundcube), y lo cierra cuando ya nadie lo necesita. Si se quitan las variables de Bulwark con el CORS abierto
   (`sudo mailway bulwark off`), sigue abierto hasta volver a aplicar los
   ajustes recomendados: Ajustes → Servidor de correo lo muestra pendiente.
 - **Red exenta**: Bulwark comprueba las contraseñas desde el servidor (antes
@@ -709,8 +713,9 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   retira `Forwarded`, `CF-Connecting-IP` y `True-Client-IP`; la del motor
   hace lo mismo con el JMAP del navegador.
 - **Caducidad del bloqueo**: con Bulwark, los usuarios llegan al motor desde
-  su IP real, y una pestaña abierta tras cambiar la contraseña reintenta con
-  la anterior (hasta unos 30 fallos por minuto en el ensayo). El panel fija
+  su IP real. Una pestaña abierta tras cambiar la contraseña cierra la sesión
+  al primer 401 (uno por navegador en el ensayo; sin el script de la
+  pasarela, Bulwark reintentaría sin fin). Como red de seguridad, el panel fija
   en todas las instalaciones con la 0.16 un bloqueo por fallos que caduca a la
   **hora** (`Security.authBanPeriod`), y «Mi buzón» avisa de cerrar el correo
   web abierto tras cambiar la contraseña. En las instalaciones 0.16 que ya
@@ -757,7 +762,39 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   de Nubimio, que el script lleva dentro: nada se pide fuera). La guía a
   petición (`?repaso=1`) usa la misma cookie y no anota nada. Los bloques de
   Nubimio del acceso y de Configuración no hacen peticiones: solo enlazan con
-  nubimio.com en otra pestaña (`noopener noreferrer`) y con `mailto:`.
+  nubimio.com en otra pestaña (`noopener noreferrer`) y con `mailto:`;
+  «Cambiar contraseña» solo abre una dirección https que da el panel. El
+  mismo script mira el estado de las respuestas del motor a `fetch` y XHR
+  (no su contenido) y guarda solo una huella FNV de la cabecera
+  `Authorization` que funcionó, nunca la credencial. Al cerrar la sesión
+  (contraseña que deja de valer, o 30 minutos de inactividad sin
+  «Recordarme») bloquea las peticiones con credenciales que queden, borra las
+  cookies de sesión de todas las cuentas y lo que Bulwark guarda en el
+  navegador.
+- **Nombre del remitente y ajustes tras un cambio de usuario**: el panel pone
+  al día el nombre de la identidad JMAP con JMAP de administración (nunca con
+  la contraseña del titular) y solo si el titular no lo ha editado. Para
+  trasladar los ajustes de Bulwark tras un cambio de usuario del motor, crea
+  una contraseña de aplicación temporal (`mw-bulwark-ajustes-*`, nunca
+  guardada ni registrada), accede a Bulwark por la red interna con los dos
+  usuarios del buzón y la retira al terminar; solo lo intenta si las dos
+  direcciones son de la cuenta, para no sumar fallos al bloqueo automático.
+- **Traspaso de Roundcube al correo web nuevo**: el panel lee los contactos,
+  grupos, identidades y firmas de cada buzón con un exportador de solo
+  lectura dentro del webmail (`deploy/roundcube/traspaso`), en un sitio de
+  Apache aparte en el puerto 8081 que no se publica ni enruta Traefik. Exige
+  `X-Mailway-Token` (`MAILWAY_WEBMAIL_TOKEN`; 404 sin él, 401 si no coincide),
+  `Host: mailway-webmail`, ninguna cabecera de proxy (403) y `POST` de 16 KB
+  como mucho. Un buzón por petición: el panel manda sus usuarios de
+  Roundcube y el periodo en que cada uno fue suyo (alta del buzón, del
+  dominio o del cambio que se lo dio; hasta la baja del dominio). Una fila de
+  otra persona con la misma dirección, de otro cliente, apartada o de otro
+  servidor nunca sale. Escribe con la administración del motor sobre la
+  cuenta (`accountId`), sin contraseñas del titular; el usuario del motor se
+  lee en `buzon:<id>`. Identidades solo con direcciones de la cuenta. Firmas
+  reconstruidas con la lista blanca de Bulwark (sin scripts, manejadores,
+  `javascript:` ni `url()`), que además las vuelve a limpiar. Fotos
+  comprobadas por su contenido. Nunca escribe en Roundcube.
 - **Licencia AGPL-3.0**: la imagen se usa sin modificar y solo se configura;
   cualquier parche obligaría a ofrecer su código a los usuarios
   (`SOURCE_CODE_URL`). La bienvenida y la comprobación de acceso viven en la

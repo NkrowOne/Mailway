@@ -10,6 +10,7 @@ import type {
   EngineDirectory,
   EngineDnsRecord,
   EngineHealth,
+  EngineIdentity,
   EnginePrincipal,
   EngineReloadResult,
   EngineSettingsStatus,
@@ -170,5 +171,15 @@ export class MotorProtegido implements MailEngine {
   async removeDkim(domain: string): Promise<string[]> {
     exigirSinMantenimiento();
     return this.motor.removeDkim(domain);
+  }
+  // Leer las identidades las crea si el buzón no tiene ninguna: durante el
+  // mantenimiento la migración copia las cuentas y no debe ver cambios.
+  async getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    exigirSinMantenimiento();
+    return this.motor.getIdentities(login);
+  }
+  async setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    exigirSinMantenimiento();
+    return this.motor.setIdentityName(login, identityId, name);
   }
 }

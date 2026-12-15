@@ -233,3 +233,38 @@ test('una base con la primera 013 (sin las columnas del interruptor) recupera el
   assert.deepEqual(ids(base), aplicadas);
   assert.deepEqual(esquema(base), esquema(referencia));
 });
+
+/*
+ * Migración 023: el correo web nuevo pasa a ser el principal. Guardar
+ * cualquier ajuste del correo web nuevo escribía también paraNuevos
+ * «roundcube», el valor predeterminado de entonces: se cambia una vez al
+ * nuevo, sin tocar el resto de ajustes ni a los clientes que ya existen.
+ */
+test('migración 023: los clientes nuevos pasan al correo web nuevo una sola vez; los que existen no cambian', () => {
+  const base = baseVacia();
+  ejecutarMigraciones(base, { hasta: '022-bienvenida-del-correo-web' });
+  const t = Date.now();
+  base.prepare("INSERT INTO plans (id, name, created_at) VALUES ('p', 'Plan', ?)").run(t);
+  base.prepare("INSERT INTO clients (id, name, slug, plan_id, created_at) VALUES ('c', 'Cliente', 'cliente', 'p', ?)").run(t);
+  const ajustes = { paraNuevos: 'roundcube', calendario: false, contactos: true, archivos: true, relePush: 'https://push.test' };
+  base.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('correo_web_general', ?, 1)").run(JSON.stringify(ajustes));
+
+  ejecutarMigraciones(base);
+  assert.ok(ids(base).includes('023-correo-web-nuevo-principal'));
+  const leidos = () =>
+    JSON.parse((base.prepare("SELECT value FROM settings WHERE key = 'correo_web_general'").get() as { value: string }).value);
+  assert.deepEqual(leidos(), { ...ajustes, paraNuevos: 'bulwark' });
+  assert.deepEqual(base.prepare("SELECT webmail_motor FROM clients WHERE id = 'c'").get(), { webmail_motor: 'roundcube' });
+
+  // Lo que la administración elija después se respeta: no se vuelve a aplicar.
+  base.prepare("UPDATE settings SET value = ? WHERE key = 'correo_web_general'").run(JSON.stringify(ajustes));
+  ejecutarMigraciones(base);
+  assert.equal(leidos().paraNuevos, 'roundcube');
+
+  // Sin ajustes guardados (o ilegibles) no hay nada que cambiar.
+  const otra = baseVacia();
+  ejecutarMigraciones(otra, { hasta: '022-bienvenida-del-correo-web' });
+  otra.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('correo_web_general', 'no es JSON', 1)").run();
+  ejecutarMigraciones(otra);
+  assert.deepEqual(otra.prepare("SELECT value FROM settings WHERE key = 'correo_web_general'").get(), { value: 'no es JSON' });
+});

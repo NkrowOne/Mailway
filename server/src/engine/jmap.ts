@@ -22,6 +22,8 @@ import { RutaDeGestionAusente } from './errores';
 
 export const CAPACIDAD_CORE = 'urn:ietf:params:jmap:core';
 export const CAPACIDAD_STALWART = 'urn:stalwart:jmap';
+/** Envío (RFC 8621): la de `Identity/*`. */
+export const CAPACIDAD_ENVIO = 'urn:ietf:params:jmap:submission';
 const USING = [CAPACIDAD_CORE, CAPACIDAD_STALWART];
 
 export type Argumentos = Record<string, unknown>;
@@ -261,11 +263,16 @@ export class ClienteJmap {
   /**
    * `POST /jmap` con las capacidades de gestión. `timeoutMs` alarga el límite
    * para las operaciones que el motor hace de una vez y tardan (la recarga de
-   * la configuración).
+   * la configuración). `capacidades` añade las de los métodos estándar que se
+   * usen (p. ej. `Identity/*` necesita la de envío).
    */
-  peticion(llamadas: LlamadaJmap[], opciones: { timeoutMs?: number } = {}): Promise<RespuestasJmap> {
+  peticion(
+    llamadas: LlamadaJmap[],
+    opciones: { timeoutMs?: number; capacidades?: string[] } = {},
+  ): Promise<RespuestasJmap> {
+    const using = [...new Set([...USING, ...(opciones.capacidades ?? [])])];
     return this.enFila(async () => {
-      const { cuerpo } = await this.http('POST', '/jmap', { using: USING, methodCalls: llamadas }, opciones.timeoutMs);
+      const { cuerpo } = await this.http('POST', '/jmap', { using, methodCalls: llamadas }, opciones.timeoutMs);
       const respuestas = (cuerpo as { methodResponses?: unknown } | null)?.methodResponses;
       if (!Array.isArray(respuestas)) {
         throw upstream('El servidor de correo ha devuelto una respuesta JMAP sin methodResponses.', 'engine_error');

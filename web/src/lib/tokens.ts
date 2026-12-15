@@ -157,6 +157,8 @@ const ETIQUETAS: Record<string, string> = {
   'mailbox.setup_link_revoked': 'Enlace de configuración revocado',
   'mailbox.app_password_created': 'Contraseña de aplicación creada',
   'mailbox.app_password_revoked': 'Contraseña de aplicación revocada',
+  'mailbox.roundcube_copied': 'Contactos, identidades y firmas copiados de Roundcube al correo web nuevo',
+  'mailbox.webmail_settings_moved': 'Ajustes del correo web nuevo trasladados al usuario nuevo',
   'alias.created': 'Alias creado',
   'alias.updated': 'Alias actualizado',
   'alias.deleted': 'Alias eliminado',
@@ -182,6 +184,7 @@ const ETIQUETAS: Record<string, string> = {
   'whitelabel.domain_verified': 'Dominio de marca blanca verificado',
   'whitelabel.domain_deleted': 'Dominio de marca blanca eliminado',
   'client.webmail_changed': 'Correo web del cliente cambiado',
+  'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para el correo web nuevo',
   'client.webmail_brand_updated': 'Marca del correo web actualizada',
   'client.webmail_brand_image_updated': 'Imagen de la marca del correo web actualizada',
   'client.webmail_brand_image_removed': 'Imagen de la marca del correo web retirada',
@@ -316,7 +319,8 @@ export function autorAnotacion(anotacion: {
 }
 
 /** Claves internas del detalle que no aportan nada a quien lee el registro. */
-const CLAVES_OCULTAS = new Set(['id', 'via', 'planFrom', 'planTo', 'replaceConflicts', 'trustedNetworks']);
+// «code»: el código de error interno de un fallo (client.webmail_fallback).
+const CLAVES_OCULTAS = new Set(['id', 'via', 'planFrom', 'planTo', 'replaceConflicts', 'trustedNetworks', 'code']);
 
 /** Identificadores internos («mbx_73296258819c51d3», «cli_…»): nunca se enseñan. */
 const ID_INTERNO = /^[a-z]{2,6}_[0-9a-f]{8,}$/i;
@@ -342,6 +346,8 @@ const ROTULOS_DETALLE: Record<string, string> = {
   url: 'dirección',
   hostname: 'nombre',
   displayName: 'nombre visible',
+  de: 'de',
+  a: 'a',
 };
 
 /** Recuentos: el número va con su unidad («2 destinos», «1 fallido»). */
@@ -366,6 +372,13 @@ const RECUENTOS: Record<string, [string, string]> = {
   imagenesSubidas: ['imagen subida', 'imágenes subidas'],
   imagenesRetiradas: ['imagen retirada', 'imágenes retiradas'],
   descartados: ['cliente con la marca de la instancia', 'clientes con la marca de la instancia'],
+  contactos: ['contacto', 'contactos'],
+  grupos: ['grupo', 'grupos'],
+  omitidos: ['contacto ya existente', 'contactos ya existentes'],
+  fotosOmitidas: ['foto sin copiar', 'fotos sin copiar'],
+  identidades: ['identidad', 'identidades'],
+  identidadesOmitidas: ['identidad sin copiar', 'identidades sin copiar'],
+  firmasRecortadas: ['firma recortada', 'firmas recortadas'],
 };
 
 /** Recuentos que solo informan cuando no son cero (un «0 errores» sobra). */
@@ -381,6 +394,10 @@ const SOLO_SI_HAY = new Set([
   'imagenesSubidas',
   'imagenesRetiradas',
   'descartados',
+  'omitidos',
+  'fotosOmitidas',
+  'identidadesOmitidas',
+  'firmasRecortadas',
 ]);
 
 /** Valores sí/no con significado propio: se nombran solo cuando aportan algo. */
@@ -425,7 +442,7 @@ const CAMPOS_CLIENTE: Record<string, string> = {
 /** Correo web de un cliente y huecos de imagen de su marca, por su código. */
 const CORREO_WEB: Record<string, string> = {
   roundcube: 'Roundcube',
-  bulwark: 'correo web nuevo (beta)',
+  bulwark: 'correo web nuevo',
   logoClaro: 'logotipo',
   logoOscuro: 'logotipo para el modo oscuro',
   favicon: 'icono de la pestaña',

@@ -906,6 +906,62 @@ const migrations: Migracion[] = [
       );
     `,
   },
+  {
+    // El correo web nuevo (Bulwark) pasa a ser el principal: los clientes
+    // nuevos nacen con él. Guardar cualquier ajuste del correo web nuevo
+    // escribía también «roundcube», el valor de entonces, sin que nadie lo
+    // hubiera elegido; se cambia una sola vez y lo que la administración
+    // elija después se respeta. Los clientes que ya existen no cambian: los
+    // pasa la administración. El CASE evita leer un valor que no sea JSON.
+    id: '023-correo-web-nuevo-principal',
+    sql: `
+      UPDATE settings
+      SET value = json_set(value, '$.paraNuevos', 'bulwark'), updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+      WHERE key = 'correo_web_general'
+        AND CASE WHEN json_valid(value) THEN json_extract(value, '$.paraNuevos') = 'roundcube' ELSE 0 END;
+    `,
+  },
+  {
+    // Último nombre que el panel puso en la identidad de envío JMAP del buzón
+    // (Stalwart 0.16, modules/identidades.ts): como la preferencia
+    // mailway_nombre de Roundcube, distingue el nombre que puso el panel del
+    // que el titular escribió en el correo web. NULL: el panel aún no la ha
+    // tocado.
+    id: '024-nombre-de-la-identidad',
+    aplicar: (base) => {
+      anadirColumna(base, 'mailboxes', 'identidad_nombre', 'TEXT');
+    },
+  },
+  {
+    // Traspaso de Roundcube al correo web nuevo (modules/traspasoroundcube.ts):
+    // una fila por buzón de un cliente que pasa a Bulwark, para copiar sus
+    // contactos, grupos, identidades y firmas una sola vez y reintentarlo si
+    // falla. `contactos_at` e `identidades_at` marcan cada parte ya copiada:
+    // si fallan las identidades, los contactos no se vuelven a leer.
+    id: '025-traspaso-de-roundcube',
+    sql: `
+      CREATE TABLE IF NOT EXISTS roundcube_traspasos (
+        mailbox_id TEXT PRIMARY KEY REFERENCES mailboxes(id) ON DELETE CASCADE,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        estado TEXT NOT NULL DEFAULT 'pendiente'
+          CHECK (estado IN ('pendiente', 'hecho', 'sin_datos', 'fallido')),
+        intentos INTEGER NOT NULL DEFAULT 0,
+        siguiente_intento INTEGER NOT NULL DEFAULT 0,
+        ultimo_error TEXT,
+        contactos INTEGER NOT NULL DEFAULT 0,
+        grupos INTEGER NOT NULL DEFAULT 0,
+        identidades INTEGER NOT NULL DEFAULT 0,
+        contactos_at INTEGER,
+        identidades_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_roundcube_traspasos_pendientes
+        ON roundcube_traspasos(estado, siguiente_intento);
+      CREATE INDEX IF NOT EXISTS idx_roundcube_traspasos_cliente
+        ON roundcube_traspasos(client_id);
+    `,
+  },
 ];
 
 /**

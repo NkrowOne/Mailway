@@ -1,10 +1,13 @@
 /*
- * Bienvenida del correo web nuevo de Mailway («Hemos cambiado tu bandeja de
- * correo») y aviso de acceso desde el webmail de otra empresa.
+ * Lo que Mailway añade al correo web nuevo (Bulwark): la bienvenida («Hemos
+ * cambiado tu bandeja de correo»), el aviso de acceso desde el webmail de
+ * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
+ * por inactividad, y Nubimio con «Cambiar contraseña» en Configuración.
  *
  * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
  * página. Es de Mailway, no de Bulwark: no modifica su código, solo pinta
- * encima, aislado en un Shadow DOM para que sus estilos no se mezclen.
+ * encima, aislado en un Shadow DOM para que sus estilos no se mezclen, y
+ * mira las peticiones que hace (envuelve fetch y XMLHttpRequest).
  *
  * - Bienvenida: cuando la bandeja está lista pregunta a /_mailway/bienvenida
  *   (la pasarela sabe quién ha accedido por una cookie firmada y pregunta al
@@ -14,9 +17,15 @@
  * - Acceso: si el webmail rechaza a alguien que ha escrito bien su contraseña
  *   porque su buzón es de otra empresa (cabecera X-Mailway-Acceso de la
  *   pasarela), se le explica en vez de dejarle con «contraseña incorrecta».
+ * - Sesión: cuando el servidor de correo deja de aceptar la contraseña (se ha
+ *   cambiado en «Mi buzón» o el buzón se ha suspendido), o tras 30 minutos
+ *   sin actividad en una sesión sin «Recordarme», se cierra la sesión y se
+ *   vuelve al acceso con un aviso, como en Roundcube (ver «Sesión con el
+ *   servidor de correo»).
  * - Nubimio, la empresa que da el servicio: una línea bajo el formulario de
  *   acceso y, en Configuración, su bloque con la guía de la bandeja (la misma
- *   bienvenida, a petición), soporte y su web.
+ *   bienvenida, a petición), «Cambiar contraseña» (el «Mi buzón» del
+ *   cliente, que da el panel), soporte y su web.
  *
  * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
  * claro u oscuro y el color del webmail de cada cliente, y lo firma el
@@ -388,7 +397,7 @@
         texto: function (movil) {
           var lineas = [(ambos ? 'Están' : 'Está') + ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.'];
           if (f.contactos) {
-            lineas.push('Los contactos del correo anterior no se copian: impórtalos en «Contactos» con un archivo vCard.');
+            lineas.push('Tus contactos y grupos del correo anterior se copian aquí solos.');
           }
           return lineas;
         },
@@ -400,7 +409,7 @@
       texto: function () {
         return [
           'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
-          'La firma del correo anterior no se copia: créala allí.',
+          'Tus firmas del correo anterior se copian solas.',
         ];
       },
       enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
@@ -696,6 +705,10 @@
   }
 
   var preguntado = false;
+  // «Mi buzón» del cliente (Configuración → «Cambiar contraseña»): lo da el
+  // panel con la bienvenida, se muestre o no.
+  var miBuzonUrl = null;
+  var enlacePedido = false;
 
   function quizaBienvenida() {
     if (pantallaDeAcceso()) {
@@ -703,6 +716,8 @@
       // quien acceda; lo que estuviera abierto era de la sesión anterior.
       preguntado = false;
       guiaPendiente = false;
+      miBuzonUrl = null;
+      enlacePedido = false;
       if (abierta) abierta.retirar();
       return;
     }
@@ -711,32 +726,43 @@
       if (abierta || !bandejaLista() || enAjustes()) return;
       guiaPendiente = false;
       preguntado = true;
-      pedirBienvenida(true);
+      pedirBienvenida({ repaso: true });
       return;
     }
-    if (preguntado || !bandejaLista()) return;
-    preguntado = true;
-    cerrarAviso();
-    try {
-      if (sessionStorage.getItem(SESION_VISTA) === '1') return;
-    } catch (e) {
-      /* sin almacenamiento */
+    if (!preguntado && bandejaLista()) {
+      preguntado = true;
+      enlacePedido = true;
+      cerrarAviso();
+      pedirBienvenida({});
+    } else if (!enlacePedido && document.querySelector('[data-testid="settings-about"]')) {
+      // Configuración sin pasar por la bandeja (una sesión recordada que se
+      // abre ahí): solo hace falta el enlace.
+      enlacePedido = true;
+      pedirBienvenida({ soloEnlace: true });
     }
-    pedirBienvenida(false);
   }
 
-  function pedirBienvenida(repaso) {
+  /** Solo enlaces https sin nada que pueda romper el atributo (lo comprueba también la pasarela). */
+  function urlSegura(url) {
+    return typeof url === 'string' && url.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null;
+  }
+
+  function pedirBienvenida(opciones) {
+    var repaso = Boolean(opciones.repaso);
     fetch(RUTA + (repaso ? '?repaso=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
       .then(function (datos) {
-        if (datos && datos.mostrar === true && datos.marca && typeof datos.marca.nombre === 'string') {
-          // Un momento para que la bandeja termine de pintarse.
-          setTimeout(function () {
-            if (!abierta && bandejaLista()) mostrarBienvenida(datos, { repaso: repaso });
-          }, 600);
-        }
+        if (!datos) return;
+        miBuzonUrl = urlSegura(datos.miBuzonUrl) || miBuzonUrl;
+        if (opciones.soloEnlace || datos.mostrar !== true || !datos.marca || typeof datos.marca.nombre !== 'string') return;
+        // Ya cerrada en esta pestaña (el panel la anota, pero el aviso puede no haber llegado).
+        if (!repaso && leer('sessionStorage', SESION_VISTA) === '1') return;
+        // Un momento para que la bandeja termine de pintarse.
+        setTimeout(function () {
+          if (!abierta && bandejaLista()) mostrarBienvenida(datos, { repaso: repaso });
+        }, 600);
       })
       .catch(function () {});
   }
@@ -774,7 +800,8 @@
     '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
     '.ajustes .logo{display:inline-block;margin-bottom:6px}',
     '.ajustes .nubimio{height:13px}',
-    '.enlaces{display:flex;flex-wrap:wrap;gap:4px 12px}',
+    // Uno debajo de otro: en la barra lateral de Configuración no caben tres en una línea.
+    '.enlaces{display:flex;flex-direction:column;align-items:flex-start;gap:2px}',
     '.nubimio-cursor{animation:none}',
     '@media (forced-colors:active){.nubimio{color:CanvasText}.nubimio-cursor{fill:CanvasText}}',
   ].join('');
@@ -788,6 +815,20 @@
   }
 
   /** Bajo el formulario de acceso: «Correo gestionado por nubimio_». */
+  /*
+   * La pantalla de acceso llega pintada desde el servidor y React la recorre
+   * después («hidratación»). Un nodo añadido antes dentro de lo que pinta
+   * Bulwark no coincide con lo que espera, y React rehace la página entera
+   * (su error 418; con el equipo cargado pasa a menudo). React marca cada
+   * nodo que ya ha recorrido, hijos incluidos, con una propiedad
+   * __reactFiber$…: hasta verla no se añade nada dentro.
+   */
+  function hidratado(nodo) {
+    return Boolean(nodo) && Object.keys(nodo).some(function (clave) {
+      return clave.indexOf('__reactFiber$') === 0;
+    });
+  }
+
   function nubimioEnAcceso() {
     if (!pantallaDeAcceso() || document.getElementById('mailway-nubimio-acceso')) return;
     var formulario = document.querySelector('input#password').closest('form');
@@ -801,15 +842,24 @@
         break;
       }
     }
-    if (!pie) return;
+    if (!pie || !hidratado(pie)) return;
     var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Correo gestionado por', logoNubimio()]);
     pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [enlace]));
   }
 
-  /** En Configuración, después de «Acerca de»: guía, soporte y web de Nubimio. */
+  /**
+   * En Configuración, después de «Acerca de»: guía, «Cambiar contraseña»,
+   * soporte y web de Nubimio. El enlace a «Mi buzón» se añade en cuanto el
+   * panel lo da (puede llegar después de pintar el bloque).
+   */
   function nubimioEnAjustes() {
     var acerca = document.querySelector('[data-testid="settings-about"]');
-    if (!acerca || document.getElementById('mailway-nubimio-ajustes')) return;
+    if (!acerca || !hidratado(acerca.parentElement)) return;
+    var existente = document.getElementById('mailway-nubimio-ajustes');
+    if (existente) {
+      enlaceContrasena(existente.shadowRoot);
+      return;
+    }
     var guia = el('button', {
       type: 'button',
       texto: 'Guía de la bandeja',
@@ -828,10 +878,29 @@
     var web = el('a', { class: 'logo', href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'nubimio.com' }, [
       logoNubimio(),
     ]);
-    acerca.insertAdjacentElement('afterend', bloqueNubimio('mailway-nubimio-ajustes', 'ajustes', [
+    var bloque = bloqueNubimio('mailway-nubimio-ajustes', 'ajustes', [
       web,
-      el('div', { class: 'enlaces' }, [guia, el('a', { href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
-    ]));
+      el('div', { class: 'enlaces' }, [guia, el('a', { class: 'soporte', href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
+    ]);
+    acerca.insertAdjacentElement('afterend', bloque);
+    enlaceContrasena(bloque.shadowRoot);
+  }
+
+  /*
+   * «Cambiar contraseña», entre la guía y el soporte: Bulwark no cambia
+   * contraseñas (sin su pestaña Seguridad), se hace en «Mi buzón», que
+   * conserva las contraseñas de aplicación y cierra las sesiones del portal.
+   * Al cambiarla, esta sesión se cierra sola (ver «Sesión con el servidor de
+   * correo»).
+   */
+  function enlaceContrasena(sombra) {
+    if (!miBuzonUrl || !sombra || sombra.querySelector('a.contrasena')) return;
+    var enlaces = sombra.querySelector('.enlaces');
+    if (!enlaces) return;
+    enlaces.insertBefore(
+      el('a', { class: 'contrasena', href: miBuzonUrl, target: '_blank', rel: 'noopener', texto: 'Cambiar contraseña' }),
+      enlaces.querySelector('a.soporte'),
+    );
   }
 
   /**
@@ -926,7 +995,8 @@
     }
   }
 
-  function mostrarAvisoAcceso() {
+  /** Aviso junto al recuadro de acceso: el de la empresa equivocada o el de la sesión cerrada. */
+  function mostrarAviso(titulo, texto) {
     var sombra = raizSombra();
     cerrarAviso();
     var etiqueta = el('div', { class: 'marca etiqueta' });
@@ -934,13 +1004,7 @@
     etiqueta.appendChild(el('span', { class: 'nombre', texto: 'Acceso al correo' }));
     var tarjeta = el('div', { class: 'tarjeta aviso abierta', role: 'alert' }, [
       el('div', { class: 'cabecera' }, [etiqueta, botonCerrar('Cerrar el aviso', cerrarAviso)]),
-      el('div', { class: 'cuerpo' }, [
-        el('h2', { texto: 'No puedes acceder desde aquí' }),
-        el('p', {
-          class: 'texto',
-          texto: 'Tu buzón no pertenece a la empresa de esta página. Accede a tu correo desde la dirección de tu empresa.',
-        }),
-      ]),
+      el('div', { class: 'cuerpo' }, [el('h2', { texto: titulo }), el('p', { class: 'texto', texto: texto })]),
     ]);
     tarjeta.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
@@ -958,23 +1022,352 @@
     window.addEventListener('resize', colocarAviso);
   }
 
-  // Bulwark pregunta a /api/auth/verify antes de acceder. Se mira solo la
-  // cabecera de la respuesta, nunca el cuerpo ni lo que se envía.
+  function mostrarAvisoAcceso() {
+    mostrarAviso(
+      'No puedes acceder desde aquí',
+      'Tu buzón no pertenece a la empresa de esta página. Accede a tu correo desde la dirección de tu empresa.',
+    );
+  }
+
+  /* ------------------------ Sesión con el servidor de correo ------------------------ */
+
+  /*
+   * El navegador habla JMAP directamente con el servidor de correo (otro
+   * origen), con la contraseña del buzón en Authorization. Cuando deja de
+   * valer (se ha cambiado en «Mi buzón» o el buzón se ha suspendido), Bulwark
+   * 1.17 no vuelve al acceso: reintenta sin fin, y cada intento es un fallo
+   * de acceso desde la IP del usuario que el servidor de correo acaba
+   * bloqueando, también para IMAP y SMTP (README, «Riesgos conocidos»).
+   *
+   *  - Se miran las respuestas del servidor de correo a fetch y a
+   *    XMLHttpRequest (las subidas), las dos únicas vías por las que Bulwark
+   *    le envía credenciales: sus avisos en tiempo real van por fetch, y
+   *    EventSource no puede llevar Authorization (y tras un 401 no reintenta).
+   *  - Un 401 a una credencial que ya había funcionado en esta página, o
+   *    cualquier 401 fuera de la pantalla de acceso (una sesión recordada con
+   *    la contraseña de antes), cierra la sesión. En la pantalla de acceso,
+   *    un 401 es una contraseña mal escrita: no se toca.
+   *  - Cerrar: desde ese momento ninguna petición con credenciales sale hacia
+   *    el servidor de correo (Bulwark recibe un 401 sin que haya red), se
+   *    borran las cookies de «Recordarme» de todas las cuentas
+   *    (DELETE /api/auth/session?all=true) y lo que Bulwark guarda en el
+   *    navegador al cerrar sesión, se avisa a las demás pestañas y se vuelve
+   *    al acceso, que muestra el aviso de Roundcube (mailway_sesion). Al
+   *    servidor de correo llegan uno o dos fallos por pestaña, no cientos.
+   *  - Inactividad, como Roundcube (session_lifetime de 30 minutos en
+   *    roundcube/mailway.php): si ninguna cuenta de este navegador pidió
+   *    «Recordarme», la sesión se cierra tras 30 minutos sin actividad en
+   *    ninguna de sus pestañas (la última actividad se comparte en
+   *    localStorage). Con «Recordarme», la sesión dura lo que Bulwark diga.
+   */
+  var AVISO_SESION = 'mailway.sesion.aviso'; // sessionStorage: por qué se cerró (clave o inactividad)
+  var FIN_SESION = 'mailway.sesion.fin'; // localStorage: señal para las demás pestañas
+  var ACTIVIDAD = 'mailway.sesion.actividad'; // localStorage: última actividad (ms)
+  var RECORDAR = 'mailway.sesion.recordar'; // sessionStorage: «Recordarme» al acceder ('1' o '0')
+  var INACTIVIDAD_MS = 30 * 60 * 1000;
+  // Como mucho una escritura de la actividad cada 15 s: el ratón da muchos eventos.
+  var ANOTAR_CADA_MS = 15 * 1000;
+  var TEXTOS_SESION = {
+    clave: 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.',
+    inactividad: 'Tu sesión ha caducado por inactividad. Vuelve a acceder.',
+  };
+  // Lo que Bulwark 1.17 borra del navegador al cerrar sesión (stores/auth-store.ts,
+  // performFullLogout, y lib/sign-out-cleanup.ts): nada de las cuentas se queda
+  // para quien use después el mismo equipo.
+  var ALMACEN_DE_SESION = [
+    'auth-storage', 'account-registry', 'email-snapshot', 'identity-storage', 'contact-storage', 'calendar-storage',
+    'calendar-notification-storage', 'pro-tabs', 'search-history-storage', 'files-favorites', 'files-recent-files',
+    'files-last-parent-id', 'files-path-stack',
+  ];
+
   var fetchOriginal = window.fetch;
+  var aceptadas = {}; // huellas de las credenciales que el servidor de correo ha aceptado en esta página
+  var conSesion = false;
+  var cerrando = false;
+  var ultimaActividad = 0;
+
+  function leer(tipo, clave) {
+    try {
+      return window[tipo].getItem(clave);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function guardar(tipo, clave, valor) {
+    try {
+      if (valor === null) window[tipo].removeItem(clave);
+      else window[tipo].setItem(clave, valor);
+    } catch (e) {
+      /* sin almacenamiento */
+    }
+  }
+
+  /** Huella (FNV-1a) de la cabecera: se recuerda qué credencial funcionó sin guardarla. */
+  function huella(texto) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < texto.length; i++) {
+      h ^= texto.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return texto.length + ':' + h.toString(16);
+  }
+
+  /** ¿Va a otro origen? Con credenciales, solo puede ser el servidor de correo. */
+  function ajena(url) {
+    try {
+      var destino = new URL(String(url), location.href);
+      return /^https?:$/.test(destino.protocol) && destino.origin !== location.origin;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function urlDe(entrada) {
+    if (typeof entrada === 'string') return entrada;
+    return entrada && (entrada.url || entrada.href) || null;
+  }
+
+  /** La cabecera Authorization de una llamada a fetch (objeto, Headers, lista o Request). */
+  function autorizacionDe(entrada, init) {
+    var cabeceras = init && init.headers;
+    if (!cabeceras && entrada && typeof entrada === 'object' && entrada.headers) cabeceras = entrada.headers;
+    if (!cabeceras) return null;
+    if (typeof cabeceras.get === 'function') return cabeceras.get('Authorization');
+    var i;
+    if (Array.isArray(cabeceras)) {
+      for (i = 0; i < cabeceras.length; i++) {
+        if (cabeceras[i] && /^authorization$/i.test(cabeceras[i][0])) return cabeceras[i][1];
+      }
+      return null;
+    }
+    for (i in cabeceras) if (/^authorization$/i.test(i)) return cabeceras[i];
+    return null;
+  }
+
+  /** La pantalla de acceso (también para añadir otra cuenta), donde un 401 es una contraseña mal escrita. */
+  function enAcceso() {
+    return /\/login\/?$/.test(location.pathname) || pantallaDeAcceso();
+  }
+
+  function alResponder(cabecera, estado) {
+    if (cerrando) return;
+    var h = huella(String(cabecera));
+    if (estado >= 200 && estado < 300) {
+      aceptadas[h] = true;
+      if (!conSesion) {
+        // La sesión empieza ahora en esta pestaña: cuenta como actividad.
+        conSesion = true;
+        anotarActividad(true);
+      }
+    } else if (estado === 401 && (aceptadas[h] || !enAcceso())) {
+      cerrarSesion('clave');
+    }
+  }
+
+  /** Lo que recibe Bulwark en lugar de ir al servidor de correo una vez cerrada la sesión. */
+  function respuestaSinRed() {
+    return new Response('{"status":401}', { status: 401, statusText: 'Unauthorized', headers: { 'Content-Type': 'application/json' } });
+  }
+
+  /** El acceso en el idioma de la página (/es/login), como lo calcula Bulwark. */
+  function rutaDeAcceso() {
+    var m = location.pathname.match(/^\/([a-z]{2}(?:-[A-Z]{2})?)(?=\/|$)/);
+    return '/' + (m ? m[1] : document.documentElement.lang || 'es') + '/login';
+  }
+
+  function olvidarSesion() {
+    ALMACEN_DE_SESION.forEach(function (clave) {
+      guardar('localStorage', clave, null);
+    });
+    guardar('localStorage', ACTIVIDAD, null);
+    guardar('sessionStorage', RECORDAR, null);
+    // El aviso de sesión caducada de Bulwark repetiría el nuestro.
+    guardar('sessionStorage', 'session_expired', null);
+  }
+
+  function cerrarSesion(motivo, desdeOtraPestana) {
+    if (cerrando) return;
+    cerrando = true;
+    guardar('sessionStorage', AVISO_SESION, motivo);
+    if (!desdeOtraPestana) {
+      // Las demás pestañas lo ven como un evento «storage»: la clave no tiene que quedarse.
+      guardar('localStorage', FIN_SESION, motivo + ' ' + Date.now());
+      guardar('localStorage', FIN_SESION, null);
+    }
+    olvidarSesion();
+    // Bulwark puede volver a escribir su estado mientras tanto: se borra otra vez al salir.
+    window.addEventListener('pagehide', olvidarSesion);
+    var ido = false;
+    var irAlAcceso = function () {
+      if (ido) return;
+      ido = true;
+      olvidarSesion();
+      location.replace(rutaDeAcceso());
+    };
+    // Primero las cookies de «Recordarme»: sin ellas, la sesión no vuelve al
+    // recargar. Si no responde en 3 s, se sale igual (keepalive la termina).
+    setTimeout(irAlAcceso, 3000);
+    try {
+      fetchOriginal
+        .call(window, '/api/auth/session?all=true', { method: 'DELETE', credentials: 'same-origin', keepalive: true })
+        .then(irAlAcceso, irAlAcceso);
+    } catch (e) {
+      irAlAcceso();
+    }
+  }
+
+  /*
+   * ¿Pidió alguna cuenta de este navegador «Recordarme»? Lo dice el registro
+   * de cuentas de Bulwark (account-registry, el mismo para todas las
+   * pestañas); sin él, lo marcado al acceder en esta pestaña. Ante la duda,
+   * se da por recordada: no se cierra una sesión que se pidió conservar.
+   */
+  function recordada() {
+    var registro = null;
+    try {
+      registro = JSON.parse(leer('localStorage', 'account-registry') || 'null');
+    } catch (e) {
+      registro = null;
+    }
+    var cuentas = registro && registro.state && registro.state.accounts;
+    if (Array.isArray(cuentas) && cuentas.length > 0) {
+      return cuentas.some(function (c) {
+        return !c || c.rememberMe !== false;
+      });
+    }
+    return leer('sessionStorage', RECORDAR) !== '0';
+  }
+
+  /** ¿Lleva la sesión sin «Recordarme» más de 30 minutos sin actividad en ninguna pestaña? */
+  function caducada(ahora) {
+    if (cerrando || !conSesion || enAcceso() || recordada()) return false;
+    var ultima = Math.max(Number(leer('localStorage', ACTIVIDAD)) || 0, ultimaActividad);
+    return ultima > 0 && ahora - ultima >= INACTIVIDAD_MS;
+  }
+
+  function comprobarInactividad() {
+    if (caducada(Date.now())) cerrarSesion('inactividad');
+  }
+
+  function anotarActividad(forzar) {
+    if (cerrando) return;
+    var ahora = Date.now();
+    if (!forzar && ahora - ultimaActividad < ANOTAR_CADA_MS) return;
+    // Al volver tras la inactividad (el equipo dormía y los temporizadores no
+    // corrían), el primer clic no la renueva: cierra la sesión.
+    if (!forzar && caducada(ahora)) {
+      cerrarSesion('inactividad');
+      return;
+    }
+    ultimaActividad = ahora;
+    guardar('localStorage', ACTIVIDAD, String(ahora));
+  }
+
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'].forEach(function (tipo) {
+    window.addEventListener(tipo, function () {
+      anotarActividad(false);
+    }, { capture: true, passive: true });
+  });
+  setInterval(comprobarInactividad, 15000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') comprobarInactividad();
+  });
+  window.addEventListener('focus', comprobarInactividad);
+
+  // Otra pestaña ha cerrado la sesión: sus cuentas son también las de esta.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== FIN_SESION || !e.newValue || !conSesion || enAcceso()) return;
+    cerrarSesion(e.newValue.indexOf('inactividad') === 0 ? 'inactividad' : 'clave', true);
+  });
+
+  // Al acceder: si se ha marcado «Recordarme» (sin la casilla, Bulwark
+  // recuerda o no según su configuración: lo dirá su registro de cuentas).
+  document.addEventListener('submit', function (e) {
+    var formulario = e.target;
+    if (!formulario || typeof formulario.querySelector !== 'function' || !formulario.querySelector('input#password')) return;
+    var casilla = formulario.querySelector('input[type="checkbox"]');
+    guardar('sessionStorage', RECORDAR, casilla && !casilla.checked ? '0' : '1');
+    anotarActividad(true);
+    // Quien vuelve a acceder ya ha leído el aviso.
+    cerrarAviso();
+  }, true);
+
+  /** En el acceso, por qué se cerró la sesión (una sola vez). */
+  function avisoDeSesion() {
+    if (!pantallaDeAcceso()) return;
+    var motivo = leer('sessionStorage', AVISO_SESION);
+    if (!motivo) return;
+    guardar('sessionStorage', AVISO_SESION, null);
+    mostrarAviso('Se ha cerrado la sesión', TEXTOS_SESION[motivo] || TEXTOS_SESION.clave);
+  }
+  setInterval(avisoDeSesion, 500);
+
   if (typeof fetchOriginal === 'function') {
-    window.fetch = function (entrada) {
+    window.fetch = function (entrada, init) {
+      var cabecera = null;
+      try {
+        if (ajena(urlDe(entrada))) cabecera = autorizacionDe(entrada, init);
+      } catch (e) {
+        cabecera = null;
+      }
+      // Sesión cerrada: nada con credenciales vuelve a salir hacia el servidor de correo.
+      if (cabecera && cerrando) return Promise.resolve(respuestaSinRed());
       var promesa = fetchOriginal.apply(window, arguments);
       try {
-        var url = typeof entrada === 'string' ? entrada : entrada && (entrada.url || entrada.href);
-        if (url && /\/api\/auth\/verify$/i.test(new URL(url, location.href).pathname)) {
+        if (cabecera) {
           promesa.then(function (r) {
-            if (r && r.headers && r.headers.get('X-Mailway-Acceso') === 'otro-cliente') mostrarAvisoAcceso();
+            alResponder(cabecera, r.status);
           }, function () {});
+        } else {
+          // Bulwark pregunta a /api/auth/verify antes de acceder. Se mira solo
+          // la cabecera de la respuesta, nunca el cuerpo ni lo que se envía.
+          var url = urlDe(entrada);
+          if (url && /\/api\/auth\/verify$/i.test(new URL(url, location.href).pathname)) {
+            promesa.then(function (r) {
+              if (r && r.headers && r.headers.get('X-Mailway-Acceso') === 'otro-cliente') mostrarAvisoAcceso();
+            }, function () {});
+          }
         }
       } catch (e) {
         /* nunca romper una petición de Bulwark */
       }
       return promesa;
+    };
+  }
+
+  // Las subidas de adjuntos (con progreso) van por XMLHttpRequest.
+  var XHR = window.XMLHttpRequest;
+  if (XHR && XHR.prototype) {
+    var abrirXhr = XHR.prototype.open;
+    var cabeceraXhr = XHR.prototype.setRequestHeader;
+    var enviarXhr = XHR.prototype.send;
+    XHR.prototype.open = function (metodo, url) {
+      this.__mailway = { url: url, autorizacion: null };
+      return abrirXhr.apply(this, arguments);
+    };
+    XHR.prototype.setRequestHeader = function (nombre, valor) {
+      if (this.__mailway && /^authorization$/i.test(String(nombre))) this.__mailway.autorizacion = valor;
+      return cabeceraXhr.apply(this, arguments);
+    };
+    XHR.prototype.send = function () {
+      var xhr = this;
+      var datos = xhr.__mailway;
+      var cabecera = datos && datos.autorizacion && ajena(datos.url) ? datos.autorizacion : null;
+      if (cabecera && cerrando) {
+        // Como una petición que no llega: error, sin red.
+        setTimeout(function () {
+          xhr.dispatchEvent(new ProgressEvent('error'));
+          xhr.dispatchEvent(new ProgressEvent('loadend'));
+        }, 0);
+        return undefined;
+      }
+      if (cabecera) {
+        xhr.addEventListener('loadend', function () {
+          if (xhr.status) alResponder(cabecera, xhr.status);
+        });
+      }
+      return enviarXhr.apply(this, arguments);
     };
   }
 })();

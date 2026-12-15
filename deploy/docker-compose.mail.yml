@@ -32,9 +32,9 @@
 # sola IP en X-Forwarded-For, la real, y nunca la cabecera Forwarded (ver su
 # configuración en motor/pasarela/nginx.conf).
 #
-# Perfil `bulwark`: Bulwark, el correo web «beta» por cliente, y su pasarela.
-# Solo con Stalwart 0.16 y solo si se activa (sudo mailway bulwark on); ver
-# deploy/bulwark/README.md.
+# Perfil `bulwark`: Bulwark, el correo web principal (se elige por cliente), y
+# su pasarela. Solo con Stalwart 0.16 y solo si se activa (sudo mailway
+# bulwark on); ver deploy/bulwark/README.md.
 #
 # Motor (MAILWAY_MOTOR en deploy/.env): lo propio de cada versión de Stalwart
 # (imagen, volúmenes, credenciales, rutas de Traefik y comprobación de salud)
@@ -235,6 +235,14 @@ services:
       # de órdenes). Fuera de la raíz web y de /var/roundcube/config, cuyos
       # .php se cargarían como configuración.
       - ./roundcube/diagnostico:/opt/mailway:ro
+      # Traspaso al correo web nuevo: exportador de contactos, identidades y
+      # firmas para el panel, en un sitio aparte de Apache en el puerto 8081.
+      # No se publica ni tiene rutas de Traefik (las de arriba van al 80):
+      # solo se llega por la red interna, como http://mailway-webmail:8081, y
+      # exige MAILWAY_WEBMAIL_TOKEN (ver roundcube/README.md). El .conf se
+      # monta como fichero suelto: si cambia, hay que recrear el webmail.
+      - ./roundcube/traspaso:/opt/mailway-traspaso:ro
+      - ./roundcube/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro
     networks:
       - mailway-internal
       - skyway-edge
@@ -336,9 +344,10 @@ services:
       start_period: 120s
 
   # --------------------------------------------------------------------------
-  # Perfil `bulwark`: Bulwark (deploy/bulwark/README.md), el correo web «beta»
-  # que el panel ofrece por cliente (Roundcube sigue siendo el predeterminado),
-  # y su pasarela. Solo con Stalwart 0.16 y solo cuando se activa:
+  # Perfil `bulwark`: Bulwark (deploy/bulwark/README.md), el correo web
+  # principal, que el panel asigna por cliente (los que no lo tienen siguen en
+  # Roundcube; al pasar, sus contactos, identidades y firmas se copian al
+  # motor), y su pasarela. Solo con Stalwart 0.16 y solo cuando se activa:
   #   sudo mailway bulwark on      (MAILWAY_BULWARK=1 en deploy/.env)
   #   sudo mailway bulwark off     (retira los contenedores; los volúmenes y
   #                                 los secretos se conservan)

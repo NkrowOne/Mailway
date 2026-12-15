@@ -15,7 +15,7 @@
 #   sudo bash deploy/instalar.sh --probar-acceso # abrir un buzón desde el webmail
 #   sudo bash deploy/instalar.sh --emparejar     # repetir solo el emparejado con Skyway
 #   sudo bash deploy/instalar.sh --migrar-motor  # pasar de Stalwart 0.15 a 0.16 (con vuelta atrás)
-#   sudo bash deploy/instalar.sh --activar-bulwark     # correo web «beta» por cliente (Stalwart 0.16)
+#   sudo bash deploy/instalar.sh --activar-bulwark     # correo web nuevo (activo por defecto con Stalwart 0.16)
 #   sudo bash deploy/instalar.sh --desactivar-bulwark  # sin borrar sus datos
 #   sudo bash deploy/instalar.sh --estado-bulwark      # solo lectura
 #   bash deploy/instalar.sh --ayuda
@@ -36,8 +36,9 @@ COMPOSE_MAIL="$DEPLOY_DIR/docker-compose.mail.yml"
 COMPOSE_SOLO="$DEPLOY_DIR/docker-compose.standalone.yml"
 IMAGEN_CURL="curlimages/curl:8.11.1"
 # Huella de la configuración de Roundcube: la etiqueta del webmail en los
-# compose la usa para que Compose lo recree cuando cambia mailway.php.
-MAILWAY_ROUNDCUBE_CONFIG_HASH=$(sha256sum "$DEPLOY_DIR/roundcube/mailway.php" 2>/dev/null | cut -c1-16 || true)
+# compose la usa para que Compose lo recree cuando cambia mailway.php o el
+# sitio de Apache del traspaso al correo web nuevo (montado como fichero).
+MAILWAY_ROUNDCUBE_CONFIG_HASH=$(cat "$DEPLOY_DIR/roundcube/mailway.php" "$DEPLOY_DIR/roundcube/traspaso/apache.conf" 2>/dev/null | sha256sum | cut -c1-16 || true)
 export MAILWAY_ROUNDCUBE_CONFIG_HASH
 # Huella de una carpeta (nombres y contenido de sus ficheros) para las
 # etiquetas de los compose: las pasarelas (nginx) no releen su configuración
@@ -65,8 +66,8 @@ FIN_SOPORTE_015="2026-12-01"
 FIN_SOPORTE_015_TEXTO="1 de diciembre de 2026"
 # Diagnóstico del webmail: deploy/roundcube/diagnostico, que los compose montan en /opt/mailway.
 COMPROBAR_PHP="/opt/mailway/comprobar.php"
-# Bulwark, el correo web «beta» por cliente (perfil «bulwark» de los compose,
-# deploy/bulwark/README.md): lo que recibe el panel mientras está activo
+# Bulwark, el correo web nuevo y principal de los clientes (perfil «bulwark»
+# de los compose, deploy/bulwark/README.md): lo que recibe el panel mientras está activo
 # (MAILWAY_BULWARK_URL y MAILWAY_BULWARK_BACKEND_URL; contrato con el panel,
 # server/src/config.ts) y sus volúmenes.
 BULWARK_URL_PANEL="http://mailway-bulwark:3000"
@@ -227,14 +228,16 @@ Opciones:
   --retirar-motor-anterior
                     Borra el volumen de Stalwart 0.15 que la migración conserva como vuelta
                     atrás. Pide escribir su nombre. Sin vuelta atrás.
-  --activar-bulwark Activa Bulwark, el correo web «beta» que el panel ofrece por cliente
-                    (Roundcube sigue siendo el predeterminado). Solo con Stalwart 0.16: con la
-                    0.15 termina sin cambiar nada. Genera una vez sus dos secretos, pone en
-                    marcha Bulwark y su pasarela (perfil «bulwark») y da al panel sus
-                    variables; el resto, como --actualizar. Ninguna actualización lo activa sola.
+  --activar-bulwark Activa Bulwark, el correo web nuevo: el principal de los clientes, con
+                    Roundcube como alternativa. Con Stalwart 0.16 ya está activo salvo que se
+                    haya desactivado: esta opción lo vuelve a activar. Con la 0.15 termina sin
+                    cambiar nada. Genera una vez sus dos secretos, pone en marcha Bulwark y su
+                    pasarela (perfil «bulwark») y da al panel sus variables; el resto, como
+                    --actualizar.
   --desactivar-bulwark
-                    Lo desactiva: retira sus contenedores y las variables del panel (sus
-                    clientes vuelven a Roundcube). Conserva sus volúmenes y sus secretos.
+                    Lo desactiva y así sigue en las actualizaciones (MAILWAY_BULWARK=0):
+                    retira sus contenedores y las variables del panel (sus clientes vuelven a
+                    Roundcube). Conserva sus volúmenes y sus secretos.
   --estado-bulwark  Si está activo, sus contenedores, sus volúmenes y lo que recibe el panel.
                     No cambia nada.
   -y, --si          Sin confirmación en --migrar-motor y --revertir-motor (en
@@ -1711,7 +1714,7 @@ escribir_env_bulwark() {
   sesion=${BULWARK_SESSION_SECRET:-$(leer_env BULWARK_SESSION_SECRET)}
   admin=${BULWARK_ADMIN_PASSWORD:-$(leer_env BULWARK_ADMIN_PASSWORD)}
   [ -n "$pedido$sesion$admin" ] || return 0
-  printf '\n# Bulwark, el correo web «beta» por cliente (necesita Stalwart 0.16): sudo mailway bulwark on|off.\n'
+  printf '\n# Bulwark, el correo web nuevo (el principal; necesita Stalwart 0.16). Activo salvo MAILWAY_BULWARK=0: sudo mailway bulwark on|off.\n'
   printf '# Desactivarlo conserva estos secretos y sus volúmenes. Cambiar BULWARK_SESSION_SECRET cierra las\n'
   printf '# sesiones y deja ilegibles los ajustes sincronizados; BULWARK_ADMIN_PASSWORD la comparte el panel.\n'
   if [ -n "$pedido" ]; then linea_env MAILWAY_BULWARK "$pedido"; fi
@@ -1973,14 +1976,17 @@ comprobar_ptr() {
 
 # ---------------------------------------------------------------- Bulwark --
 #
-# Bulwark (deploy/bulwark/README.md) es el correo web «beta» que el panel
-# ofrece por cliente; Roundcube sigue siendo el predeterminado. Lo decide
-# MAILWAY_BULWARK en deploy/.env: 1 activo, 0 o nada desactivado. Solo se
-# cambia con --activar-bulwark y --desactivar-bulwark (sudo mailway bulwark
-# on|off): una actualización nunca lo activa sola. Necesita Stalwart 0.16: con
-# la 0.15, --activar-bulwark se niega y cualquier otra orden lo deja
-# desactivado. Desactivarlo retira sus contenedores y las variables del panel,
-# pero conserva sus volúmenes y sus secretos.
+# Bulwark (deploy/bulwark/README.md) es el correo web nuevo, el principal de
+# los clientes; Roundcube queda como alternativa. Lo decide MAILWAY_BULWARK en
+# deploy/.env: 1 activo, 0 desactivado y nada (nunca elegido) activo con
+# Stalwart 0.16, así que una instalación nueva o una actualización que nunca
+# lo eligió lo activa y lo deja escrito (1). Un 0 solo lo cambia
+# --activar-bulwark (sudo mailway bulwark on); --desactivar-bulwark (sudo
+# mailway bulwark off) lo deja en 0 para las actualizaciones siguientes.
+# Necesita Stalwart 0.16: con la 0.15, --activar-bulwark se niega, un 1 queda
+# en 0 y nada sigue sin elegir (se activa en la primera actualización tras
+# migrar el motor). Desactivarlo retira sus contenedores y las variables del
+# panel, pero conserva sus volúmenes y sus secretos.
 
 # ¿Activo y posible? Se lee deploy/.env en cada llamada: las órdenes del motor
 # cambian MOTOR y deploy/.env sobre la marcha.
@@ -1990,19 +1996,31 @@ bulwark_activo() { [ "${MOTOR:-}" = "$MOTOR_016" ] && [ "$(leer_env MAILWAY_BULW
 # (generados una sola vez; nunca se muestran). Con la 0.15, o sin secretos
 # válidos, queda desactivado y lo dice: escribir_env guarda el resultado.
 preparar_bulwark() {
+  local por_defecto=0
   MAILWAY_BULWARK=$(leer_env MAILWAY_BULWARK)
   BULWARK_SESSION_SECRET=$(leer_env BULWARK_SESSION_SECRET)
   BULWARK_ADMIN_PASSWORD=$(leer_env BULWARK_ADMIN_PASSWORD)
   case "$MAILWAY_BULWARK" in
     1) ;;
-    '' | 0) return 0 ;;
+    0) return 0 ;;
+    '')
+      # Nunca elegido: activo con la 0.16 (se escribe 1 en deploy/.env). Con la
+      # 0.15 sigue sin elegir, para activarse cuando el motor pase a la 0.16.
+      if [ "$MOTOR" != "$MOTOR_016" ]; then
+        titulo "Bulwark (correo web nuevo)"
+        aviso "Bulwark, el correo web nuevo, necesita Stalwart 0.16 y este servidor usa la 0.15: queda desactivado y los clientes siguen con Roundcube. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
+        return 0
+      fi
+      MAILWAY_BULWARK=1
+      por_defecto=1
+      ;;
     *)
       aviso "MAILWAY_BULWARK no es válido en $ENV_FILE (1 lo activa y 0 lo desactiva): Bulwark queda desactivado."
       MAILWAY_BULWARK=0
       return 0
       ;;
   esac
-  titulo "Bulwark (correo web beta)"
+  titulo "Bulwark (correo web nuevo)"
   if [ "$MOTOR" != "$MOTOR_016" ]; then
     aviso "Bulwark necesita Stalwart 0.16 y este servidor usa la 0.15: queda desactivado (MAILWAY_BULWARK=0). Tras migrar el motor (sudo mailway migrar-motor), actívalo con sudo mailway bulwark on."
     MAILWAY_BULWARK=0
@@ -2034,6 +2052,9 @@ preparar_bulwark() {
     fi
   fi
   ok "Bulwark activo: lo pone en marcha el perfil «bulwark» y el panel recibe sus variables."
+  if [ "$por_defecto" = 1 ]; then
+    info "Es el correo web principal: se activa por defecto con Stalwart 0.16 (MAILWAY_BULWARK=1 en $ENV_FILE). Los clientes nuevos empiezan con él; los que ya existían siguen con Roundcube hasta que se pasan en el panel. Para desactivarlo: sudo mailway bulwark off"
+  fi
 }
 
 # ¿Existe el volumen y tiene algo dentro? (Se mira desde un contenedor
@@ -2106,14 +2127,18 @@ cambiar_bulwark() {
 estado_bulwark() {
   local pedido c estado panel v vols="" fallos=0
   pedido=$(leer_env MAILWAY_BULWARK)
-  titulo "Bulwark (correo web beta)"
+  titulo "Bulwark (correo web nuevo)"
   if bulwark_activo; then
     ok "Activo (MAILWAY_BULWARK=1, $(nombre_motor "$MOTOR"))."
   elif [ "$pedido" = 1 ]; then
     aviso "MAILWAY_BULWARK=1, pero el motor es $(nombre_motor "$MOTOR"): Bulwark necesita la 0.16."
     fallos=$((fallos + 1))
+  elif [ -z "$pedido" ] && [ "${MOTOR:-}" = "$MOTOR_016" ]; then
+    info "Aún sin activar: lo activa la próxima actualización (es el correo web principal), o ya con sudo mailway bulwark on"
+  elif [ -z "$pedido" ]; then
+    info "Desactivado: necesita Stalwart 0.16. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
   else
-    info "Desactivado. Para activarlo (con Stalwart 0.16): sudo mailway bulwark on"
+    info "Desactivado (MAILWAY_BULWARK=0). Para activarlo (con Stalwart 0.16): sudo mailway bulwark on"
   fi
   for c in mailway-bulwark mailway-bulwark-gw; do
     estado=$(estado_contenedor "$c")
@@ -4216,14 +4241,14 @@ resumen() {
   info "Certificado IMAP/SMTP: $RESUMEN_CERT"
   if [ "$MOTOR" = "$MOTOR_016" ] && [ -n "$RESUMEN_AJUSTES" ]; then info "Ajustes de Mailway en el motor: $RESUMEN_AJUSTES"; fi
   if bulwark_activo; then
-    info "Bulwark (beta):      activo; cada cliente lo elige en el panel (Roundcube sigue siendo el predeterminado)"
+    info "Bulwark:             activo, el correo web principal: los clientes nuevos empiezan con él; los que ya existían se pasan en el panel (Ajustes → Correo web nuevo)"
     if [ "$CON_SKYWAY" = 1 ] && [ -z "$PANEL_CONTENEDOR" ]; then
       # Sin el despliegue del panel, nadie le ha dado sus variables.
       info "                     el panel necesita sus tres variables (sin ellas no lo ofrece): MAILWAY_BULWARK_URL y"
       info "                     MAILWAY_BULWARK_BACKEND_URL de deploy/.env, y MAILWAY_BULWARK_ADMIN_PASSWORD = BULWARK_ADMIN_PASSWORD"
     fi
   elif [ "$MOTOR" = "$MOTOR_016" ]; then
-    info "Bulwark (beta):      desactivado (sudo mailway bulwark on para ofrecerlo a los clientes)"
+    info "Bulwark:             desactivado; los clientes usan Roundcube (sudo mailway bulwark on para activar el correo web nuevo)"
   fi
   if [ -n "$RESUMEN_IMAGENES" ]; then info "Imágenes:            $RESUMEN_IMAGENES"; fi
   if [ -n "$RESUMEN_IDENTIDAD" ]; then info "Identidad en el panel: $RESUMEN_IDENTIDAD"; fi
@@ -5051,6 +5076,9 @@ migrar_motor() {
   info "El volumen de la 0.15 ($(volumen_015)) sigue intacto: es la vuelta atrás (sudo mailway revertir-motor)."
   info "Cuando lleves unos días sin problemas, retíralo para liberar espacio: sudo mailway retirar-motor-anterior"
   info "Los titulares tienen que crear de nuevo sus contraseñas de aplicación (el panel les avisa)."
+  if [ -z "$(leer_env MAILWAY_BULWARK)" ]; then
+    info "Bulwark, el correo web principal, ya se puede activar: lo activa la próxima actualización, o ya con sudo mailway bulwark on"
+  fi
   info "Registro: $MIG_REGISTRO"
 }
 
@@ -5659,12 +5687,12 @@ comprobar_bulwark_diagnostico() {
   local incidencias=0 salida sesion
   if ! bulwark_activo; then
     if docker inspect --type container mailway-bulwark >/dev/null 2>&1; then
-      titulo "Bulwark (correo web beta)"
+      titulo "Bulwark (correo web nuevo)"
       aviso "Bulwark está desactivado, pero su contenedor sigue: lo retira sudo mailway update -y --reaplicar."
     fi
     return 0
   fi
-  titulo "Bulwark (correo web beta)"
+  titulo "Bulwark (correo web nuevo)"
   sesion=$(leer_env BULWARK_SESSION_SECRET)
   if [ "${#sesion}" -lt 32 ] || [ -z "$(leer_env BULWARK_ADMIN_PASSWORD)" ]; then
     aviso "Faltan los secretos de Bulwark en $ENV_FILE (o BULWARK_SESSION_SECRET tiene menos de 32 caracteres): repite sudo mailway bulwark on."

@@ -249,6 +249,33 @@ export interface MailEngine {
    * 0.16: borra los `x:DkimSignature` con el `domainId` del dominio (sin dominio, nada).
    */
   removeDkim(domain: string): Promise<string[]>;
+
+  /* --------------------------- Identidades de envío --------------------------- */
+
+  /**
+   * Identidades de envío JMAP del buzón: el nombre y la dirección con los que
+   * firma el correo web nuevo. Solo Stalwart 0.16; null si el motor no las
+   * tiene (0.15, demostración). Leerlas puede crearlas: si el buzón aún no
+   * tiene ninguna, Stalwart crea una por dirección con la descripción de la
+   * cuenta (el nombre visible) o, sin ella, con la propia dirección. Por eso
+   * el guardián del mantenimiento la trata como una modificación.
+   * `login`: usuario del motor del buzón.
+   */
+  getIdentities(login: string): Promise<EngineIdentity[] | null>;
+
+  /**
+   * Cambia el nombre de una identidad del buzón (solo Stalwart 0.16).
+   * engine_not_found si la identidad ya no existe. `login`: usuario del motor.
+   */
+  setIdentityName(login: string, identityId: string, name: string): Promise<void>;
+}
+
+/** Identidad de envío JMAP (`Identity` de RFC 8621) de un buzón. */
+export interface EngineIdentity {
+  id: string;
+  /** Nombre del remitente; Stalwart pone la dirección si la cuenta no tenía descripción. */
+  name: string;
+  email: string;
 }
 
 /** Principal del motor tal y como lo devuelve `getPrincipal` (sin secretos). */

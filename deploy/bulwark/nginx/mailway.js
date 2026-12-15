@@ -31,7 +31,9 @@
  * una cookie propia, firmada con una clave derivada del secreto del webmail,
  * con el usuario y el nombre del webmail. /_mailway/bienvenida (lo que pide
  * bienvenida.js) solo responde por ese usuario: nadie puede preguntar por
- * otra dirección ni averiguar cuáles existen.
+ * otra dirección ni averiguar cuáles existen. Con la bienvenida o sin ella,
+ * lleva el «Mi buzón» de su cliente, que el script enlaza en Configuración
+ * («Cambiar contraseña»).
  */
 
 const crypto = require('crypto');
@@ -242,11 +244,22 @@ async function acceso(r) {
 /* -------------------------------- Bienvenida -------------------------------- */
 
 /*
- * GET  /_mailway/bienvenida        ¿Se muestra? Con la marca del servicio.
+ * GET  /_mailway/bienvenida        ¿Se muestra? Con la marca del servicio y,
+ *                                  se muestre o no, «Mi buzón» (miBuzonUrl).
  * GET  /_mailway/bienvenida?repaso=1  La guía otra vez, a petición del titular.
  * POST /_mailway/bienvenida        El titular la ha cerrado: no se vuelve a mostrar.
  * Sin cookie válida (o sin panel), «no se muestra»: nunca un error a la vista.
  */
+
+/** Lo que llega al navegador: la respuesta del panel si se muestra; si no, solo su «Mi buzón». */
+function respuestaBienvenida(datos) {
+  if (datos && datos.mostrar === true) return datos;
+  const miBuzon = datos && typeof datos.miBuzonUrl === 'string' && /^https:\/\/[^\s"'<>]{1,2000}$/.test(datos.miBuzonUrl)
+    ? datos.miBuzonUrl
+    : null;
+  return miBuzon ? { mostrar: false, miBuzonUrl: miBuzon } : { mostrar: false };
+}
+
 async function bienvenida(r) {
   const usuario = usuarioDeCookie(r);
   if (r.method === 'POST') {
@@ -269,7 +282,7 @@ async function bienvenida(r) {
   const consulta = { host: hostDe(r), user: usuario };
   if (r.args.repaso === '1') consulta.repaso = true;
   const datos = usuario ? await preguntarPanel('/api/webmail/bienvenida', consulta) : null;
-  responderJson(r, 200, datos && datos.mostrar === true ? datos : { mostrar: false });
+  responderJson(r, 200, respuestaBienvenida(datos));
 }
 
 export default { acceso, bienvenida };

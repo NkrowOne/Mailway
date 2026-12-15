@@ -13,6 +13,7 @@ import type {
   EngineDirectory,
   EngineDnsRecord,
   EngineHealth,
+  EngineIdentity,
   EnginePrincipal,
   EngineReloadResult,
   EngineSettings,
@@ -318,5 +319,11 @@ export class MotorStalwart implements MailEngine {
   }
   removeDkim(domain: string): Promise<string[]> {
     return this.llamar((d) => d.removeDkim(domain));
+  }
+  getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    return this.llamar((d) => d.getIdentities(login));
+  }
+  setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    return this.llamar((d) => d.setIdentityName(login, identityId, name));
   }
 }

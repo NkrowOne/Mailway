@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
 import { db, now } from '../core/db';
@@ -8,7 +8,7 @@ import { dimensionesImagen, tipoDeImagen, type TipoImagen } from '../core/imagen
 import { withLock } from '../core/locks';
 import { apiDelMotor, engineConfigured, getEngine } from '../engine';
 import type { EngineApi, MailEngine } from '../engine/types';
-import { fireAlert, resolveAlert } from './alerts';
+import { fireAlert, resolveAlert, resolveAlertsOfType } from './alerts';
 import { audit, auditSystem } from './audit';
 import { requireAdmin, requireClientAccess } from './auth';
 import {
@@ -28,6 +28,8 @@ import {
   type WebmailConMarca,
 } from './bulwark';
 import { applyRecommendedEngineSettings, trustedEngineNetworks } from './engineops';
+import { programarIdentidadesBulwark } from './identidades';
+import { programarTraspasoRoundcube, reanudarTraspasosRoundcube } from './traspasoroundcube';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
 import {
@@ -36,22 +38,27 @@ import {
   type AjustesCorreoWeb,
   bulwarkDisponible,
   bulwarkEnServicio,
+  bulwarkParaClientesNuevos,
   clientesConBulwarkEnServicio,
   corsPermisivoNecesario,
   estadoBulwark,
   motorCorreoWebDe,
   motorCorreoWebEnServicio,
+  type MotorCorreoWeb,
 } from './webmailmotor';
 
 /*
- * Correo web de cada cliente: la elección entre Roundcube y el correo web
- * nuevo (Bulwark, beta), la marca de cada cliente para él y su
- * sincronización con la API de administración de Bulwark.
+ * Correo web de cada cliente: la elección entre el correo web nuevo (Bulwark,
+ * el principal) y Roundcube (la alternativa), la marca de cada cliente para
+ * el nuevo y su sincronización con la API de administración de Bulwark.
  *
- * - Elegir el correo web es cosa de la administración. El nuevo exige Bulwark
- *   instalado y Stalwart 0.16, y el primer cliente que lo elige abre el CORS
- *   del motor (sin él, el navegador no puede hablar JMAP con el motor). Volver
- *   a Roundcube siempre se puede; el último que vuelve lo cierra.
+ * - Los clientes nuevos nacen con el nuevo (salvo que Ajustes diga
+ *   Roundcube); los que ya existían conservan el suyo hasta que la
+ *   administración los pasa, uno a uno o todos a la vez. El nuevo exige
+ *   Bulwark instalado, Stalwart 0.16 y el CORS del motor abierto (sin él, el
+ *   navegador no puede hablar JMAP con el motor): se abre antes de guardar a
+ *   nadie con él, y el vigilante lo vuelve a abrir si hace falta. Volver a
+ *   Roundcube siempre se puede; si ya nadie necesita el CORS, se cierra.
  * - La marca la edita quien gestiona los dominios propios del cliente (la
  *   administración y los usuarios del propio cliente, como en whitelabel.ts).
  * - La sincronización no bloquea ninguna ruta: se programa en segundo plano
@@ -796,11 +803,17 @@ export async function comprobarSaludBulwark(): Promise<boolean> {
 
 /**
  * Paso del vigilante (nunca durante el mantenimiento del motor, que para
- * también los correos web): la salud de Bulwark y, si responde, la
- * sincronización pendiente. Si no responde no se intenta sincronizar: ya
- * avisa la salud y cada intento fallido alargaría la espera.
+ * también los correos web): el CORS del motor, la salud de Bulwark y, si
+ * responde, la sincronización pendiente. Si no responde no se intenta
+ * sincronizar: ya avisa la salud y cada intento fallido alargaría la espera.
  */
 export async function vigilarCorreoWebNuevo(): Promise<void> {
+  // Los traspasos de Roundcube pendientes (escriben en el motor, no en
+  // Bulwark): no esperan a que Bulwark responda.
+  reanudarTraspasosRoundcube();
+  // El CORS no depende de que Bulwark responda ahora. Un motor caído ya lo
+  // avisa el vigilante del motor: aquí no se repite.
+  await conciliarCorsDelMotor().catch(() => false);
   const responde = await comprobarSaludBulwark();
   if (!responde) return;
   await sincronizarCorreoWeb();
@@ -912,6 +925,7 @@ async function elegirBulwark(
 ): Promise<{ hostname: string; errors: number; restartRequired: number } | null> {
   const aplicados = await prepararMotorParaBulwark('El cliente sigue con Roundcube.');
   pasarABulwark('WHERE id = ?', clientId);
+  alPasarABulwark([clientId]);
   return aplicados;
 }
 
@@ -929,6 +943,19 @@ function pasarABulwark(donde: string, ...parametros: unknown[]): void {
          webmail_motor = 'bulwark'
      ${donde}`,
   ).run(Date.now(), ...parametros);
+}
+
+/**
+ * Lo que sigue a pasar clientes de Roundcube al correo web nuevo, en segundo
+ * plano y sin bloquear la ruta: los contactos, identidades y firmas de
+ * Roundcube se copian al motor, y el nombre del remitente de cada buzón
+ * (identidad JMAP) toma el nombre visible del panel.
+ */
+function alPasarABulwark(clientIds: string[]): void {
+  for (const id of clientIds) {
+    programarTraspasoRoundcube(id);
+    programarIdentidadesBulwark(id);
+  }
 }
 
 /**
@@ -996,6 +1023,151 @@ function cerrarCorsSiSobra(): void {
       });
     }),
   );
+}
+
+const ALERTA_CORS = 'bulwark:cors';
+/** Entre una revisión del CORS del motor y la siguiente (la primera, en la primera vuelta). */
+const INTERVALO_CORS_MS = 10 * 60_000;
+let ultimaRevisionCors = 0;
+
+/**
+ * El CORS del motor abierto mientras el correo web nuevo lo necesite
+ * (corsPermisivoNecesario): si el motor es Stalwart 0.16 y lo tiene cerrado,
+ * se abre con los ajustes recomendados. Cubre lo que ninguna ruta ve: Bulwark
+ * recién activado por el instalador (con el nuevo para los clientes nuevos,
+ * lo predeterminado), el motor recién migrado a la 0.16, uno reinstalado o
+ * unos ajustes cambiados a mano. Solo abre: lo cierra quien deja de
+ * necesitarlo (cerrarCorsSiSobra). Lo llama el vigilante; mira el motor en su
+ * primera vuelta y después cada 10 minutos (`forzar` se salta la espera).
+ * Si no se puede abrir, avisa (bulwark:cors) y lo reintenta a los 10 minutos.
+ * Devuelve si lo ha abierto.
+ */
+export async function conciliarCorsDelMotor(opciones: { forzar?: boolean; ahora?: number } = {}): Promise<boolean> {
+  const host = getInstanceSettings().mailHostname;
+  if (!corsPermisivoNecesario() || !engineConfigured() || !host) {
+    // Sin Bulwark (o sin nadie que lo use) no hay CORS que vigilar; el aviso
+    // de un intento anterior ya no aplica.
+    resolveAlert(ALERTA_CORS);
+    return false;
+  }
+  const ahora = opciones.ahora ?? Date.now();
+  if (!opciones.forzar && ahora - ultimaRevisionCors < INTERVALO_CORS_MS) return false;
+  ultimaRevisionCors = ahora;
+  return withLock(CERROJO_CORS, async () => {
+    // En fila con elegir y dejar de usar el nuevo: lo de antes puede haber cambiado.
+    if (!corsPermisivoNecesario()) return false;
+    const motor = getEngine();
+    // Con 0.15 (o la demostración) el nuevo no se sirve: no hay CORS que abrir.
+    if ((await motor.detectApi()) !== 'jmap016' || (await corsAbierto(motor))) {
+      resolveAlert(ALERTA_CORS);
+      return false;
+    }
+    const resultado = await applyRecommendedEngineSettings(host, motor, { permissiveCors: true });
+    auditSystem('engine.recommended_applied', {
+      hostname: host,
+      permissiveCors: true,
+      errors: resultado.errors.length,
+      restartRequired: resultado.restartRequired.length,
+    });
+    if (await corsAbierto(motor)) {
+      resolveAlert(ALERTA_CORS, { notify: true, what: 'acceso del correo web nuevo al servidor de correo' });
+      return true;
+    }
+    fireAlert({
+      severity: 'warning',
+      type: 'bulwark_cors',
+      dedupeKey: ALERTA_CORS,
+      title: 'El correo web nuevo no tiene acceso al servidor de correo',
+      message: `El servidor de correo tiene cerrado el CORS que necesita el correo web nuevo y no se ha podido abrir${resultado.errors.length ? `: ${resultado.errors.join('; ')}` : '.'} Sus clientes no pueden leer el correo desde el navegador; los programas de correo y el móvil siguen funcionando.`,
+      remedy: 'Aplica los ajustes recomendados en «Ajustes» → «Servidor de correo». Se vuelve a intentar automáticamente cada 10 minutos.',
+    });
+    return false;
+  });
+}
+
+/** Solo para las pruebas: la próxima conciliación mira el motor sin esperar. */
+export function olvidarRevisionCorsParaPruebas(): void {
+  ultimaRevisionCors = 0;
+}
+
+/* ------------------------------ Alta de clientes ------------------------------ */
+
+export interface AltaConCorreoWeb<T> {
+  resultado: T;
+  /** Correo web con el que nace el cliente. */
+  motor: MotorCorreoWeb;
+  /** Ajustes del motor aplicados para abrir su CORS; null si no ha hecho falta. */
+  aplicados: { hostname: string; errors: number; restartRequired: number } | null;
+  /** Por qué nace con Roundcube aunque le tocaba el nuevo; null si no ha fallado nada. */
+  fallo: { codigo: string; mensaje: string } | null;
+}
+
+const ALERTA_ALTA = 'bulwark:alta:';
+const TIPO_ALERTA_ALTA = 'bulwark_alta';
+
+/**
+ * Da de alta un cliente con el correo web que le toca (POST /api/clients y el
+ * alta de las integraciones). Con el nuevo para los clientes nuevos y Bulwark
+ * disponible, el motor tiene que ser Stalwart 0.16 con el CORS abierto ANTES
+ * de guardar el cliente: Traefik manda sus webmail a Bulwark en cuanto
+ * existe. Se comprueba (y se abre si hace falta) dentro de CERROJO_CORS y el
+ * cliente se guarda sin soltarlo, para que ningún cierre del CORS se cuele
+ * entre medias; `crear` es síncrono (una transacción de SQLite) y no lo
+ * retiene más de lo necesario. Si no se puede, nace con Roundcube: con 0.15 o
+ * el motor de demostración, sin más (el nuevo no se sirve ahí); por
+ * cualquier otro motivo (motor caído, CORS que no se abre, mantenimiento),
+ * con `fallo`, que anotarAltaCorreoWeb deja en la Actividad y en Avisos.
+ */
+export async function altaConCorreoWeb<T>(crear: (motor: MotorCorreoWeb) => T): Promise<AltaConCorreoWeb<T>> {
+  if (!bulwarkParaClientesNuevos()) {
+    return { resultado: crear('roundcube'), motor: 'roundcube', aplicados: null, fallo: null };
+  }
+  return withLock(CERROJO_CORS, async () => {
+    let motor: MotorCorreoWeb = 'roundcube';
+    let aplicados: AltaConCorreoWeb<T>['aplicados'] = null;
+    let fallo: AltaConCorreoWeb<T>['fallo'] = null;
+    try {
+      aplicados = await prepararMotorParaBulwark('');
+      motor = 'bulwark';
+    } catch (err) {
+      if (!(err instanceof HttpError && err.code === 'bulwark_requires_016')) {
+        fallo = { codigo: err instanceof HttpError ? err.code : 'engine_error', mensaje: mensajeDe(err).trim() };
+      }
+    }
+    return { resultado: crear(motor), motor, aplicados, fallo };
+  });
+}
+
+/**
+ * Lo que deja el alta de un cliente: los ajustes del motor si se han abierto
+ * para él y, si ha nacido con Roundcube por un fallo, una entrada en su
+ * Actividad y un aviso para la administración (sin el cliente: el motivo
+ * habla del servidor de correo). Ningún cliente se pasa solo después: lo
+ * decide la administración en su ficha, que cierra el aviso.
+ */
+export function anotarAltaCorreoWeb(
+  req: FastifyRequest,
+  clientId: string,
+  nombre: string,
+  alta: AltaConCorreoWeb<unknown>,
+): void {
+  if (alta.aplicados) audit(req, 'engine.recommended_applied', { ...alta.aplicados, permissiveCors: true });
+  if (!alta.fallo) return;
+  audit(req, 'client.webmail_fallback', { webmail: 'roundcube', code: alta.fallo.codigo }, clientId);
+  const motivo = /[.!?]$/.test(alta.fallo.mensaje) ? alta.fallo.mensaje : `${alta.fallo.mensaje}.`;
+  fireAlert({
+    severity: 'warning',
+    type: TIPO_ALERTA_ALTA,
+    dedupeKey: `${ALERTA_ALTA}${clientId}`,
+    title: `«${nombre}» ha empezado con Roundcube`,
+    message: `Los clientes nuevos empiezan con el correo web nuevo, pero el servidor de correo no estaba listo para él: ${motivo} El cliente se ha creado con Roundcube.`,
+    remedy: 'Cuando el servidor de correo responda, pásalo al correo web nuevo en la tarjeta «Correo web» de su «Marca blanca».',
+  });
+}
+
+/** El cliente ya no existe: su aviso del alta, tampoco (no va ligado a él, ver anotarAltaCorreoWeb). */
+export function olvidarAvisoAltaCorreoWeb(clientId: string): void {
+  resolveAlert(`${ALERTA_ALTA}${clientId}`);
 }
 
 /* --------------------------------- Rutas ----------------------------------- */
@@ -1096,8 +1268,10 @@ export function registerCorreoWebRoutes(app: FastifyInstance): void {
       const ids = (
         db.prepare('SELECT id FROM clients WHERE webmail_motor <> ?').all(motor) as { id: string }[]
       ).map((f) => f.id);
-      if (motor === 'bulwark') pasarABulwark(`WHERE webmail_motor <> 'bulwark'`);
-      else db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE webmail_motor <> 'roundcube'`).run();
+      if (motor === 'bulwark') {
+        pasarABulwark(`WHERE webmail_motor <> 'bulwark'`);
+        alPasarABulwark(ids);
+      } else db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE webmail_motor <> 'roundcube'`).run();
       return ids;
     };
     let cambiados: string[] = [];
@@ -1112,6 +1286,8 @@ export function registerCorreoWebRoutes(app: FastifyInstance): void {
       cambiados = pasar();
       if (!corsPermisivoNecesario()) cerrarCorsSiSobra();
     }
+    // La administración ya ha decidido el correo web de todos.
+    resolveAlertsOfType(TIPO_ALERTA_ALTA);
     if (cambiados.length > 0) {
       // Una entrada por cliente, para que cada uno lo vea en su Actividad.
       const anterior = motor === 'bulwark' ? 'roundcube' : 'bulwark';
@@ -1157,6 +1333,8 @@ export function registerCorreoWebRoutes(app: FastifyInstance): void {
       db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE id = ?`).run(id);
       if (anterior === 'bulwark' && !corsPermisivoNecesario()) cerrarCorsSiSobra();
     }
+    // La administración ya ha decidido el correo web de este cliente.
+    resolveAlert(`${ALERTA_ALTA}${id}`);
     if (anterior !== motor) {
       audit(
         req,

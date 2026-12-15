@@ -1,8 +1,10 @@
-# Bulwark en Mailway (correo web «beta» por cliente)
+# Bulwark en Mailway (el correo web nuevo, por cliente)
 
 [Bulwark](https://github.com/bulwarkmail/webmail) es un correo web JMAP
-(Next.js, AGPL-3.0) que Mailway ofrece como opción «beta» por cliente.
-Roundcube sigue siendo el predeterminado. Esta carpeta reúne sus piezas de
+(Next.js, AGPL-3.0) y el correo web principal de Mailway, por cliente:
+los clientes nuevos empiezan con él y Roundcube queda como alternativa (los
+clientes que ya existían siguen con Roundcube hasta que la administración los
+pasa). Esta carpeta reúne sus piezas de
 despliegue; sus dos servicios (`mailway-bulwark` y su pasarela,
 `mailway-bulwark-gw`) están en los dos compose con el perfil `bulwark`, y el
 instalador los activa y desactiva (ver «Activar y desactivar»). El panel ya
@@ -28,6 +30,10 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
 
 - **Solo con Stalwart 0.16** (`MAILWAY_MOTOR=stalwart-0.16`). Con la 0.15,
   `on` se niega sin cambiar nada y remite a `sudo mailway migrar-motor`.
+- **Activo por defecto**: con la 0.16 y `MAILWAY_BULWARK` sin valor en
+  `deploy/.env`, la instalación o la primera actualización lo activa como
+  `on`. Con la 0.15 se queda sin valor (y avisa): se activará en la primera
+  actualización tras migrar el motor.
 - **`on`** deja `MAILWAY_BULWARK=1` en `deploy/.env` y aplica como
   `--actualizar`: genera **una vez** los dos secretos (ver «Secretos»), levanta
   Bulwark y su pasarela (el instalador añade `--profile bulwark` a cada orden
@@ -47,9 +53,10 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
   nada**: los volúmenes `mailway-bulwark-*` y los secretos de `deploy/.env` se
   conservan, y un `on` posterior recupera la marca, la política, la
   administración y los ajustes de los usuarios.
-- **Una actualización nunca lo activa sola**: solo lo hace `on` (o
-  `MAILWAY_BULWARK=1` escrito a mano y una actualización). Con Bulwark
-  desactivado, una actualización retira sus contenedores si quedara alguno.
+- **Una actualización respeta la elección**: solo lo activa si nunca se ha
+  elegido; con `MAILWAY_BULWARK=0` (lo que deja `off`) no lo vuelve a activar
+  y retira sus contenedores si quedara alguno. Nunca cambia el correo web de
+  los clientes que ya existen.
 - **Volver a la 0.15** (`sudo mailway revertir-motor`) lo desactiva (con sus
   datos): Bulwark necesita la 0.16, y el panel deja de ofrecerlo solo al ver
   la 0.15. Tras migrar de nuevo, `on`.
@@ -209,10 +216,12 @@ Bulwark los conserva.
 No se fija `PWA_THEME_COLOR`: sin él, Bulwark ajusta el color de la barra del
 navegador al tema claro u oscuro.
 
-Lo que no se puede configurar en 1.17: el idioma por defecto cuando el
-navegador no pide uno conocido es el inglés (solo cambia compilando la imagen
-con `NEXT_PUBLIC_DEFAULT_LOCALE=es`); el registro de los textos en español
-mezcla «tú» y «usted»; «Bulwark» aparece en algunos textos.
+El idioma por defecto de Bulwark es el inglés y no se configura en marcha:
+la pasarela añade `es` con el peso mínimo al `Accept-Language` (y `es` si no
+llega ninguno), así que un navegador en un idioma que Bulwark no tiene ve el
+español y uno en un idioma que sí tiene, el suyo. Lo que no se puede
+configurar en 1.17: el registro de los textos en español mezcla «tú» y
+«usted»; «Bulwark» aparece en algunos textos.
 
 ## Pasarela
 
@@ -310,8 +319,9 @@ hay bienvenida: Bulwark nunca depende del panel.
     final del pie de Bulwark (la empresa y los enlaces de cada cliente siguen
     encima). Enlaza con nubimio.com.
   - Configuración: después de la tarjeta «Acerca de» de Bulwark, su bloque:
-    el logotipo (enlace a nubimio.com), «Guía de la bandeja» y «Soporte»
-    (`hola@nubimio.com`).
+    el logotipo (enlace a nubimio.com) y, uno debajo de otro, «Guía de la
+    bandeja», «Cambiar contraseña» (el «Mi buzón» del cliente que da el
+    panel, en otra pestaña) y «Soporte» (`hola@nubimio.com`).
     La guía es la misma bienvenida a petición
     (`GET /_mailway/bienvenida?repaso=1`): vuelve a la bandeja con la
     navegación de Bulwark (una recarga cerraría la sesión que no se recuerda)
@@ -319,6 +329,19 @@ hay bienvenida: Bulwark nunca depende del panel.
   - Cada bloque va en su Shadow DOM y sigue el tema claro u oscuro. Los
     enlaces externos abren otra pestaña con `noopener`. Si una versión de
     Bulwark cambia esos sitios, no se pintan.
+- **Sesión como en Roundcube.** El script cierra la sesión al fallar la
+  contraseña (cambiada o buzón suspendido) y tras 30 minutos sin actividad
+  en ninguna pestaña si no se pidió «Recordarme» (el `session_lifetime` de
+  Roundcube), y lo avisa en el acceso con los textos de `mailway_sesion`.
+  Cerrar bloquea las peticiones con credenciales que queden, borra las
+  cookies de «Recordarme» de todas las cuentas
+  (`DELETE /api/auth/session?all=true`) y lo que Bulwark guarda en el
+  navegador, y avisa a las demás pestañas. Solo mira el estado de las
+  respuestas del motor y una huella de la cabecera `Authorization` que
+  funcionó, nunca la credencial. Inserta sus bloques solo cuando React ya ha
+  recorrido ese nodo.
+- **Español por defecto**: el `map` de `Accept-Language` de `nginx.conf`
+  (sección «Valores de `bulwark.env`»).
 - Bulwark sigue sin modificar (AGPL): su CSP admite scripts del mismo origen
   y el script solo pinta encima y mira las anclas `data-tour` de su interfaz.
   Si una versión las cambia, la bienvenida deja de resaltar ese paso, nada
@@ -405,8 +428,10 @@ pasarela del motor y la retirada de `Forwarded`:
   desde `webmail.<dominio>`. Es global (`Access-Control-Allow-Origin: *`),
   **sin** `Access-Control-Allow-Credentials`: las cookies no viajan a otro
   origen y JMAP se autentica con la cabecera `Authorization`. Se aplica con
-  `ReloadSettings`, sin reiniciar. **El panel lo abre solo mientras algún
-  cliente usa Bulwark** y lo cierra cuando el último vuelve a Roundcube.
+  `ReloadSettings`, sin reiniciar. **El panel lo abre mientras algún
+  cliente usa Bulwark o los clientes nuevos nacen con él** (lo
+  predeterminado), antes de dar de alta a uno con Bulwark, y el vigilante lo
+  vuelve a abrir si hace falta; lo cierra cuando ya nadie lo necesita.
 - `Http.useXForwarded = true` y `AllowedIp` con la subred interna (ya los
   aplica Mailway para Roundcube).
 - El certificado de `MAIL_HOSTNAME` en el 443 del motor (`Certificate` y
@@ -441,8 +466,9 @@ pasarela del motor y la retirada de `Forwarded`:
   contaban para el buzón: solo los limitaban Bulwark y la pasarela.
 - Bloqueo por fallos **con caducidad** (`Security.authBanPeriod`): por defecto
   es para siempre. Con Bulwark los usuarios entran desde su IP real (con
-  Roundcube no) y una pestaña abierta tras cambiar la contraseña llegó en el
-  ensayo a unos 30 fallos por minuto (ver «Riesgos»). El panel la fija en
+  Roundcube no) y, sin el script de la pasarela, una pestaña abierta tras
+  cambiar la contraseña llegaba a unos 30 fallos por minuto (ver «Riesgos»).
+  Queda como red de seguridad. El panel la fija en
   **una hora** en todas las instalaciones con la 0.16; en las que ya
   existían, Ajustes la muestra pendiente hasta volver a aplicar los ajustes
   recomendados (`sudo mailway update -y --reaplicar` o Ajustes → Servidor de
@@ -450,30 +476,50 @@ pasarela del motor y la retirada de `Forwarded`:
 
 ## Frente a Roundcube
 
+Se conserva, con lo que añade Mailway:
+
+- La sesión: se cierra con aviso si la contraseña deja de valer y tras 30
+  minutos sin actividad si no se pidió «Recordarme» (el script de la
+  pasarela, con los textos de `mailway_sesion`).
+- El cambio de contraseña: Configuración lleva «Cambiar contraseña», que abre
+  «Mi buzón» del cliente.
+- El nombre del remitente: sigue al nombre visible del panel con la regla de
+  `mailway_perfil`. El panel pone al día la identidad JMAP al cambiar el
+  nombre y al pasar el cliente al correo web nuevo, salvo que el titular la
+  haya editado en Bulwark (`server/src/modules/identidades.ts`).
+- Las libretas (contactos con foto y grupos), las identidades y las firmas de
+  Roundcube: al pasar el cliente al correo web nuevo, el panel las copia una
+  vez por buzón al servidor de correo (contactos e identidades JMAP), en
+  segundo plano. Las firmas HTML se limpian y se ajustan a los 2047 bytes del
+  motor. No pasan la organización de la identidad, las fotos que no son PNG,
+  JPEG o WebP o superan 256 KB, ni lo que se cree en Roundcube después
+  (`deploy/roundcube/README.md`, «Traspaso al correo web nuevo»).
+- Ajustes y plantillas tras actualizar dispositivos en un cambio de dominio:
+  el panel los traslada con la API de Bulwark mientras la dirección anterior
+  siga en la cuenta (hasta la baja del dominio anterior), salvo que el
+  usuario nuevo ya tenga los suyos. Si el titular escribió su usuario con
+  mayúsculas al acceder, no se encuentran.
+- El español para los navegadores en un idioma que Bulwark no tiene (la
+  pasarela).
+
 Se pierde:
 
-- La caducidad de la sesión por inactividad (Bulwark no la aplica: la sesión
-  acaba al cerrar el navegador salvo con «Recordarme») y el aviso
-  claro de contraseña cambiada (`mailway_sesion`): Bulwark muestra «Conexión
-  perdida. Intentando reconectar…» y sigue reintentando.
-- El cambio de contraseña dentro del correo web: se hace en «Mi buzón».
-- Los avatares de compañeros del mismo cliente y el nombre visible del panel
-  en cada acceso (la identidad JMAP toma el nombre solo al crearse).
+- Los avatares de compañeros del mismo cliente: Bulwark solo los toma de las
+  fotos de los contactos que ve cada buzón, y darle una libreta compartida
+  por cliente la vería también cada móvil por CardDAV.
 - Los favicons de los remitentes (la pasarela los corta).
-- Libretas, identidades y firmas de Roundcube: no pasan solas (la bienvenida
-  lo recuerda).
-- El nombre del remitente: es el de la identidad JMAP, que el titular edita
-  en Bulwark; cambiar el nombre visible en el panel no la cambia.
-- Ajustes y plantillas tras un cambio de dominio: Bulwark los guarda por
-  usuario de acceso, así que tras actualizar dispositivos empiezan de nuevo
-  (en Roundcube los traslada `mailway_cuentas`).
 - Filtros y ausencia: Bulwark los ofrece (Sieve del motor), con un editor de
-  Sieve en bruto que Roundcube no muestra. Los reenvíos los limita el motor.
+  Sieve en bruto que Roundcube no muestra y que no se puede ocultar (Bulwark
+  1.17 no tiene un interruptor para él en la política). Los reenvíos los
+  limita el motor.
 - S/MIME y PGP en el correo web (siguen en los clientes de escritorio).
 - Contactos limpios en los móviles: Bulwark crea en los contactos del motor
   la libreta «Trusted Senders» (en inglés), que los móviles ven por CardDAV.
-- El español por defecto para navegadores en otro idioma y un registro
-  uniforme de los textos.
+  No se puede renombrar (Bulwark la busca por su nombre y la volvería a
+  crear) ni fijar en la política (su valor de fábrica es nulo); cada titular
+  puede desactivarla en Configuración → Lectura.
+- Un registro uniforme de los textos: el español de Bulwark mezcla «tú» y
+  «usted».
 - Una superficie más simple: Roundcube entra por IMAP desde la red exenta y
   nada más; Bulwark añade CORS global en el motor, JMAP desde Internet y un
   contenedor más (la pasarela).
@@ -497,17 +543,18 @@ Se gana:
 
 Comprobados en el ensayo salvo que se diga otra cosa:
 
-1. **Pestaña abierta tras cambiar la contraseña**: Bulwark no vuelve al
-   acceso; reintenta con la contraseña vieja desde la IP del usuario. Primero
-   ráfagas de unos 5 fallos cada 1–2 minutos y, a los 3 minutos, unos 3 cada 3
-   segundos (150 en 5 minutos). Con el umbral por defecto del motor (100 al
-   día, bloqueo para siempre) la IP del usuario —una oficina entera tras NAT,
-   también para IMAP y SMTP— queda bloqueada en minutos, y el contador del
-   buzón bloquea al primer fallo cualquier otra IP suya con la contraseña
-   vieja. **Mitigado para la beta**: el panel fija la caducidad del bloqueo en
-   una hora y «Mi buzón» avisa, tras cambiar la contraseña, de cerrar el
-   correo web abierto. Para hacerlo predeterminado falta que Bulwark deje de
-   reintentar tras un 401 (petición a Bulwark).
+1. **Pestaña abierta tras cambiar la contraseña**: Bulwark, sin el script de
+   la pasarela, no vuelve al acceso; reintenta con la contraseña vieja desde
+   la IP del usuario (150 fallos en 5 minutos en el ensayo). Con el umbral por
+   defecto del motor la IP del usuario —una oficina entera tras NAT, también
+   para IMAP y SMTP— quedaría bloqueada en minutos. **Mitigado**: el script de
+   la pasarela mira las respuestas del motor y, ante un 401 con una
+   contraseña que ya había funcionado, cierra la sesión en todas las
+   pestañas: no deja salir más peticiones con credenciales, borra las cookies
+   de «Recordarme» (`DELETE /api/auth/session?all=true`) y lo que Bulwark
+   guarda en el navegador, y muestra el aviso de `mailway_sesion`. En el
+   ensayo llega un 401 por navegador, con «Recordarme» o sin él. El bloqueo
+   que caduca a la hora queda como red de seguridad.
 2. **Oráculo de contraseñas** en `/api/auth/stalwart-context` y
    `/api/auth/session`: **resuelto en la 1.17**, que aplica a esas rutas el
    presupuesto de 5 fallos por IP de `/api/auth/verify` (429 al agotarlo). La
@@ -549,17 +596,17 @@ Comprobados en el ensayo salvo que se diga otra cosa:
    fijen la misma imagen. La CI ensaya la de los compose
    (`deploy/bulwark/prueba.sh` con `MWB_IMAGEN_*` y la pila con Bulwark,
    `.github/workflows/stack.yml`).
-5. Ejecutar el ensayo, también con `MWB_PESTANA_SEGUNDOS`.
+5. Ejecutar el ensayo con Playwright (`MWB_PLAYWRIGHT`).
 6. En el servidor, `mailway update` la aplica (el perfil `bulwark` también
    descarga su imagen) y `--comprobar` revisa su salud.
 
 ## Ensayo
 
 ```bash
-bash deploy/bulwark/prueba.sh               # ≈ 3 minutos; código 1 si algo falla
+bash deploy/bulwark/prueba.sh               # ≈ 3 minutos (7–8 con Playwright); código 1 si algo falla
 bash deploy/bulwark/prueba.sh --conservar   # deja la pila en marcha para mirarla
 bash deploy/bulwark/prueba.sh --retirar     # retira una pila conservada
-MWB_PLAYWRIGHT=/ruta/a/node_modules/playwright MWB_PESTANA_SEGUNDOS=300 bash deploy/bulwark/prueba.sh
+MWB_PLAYWRIGHT=/ruta/a/node_modules/playwright bash deploy/bulwark/prueba.sh
 ```
 
 Levanta Stalwart 0.16.25 (arranque inicial por JMAP, dominio y buzones con
@@ -575,7 +622,9 @@ bloqueada, Bulwark no, cómo cuenta por buzón); el límite de
 `/api/auth/stalwart-context`; la
 cabecera `Forwarded`; los accesos por tokens, inicio de sesión único y
 vincular un móvil cerrados; la política con candado y «deshacer envío»
-(retener y cancelar en el motor); límites y registros sin secretos. Un doble del panel
+(retener y cancelar en el motor); el idioma según el navegador; el cierre de
+sesión que borra las cookies de sesión y la de la bienvenida; límites y
+registros sin secretos. Un doble del panel
 (`node` en la imagen de Bulwark) responde a `mailway.js`: cada webmail solo
 para su cliente (la contraseña buena de otro cliente se rechaza; sin el
 panel, se accede igual) y la bienvenida (cookie firmada, una sola vez). Con
@@ -583,8 +632,13 @@ Playwright añade un Chromium real (acceso, bandeja, la bienvenida paso a
 paso en claro, oscuro y móvil sin tapar lo que señala, el aviso del acceso
 denegado, Nubimio en el acceso y en Configuración, la guía a petición,
 «Recordarme» sin marcar, la política aplicada en el navegador, «Mi buzón»,
-sin pestaña Seguridad, sin violaciones de la CSP ni peticiones a terceros) y, con `MWB_PESTANA_SEGUNDOS`, la medida de la
-pestaña abierta.
+«Cambiar contraseña» en Configuración, el idioma según el navegador (fi da
+español; fr y en, los suyos), el cierre por inactividad en dos pestañas con
+el reloj de Playwright (y ninguno con «Recordarme»), el cambio de contraseña
+con tres pestañas abiertas (aviso, como mucho dos 401 por navegador, sin
+restos ni cookies, la contraseña nueva entra), sin pestaña Seguridad, sin
+violaciones de la CSP ni peticiones a terceros). `MWB_PESTANA_SEGUNDOS` (20
+por defecto) es cuánto se sigue mirando tras ese cierre.
 
 Necesita docker, curl, jq, openssl y node con las dependencias del
 repositorio. Solo crea contenedores, redes y volúmenes `mwb-*` con la etiqueta

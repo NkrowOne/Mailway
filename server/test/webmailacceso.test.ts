@@ -21,6 +21,8 @@ import { adminContext, createClient, createDomain, createMailbox, type TestConte
 
 const TOKEN = 'secreto-compartido-webmail-acceso';
 const HOST = 'mail.mailway.test';
+/** «Mi buzón» de los clientes sin panel de marca blanca: el de la instancia. */
+const MI_BUZON = 'https://panel.mailway.test/mi-buzon';
 let ctx: TestContext;
 let falso: BulwarkFalso;
 const tokenOriginal = config.webmailToken;
@@ -65,9 +67,14 @@ function png(ancho = 120, alto = 40): Buffer {
   return datos;
 }
 
-/** Cliente con un dominio comprobado, su webmail propio activo y un buzón. */
+/**
+ * Cliente con un dominio comprobado, su webmail propio activo y un buzón. Es
+ * un cliente de antes del correo web nuevo: sigue con Roundcube hasta que la
+ * administración lo pasa (los que nacen con el nuevo, en su propia prueba).
+ */
 async function empresa(nombre: string) {
   const { clientId } = await createClient(ctx, { name: nombre });
+  db.prepare(`UPDATE clients SET webmail_motor = 'roundcube', bulwark_desde = NULL WHERE id = ?`).run(clientId);
   const { domain, domainId } = await createDomain(ctx, clientId, `empresa${++secuencia}-acceso.test`);
   const host = `webmail.${domain}`;
   db.prepare(
@@ -235,6 +242,7 @@ describe('bienvenida del correo web nuevo', () => {
         logoOscuro: null,
       });
       assert.deepEqual(cuerpo.funciones, { calendario: true, contactos: true });
+      assert.equal(cuerpo.miBuzonUrl, MI_BUZON);
       assert.equal(res.headers['cache-control'], 'no-store');
 
       // En el webmail de otro cliente, o para un buzón de otro cliente, nunca.
@@ -243,10 +251,11 @@ describe('bienvenida del correo web nuevo', () => {
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: vecino.email });
       assert.deepEqual(res.json(), { mostrar: false });
 
-      // Un buzón creado después del cambio no tiene nada que «cambiar».
+      // Un buzón creado después del cambio no tiene nada que «cambiar», pero
+      // sí su «Mi buzón» (Configuración → «Cambiar contraseña»).
       const nuevo = await createMailbox(ctx, a.domainId, 'luis');
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: nuevo.email });
-      assert.deepEqual(res.json(), { mostrar: false });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: MI_BUZON });
 
       // La guía a petición (repaso): también a un buzón nuevo, nunca fuera de su webmail.
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: nuevo.email, repaso: true });
@@ -261,7 +270,7 @@ describe('bienvenida del correo web nuevo', () => {
       res = await pedir('/api/webmail/bienvenida/vista', { host: a.host, user: a.email });
       assert.equal(res.json().marcada, false, 'la segunda vez no cambia nada');
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email });
-      assert.deepEqual(res.json(), { mostrar: false });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: MI_BUZON });
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email, repaso: true });
       assert.equal(res.json().mostrar, true, 'la guía a petición sigue disponible');
 
@@ -285,7 +294,7 @@ describe('bienvenida del correo web nuevo', () => {
         payload: { motor: 'bulwark' },
       });
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email });
-      assert.deepEqual(res.json(), { mostrar: false });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: MI_BUZON });
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: nuevo.email });
       assert.equal(res.json().mostrar, true, 'el que llegó con el primer cambio la ve con el segundo');
     } finally {
@@ -331,6 +340,61 @@ describe('bienvenida del correo web nuevo', () => {
       res = await pedir('/api/webmail/bienvenida', { host: a.host, user: a.email, repaso: true });
       assert.deepEqual(res.json(), { mostrar: false }, 'tampoco la guía a petición');
     } finally {
+      db.prepare(`UPDATE clients SET webmail_motor = 'roundcube'`).run();
+      restaurar();
+    }
+  });
+
+  test('«Mi buzón» va siempre a los buzones del cliente con el correo web nuevo, con su panel de marca', async () => {
+    const restaurar = conBulwark();
+    try {
+      // Nace con el correo web nuevo: nada que «cambiar», ni la bienvenida.
+      const { clientId } = await createClient(ctx, { name: 'Nacida con el nuevo' });
+      const { domain, domainId } = await createDomain(ctx, clientId, `nacida${++secuencia}-acceso.test`);
+      const host = `webmail.${domain}`;
+      db.prepare(
+        `INSERT INTO client_domains (id, client_id, hostname, kind, status, activated_at, created_at)
+         VALUES (?, ?, ?, 'webmail', 'active', ?, ?)`,
+      ).run(`wld_nac${secuencia}`, clientId, host, Date.now(), Date.now());
+      db.prepare(`UPDATE clients SET webmail_motor = 'bulwark', bulwark_desde = NULL WHERE id = ?`).run(clientId);
+      const buzon = await createMailbox(ctx, domainId, 'eva');
+      let res = await pedir('/api/webmail/bienvenida', { host, user: buzon.email });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: MI_BUZON });
+
+      // Con su panel de marca blanca activo, el suyo (en minúsculas); uno pendiente no cuenta.
+      db.prepare(
+        `INSERT INTO client_domains (id, client_id, hostname, kind, status, created_at)
+         VALUES (?, ?, ?, 'panel', 'pending_dns', ?)`,
+      ).run(`wld_nacp${secuencia}`, clientId, `pendiente.${domain}`, Date.now());
+      res = await pedir('/api/webmail/bienvenida', { host, user: buzon.email });
+      assert.equal(res.json().miBuzonUrl, MI_BUZON);
+      db.prepare(
+        `INSERT INTO client_domains (id, client_id, hostname, kind, status, activated_at, created_at)
+         VALUES (?, ?, ?, 'panel', 'active', ?, ?)`,
+      ).run(`wld_naca${secuencia}`, clientId, `Panel.${domain}`, Date.now(), Date.now());
+      res = await pedir('/api/webmail/bienvenida', { host, user: buzon.email });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: `https://panel.${domain}/mi-buzon` });
+      res = await pedir('/api/webmail/bienvenida', { host, user: buzon.email, repaso: true });
+      assert.equal(res.json().miBuzonUrl, `https://panel.${domain}/mi-buzon`, 'también con la guía');
+
+      // Fuera de su webmail, a otra empresa o con Roundcube, nada.
+      const vecino = await empresa('Vecina de la nacida');
+      res = await pedir('/api/webmail/bienvenida', { host: vecino.host, user: buzon.email });
+      assert.deepEqual(res.json(), { mostrar: false });
+      res = await pedir('/api/webmail/bienvenida', { host: HOST, user: buzon.email });
+      assert.deepEqual(res.json(), { mostrar: false }, 'la dirección general no es de ningún cliente');
+      db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE id = ?`).run(clientId);
+      res = await pedir('/api/webmail/bienvenida', { host, user: buzon.email });
+      assert.deepEqual(res.json(), { mostrar: false });
+
+      // Con el panel de la instancia en http (desarrollo), sin enlace: como en Bulwark.
+      db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id = ?`).run(clientId);
+      db.prepare(`DELETE FROM client_domains WHERE client_id = ? AND kind = 'panel'`).run(clientId);
+      setInstanceSettings({ panelUrl: 'http://127.0.0.1:4100' });
+      res = await pedir('/api/webmail/bienvenida', { host, user: buzon.email });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: null });
+    } finally {
+      setInstanceSettings({ panelUrl: 'https://panel.mailway.test' });
       db.prepare(`UPDATE clients SET webmail_motor = 'roundcube'`).run();
       restaurar();
     }

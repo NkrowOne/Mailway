@@ -5,7 +5,9 @@ import { api } from '../lib/api';
 import {
   ANCLA_AJUSTES_CORREO_WEB,
   DESCRIPCION_MOTOR,
+  MOTORES_CORREO_WEB,
   NOMBRE_MOTOR,
+  PAPEL_MOTOR,
   SE_PIERDE,
   esHttps,
   type AjustesCorreoWeb,
@@ -23,11 +25,13 @@ import { FilaImagenMarca, ListaCambios } from './CorreoWeb';
 import { BandaAviso, Botonera, Casilla } from './gestion/comun';
 
 /*
-  Ajustes → Correo web nuevo (Bulwark, beta): lo que vale para toda la
-  instancia. El correo web con el que empiezan los clientes nuevos, pasar a
-  todos los clientes de una vez y las funciones que ven los usuarios del
-  nuevo, iguales para todos porque Bulwark tiene una sola política. La
-  elección de cada cliente y su marca siguen en su tarjeta de Marca blanca.
+  Ajustes → Correo web nuevo (Bulwark, el principal; Roundcube queda como
+  alternativa): lo que vale para toda la instancia. El correo web con el que
+  empiezan los clientes nuevos (el nuevo, salvo que se elija Roundcube),
+  pasar a todos los clientes de una vez (los que ya existían no cambian
+  solos) y las funciones que ven los usuarios del nuevo, iguales para todos
+  porque Bulwark tiene una sola política. La elección de cada cliente y su
+  marca siguen en su tarjeta de Marca blanca.
 */
 
 const CLAVE = ['correo-web-general'];
@@ -91,17 +95,17 @@ export function HojaCorreoWebGeneral() {
   return (
     <div id={ANCLA_AJUSTES_CORREO_WEB} ref={ancla} className="min-w-0 scroll-mt-20 lg:col-span-2 lg:scroll-mt-8">
       {consulta.isPending ? (
-        <Hoja title={titulo} meta="Beta">
+        <Hoja title={titulo}>
           <Cargando label="Cargando el correo web nuevo…" />
         </Hoja>
       ) : consulta.isError || !consulta.data ? (
-        <Hoja title={titulo} meta="Beta">
+        <Hoja title={titulo}>
           <AvisoError onRetry={() => void consulta.refetch()} retrying={consulta.isFetching}>
             {mensajeDe(consulta.error, 'No se han podido cargar los ajustes del correo web nuevo.')}
           </AvisoError>
         </Hoja>
       ) : (
-        <Hoja title={titulo} meta="Beta" flush>
+        <Hoja title={titulo} flush>
           <Estado datos={consulta.data} />
           <ParaNuevos datos={consulta.data} />
           <PasarTodos datos={consulta.data} />
@@ -160,9 +164,9 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
   return (
     <div className="flex flex-col gap-3 px-4 py-4">
       <p className="max-w-[75ch] text-base text-tinta-2">
-        La alternativa a Roundcube para los webmail propios de los clientes: interfaz actual, calendario y
-        contactos, aplicación instalable y la marca de cada cliente. Cada cliente se cambia en la tarjeta «Correo
-        web» de su «Marca blanca»; aquí se elige lo que se aplica a todos.
+        El correo web principal de los webmail propios de los clientes: interfaz actual, calendario y contactos,
+        aplicación instalable y la marca de cada cliente. Roundcube sigue disponible como alternativa. Cada cliente
+        se cambia en la tarjeta «Correo web» de su «Marca blanca»; aquí se elige lo que se aplica a todos.
       </p>
       <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Marca veredicto={veredicto}>{etiqueta}</Marca>
@@ -205,15 +209,17 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Correo web de los clientes nuevos
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Si se elige el correo
-          web nuevo, antes se abre, si hace falta, el acceso al servidor de correo desde el navegador (CORS).
+          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Con el correo web
+          nuevo, antes de crear el cliente se abre, si hace falta, el acceso al servidor de correo desde el
+          navegador (CORS). Si el servidor de correo no está listo, el cliente empieza con Roundcube y queda un
+          aviso en «Avisos».
         </p>
       </div>
       {ajustes.paraNuevos === 'bulwark' && !estado.enServicio && (
         <BandaAviso>Mientras el correo web nuevo no esté en servicio, los clientes nuevos empiezan con Roundcube.</BandaAviso>
       )}
       <ul className="overflow-hidden rounded-lg border border-regla">
-        {(['roundcube', 'bulwark'] as const).map((motor) => {
+        {MOTORES_CORREO_WEB.map((motor) => {
           const elegido = ajustes.paraNuevos === motor;
           const bloqueado = motor === 'bulwark' && !estado.enServicio;
           return (
@@ -224,7 +230,7 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
               <div className="min-w-0 max-w-[68ch] flex-1 basis-64">
                 <p className="text-base font-medium text-tinta">
                   {NOMBRE_MOTOR[motor]}
-                  {motor === 'roundcube' && <span className="font-normal text-tinta-3"> · predeterminado</span>}
+                  <span className="font-normal text-tinta-3"> · {PAPEL_MOTOR[motor]}</span>
                 </p>
                 <p className="text-sm text-tinta-2">{DESCRIPCION_MOTOR[motor]}</p>
                 {!elegido && bloqueado && (
@@ -307,22 +313,32 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Pasar a todos los clientes
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Cambia a la vez el correo web de todos los clientes que ya existen. Después, cada uno se puede cambiar en
-          la tarjeta «Correo web» de su «Marca blanca». No afecta a los clientes nuevos.
+          Cambia a la vez el correo web de todos los clientes que ya existen: ninguno cambia solo. Después, cada uno
+          se puede cambiar en la tarjeta «Correo web» de su «Marca blanca». No afecta a los clientes nuevos.
         </p>
       </div>
+      {clientes.total > 0 && conRoundcube > 0 && (
+        // Lo que queda por hacer tras pasar al nuevo como principal: que se vea sin buscarlo.
+        <p className="max-w-[75ch] text-base font-medium text-tinta">
+          {conRoundcube === clientes.total
+            ? clientes.total === 1
+              ? 'El único cliente sigue con Roundcube.'
+              : `Los ${clientes.total} clientes siguen con Roundcube.`
+            : `${conRoundcube} de ${clientes.total} clientes siguen con Roundcube.`}
+        </p>
+      )}
       {clientes.total === 0 ? (
         <p className="text-sm text-tinta-2">Todavía no hay clientes.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
+          {conRoundcube > 0 && (
+            <Button variant="principal" disabled={!estado.enServicio} onClick={() => abrir('bulwark')}>
+              Pasar todos al correo web nuevo
+            </Button>
+          )}
           {clientes.conBulwark > 0 && (
             <Button variant="perfil" onClick={() => abrir('roundcube')}>
               Pasar todos a Roundcube
-            </Button>
-          )}
-          {conRoundcube > 0 && (
-            <Button variant="perfil" disabled={!estado.enServicio} onClick={() => abrir('bulwark')}>
-              Pasar todos al correo web nuevo
             </Button>
           )}
         </div>
@@ -358,12 +374,10 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
                 al correo web nuevo: sus webmail propios lo abrirán en unos segundos y quien tenga Roundcube abierto
                 tendrá que volver a acceder. El correo, el calendario y los contactos siguen en el servidor.
               </p>
-              {clientes.conBulwark === 0 && (
-                <p>
-                  Si ningún cliente lo usaba, se aplican también los ajustes recomendados del servidor de correo, que
-                  le abren el acceso desde el navegador (CORS): puede tardar hasta un minuto y medio.
-                </p>
-              )}
+              <p>
+                Si el servidor de correo aún no tiene abierto el acceso desde el navegador (CORS), se aplican también
+                sus ajustes recomendados: puede tardar hasta un minuto y medio.
+              </p>
               <ListaCambios titulo="Se pierde" elementos={SE_PIERDE} />
             </>
           ) : (

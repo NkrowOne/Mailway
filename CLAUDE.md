@@ -18,9 +18,9 @@ Cloudflare, con verificación de propiedad), buzones, alias, contraseñas de
 aplicación y claves de API; los titulares configuran sus dispositivos con un
 enlace de configuración o desde «Mi buzón». Motor Stalwart con versión
 exacta por serie: 0.16.25 en las instalaciones nuevas y 0.15.5 en las
-anteriores hasta que se migran (`mailway migrar-motor`); webmail Roundcube
-(y, por cliente y en beta, el correo web nuevo, Bulwark, con Stalwart 0.16);
-panel Node + SQLite. Se despliega junto a
+anteriores hasta que se migran (`mailway migrar-motor`); correo web de cada
+cliente: el nuevo, Bulwark (el principal, con Stalwart 0.16), o Roundcube
+(la alternativa, y el webmail general y el de la 0.15); panel Node + SQLite. Se despliega junto a
 [Skyway](https://github.com/NkrowOne/Skyway) (≥ 0.34 lo gestiona por
 proyecto y publica sus rutas de Traefik) o de forma autónoma.
 
@@ -67,8 +67,11 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     (elección por cliente, su marca y la sincronización con Bulwark, que
     nunca bloquea una ruta). `webmailacceso` (cada webmail de marca solo
     para los buzones de su cliente, y la bienvenida del correo web nuevo
-    tras el cambio) y `marcaservicio` (logotipo del servicio, el de quien da
-    el correo, que firma esa bienvenida).
+    tras el cambio), `marcaservicio` (logotipo del servicio, el de quien da
+    el correo, que firma esa bienvenida), `identidades` (el nombre del
+    remitente, la identidad JMAP, sigue al nombre visible del panel) y
+    `ajustesbulwark` (traslado de los ajustes y plantillas de Bulwark tras
+    un cambio de usuario del motor).
   - `src/engine/`: interfaz `MailEngine` y drivers `stalwart` (0.15, API
     REST), `stalwart016` (0.16, JMAP) y `demo`; `detector.ts` averigua la
     versión del motor y `protegido.ts` rechaza las escrituras durante su
@@ -101,7 +104,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `mailway update -y` del servidor: `git pull` y `instalar.sh --actualizar`;
   `update --auto`, con comprobación antes y después y vuelta atrás,
   `auto-update on|off|status`, su temporizador de systemd, y
-  `bulwark on|off|status`, el correo web beta), pruebas de los
+  `bulwark on|off|status`, el correo web nuevo, activo por defecto con
+  Stalwart 0.16), pruebas de los
   scripts con dobles (`prueba-*.sh`), compose del motor y el
   webmail (`docker-compose.mail.yml`) y autónomo
   (`docker-compose.standalone.yml`), el motor de cada serie
@@ -228,10 +232,17 @@ prueba que lo reproduce.
   `modules/connection.ts` para que panel, portal, enlaces y rutas públicas
   digan lo mismo. Solo se publican en Traefik los nombres cuyo DNS ya apunta
   al servidor.
-- **Correo web nuevo (Bulwark)**: se habla con él solo con
-  `ClienteAdminBulwark` (la sesión compartida de `correoweb.ts`: Bulwark
-  limita los inicios de sesión, también los buenos) y bajo
-  `withLock('bulwark')`. Los cambios que afectan a su marca llaman a
+- **Correo web nuevo (Bulwark)**: es el principal: los clientes nuevos nacen
+  con él (`paraNuevos`, salvo que Ajustes diga Roundcube) y los que ya
+  existían solo cambian cuando la administración los pasa (nunca solos). Un
+  alta de cliente pasa por `altaConCorreoWeb()` (`correoweb.ts`, importado de
+  forma diferida para no cerrar un ciclo de carga): bajo `correoweb:cors`
+  comprueba Stalwart 0.16 y abre el CORS del motor antes de guardarlo; si no
+  puede, nace con Roundcube con aviso. El vigilante
+  (`conciliarCorsDelMotor()`) reabre ese CORS si hace falta. Se habla con
+  Bulwark solo con `ClienteAdminBulwark` (la sesión compartida de
+  `correoweb.ts`: Bulwark limita los inicios de sesión, también los buenos)
+  y bajo `withLock('bulwark')`. Los cambios que afectan a su marca llaman a
   `programarSincronizacionBulwark()`: la sincronización va en segundo plano
   y ninguna ruta la espera. Imágenes de marca: PNG, JPEG o WebP comprobados
   por su contenido, nunca SVG.

@@ -9,7 +9,6 @@ import { audit } from './audit';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { createUser, requireAdmin, requireClientAccess } from './auth';
 import { dominiosExentos, loginParaMotor } from './direcciones';
-import { motorParaClienteNuevo } from './webmailmotor';
 
 /* --------------------------------- Planes -------------------------------- */
 
@@ -96,8 +95,9 @@ export interface Client {
   /** Referencia en un sistema externo (p. ej. "skyway:project:<id>"), o null. */
   externalRef: string | null;
   /**
-   * Correo web elegido para sus webmail propios: Roundcube o el nuevo
-   * (Bulwark, beta). Se cambia con PUT /api/clients/:id/webmail (correoweb.ts).
+   * Correo web elegido para sus webmail propios: el nuevo (Bulwark, el
+   * principal) o Roundcube. Se cambia con PUT /api/clients/:id/webmail
+   * (correoweb.ts).
    */
   webmailMotor: 'roundcube' | 'bulwark';
 }
@@ -596,28 +596,39 @@ export function registerClientRoutes(app: FastifyInstance): void {
     if (body.user) assertUserEmailFree(body.user.email);
 
     const id = randomId('cli');
-    let slug = slugify(body.name) || id;
-    const slugTaken = db.prepare('SELECT 1 FROM clients WHERE slug = ?').get(slug);
-    if (slugTaken) slug = `${slug}-${id.slice(-4)}`;
     const userPassword = body.user ? body.user.password || generateMailboxPassword() : null;
 
-    const created = db.transaction(() => {
-      db.prepare(
-        `INSERT INTO clients (id, name, slug, contact_email, plan_id, notes, created_at, webmail_motor)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(id, body.name, slug, body.contactEmail, body.planId, body.notes, now(), motorParaClienteNuevo());
-      return body.user && userPassword
-        ? createUser({
-            email: body.user.email,
-            name: body.user.name,
-            password: userPassword,
-            role: 'client',
-            clientId: id,
-          })
-        : null;
-    })();
+    // El correo web con el que nace (el nuevo, si el servidor de correo está
+    // listo) se decide antes de guardarlo y puede esperar al motor: el slug y
+    // el correo del usuario se vuelven a mirar dentro de la transacción.
+    // Importación diferida: correoweb.ts carga engineops, que acaba cargando
+    // este módulo (y portal.ts, que necesita llaves.ts ya cargado).
+    const { altaConCorreoWeb, anotarAltaCorreoWeb } = await import('./correoweb');
+    const alta = await altaConCorreoWeb((webmail) =>
+      db.transaction(() => {
+        if (body.user) assertUserEmailFree(body.user.email);
+        let slug = slugify(body.name) || id;
+        const slugTaken = db.prepare('SELECT 1 FROM clients WHERE slug = ?').get(slug);
+        if (slugTaken) slug = `${slug}-${id.slice(-4)}`;
+        db.prepare(
+          `INSERT INTO clients (id, name, slug, contact_email, plan_id, notes, created_at, webmail_motor)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(id, body.name, slug, body.contactEmail, body.planId, body.notes, now(), webmail);
+        return body.user && userPassword
+          ? createUser({
+              email: body.user.email,
+              name: body.user.name,
+              password: userPassword,
+              role: 'client',
+              clientId: id,
+            })
+          : null;
+      })(),
+    );
+    const created = alta.resultado;
 
-    audit(req, 'client.created', { id, name: body.name }, id);
+    audit(req, 'client.created', { id, name: body.name, webmail: alta.motor }, id);
+    anotarAltaCorreoWeb(req, id, body.name, alta);
     if (created) audit(req, 'client.user_created', { clientId: id, email: created.email });
     return {
       client: { ...getClient(id), plan: getPlan(body.planId), usage: getClientUsage(id) },
@@ -718,6 +729,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
       );
     }
     db.prepare('DELETE FROM clients WHERE id = ?').run(id);
+    (await import('./correoweb')).olvidarAvisoAltaCorreoWeb(id);
     audit(req, 'client.deleted', { id, name: client.name });
     return { ok: true };
   });

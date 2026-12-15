@@ -556,6 +556,33 @@ test('pasarela: incluye los rangos, una sola IP hacia Bulwark y el bloqueo de la
   assert.doesNotMatch(formato, /\$request\b|\$request_uri|\$args|\$http_/);
 });
 
+test('pasarela: el español cuando el navegador no pide un idioma de Bulwark', () => {
+  const conf = leer('deploy/bulwark/nginx/nginx.conf');
+  // Al final y con la menor preferencia: cualquier idioma de Bulwark que pida el navegador gana.
+  assert.match(conf, /map \$http_accept_language \$mw_idioma \{\s*default "\$http_accept_language, es;q=0\.001";\s*""\s+"es";\s*\}/);
+  assert.match(conf, /proxy_set_header Accept-Language \$mw_idioma;/);
+});
+
+test('script de la pasarela: la sesión se cierra como en Roundcube', () => {
+  const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
+  // El mismo aviso que el complemento mailway_sesion de Roundcube.
+  const aviso = /\$labels\['clave_cambiada'\] = '([^']+)';/.exec(leer('deploy/roundcube/mailway_sesion/localization/es_ES.inc'))?.[1];
+  assert.ok(aviso);
+  assert.ok(script.includes(`clave: '${aviso}'`), 'el aviso de contraseña cambiada no es el de Roundcube');
+  // La misma inactividad que session_lifetime de Roundcube (en minutos).
+  const minutos = /\$config\['session_lifetime'\] = (\d+);/.exec(leer('deploy/roundcube/mailway.php'))?.[1];
+  assert.ok(minutos);
+  assert.ok(script.includes(`var INACTIVIDAD_MS = ${minutos} * 60 * 1000;`), 'la inactividad no es la de Roundcube');
+  // Lo que cierra la sesión: las cookies de «Recordarme» de todas las cuentas,
+  // por la ruta que la pasarela deja pasar (DELETE en /api/auth/session).
+  assert.ok(script.includes("'/api/auth/session?all=true', { method: 'DELETE'"));
+  assert.match(leer('deploy/bulwark/nginx/nginx.conf'), /location ~\* \^\/api\/auth\/\(\?:verify\|stalwart-context\|session\)\$/);
+  const sintaxis = spawnSync(process.execPath, ['--check', path.join(RAIZ, 'deploy/bulwark/nginx/bienvenida/bienvenida.js')], {
+    encoding: 'utf8',
+  });
+  assert.equal(sintaxis.status, 0, sintaxis.stderr);
+});
+
 test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('web/public/favicon.svg'));
   assert.equal(leer('deploy/bulwark/marca/mailway/logo.svg'), leer('deploy/roundcube/mailway_theme/logo.svg'));

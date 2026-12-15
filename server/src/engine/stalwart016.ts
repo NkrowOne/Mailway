@@ -3,6 +3,7 @@ import { HttpError, upstream } from '../core/errors';
 import { isValidHostname, normalizeHostname } from '../core/hostnames';
 import { motorNoAdmite, RutaDeGestionAusente } from './errores';
 import {
+  CAPACIDAD_ENVIO,
   CAPACIDAD_STALWART,
   ClienteJmap,
   errorDeObjeto,
@@ -27,6 +28,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
   type EngineSettings,
@@ -2018,4 +2020,47 @@ export class Stalwart016Engine implements MailEngine {
     return ids;
   }
 
+  /* ------------------------- Identidades de envío -------------------------- */
+
+  /**
+   * Id de la cuenta, preguntado siempre al motor: con un id viejo de la caché
+   * (cuenta borrada y creada de nuevo) `Identity/*` no responde «no existe»
+   * sino `serverUnavailable`, y no habría forma de distinguirlo de un fallo.
+   */
+  private async cuentaSinCache(login: string): Promise<string> {
+    const id = await this.buscarCuenta(login, false);
+    if (!id) {
+      throw errorDeObjeto({ type: 'notFound' }, `el buzón ${login.trim().toLowerCase()}`);
+    }
+    return id;
+  }
+
+  /**
+   * `Identity/get` con la credencial de administración sobre la cuenta del
+   * buzón: el id de la cuenta JMAP es el de `x:Account`, y el administrador
+   * de recuperación puede leer y escribir las identidades de cualquier
+   * cuenta (comprobado con Stalwart 0.16.27; un usuario corriente recibe
+   * `forbidden`). Si la cuenta no tiene ninguna, el motor las crea al leerlas:
+   * una por dirección, con la descripción o, sin ella, con la dirección.
+   */
+  async getIdentities(login: string): Promise<EngineIdentity[] | null> {
+    const cuentaId = await this.cuentaSinCache(login);
+    const res = await this.jmap.peticion(
+      [['Identity/get', { accountId: cuentaId, properties: ['id', 'name', 'email'] }, 'c']],
+      { capacidades: [CAPACIDAD_ENVIO] },
+    );
+    const lista = res.de<ConLista<{ id?: unknown; name?: unknown; email?: unknown }>>('c').list ?? [];
+    return lista
+      .filter((i) => typeof i.id === 'string' && typeof i.email === 'string')
+      .map((i) => ({ id: i.id as string, name: typeof i.name === 'string' ? i.name : '', email: i.email as string }));
+  }
+
+  async setIdentityName(login: string, identityId: string, name: string): Promise<void> {
+    const cuentaId = await this.cuentaSinCache(login);
+    const res = await this.jmap.peticion(
+      [['Identity/set', { accountId: cuentaId, update: { [identityId]: { name } } }, 'c']],
+      { capacidades: [CAPACIDAD_ENVIO] },
+    );
+    comprobarActualizado(res.de<ResultadoSet>('c'), identityId, `la identidad de envío de ${login.trim().toLowerCase()}`);
+  }
 }

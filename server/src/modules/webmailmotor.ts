@@ -3,9 +3,9 @@ import { db } from '../core/db';
 import { ultimaApiDelMotor } from '../engine/apiconocida';
 
 /*
- * Correo web de cada cliente: Roundcube (el predeterminado) o Bulwark (el
- * correo web nuevo, beta). Aquí solo lo que hay que saber deprisa y sin
- * esperar a nadie: si Bulwark está instalado, qué ha elegido cada cliente y
+ * Correo web de cada cliente: Bulwark (el correo web nuevo, el principal) o
+ * Roundcube (la alternativa, y el que se sirve mientras el nuevo no puede).
+ * Aquí solo lo que hay que saber deprisa y sin esperar a nadie: si Bulwark está instalado, qué ha elegido cada cliente y
  * a qué clientes se les sirve de verdad. Lo usan las rutas de Traefik
  * (whitelabel.ts), los ajustes recomendados del motor (engineops.ts) y la
  * sincronización de la marca (correoweb.ts). No importa ningún otro módulo
@@ -84,7 +84,7 @@ export function bulwarkDisponible(): boolean {
  * deciden aquí; lo que va por cliente es la elección y la marca.
  */
 export interface AjustesCorreoWeb {
-  /** Correo web con el que nacen los clientes nuevos. */
+  /** Correo web con el que nacen los clientes nuevos (el nuevo, salvo que se elija Roundcube). */
   paraNuevos: MotorCorreoWeb;
   /** Calendario y tareas (CalDAV/JMAP del motor). */
   calendario: boolean;
@@ -99,7 +99,7 @@ export interface AjustesCorreoWeb {
 const AJUSTE_GENERAL = 'correo_web_general';
 
 export const AJUSTES_CORREO_WEB_POR_DEFECTO: AjustesCorreoWeb = {
-  paraNuevos: 'roundcube',
+  paraNuevos: 'bulwark',
   calendario: true,
   contactos: true,
   archivos: false,
@@ -117,7 +117,8 @@ export function ajustesCorreoWeb(): AjustesCorreoWeb {
   }
   const d = AJUSTES_CORREO_WEB_POR_DEFECTO;
   return {
-    paraNuevos: guardados.paraNuevos === 'bulwark' ? 'bulwark' : 'roundcube',
+    // El nuevo es el principal: solo un «roundcube» guardado lo cambia.
+    paraNuevos: guardados.paraNuevos === 'roundcube' ? 'roundcube' : d.paraNuevos,
     calendario: typeof guardados.calendario === 'boolean' ? guardados.calendario : d.calendario,
     contactos: typeof guardados.contactos === 'boolean' ? guardados.contactos : d.contactos,
     archivos: typeof guardados.archivos === 'boolean' ? guardados.archivos : d.archivos,
@@ -133,11 +134,13 @@ export function guardarAjustesCorreoWeb(ajustes: AjustesCorreoWeb): void {
 }
 
 /**
- * Correo web de un cliente que se da de alta ahora: el general, si es el nuevo
- * y se puede servir; si no, Roundcube (nunca un cliente sin destino).
+ * ¿Toca intentar el nuevo para un cliente que se da de alta ahora? Lo elegido
+ * para los clientes nuevos y Bulwark disponible. La versión del motor y su
+ * CORS los comprueba el alta antes de guardarlo (correoWebParaClienteNuevo,
+ * en correoweb.ts): sin ellos, el cliente nace con Roundcube.
  */
-export function motorParaClienteNuevo(): MotorCorreoWeb {
-  return ajustesCorreoWeb().paraNuevos === 'bulwark' && bulwarkEnServicio() ? 'bulwark' : 'roundcube';
+export function bulwarkParaClientesNuevos(): boolean {
+  return ajustesCorreoWeb().paraNuevos === 'bulwark' && bulwarkDisponible();
 }
 
 /** Lo que ha elegido el cliente (lo guardado), se pueda servir o no. */
@@ -171,14 +174,15 @@ export function motorCorreoWebEnServicio(clientId: string): MotorCorreoWeb {
 }
 
 /**
- * ¿Necesita el motor CORS permisivo? Solo mientras Bulwark esté disponible y
- * algún cliente lo tenga elegido: su navegador habla JMAP con el motor desde
- * webmail.<dominio>, otro origen. Si no, se quita (ajustes recomendados).
+ * ¿Necesita el motor CORS permisivo? Mientras Bulwark esté disponible y algún
+ * cliente lo tenga elegido, o los nuevos vayan a nacer con él: su navegador
+ * habla JMAP con el motor desde webmail.<dominio>, otro origen. Si no, se
+ * quita (ajustes recomendados).
  */
 export function corsPermisivoNecesario(): boolean {
   if (!bulwarkDisponible()) return false;
-  // Con el nuevo como general, el próximo cliente nace con él: el CORS se
-  // queda abierto aunque hoy ningún cliente lo use.
+  // Con el nuevo para los clientes nuevos (lo predeterminado), el próximo
+  // nace con él: el CORS se queda abierto aunque hoy ningún cliente lo use.
   if (ajustesCorreoWeb().paraNuevos === 'bulwark') return true;
   return Boolean(db.prepare(`SELECT 1 FROM clients WHERE webmail_motor = 'bulwark' LIMIT 1`).get());
 }

@@ -42,6 +42,7 @@ on:
       - 'deploy/roundcube/mailway_cuentas/**'
       - 'deploy/roundcube/mailway_llave/**'
       - 'deploy/roundcube/mailway_acceso/**'
+      - 'deploy/roundcube/traspaso/**'
       - 'deploy/roundcube/pruebas/**'
       - '.github/workflows/stack.yml'
   # Incluye los PR de Dependabot que suben una imagen de los compose
@@ -64,6 +65,7 @@ on:
       - 'deploy/roundcube/mailway_cuentas/**'
       - 'deploy/roundcube/mailway_llave/**'
       - 'deploy/roundcube/mailway_acceso/**'
+      - 'deploy/roundcube/traspaso/**'
       - 'deploy/roundcube/pruebas/**'
       - '.github/workflows/stack.yml'
   workflow_dispatch:
@@ -112,6 +114,9 @@ jobs:
           php -l deploy/roundcube/mailway_acceso/localization/es_ES.inc
           php -l deploy/roundcube/mailway_acceso/localization/en_US.inc
           php -l deploy/roundcube/pruebas/mailway_acceso.php
+          php -l deploy/roundcube/traspaso/exportador.php
+          php -l deploy/roundcube/traspaso/publico/exportar.php
+          php -l deploy/roundcube/pruebas/traspaso.php
           node --check deploy/roundcube/mailway_llave/mailway_llave.js
           node --check deploy/prueba-panel-motor.js
           node --check deploy/bulwark/prueba-navegador.cjs
@@ -337,8 +342,8 @@ jobs:
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
         run: python3 deploy/prueba-cambio-dominio.py
-      - name: Complementos mailway_cuentas, mailway_llave y mailway_acceso con Roundcube real
-        # Independiente del paso anterior: se ejecuta aunque falle. Las tres
+      - name: Complementos mailway_cuentas, mailway_llave y mailway_acceso y el exportador del traspaso con Roundcube real
+        # Independiente del paso anterior: se ejecuta aunque falle. Las cuatro
         # pruebas se ejecutan siempre; el paso falla si falla cualquiera.
         # mailway_llave y mailway_acceso leen además los compose (orden de los
         # complementos y montaje): necesitan la carpeta deploy entera.
@@ -350,9 +355,11 @@ jobs:
           docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" "$roundcube" php /opt/mailway-rc/pruebas/mailway_cuentas.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_llave.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_acceso.php || estado=1
+          docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" "$roundcube" php /opt/mailway-rc/pruebas/traspaso.php || estado=1
           exit "$estado"
 
-  # La pila de la 0.16 con Bulwark: «instalar.sh --activar-bulwark» lo levanta
+  # La pila de la 0.16 con Bulwark: la instalación lo activa sola (es el
+  # correo web principal) y «instalar.sh --activar-bulwark» lo deja igual
   # (Bulwark y su pasarela sanos, solo en las redes internas, la API de
   # administración solo por dentro, el acceso con un buzón por la red exenta
   # y el 443 interno del motor, secretos generados una vez y nunca a la

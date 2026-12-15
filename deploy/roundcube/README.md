@@ -2,7 +2,8 @@
 
 Seis complementos propios (`mailway_theme`, `mailway_perfil`,
 `mailway_sesion`, `mailway_cuentas`, `mailway_llave` y `mailway_acceso`), la
-configuración (`mailway.php`) y el diagnóstico que usa el instalador.
+configuración (`mailway.php`), el diagnóstico que usa el instalador y el
+exportador del traspaso al correo web nuevo (`traspaso/`).
 
 ## Apariencia (`mailway_theme`)
 
@@ -407,3 +408,74 @@ docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
 
 Para desactivarlo, retira `mailway_acceso` de `ROUNDCUBEMAIL_PLUGINS` y recrea
 solo el webmail. No cambia el esquema de Roundcube.
+
+## Traspaso al correo web nuevo: `traspaso/`
+
+Cuando la administración pasa un cliente al correo web nuevo (Bulwark), el
+panel copia al servidor de correo, una vez por buzón y en segundo plano, lo
+que solo vivía en la base de Roundcube: la libreta de direcciones (con fotos y
+grupos), las identidades y sus firmas. Bulwark los lee del motor por JMAP
+(tarjetas de contacto e identidades), así que aparecen sin hacer nada más.
+Roundcube no cambia: sus datos se quedan donde estaban.
+
+**Cómo llega el panel a la base.** `traspaso/` es un exportador de solo
+lectura dentro del propio contenedor del webmail, en un sitio aparte de Apache
+en el puerto **8081** (`traspaso/apache.conf`, montado en
+`/etc/apache2/conf-enabled/`). Ese puerto no se publica en el host y Traefik
+no lo enruta (sus rutas van al 80): el panel lo alcanza por la red interna como
+`http://mailway-webmail:8081`, en Skyway por `skyway-edge` y en la instalación
+autónoma por la red de Compose. En el puerto 80 no existe. El panel lo cambia
+con `MAILWAY_ROUNDCUBE_TRASPASO_URL` si el contenedor tuviera otro nombre.
+
+**Qué comprueba** (`traspaso/publico/exportar.php`), en este orden:
+
+- Sin `MAILWAY_WEBMAIL_TOKEN` en el webmail, `404`: no existe.
+- Cualquier cabecera de proxy (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`,
+  `CF-Connecting-IP`…), `403`: lo que pasa por un proxy no es el panel.
+- `Host` distinto de `mailway-webmail` (con o sin puerto), `403`.
+- Solo `POST` (`405`) con `X-Mailway-Token` igual a `MAILWAY_WEBMAIL_TOKEN`
+  (`401`, comparación en tiempo constante) y un cuerpo JSON de 16 KB como
+  mucho (`413`, `400`).
+
+**Qué devuelve.** Un buzón por petición. El panel manda los usuarios de
+Roundcube de ese buzón (su usuario del motor, su dirección y las anteriores de
+un cambio de dominio, como `mailway_cuentas`) y el periodo en que cada uno fue
+suyo; solo salen las filas de `users` de ese servidor IMAP creadas dentro de
+ese periodo. Una fila más antigua es de otra persona que tuvo la misma
+dirección (quizá de otro cliente) y nunca sale; las apartadas
+(`#apartado-<id>`) tampoco. `resumen` da las filas, sus identidades y grupos;
+`contactos`, una página de 200 contactos de una de esas filas (y nada si la
+fila no es del buzón). Solo lo que se copia, normalizado y con topes: nada de
+preferencias, mensajes, direcciones recogidas ni contraseñas. Nunca escribe.
+
+**Qué hace el panel con ello** (`server/src/modules/traspasoroundcube.ts`):
+escribe en la cuenta del buzón con la administración del motor (Stalwart 0.16
+deja a su administrador actuar sobre cualquier cuenta), sin contraseñas del
+titular. Cada contacto y grupo lleva un identificador fijo, así que repetirlo
+no duplica nada; tampoco se copia un contacto igual a otro que ya tenga
+(mismo nombre, correos y teléfonos). Las firmas HTML se rehacen con las
+etiquetas y atributos que admite Bulwark (sin scripts, manejadores ni enlaces
+`javascript:`; imágenes `https:` o incrustadas PNG, JPEG, GIF o WebP) y con el
+tope del motor (2047 bytes; si no cabe, sin las imágenes incrustadas o solo en
+texto). Una identidad solo se copia si su dirección es de la cuenta; la que
+crea el motor se completa en vez de duplicarla. Lo que el titular borre
+después en el correo web nuevo no vuelve: volver a elegir Bulwark solo
+reintenta los buzones que fallaron. Si el exportador no responde, avisa en
+el panel y lo reintenta solo.
+
+Tras actualizar, recrea el webmail para que Apache cargue el sitio (el
+`.conf` se monta como fichero suelto y Apache lo lee al arrancar):
+
+```sh
+docker compose --env-file deploy/.env -f deploy/docker-compose.mail.yml up -d --force-recreate mailway-webmail
+```
+
+La prueba `pruebas/traspaso.php` usa la biblioteca y el esquema SQLite de la
+imagen real: crea filas, contactos (con foto), grupos e identidades con las
+clases de Roundcube y comprueba la validación, los periodos, las páginas, el
+aislamiento entre filas y la entrada HTTP con el servidor integrado de PHP:
+
+```sh
+docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-rc/pruebas/traspaso.php
+```

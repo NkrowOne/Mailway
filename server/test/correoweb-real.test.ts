@@ -14,6 +14,7 @@ import {
   leerEstadoSincronizacion,
   sincronizarCorreoWeb,
 } from '../src/modules/correoweb';
+import { AJUSTES_CORREO_WEB_POR_DEFECTO, guardarAjustesCorreoWeb } from '../src/modules/webmailmotor';
 import { adminContext, createClient, createDomain, type TestContext } from './helpers';
 
 /*
@@ -224,6 +225,10 @@ describe('correo web nuevo contra Stalwart 0.16 y Bulwark reales', { skip: omiti
     config.bulwark.url = await arrancarIntermediario();
     config.bulwark.adminPassword = CLAVE_BULWARK;
     config.bulwark.backendUrl = 'http://mailway-bulwark-gw:8080';
+    // El cliente nace con Roundcube: aquí se prueba pasarlo al nuevo con el
+    // motor recién puesto en marcha (los clientes nuevos con el nuevo, lo
+    // predeterminado, los prueba correoweb-general.test.ts).
+    guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
     const cliente = await createClient(ctx, { name: `Cliente Real ${sufijo}` });
     clientId = cliente.clientId;
     const { domain } = await createDomain(ctx, clientId, `real-${sufijo}.test`);

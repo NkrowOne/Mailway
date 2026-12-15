@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { config } from '../config';
 import { db, now } from '../core/db';
 import { notFound, unauthorized } from '../core/errors';
-import { calcularEstadoDeseado } from './correoweb';
 import { resolverBuzon } from './direcciones';
 import { ajustesCorreoWeb, motorCorreoWebEnServicio } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
@@ -32,6 +31,9 @@ import { getInstanceSettings } from './settings';
  * la pasarela de Bulwark, una vez por buzón y solo a los que ya existían
  * cuando su cliente pasó de Roundcube al correo web nuevo. La firma el
  * servicio (su nombre y su logotipo, en marcaservicio.ts), no el cliente.
+ * La misma respuesta lleva siempre, a los buzones del cliente que usa el
+ * correo web nuevo, el enlace a su «Mi buzón»: el script lo pone en
+ * Configuración («Cambiar contraseña»), porque Bulwark no cambia contraseñas.
  */
 
 /** Nombre de host tal como llega del webmail: minúsculas, sin punto final. */
@@ -128,31 +130,52 @@ export interface Bienvenida {
   marca?: MarcaBienvenida;
   /** Lo que la política deja usar: la bienvenida no habla de lo que no hay. */
   funciones?: { calendario: boolean; contactos: boolean };
-  /** «Mi buzón» del cliente, donde se cambia la contraseña. */
+  /**
+   * «Mi buzón» del cliente, donde se cambia la contraseña. Va también sin
+   * bienvenida (`mostrar: false`) a los buzones del cliente que usa el correo
+   * web nuevo: el script lo enlaza en Configuración.
+   */
   miBuzonUrl?: string | null;
+}
+
+/**
+ * «Mi buzón» del cliente: su panel de marca blanca activo o, si no tiene, el
+ * de la instancia. El mismo que Bulwark enlaza en su pantalla de acceso
+ * (correoweb.ts) y, como allí, solo con https: con un panel en http
+ * (desarrollo), sin enlace.
+ */
+function miBuzonDelCliente(clientId: string): string | null {
+  const fila = db
+    .prepare(
+      `SELECT hostname FROM client_domains
+       WHERE client_id = ? AND kind = 'panel' AND status = 'active'
+       ORDER BY is_primary DESC, activated_at ASC, created_at ASC LIMIT 1`,
+    )
+    .get(clientId) as { hostname: string } | undefined;
+  const base = fila ? `https://${fila.hostname.toLowerCase()}` : getInstanceSettings().panelUrl.replace(/\/+$/, '');
+  return base.startsWith('https://') ? `${base}/mi-buzon` : null;
 }
 
 /**
  * La bienvenida para `usuario` en el webmail `host`. Con `repaso`, la guía a
  * petición del titular: sale aunque ya la haya visto o su buzón sea nuevo,
  * pero solo a un buzón del cliente dueño de ese webmail que usa el correo
- * web nuevo.
+ * web nuevo. A esos buzones, con bienvenida o sin ella, se les da su «Mi
+ * buzón»; a los demás, nada.
  */
 export function bienvenidaPara(host: string, usuario: string, opciones: { repaso?: boolean } = {}): Bienvenida {
   const buzon = buzonDelWebmail(host, usuario);
-  if (!buzon) return { mostrar: false };
-  const toca = opciones.repaso
-    ? motorCorreoWebEnServicio(buzon.clientId) === 'bulwark'
-    : debeVerBienvenida(buzon.mailboxId, buzon.clientId);
-  if (!toca) return { mostrar: false };
+  if (!buzon || motorCorreoWebEnServicio(buzon.clientId) !== 'bulwark') return { mostrar: false };
+  const miBuzonUrl = miBuzonDelCliente(buzon.clientId);
+  const toca = opciones.repaso || debeVerBienvenida(buzon.mailboxId, buzon.clientId);
+  if (!toca) return { mostrar: false, miBuzonUrl };
   const ajustes = ajustesCorreoWeb();
-  const entrada = calcularEstadoDeseado().marca.find((e) => e.host === host);
   return {
     mostrar: true,
     // La da el servicio, no la empresa del cliente: su logotipo, no el del webmail.
     marca: marcaDeLaBienvenida(),
     funciones: { calendario: ajustes.calendario, contactos: ajustes.contactos },
-    miBuzonUrl: entrada?.loginWebsiteUrl ?? null,
+    miBuzonUrl,
   };
 }
 

@@ -14,7 +14,6 @@ import { listMailboxes } from './mailboxes';
 import { getInstanceSettings } from './settings';
 import { caducidadDelToken } from './tokens';
 import { getTraefikToken, webmailAutomaticoCliente, webmailAutomaticoGlobal, webmailsDelCliente } from './whitelabel';
-import { motorParaClienteNuevo } from './webmailmotor';
 
 /**
  * API de integraciones: lo que necesita un sistema externo (Skyway, un
@@ -389,7 +388,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     const id = randomId('cli');
     // Comprobar y crear en la misma transacción: sin await entre medias, dos
     // llamadas simultáneas no pueden crear el mismo cliente dos veces.
-    const createOnce = db.transaction((): { id: string; created: boolean } => {
+    const createOnce = db.transaction((webmail: 'roundcube' | 'bulwark'): { id: string; created: boolean } => {
       const again = clientIdByRef(body.externalRef);
       if (again) return { id: again, created: false };
       db.prepare(
@@ -403,27 +402,35 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         planId,
         now(),
         body.externalRef,
-        motorParaClienteNuevo(),
+        webmail,
       );
       return { id, created: true };
     });
 
-    let result: { id: string; created: boolean };
-    try {
-      result = createOnce();
-    } catch (err) {
-      const winner = isExternalRefConflict(err) ? clientIdByRef(body.externalRef) : null;
-      if (!winner) throw err;
-      result = { id: winner, created: false };
-    }
+    // El correo web con el que nace (el nuevo, si el servidor de correo está
+    // listo) se decide antes y puede esperar al motor; createOnce vuelve a
+    // mirar si otra llamada lo ha creado entretanto. Importación diferida,
+    // como en clients.ts: correoweb.ts acaba cargando módulos que cargan este.
+    const { altaConCorreoWeb, anotarAltaCorreoWeb } = await import('./correoweb');
+    const alta = await altaConCorreoWeb((webmail): { id: string; created: boolean } => {
+      try {
+        return createOnce(webmail);
+      } catch (err) {
+        const winner = isExternalRefConflict(err) ? clientIdByRef(body.externalRef) : null;
+        if (!winner) throw err;
+        return { id: winner, created: false };
+      }
+    });
+    const result = alta.resultado;
 
     if (result.created) {
       audit(
         req,
         'client.created',
-        { id: result.id, name: body.name, externalRef: body.externalRef },
+        { id: result.id, name: body.name, externalRef: body.externalRef, webmail: alta.motor },
         result.id,
       );
+      anotarAltaCorreoWeb(req, result.id, body.name, alta);
     }
     return { client: clientView(result.id), created: result.created };
   });
