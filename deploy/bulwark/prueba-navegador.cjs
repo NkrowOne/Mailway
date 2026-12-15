@@ -15,7 +15,11 @@
 // contraseña con pestañas abiertas, el cierre de la sesión con el aviso de
 // Roundcube y como mucho dos 401 del motor por navegador. Con
 // MWB_PESTANA_SEGUNDOS se mira además ese tiempo, tras el cierre, que no
-// llegue ningún 401 más.
+// llegue ningún 401 más. El diseño anterior (Roundcube en /anterior/): desde
+// «Usar el diseño anterior» del acceso y «Volver al diseño anterior» de
+// Configuración (escritorio y móvil), su aviso con «cambiar ahora al nuevo»,
+// la bandeja, la raíz que lo recuerda, cerrar el aviso y, con el diseño
+// anterior retirado, ningún enlace a él.
 //
 // La lanza prueba.sh, que pasa por el entorno:
 //   MWB_PLAYWRIGHT          módulo de Playwright (por defecto, «playwright»)
@@ -27,6 +31,10 @@
 //   MWB_CUENTA_ID           id de la cuenta en el motor (para cambiar la contraseña)
 //   MWB_ASUNTO              asunto del mensaje que hay en su bandeja
 //   MWB_PESTANA_SEGUNDOS    segundos que se sigue mirando tras el cierre (por defecto, 20)
+//   MWB_BUZON_ANTERIOR, MWB_CLAVE_ANTERIOR, MWB_ASUNTO_ANTERIOR
+//                           buzón con el que se accede al diseño anterior, su
+//                           contraseña y el asunto del mensaje de su bandeja
+//   MWB_CAPTURAS            carpeta para las capturas del diseño anterior (opcional)
 //
 // Salida como la del ensayo: «ok - …», «FALLO - …» e «info - …»; código 1 si
 // alguna comprobación falla.
@@ -34,19 +42,24 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
+const path = require('node:path');
 
 const { chromium } = require(process.env.MWB_PLAYWRIGHT || 'playwright');
 
 const PUERTO = process.env.MWB_PUERTO_TRAEFIK;
 const WEBMAIL = 'https://webmail.cliente.test';
 const WEBMAIL_OTRO = 'https://webmail.otro.test';
+// Una pasarela con el diseño anterior retirado (MAILWAY_DISENO_ANTERIOR=0).
+const RETIRADO = 'https://correo.retirado.test';
 const PANEL = `http://127.0.0.1:${process.env.MWB_PUERTO_PANEL}`;
-const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test']);
+const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test', 'correo.retirado.test']);
 const PESTANA_MS = Math.max(20, Number(process.env.MWB_PESTANA_SEGUNDOS || 0)) * 1000;
 const MI_BUZON = 'https://panel.cliente.test/mi-buzon';
 const AVISO_CLAVE = 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.';
 const AVISO_INACTIVIDAD = 'Tu sesión ha caducado por inactividad. Vuelve a acceder.';
 const MOVIL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const DISENO_ANTERIOR = '/_mailway/diseno-anterior';
+const AVISO_DISENO = 'Este buzón se actualizará en breve al nuevo diseño. Puedes usar esta versión mientras tanto o cambiar ahora al nuevo.';
 
 // Lo que debe resaltar cada paso de la bienvenida: grupos de selectores (de
 // cada grupo, el primero que se vea; el paso resalta la unión de todos).
@@ -94,6 +107,70 @@ async function panel(ruta, opciones) {
 }
 
 let claveActual = process.env.MWB_CLAVE;
+
+/** Captura de pantalla en MWB_CAPTURAS, si se pide. */
+async function captura(pagina, nombre) {
+  if (!process.env.MWB_CAPTURAS) return;
+  await pagina.screenshot({ path: path.join(process.env.MWB_CAPTURAS, `${nombre}.png`) });
+  console.log(`info - captura ${path.join(process.env.MWB_CAPTURAS, `${nombre}.png`)}`);
+}
+
+/**
+ * Lo que pide un contexto a un webmail desde ahora: las respuestas con error
+ * y las rutas fuera de /anterior/ (salvo las de la pasarela para cambiar de
+ * diseño). Para mirar el diseño anterior desde que se entra en él.
+ */
+function vigilarAnterior(contexto) {
+  const visto = { fallidas: [], fuera: [], activo: true };
+  const enAnterior = (ruta) => /^\/anterior\//.test(ruta);
+  contexto.on('response', (r) => {
+    if (!visto.activo) return;
+    const url = new URL(r.url());
+    if (!/^webmail\./.test(url.hostname)) return;
+    let desde = '';
+    try {
+      desde = new URL(r.request().headers().referer || '').pathname;
+    } catch {
+      desde = '';
+    }
+    // Solo lo de Roundcube: sus rutas y lo que piden sus páginas.
+    if (!enAnterior(url.pathname) && !enAnterior(desde)) return;
+    const ruta = `${url.pathname}${url.search}`;
+    if (r.status() >= 400) visto.fallidas.push(`${r.status()} ${ruta}`);
+    if (!enAnterior(url.pathname)) visto.fuera.push(ruta);
+  });
+  return visto;
+}
+
+/** El aviso del diseño anterior en Roundcube: su texto, su enlace y si cabe en la pantalla. */
+function avisoDiseno(pagina) {
+  return pagina.evaluate(() => {
+    const aviso = document.getElementById('mailway-diseno');
+    if (!aviso) return null;
+    const r = aviso.getBoundingClientRect();
+    const enlace = aviso.querySelector('a');
+    const cerrar = document.getElementById('mailway-diseno-cerrar');
+    return {
+      texto: aviso.innerText.replace(/\s+/g, ' ').trim(),
+      rol: aviso.getAttribute('role'),
+      enlace: enlace && { texto: enlace.textContent.trim(), ruta: new URL(enlace.href).pathname, destino: enlace.getAttribute('target') },
+      cerrar: cerrar && cerrar.getAttribute('aria-label'),
+      visible: r.width > 0 && r.height > 0,
+      cabe: r.left >= 0 && r.right <= innerWidth + 0.5,
+      desborda: document.documentElement.scrollWidth > innerWidth,
+    };
+  });
+}
+
+/** Accede a Roundcube con el buzón del diseño anterior y espera su bandeja. */
+async function accederAnterior(pagina) {
+  await pagina.locator('#rcmloginuser').waitFor({ timeout: 15000 });
+  await pagina.fill('#rcmloginuser', process.env.MWB_BUZON_ANTERIOR);
+  await pagina.fill('#rcmloginpwd', process.env.MWB_CLAVE_ANTERIOR);
+  await pagina.click('#rcmloginsubmit');
+  await pagina.waitForURL(/\/anterior\/\?_task=mail/, { timeout: 30000 }).catch(() => {});
+  return pagina.getByText(process.env.MWB_ASUNTO_ANTERIOR).first().waitFor({ timeout: 30000 }).then(() => true, () => false);
+}
 
 async function acceder(pagina, webmail, opciones = {}) {
   await pagina.goto(`${webmail}/`, { waitUntil: 'networkidle' });
@@ -143,6 +220,21 @@ async function bandejaVisible(pagina) {
     .first()
     .waitFor({ timeout: 30000 })
     .then(() => true, () => false);
+}
+
+/**
+ * Espera a que no quede ningún trozo del código de Bulwark cargándose (las
+ * etiquetas que webpack añade con data-webpack y quita al terminar). Con el
+ * reloj de Playwright, adelantar el tiempo con uno a medias vence su espera
+ * de 120 s y Bulwark lo da por fallido.
+ */
+async function sinCargasPendientes(...paginas) {
+  for (const pagina of paginas) {
+    for (let i = 0; i < 100; i++) {
+      if ((await pagina.evaluate(() => document.querySelectorAll('script[data-webpack]').length)) === 0) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
 }
 
 /** La tarjeta de la bienvenida (Playwright atraviesa el Shadow DOM abierto). */
@@ -265,7 +357,7 @@ async function recorrerPasos(pagina, zonas, donde) {
     args: [
       '--no-proxy-server',
       `--host-resolver-rules=MAP webmail.cliente.test 127.0.0.1:${PUERTO}, MAP webmail.otro.test 127.0.0.1:${PUERTO}, ` +
-        `MAP mail.mwb.test 127.0.0.1:${PUERTO}`,
+        `MAP mail.mwb.test 127.0.0.1:${PUERTO}, MAP correo.retirado.test 127.0.0.1:${PUERTO}`,
     ],
   });
   const ajenos = new Set();
@@ -339,13 +431,22 @@ async function recorrerPasos(pagina, zonas, donde) {
   comprobar('con el nombre del cliente en el título', (await pagina.title()) === 'Correo de Cliente', await pagina.title());
   const acceso = await bloqueNubimio(pagina, 'mailway-nubimio-acceso');
   const formulario = await pagina.locator('#password').evaluate((n) => n.closest('form').getBoundingClientRect().bottom);
-  comprobar('acceso: «Correo gestionado por» y el logotipo de Nubimio, bajo el formulario',
-    Boolean(acceso && acceso.texto === 'Correo gestionado por' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
+  comprobar('acceso: «Correo gestionado por» y el logotipo de Nubimio, bajo el formulario; debajo, «Usar el diseño anterior»',
+    Boolean(acceso && acceso.texto === 'Correo gestionado por Usar el diseño anterior' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
       acceso.logo.color === 'rgb(19, 25, 40)' && acceso.logo.alto === 11 && acceso.caja.t > formulario),
     JSON.stringify(acceso));
-  comprobar('acceso: enlaza con nubimio.com en otra pestaña, sin opener',
-    Boolean(acceso && acceso.enlaces.length === 1 && acceso.enlaces[0].href === 'https://www.nubimio.com' &&
-      acceso.enlaces[0].nueva === 'noopener noreferrer'), JSON.stringify(acceso && acceso.enlaces));
+  comprobar('acceso: enlaza con nubimio.com en otra pestaña, sin opener, y con el diseño anterior en la misma',
+    Boolean(acceso && acceso.enlaces.length === 2 && acceso.enlaces[0].href === 'https://www.nubimio.com' &&
+      acceso.enlaces[0].nueva === 'noopener noreferrer' && acceso.enlaces[1].texto === 'Usar el diseño anterior' &&
+      acceso.enlaces[1].href === DISENO_ANTERIOR && acceso.enlaces[1].nueva === null), JSON.stringify(acceso && acceso.enlaces));
+  const lineasAcceso = await pagina.evaluate(() => {
+    const [nubimio, anterior] = document.getElementById('mailway-nubimio-acceso').shadowRoot.querySelectorAll('a');
+    const [a, b] = [nubimio.getBoundingClientRect(), anterior.getBoundingClientRect()];
+    return { debajo: b.top >= a.bottom, centrados: Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2) <= 1, letra: getComputedStyle(anterior).fontSize };
+  });
+  comprobar('acceso: «Usar el diseño anterior», pequeño y centrado bajo la línea de Nubimio',
+    lineasAcceso.debajo && lineasAcceso.centrados && lineasAcceso.letra === '12px', JSON.stringify(lineasAcceso));
+  await captura(pagina, 'bulwark-acceso-escritorio');
 
   const recordarme = pagina.locator('label', { hasText: 'Recordarme' }).locator('input[type="checkbox"]');
   comprobar('«Recordarme» a la vista y sin marcar (la sesión acaba al cerrar el navegador)',
@@ -449,19 +550,21 @@ async function recorrerPasos(pagina, zonas, donde) {
       ajustes.logo.etiqueta === 'Nubimio' && ajustes.logo.alto === 13),
     JSON.stringify({ ajustes, acercaDe }));
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
-  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» (su «Mi buzón», en otra pestaña) y el soporte',
-    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Soporte') &&
+  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» (su «Mi buzón», en otra pestaña), ' +
+    'el soporte y «Volver al diseño anterior» (en la misma)',
+    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Soporte Volver al diseño anterior') &&
       enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
-        'Soporte=mailto:hola@nubimio.com=',
+        `Soporte=mailto:hola@nubimio.com= | Volver al diseño anterior=${DISENO_ANTERIOR}=`,
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
   const enColumna = await pagina.evaluate(() => {
     const anfitrion = document.getElementById('mailway-nubimio-ajustes');
     const bloque = anfitrion.getBoundingClientRect();
     const cajas = [...anfitrion.shadowRoot.querySelectorAll('.enlaces > *')].map((n) => n.getBoundingClientRect());
-    return cajas.length === 3 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
+    return cajas.length === 4 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
       (i === 0 || c.top >= cajas[i - 1].bottom - 1) && Math.round(c.left) === Math.round(cajas[0].left));
   }).catch(() => false);
-  comprobar('Configuración: la guía, «Cambiar contraseña» y el soporte, uno debajo de otro y dentro del bloque', enColumna);
+  comprobar('Configuración: la guía, «Cambiar contraseña», el soporte y el diseño anterior, uno debajo de otro y dentro del bloque', enColumna);
+  await captura(pagina, 'bulwark-ajustes-escritorio');
   const llamadasAntes = (await panel('estado')).llamadas.length;
   await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
   const guia = await esperarTarjeta(pagina);
@@ -528,9 +631,11 @@ async function recorrerPasos(pagina, zonas, donde) {
   const movil = await (await nuevoContexto(MOVIL)).newPage();
   await movil.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
   const accesoMovil = await bloqueNubimio(movil, 'mailway-nubimio-acceso');
-  comprobar('móvil: la línea de Nubimio del acceso cabe, sin desplazamiento horizontal',
-    Boolean(accesoMovil && accesoMovil.caja.l >= 0 && accesoMovil.caja.r <= accesoMovil.ancho && !accesoMovil.desborda),
+  comprobar('móvil: la línea de Nubimio del acceso y «Usar el diseño anterior» caben, sin desplazamiento horizontal',
+    Boolean(accesoMovil && accesoMovil.caja.l >= 0 && accesoMovil.caja.r <= accesoMovil.ancho && !accesoMovil.desborda &&
+      accesoMovil.enlaces.some((e) => e.texto === 'Usar el diseño anterior' && e.href === DISENO_ANTERIOR)),
     JSON.stringify(accesoMovil));
+  await captura(movil, 'bulwark-acceso-movil');
   await acceder(movil, WEBMAIL);
   await bandejaVisible(movil);
   comprobar('móvil: aparece la bienvenida', await esperarTarjeta(movil));
@@ -559,6 +664,35 @@ async function recorrerPasos(pagina, zonas, donde) {
     await movil.waitForTimeout(800);
     comprobar('móvil: «Cerrar» cierra la guía sin anotarla', (await tarjetaDe(movil).count()) === 0 && vistas.join(',') === '204', vistas.join(','));
   }
+  // «Volver al diseño anterior», desde Configuración: Roundcube en el móvil.
+  await movil.locator('nav[data-mobile-navigation] a[href$="/settings"]').first().click();
+  await bloqueMovil.waitFor({ timeout: 15000 }).catch(() => {});
+  await bloqueMovil.scrollIntoViewIfNeeded().catch(() => {});
+  await movil.waitForTimeout(500);
+  await captura(movil, 'bulwark-ajustes-movil');
+  const vistoMovil = vigilarAnterior(movil.context());
+  await bloqueMovil.getByRole('link', { name: 'Volver al diseño anterior' }).click().catch(() => {});
+  await movil.waitForURL(/\/anterior\//, { timeout: 15000 }).catch(() => {});
+  const entraMovil = await accederAnterior(movil);
+  comprobar('móvil: «Volver al diseño anterior» de Configuración lleva a Roundcube, y se accede a su bandeja',
+    entraMovil && /\/anterior\/\?_task=mail/.test(movil.url()), movil.url());
+  const avisoMovil = await avisoDiseno(movil);
+  comprobar('móvil: la bandeja de Roundcube con el aviso, que cabe sin desplazamiento horizontal',
+    Boolean(avisoMovil && avisoMovil.visible && avisoMovil.texto === AVISO_DISENO && avisoMovil.cabe && !avisoMovil.desborda),
+    JSON.stringify(avisoMovil));
+  await movil.waitForTimeout(1500);
+  await captura(movil, 'anterior-bandeja-movil');
+  await movil.locator('#mailway-diseno-cerrar').click().catch(() => {});
+  comprobar('móvil: «Cerrar aviso» lo quita', (await movil.locator('#mailway-diseno').count()) === 0);
+  const sinAviso = (await movil.context().cookies()).find((c) => c.name === 'mw_aviso_diseno');
+  comprobar('y lo recuerda hasta cerrar el navegador (cookie de sesión bajo /anterior/)',
+    Boolean(sinAviso && sinAviso.value === '0' && sinAviso.path === '/anterior/' && sinAviso.expires === -1), JSON.stringify(sinAviso));
+  await movil.reload({ waitUntil: 'load' });
+  await movil.locator('#messagelist').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('al recargar, el aviso no vuelve', (await movil.locator('#messagelist').count()) === 1 && (await movil.locator('#mailway-diseno').count()) === 0);
+  vistoMovil.activo = false;
+  comprobar('móvil: todo lo que pide Roundcube está bajo /anterior/ y sin errores', vistoMovil.fuera.length === 0 && vistoMovil.fallidas.length === 0,
+    `${vistoMovil.fuera.join(', ')} | ${vistoMovil.fallidas.join(', ')}`);
 
   // --------------------------------- Acceso desde el webmail de otro cliente
   for (const [donde, opciones] of [['escritorio', {}], ['móvil', MOVIL]]) {
@@ -582,6 +716,68 @@ async function recorrerPasos(pagina, zonas, donde) {
       comprobar(`${donde}: × cierra el aviso`, (await aviso.count()) === 0);
     }
   }
+
+  // ------------------------------------------- Diseño anterior (Roundcube)
+  const contextoAnterior = await nuevoContexto();
+  const vistoAnterior = vigilarAnterior(contextoAnterior);
+  const anterior = await contextoAnterior.newPage();
+  await anterior.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  await anterior.locator('#mailway-nubimio-acceso').getByRole('link', { name: 'Usar el diseño anterior' }).click().catch(() => {});
+  await anterior.waitForURL(/\/anterior\//, { timeout: 15000 }).catch(() => {});
+  await anterior.locator('#rcmloginuser').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('«Usar el diseño anterior» lleva, en la misma pestaña, al acceso de Roundcube en /anterior/',
+    new URL(anterior.url()).pathname === '/anterior/' && (await anterior.locator('#rcmloginuser').count()) === 1 &&
+      contextoAnterior.pages().length === 1, anterior.url());
+  const eleccion = (await contextoAnterior.cookies()).find((c) => c.name === 'mw_diseno');
+  comprobar('y lo recuerda un año (cookie mw_diseno de todo el webmail: Secure, HttpOnly, Lax)',
+    Boolean(eleccion && eleccion.value === 'anterior' && eleccion.path === '/' && eleccion.secure && eleccion.httpOnly &&
+      eleccion.sameSite === 'Lax' && eleccion.expires * 1000 > Date.now() + 364 * 24 * 3600 * 1000), JSON.stringify(eleccion));
+  let avisoAnterior = await avisoDiseno(anterior);
+  comprobar('acceso de Roundcube: el aviso, con «cambiar ahora al nuevo» (a /_mailway/nuevo-diseno) y «Cerrar aviso»',
+    Boolean(avisoAnterior && avisoAnterior.visible && avisoAnterior.rol === 'note' && avisoAnterior.texto === AVISO_DISENO &&
+      avisoAnterior.enlace && avisoAnterior.enlace.texto === 'cambiar ahora al nuevo' && avisoAnterior.enlace.ruta === '/_mailway/nuevo-diseno' &&
+      avisoAnterior.cerrar === 'Cerrar aviso'), JSON.stringify(avisoAnterior));
+  await captura(anterior, 'anterior-acceso-escritorio');
+  const entraAnterior = await accederAnterior(anterior);
+  comprobar('acceso con el buzón: la bandeja de Roundcube en /anterior/?_task=mail, con su mensaje',
+    entraAnterior && /\/anterior\/\?_task=mail/.test(anterior.url()), anterior.url());
+  avisoAnterior = await avisoDiseno(anterior);
+  comprobar('la bandeja también lleva el aviso, sin desplazamiento horizontal',
+    Boolean(avisoAnterior && avisoAnterior.visible && avisoAnterior.texto === AVISO_DISENO && avisoAnterior.cabe && !avisoAnterior.desborda),
+    JSON.stringify(avisoAnterior));
+  await anterior.waitForTimeout(1500);
+  await captura(anterior, 'anterior-bandeja-escritorio');
+  await anterior.goto(`${WEBMAIL}/`, { waitUntil: 'load' });
+  await anterior.locator('#messagelist').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('con la cookie, la raíz del webmail lleva al diseño anterior, con la sesión de Roundcube abierta',
+    /\/anterior\//.test(anterior.url()) && (await anterior.locator('#messagelist').count()) === 1, anterior.url());
+  vistoAnterior.activo = false;
+  comprobar('todo lo que pide Roundcube está bajo /anterior/', vistoAnterior.fuera.length === 0, vistoAnterior.fuera.join(', '));
+  comprobar('y nada responde con error', vistoAnterior.fallidas.length === 0, vistoAnterior.fallidas.join(', '));
+  await anterior.locator('#mailway-diseno a').click().catch(() => {});
+  await anterior.waitForURL(/\/es\/login$/, { timeout: 20000 }).catch(() => {});
+  comprobar('«cambiar ahora al nuevo» vuelve a Bulwark y olvida la elección',
+    /\/es\/login$/.test(anterior.url()) && !(await contextoAnterior.cookies()).some((c) => c.name === 'mw_diseno'), anterior.url());
+  await anterior.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  comprobar('y la raíz vuelve a ser Bulwark', /\/es\/login$/.test(anterior.url()), anterior.url());
+  await contextoAnterior.close();
+
+  // Con el diseño anterior retirado (MAILWAY_DISENO_ANTERIOR=0), Bulwark no lo ofrece.
+  const contextoRetirado = await nuevoContexto();
+  const retirado = await contextoRetirado.newPage();
+  await retirado.goto(`${RETIRADO}/`, { waitUntil: 'networkidle' });
+  const accesoRetirado = await bloqueNubimio(retirado, 'mailway-nubimio-acceso');
+  comprobar('retirado: el acceso no ofrece el diseño anterior',
+    Boolean(accesoRetirado && accesoRetirado.texto === 'Correo gestionado por' && accesoRetirado.enlaces.length === 1), JSON.stringify(accesoRetirado));
+  await acceder(retirado, RETIRADO);
+  await bandejaVisible(retirado);
+  await retirado.locator('[data-tour="nav-settings"]').first().click();
+  const ajustesRetirado = await bloqueNubimio(retirado, 'mailway-nubimio-ajustes');
+  comprobar('retirado: Configuración tampoco', Boolean(ajustesRetirado && ajustesRetirado.texto === 'Guía de la bandeja Soporte'),
+    JSON.stringify(ajustesRetirado && ajustesRetirado.texto));
+  await retirado.goto(`${RETIRADO}/anterior/`, { waitUntil: 'networkidle' });
+  comprobar('retirado: /anterior/ lleva al correo web nuevo', /^\/es(\/|$)/.test(new URL(retirado.url()).pathname), retirado.url());
+  await contextoRetirado.close();
 
   // ------------------------------------------------- Idioma por defecto
   // Bulwark usa el inglés si el navegador no pide ninguno de sus idiomas; la
@@ -610,13 +806,16 @@ async function recorrerPasos(pagina, zonas, donde) {
     await bandejaVisible(p);
   }
   const marca401Inactividad = motor.filter((m) => m.estado === 401).length;
+  await sinCargasPendientes(primera, segunda);
   await inactivo.clock.fastForward('20:00');
   await segunda.mouse.move(300, 300);
   await segunda.mouse.move(320, 340);
+  await sinCargasPendientes(primera, segunda);
   await inactivo.clock.fastForward('20:00');
   await primera.waitForTimeout(1500);
   comprobar('inactividad: 40 minutos sin tocar una pestaña, con actividad en la otra hace 20, la sesión sigue',
     /\/mail/.test(primera.url()) && /\/mail/.test(segunda.url()), `${primera.url()} | ${segunda.url()}`);
+  await sinCargasPendientes(primera, segunda);
   await inactivo.clock.fastForward('31:00');
   const [avisoPrimera, avisoSegunda] = await Promise.all([avisoEnAcceso(primera, 20000), avisoEnAcceso(segunda, 20000)]);
   comprobar('inactividad: tras 30 minutos sin actividad en ninguna pestaña, las dos vuelven al acceso con el aviso',
@@ -636,6 +835,7 @@ async function recorrerPasos(pagina, zonas, donde) {
   const conRecordarme = await recordado.newPage();
   await acceder(conRecordarme, WEBMAIL, { recordar: true });
   await bandejaVisible(conRecordarme);
+  await sinCargasPendientes(conRecordarme);
   await recordado.clock.fastForward('45:00');
   await conRecordarme.waitForTimeout(2000);
   comprobar('inactividad: con «Recordarme», la sesión no caduca', /\/mail/.test(conRecordarme.url()) && (await avisoEnAcceso(conRecordarme, 500)) === null,

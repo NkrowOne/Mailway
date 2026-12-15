@@ -804,6 +804,47 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   la CSP con nonce y el correo HTML aislado lo mitigan). Por eso Dependabot
   solo propone sus parches y no se fusionan solos (sección 11).
 
+
+#### Diseño anterior (Roundcube en `/anterior/`)
+
+Mientras se ofrece (`MAILWAY_DISENO_ANTERIOR`, retirable con `sudo mailway
+bulwark anterior off`), la pasarela de Bulwark sirve Roundcube en
+`https://webmail.<dominio>/anterior/`.
+
+- **Cabecera `X-Mailway-Diseno`**: la pone siempre la pasarela
+  (`proxy_set_header` sustituye la del navegador). Roundcube solo comprueba si
+  vale «anterior», y con ella cambia las rutas de sus direcciones y cookies
+  (`/anterior/`), muestra el aviso y aplica un guarda de acceso más estricto.
+  Enviada a mano al webmail general, que no pasa por la pasarela, solo deja al
+  remitente con enlaces que no existen y con ese guarda: no da acceso a nada.
+- **IP real**: la pasarela envía una sola IP en `X-Forwarded-For` y
+  `X-Real-IP` (la de su tabla) y quita `Forwarded`, `CF-Connecting-IP` y
+  `True-Client-IP`. Roundcube solo cree `X-Forwarded-For` de
+  `proxy_whitelist`, las redes de Docker.
+- **Cada webmail, su cliente**: `Host` se conserva y `mailway_acceso`
+  pregunta al panel por ese buzón en ese nombre. En el ensayo, la contraseña
+  buena de otro cliente no accede.
+- **Límite de accesos**: Roundcube habla con el motor por la red exenta del
+  bloqueo automático de IPs, y su `login_rate_limit` solo cuenta usuarios que
+  ya tienen fila en su tabla, así que no frena probar direcciones nuevas. Por
+  eso el límite va en la pasarela: 20 por minuto y ráfagas de 40 por IP real,
+  180 por minuto en la instancia, sobre los `POST` con `_task=login` en la
+  consulta. Roundcube también acepta `_action=login` en el cuerpo con otra
+  `_task` (sin sesión fuerza la tarea de acceso): `mailway_acceso` aborta con
+  401, sin consultar al motor, cualquier intento por la pasarela sin
+  `_task=login` en la consulta. Límite y guarda usan la misma expresión, y
+  ninguna comprobación de contraseña escapa al límite.
+- **Cookie `mw_diseno`**: `HttpOnly`, `Secure`, `SameSite=Lax`; solo la lee la
+  pasarela. Un enlace desde otro sitio a `/_mailway/diseno-anterior` solo
+  cambia qué diseño se abre en la raíz, sin datos ni sesión.
+- **Mismo origen**: Roundcube y Bulwark comparten origen mientras se ofrezca
+  el diseño anterior. Un XSS en uno alcanza las rutas y el almacenamiento del
+  otro en ese navegador; las cookies de Roundcube van bajo `/anterior/`, pero
+  la ruta no separa orígenes. Es temporal y se retira con
+  `MAILWAY_DISENO_ANTERIOR=0`.
+- La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
+  de Traefik, donde ya estaba.
+
 ## 8. Rutas públicas
 
 - **Autodiscover** responde siempre `200` y **nunca lee** la cabecera

@@ -1,6 +1,7 @@
 /*
  * Pasarela de Bulwark (njs): cada webmail solo para los buzones de su cliente,
- * y la identidad para la bienvenida del correo web nuevo.
+ * la identidad para la bienvenida del correo web nuevo y si se ofrece el
+ * diseño anterior (Roundcube en /anterior/).
  *
  * Cada webmail propio de un cliente (webmail.<dominio>…) es de esa empresa:
  * solo acceden sus buzones. Bulwark no sabe nada de clientes, así que lo
@@ -40,6 +41,8 @@ const crypto = require('crypto');
 
 const PANEL = (process.env.MAILWAY_PANEL_INTERNAL_URL || '').trim().replace(/\/+$/, '');
 const TOKEN = (process.env.MAILWAY_WEBMAIL_TOKEN || '').trim();
+// Solo «0» lo retira: sin la variable, o con cualquier otro valor, se ofrece.
+const DISENO_ANTERIOR = (process.env.MAILWAY_DISENO_ANTERIOR || '').trim() !== '0';
 
 const RUTA_VERIFY = '/api/auth/verify';
 const RUTA_CONTEXTO = '/api/auth/stalwart-context';
@@ -285,4 +288,15 @@ async function bienvenida(r) {
   responderJson(r, 200, respuestaBienvenida(datos));
 }
 
-export default { acceso, bienvenida };
+/* ----------------------------- Diseño anterior ------------------------------ */
+
+/**
+ * $mw_diseno_anterior (js_set): «1» si se ofrece el diseño anterior, «0» si
+ * se ha retirado. Lo usan las rutas de nginx.conf y la etiqueta del script de
+ * cada página de Bulwark, que con «0» no enlaza con él.
+ */
+function disenoAnterior() {
+  return DISENO_ANTERIOR ? '1' : '0';
+}
+
+export default { acceso, bienvenida, disenoAnterior };

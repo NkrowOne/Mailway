@@ -422,12 +422,21 @@ services:
       # (bulwark/nginx/mailway.js). Sin ellas deja pasar y no hay bienvenida.
       MAILWAY_PANEL_INTERNAL_URL: ${MAILWAY_PANEL_INTERNAL_URL:-http://mailway-panel:4100}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
+      # Diseño anterior: Roundcube (mailway-webmail) en webmail.<dominio>/anterior/
+      # para los titulares de los clientes con Bulwark que quieran volver a él
+      # un tiempo. Con 0 se retira: /anterior/ lleva al correo web nuevo y
+      # Bulwark deja de ofrecerlo.
+      MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:
+      # La de Traefik, y por ella también llega a Roundcube (mailway-webmail:80)
+      # para el diseño anterior. Nunca la interna, la exenta del bloqueo.
       - mailway-edge
     labels:
       - mailway.bulwark-gw-config=${MAILWAY_BULWARK_GW_HASH:-}
+    # Sin depender de mailway-webmail: la pasarela arranca y sigue sana sin
+    # Roundcube (el diseño anterior responde 502 mientras tanto).
     depends_on:
       - mailway-bulwark
     healthcheck:

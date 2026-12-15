@@ -2,7 +2,8 @@
  * Lo que Mailway añade al correo web nuevo (Bulwark): la bienvenida («Hemos
  * cambiado tu bandeja de correo»), el aviso de acceso desde el webmail de
  * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
- * por inactividad, y Nubimio con «Cambiar contraseña» en Configuración.
+ * por inactividad, Nubimio con «Cambiar contraseña» en Configuración y la
+ * vuelta al diseño anterior (Roundcube).
  *
  * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
  * página. Es de Mailway, no de Bulwark: no modifica su código, solo pinta
@@ -26,6 +27,12 @@
  *   acceso y, en Configuración, su bloque con la guía de la bandeja (la misma
  *   bienvenida, a petición), «Cambiar contraseña» (el «Mi buzón» del
  *   cliente, que da el panel), soporte y su web.
+ * - Diseño anterior: mientras se ofrezca, «Volver al diseño anterior» en
+ *   Configuración y «Usar el diseño anterior» en la pantalla de acceso
+ *   llevan a Roundcube en /anterior/ (/_mailway/diseno-anterior, que lo
+ *   recuerda con una cookie). Si se ofrece lo dice la pasarela en la etiqueta
+ *   de este script (data-diseno-anterior="1"): los enlaces salen con la
+ *   página, sin esperar a otra petición, y sin esa marca no salen.
  *
  * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
  * claro u oscuro y el color del webmail de cada cliente, y lo firma el
@@ -38,6 +45,11 @@
  */
 (function () {
   'use strict';
+
+  // La etiqueta que añade la pasarela; solo se puede leer ahora, mientras el
+  // script se ejecuta por primera vez.
+  var etiqueta = document.currentScript;
+  var DISENO_ANTERIOR = Boolean(etiqueta && etiqueta.getAttribute('data-diseno-anterior') === '1');
 
   // Solo en la página principal: nunca dentro de un marco del propio webmail.
   if (window.__mailwayBienvenida || window.top !== window.self) return;
@@ -397,7 +409,7 @@
         texto: function (movil) {
           var lineas = [(ambos ? 'Están' : 'Está') + ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.'];
           if (f.contactos) {
-            lineas.push('Tus contactos y grupos del correo anterior se copian aquí solos.');
+            lineas.push('Tus contactos y grupos del correo anterior se importarán en «Contactos».');
           }
           return lineas;
         },
@@ -409,7 +421,7 @@
       texto: function () {
         return [
           'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
-          'Tus firmas del correo anterior se copian solas.',
+          'Tus firmas del correo anterior se importarán en «Configuración».',
         ];
       },
       enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
@@ -771,15 +783,18 @@
 
   /*
    * Nubimio, la empresa que da el servicio, dentro del correo:
-   *  - en la pantalla de acceso, una línea bajo el formulario;
+   *  - en la pantalla de acceso, una línea bajo el formulario y, debajo,
+   *    «Usar el diseño anterior» mientras se ofrezca;
    *  - en Configuración, junto a la tarjeta «Acerca de» de Bulwark, su bloque
-   *    con la guía de la bandeja (la misma bienvenida, a petición), soporte y
-   *    su web.
+   *    con la guía de la bandeja (la misma bienvenida, a petición), soporte,
+   *    «Volver al diseño anterior» mientras se ofrezca y su web.
    * Cada uno en su propio Shadow DOM dentro del sitio de Bulwark; si una
    * versión de Bulwark cambia ese sitio, no se pinta nada.
    */
   var NUBIMIO_WEB = 'https://www.nubimio.com';
   var NUBIMIO_SOPORTE = 'mailto:hola@nubimio.com';
+  // En la misma pestaña: la pasarela guarda la elección y lleva a /anterior/.
+  var DISENO_ANTERIOR_URL = '/_mailway/diseno-anterior';
   var guiaPendiente = false;
 
   var CSS_NUBIMIO = [
@@ -793,9 +808,10 @@
     'a:hover,button:hover{color:var(--color-foreground,#111);text-decoration:underline;text-underline-offset:2px}',
     'a:focus-visible,button:focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0f766e));outline-offset:2px}',
     'button{background:none;border:0;padding:0;margin:0;cursor:pointer}',
-    '.acceso{display:flex;justify-content:center;margin-top:10px}',
+    '.acceso{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:10px}',
     '.acceso a{display:inline-flex;align-items:center;gap:6px;opacity:.8}',
     '.acceso a:hover{opacity:1;text-decoration:none}',
+    '.acceso a.anterior:hover{text-decoration:underline}',
     '.acceso .nubimio{height:11px}',
     '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
     '.ajustes .logo{display:inline-block;margin-bottom:6px}',
@@ -844,13 +860,17 @@
     }
     if (!pie || !hidratado(pie)) return;
     var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Correo gestionado por', logoNubimio()]);
-    pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [enlace]));
+    pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [
+      enlace,
+      DISENO_ANTERIOR ? el('a', { class: 'anterior', href: DISENO_ANTERIOR_URL, texto: 'Usar el diseño anterior' }) : null,
+    ]));
   }
 
   /**
    * En Configuración, después de «Acerca de»: guía, «Cambiar contraseña»,
-   * soporte y web de Nubimio. El enlace a «Mi buzón» se añade en cuanto el
-   * panel lo da (puede llegar después de pintar el bloque).
+   * soporte, «Volver al diseño anterior» y web de Nubimio. El enlace a «Mi
+   * buzón» se añade en cuanto el panel lo da (puede llegar después de pintar
+   * el bloque).
    */
   function nubimioEnAjustes() {
     var acerca = document.querySelector('[data-testid="settings-about"]');
@@ -880,7 +900,11 @@
     ]);
     var bloque = bloqueNubimio('mailway-nubimio-ajustes', 'ajustes', [
       web,
-      el('div', { class: 'enlaces' }, [guia, el('a', { class: 'soporte', href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
+      el('div', { class: 'enlaces' }, [
+        guia,
+        el('a', { class: 'soporte', href: NUBIMIO_SOPORTE, texto: 'Soporte' }),
+        DISENO_ANTERIOR ? el('a', { class: 'anterior', href: DISENO_ANTERIOR_URL, texto: 'Volver al diseño anterior' }) : null,
+      ]),
     ]);
     acerca.insertAdjacentElement('afterend', bloque);
     enlaceContrasena(bloque.shadowRoot);

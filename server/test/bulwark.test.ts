@@ -563,6 +563,56 @@ test('pasarela: el español cuando el navegador no pide un idioma de Bulwark', (
   assert.match(conf, /proxy_set_header Accept-Language \$mw_idioma;/);
 });
 
+test('pasarela: el diseño anterior (Roundcube en /anterior/) con la cabecera fijada y el límite solo en el acceso', () => {
+  const conf = leer('deploy/bulwark/nginx/nginx.conf');
+  // Roundcube se resuelve en cada uso: la pasarela arranca y sirve Bulwark aunque no esté.
+  assert.match(conf, /^env MAILWAY_DISENO_ANTERIOR;$/m);
+  assert.match(conf, /upstream roundcube \{[^}]*server mailway-webmail:80 resolve;[^}]*\}/);
+  const anterior = /location \^~ \/anterior\/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
+  assert.ok(anterior, 'falta location ^~ /anterior/');
+  // Quita el prefijo y la cabecera la pone siempre la pasarela, nunca el navegador.
+  assert.match(anterior, /proxy_pass http:\/\/roundcube\/;/);
+  assert.match(anterior, /proxy_set_header X-Mailway-Diseno anterior;/);
+  assert.match(anterior, /proxy_set_header Host \$http_host;/);
+  assert.match(anterior, /proxy_set_header X-Forwarded-For \$mw_ip_real;/);
+  for (const cabecera of ['Forwarded', 'CF-Connecting-IP', 'True-Client-IP']) {
+    assert.match(anterior, new RegExp(`proxy_set_header ${cabecera} "";`), cabecera);
+  }
+  assert.doesNotMatch(anterior, /sub_filter/);
+  // Retirado (MAILWAY_DISENO_ANTERIOR=0): vuelve a la raíz y olvida la elección.
+  assert.match(anterior, /if \(\$mw_diseno_anterior = 0\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
+  // El límite solo cuenta los POST a «?_task=login», con la misma condición
+  // que el guarda de mailway_acceso (sin ella, Roundcube no intenta el acceso).
+  assert.match(conf, /"~\^POST\\\|\(\?:\.\*&\)\?_task=login\(\?:&\|\$\)" 1;/);
+  assert.ok(leer('deploy/roundcube/mailway_acceso/mailway_acceso.php').includes("'/(?:^|&)_task=login(?:&|$)/'"));
+  assert.match(anterior, /limit_req zone=mw_anterior_ip /);
+  assert.match(anterior, /limit_req zone=mw_anterior_instancia /);
+  // La elección: un año, de todo el webmail, sin JavaScript ni otros sitios.
+  assert.ok(conf.includes('"mw_diseno=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax"'));
+  assert.match(conf, /location = \/_mailway\/diseno-anterior \{[^}]*return 302 \$mw_destino_diseno;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/nuevo-diseno \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
+  assert.match(conf, /location = \/ \{\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/anterior\/;\s*\}/);
+  // Bulwark sabe si se ofrece por la etiqueta del script, en todas sus páginas.
+  const etiquetas = conf.match(/<script src="\/_mailway\/bienvenida\.js" data-diseno-anterior="\$mw_diseno_anterior" defer><\/script>/g) ?? [];
+  assert.equal(etiquetas.length, 2);
+  assert.match(leer('deploy/bulwark/nginx/mailway.js'), /export default \{[^}]*disenoAnterior[^}]*\}/);
+  // Activo salvo con 0, en los dos compose.
+  for (const compose of ['deploy/docker-compose.mail.yml', 'deploy/docker-compose.standalone.yml']) {
+    assert.ok(leer(compose).includes('MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}'), compose);
+  }
+});
+
+test('script de la pasarela: el diseño anterior y la guía sin promesas de copia', () => {
+  const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
+  assert.ok(script.includes("getAttribute('data-diseno-anterior') === '1'"));
+  assert.ok(script.includes("var DISENO_ANTERIOR_URL = '/_mailway/diseno-anterior';"));
+  assert.ok(script.includes("texto: 'Usar el diseño anterior'"));
+  assert.ok(script.includes("texto: 'Volver al diseño anterior'"));
+  assert.ok(script.includes('Tus contactos y grupos del correo anterior se importarán en «Contactos».'));
+  assert.ok(script.includes('Tus firmas del correo anterior se importarán en «Configuración».'));
+  assert.doesNotMatch(script, /se copian/);
+});
+
 test('script de la pasarela: la sesión se cierra como en Roundcube', () => {
   const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
   // El mismo aviso que el complemento mailway_sesion de Roundcube.
