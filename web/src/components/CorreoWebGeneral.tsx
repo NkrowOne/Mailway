@@ -10,6 +10,7 @@ import {
   esHttps,
   type AjustesCorreoWeb,
   type EstadoCorreoWebGeneral,
+  type ImagenMarca,
   type MotorCorreoWeb,
 } from '../lib/correoweb';
 import { plural } from '../lib/format';
@@ -18,7 +19,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, AvisoEspera, Cargando, Dialogo, Hoja, Marca, MarcaFondo, type Veredicto } from '../ui/kit';
 import { useToast } from '../ui/toast';
-import { ListaCambios } from './CorreoWeb';
+import { FilaImagenMarca, ListaCambios } from './CorreoWeb';
 import { BandaAviso, Botonera, Casilla } from './gestion/comun';
 
 /*
@@ -111,6 +112,7 @@ export function HojaCorreoWebGeneral() {
             key={JSON.stringify(funcionesDe(consulta.data.ajustes))}
             ajustes={consulta.data.ajustes}
           />
+          <LogoServicio />
         </Hoja>
       )}
     </div>
@@ -473,5 +475,68 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+/* ------------------------- Logotipo del servicio -------------------------- */
+
+const CLAVE_LOGO = ['marca-servicio'];
+const URL_LOGO = '/api/settings/marca-servicio';
+
+const LOGOS: Record<'logoClaro' | 'logoOscuro', { titulo: string; ayuda: string; fondoOscuro?: boolean }> = {
+  logoClaro: {
+    titulo: 'Logotipo',
+    ayuda: 'El de tu empresa, la que da el servicio. Apaisado y con fondo transparente.',
+  },
+  logoOscuro: {
+    titulo: 'Logotipo para el modo oscuro',
+    ayuda: 'Opcional. Sin él, en el modo oscuro el logotipo normal va sobre una placa clara.',
+    fondoOscuro: true,
+  },
+};
+
+/**
+ * El logotipo con el que el servicio firma sus avisos en el correo web nuevo
+ * (la bienvenida «Hemos cambiado tu bandeja de correo»). Es el de quien da el
+ * correo, igual para todos los clientes: el de cada cliente va en su marca.
+ */
+function LogoServicio() {
+  const consulta = useQuery({
+    queryKey: CLAVE_LOGO,
+    queryFn: () =>
+      api.get<{ nombre: string; imagenes: Record<'logoClaro' | 'logoOscuro', ImagenMarca | null> }>(URL_LOGO),
+  });
+  return (
+    <section className="flex flex-col gap-3 border-t border-regla px-4 py-4" aria-labelledby="correo-web-logo">
+      <div>
+        <h3 id="correo-web-logo" className="text-base font-semibold text-tinta">
+          Logotipo del servicio
+        </h3>
+        <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
+          Firma la bienvenida que ven los titulares la primera vez que acceden tras pasar al correo web nuevo. Es
+          el mismo para todos los clientes. PNG, JPEG o WebP de hasta 512 KB; no se admiten SVG.
+        </p>
+      </div>
+      {consulta.isPending ? (
+        <Cargando label="Cargando el logotipo…" />
+      ) : consulta.isError || !consulta.data ? (
+        <AvisoError onRetry={() => void consulta.refetch()} retrying={consulta.isFetching}>
+          {mensajeDe(consulta.error, 'No se ha podido cargar el logotipo del servicio.')}
+        </AvisoError>
+      ) : (
+        <ul className="overflow-hidden rounded-lg border border-regla">
+          {(['logoClaro', 'logoOscuro'] as const).map((hueco) => (
+            <FilaImagenMarca
+              key={hueco}
+              url={`${URL_LOGO}/imagenes/${hueco}`}
+              info={LOGOS[hueco]}
+              imagen={consulta.data.imagenes[hueco]}
+              consulta={CLAVE_LOGO}
+              alGuardar="Aparece en la próxima bienvenida."
+            />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

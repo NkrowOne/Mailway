@@ -911,8 +911,24 @@ async function elegirBulwark(
   clientId: string,
 ): Promise<{ hostname: string; errors: number; restartRequired: number } | null> {
   const aplicados = await prepararMotorParaBulwark('El cliente sigue con Roundcube.');
-  db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id = ?`).run(clientId);
+  pasarABulwark('WHERE id = ?', clientId);
   return aplicados;
+}
+
+/**
+ * Pasa a Bulwark los clientes que cumplen `donde` y anota cuándo cambió cada
+ * uno que venía de Roundcube (bulwark_desde): sus buzones de antes verán una
+ * vez la bienvenida del correo web nuevo. El que ya estaba en Bulwark
+ * conserva su fecha. En un UPDATE de SQLite cada expresión ve la fila de
+ * antes, así que el CASE mira el motor anterior.
+ */
+function pasarABulwark(donde: string, ...parametros: unknown[]): void {
+  db.prepare(
+    `UPDATE clients
+     SET bulwark_desde = CASE WHEN webmail_motor = 'bulwark' THEN bulwark_desde ELSE ? END,
+         webmail_motor = 'bulwark'
+     ${donde}`,
+  ).run(Date.now(), ...parametros);
 }
 
 /**
@@ -1080,7 +1096,8 @@ export function registerCorreoWebRoutes(app: FastifyInstance): void {
       const ids = (
         db.prepare('SELECT id FROM clients WHERE webmail_motor <> ?').all(motor) as { id: string }[]
       ).map((f) => f.id);
-      db.prepare('UPDATE clients SET webmail_motor = ? WHERE webmail_motor <> ?').run(motor, motor);
+      if (motor === 'bulwark') pasarABulwark(`WHERE webmail_motor <> 'bulwark'`);
+      else db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE webmail_motor <> 'roundcube'`).run();
       return ids;
     };
     let cambiados: string[] = [];

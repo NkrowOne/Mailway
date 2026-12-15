@@ -880,6 +880,32 @@ const migrations: Migracion[] = [
       anadirColumna(base, 'client_domains', 'automatico', 'INTEGER NOT NULL DEFAULT 0');
     },
   },
+  {
+    id: '022-bienvenida-del-correo-web',
+    sql: `
+      -- Cuándo pasó el cliente de Roundcube al correo web nuevo (Bulwark).
+      -- Los buzones que ya existían entonces ven una sola vez la bienvenida
+      -- «Hemos cambiado tu bandeja de correo». NULL: nunca ha cambiado (un
+      -- cliente que nace con Bulwark no tiene nada que «cambiar»).
+      ALTER TABLE clients ADD COLUMN bulwark_desde INTEGER;
+
+      -- Cuándo cerró el titular esa bienvenida (o la terminó): ya no se le
+      -- vuelve a mostrar en ningún dispositivo.
+      ALTER TABLE mailboxes ADD COLUMN bienvenida_correo_web_at INTEGER;
+
+      -- Logotipo del servicio (la empresa que da el correo, no cada cliente):
+      -- el de los avisos que reciben todos los titulares, como esa bienvenida.
+      CREATE TABLE servicio_marca_imagenes (
+        hueco TEXT PRIMARY KEY CHECK (hueco IN ('logoClaro', 'logoOscuro')),
+        mime TEXT NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'image/webp')),
+        data BLOB NOT NULL,
+        sha256 TEXT NOT NULL,
+        ancho INTEGER NOT NULL,
+        alto INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 /**

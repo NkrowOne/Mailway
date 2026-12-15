@@ -472,20 +472,43 @@ function leerComoDataUrl(archivo: File): Promise<string> {
 }
 
 function FilaImagen({ clientId, hueco, imagen }: { clientId: string; hueco: HuecoImagen; imagen: ImagenMarca | null }) {
+  return (
+    <FilaImagenMarca
+      url={`${urlCorreoWeb(clientId)}/marca/imagenes/${hueco}`}
+      info={IMAGENES[hueco]}
+      imagen={imagen}
+      consulta={claveConsulta(clientId)}
+      alGuardar="El correo web la muestra en unos segundos."
+    />
+  );
+}
+
+/** Una imagen de marca (vista previa, subir, cambiar y quitar). La usan también los logotipos del servicio. */
+export function FilaImagenMarca({
+  url,
+  info,
+  imagen,
+  consulta,
+  alGuardar,
+}: {
+  url: string;
+  info: { titulo: string; ayuda: string; fondoOscuro?: boolean };
+  imagen: ImagenMarca | null;
+  consulta: readonly unknown[];
+  alGuardar: string;
+}) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const entrada = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
-  const info = IMAGENES[hueco];
-  const url = `${urlCorreoWeb(clientId)}/marca/imagenes/${hueco}`;
 
-  const refrescar = () => queryClient.invalidateQueries({ queryKey: claveConsulta(clientId) });
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: consulta });
 
   const subir = useMutation({
     mutationFn: async (archivo: File) => api.put<{ imagen: ImagenMarca }>(url, { imagen: await leerComoDataUrl(archivo) }),
     onSuccess: async () => {
       await refrescar();
-      toast('ok', `${info.titulo}: imagen guardada. El correo web la muestra en unos segundos.`);
+      toast('ok', `${info.titulo}: imagen guardada. ${alGuardar}`);
     },
     onError: (err) => setError(mensajeDe(err, 'No se ha podido subir la imagen.')),
   });

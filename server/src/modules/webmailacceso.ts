@@ -1,0 +1,187 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { config } from '../config';
+import { db, now } from '../core/db';
+import { notFound, unauthorized } from '../core/errors';
+import { calcularEstadoDeseado } from './correoweb';
+import { resolverBuzon } from './direcciones';
+import { ajustesCorreoWeb, motorCorreoWebEnServicio } from './webmailmotor';
+import { tokenWebmailValido } from './webmailtoken';
+import { logoServicioComoDataUrl } from './marcaservicio';
+import { getInstanceSettings } from './settings';
+
+/*
+ * Quién puede acceder a cada webmail, y la bienvenida del correo web nuevo.
+ *
+ * Cada webmail propio de un cliente (webmail.<dominio> y los demás nombres de
+ * tipo «webmail» de client_domains) es de esa empresa: solo acceden los
+ * buzones de ese mismo cliente. La dirección general del webmail del servidor
+ * no es de ningún cliente y sigue abierta a todos. No es lo que protege el
+ * correo (cada buzón solo ve lo suyo, con su contraseña): es que una empresa
+ * no vea a gente de otra entrando por su dirección y con su marca.
+ *
+ * Lo preguntan, con el secreto compartido del webmail (X-Mailway-Token):
+ *  - Roundcube (complemento mailway_acceso), después de que IMAP acepte la
+ *    contraseña.
+ *  - La pasarela de Bulwark (deploy/bulwark/nginx/mailway.js), en las rutas
+ *    con las que Bulwark comprueba el acceso y guarda la sesión.
+ * Los dos dejan pasar si el panel no responde: el webmail nunca depende del
+ * panel para funcionar.
+ *
+ * La bienvenida («Hemos cambiado tu bandeja de correo») la pinta un script de
+ * la pasarela de Bulwark, una vez por buzón y solo a los que ya existían
+ * cuando su cliente pasó de Roundcube al correo web nuevo. La firma el
+ * servicio (su nombre y su logotipo, en marcaservicio.ts), no el cliente.
+ */
+
+/** Nombre de host tal como llega del webmail: minúsculas, sin punto final. */
+const NOMBRE_HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+const consultaSchema = z.object({
+  host: z
+    .string()
+    .trim()
+    .toLowerCase()
+    // Como lo publica Traefik: también con puerto o con punto final.
+    .transform((v) => v.replace(/:\d*$/, '').replace(/\.+$/, ''))
+    .refine((v) => NOMBRE_HOST_RE.test(v), 'El nombre del webmail no es válido.'),
+  user: z.string().trim().min(1).max(320),
+});
+
+/** Cliente dueño de un webmail propio, o null si el nombre no es de ningún cliente. */
+export function clienteDelWebmail(host: string): string | null {
+  const fila = db
+    .prepare(`SELECT client_id FROM client_domains WHERE hostname = ? AND kind = 'webmail'`)
+    .get(host) as { client_id: string } | undefined;
+  return fila?.client_id ?? null;
+}
+
+/**
+ * ¿Puede `usuario` (dirección o usuario del motor: durante un cambio de
+ * dominio puede ser la dirección anterior) usar el webmail `host`? En la
+ * dirección general, siempre; en un webmail de cliente, solo sus buzones.
+ * Lo que no es un buzón de Mailway (otra cuenta del motor) no entra en el
+ * webmail de ningún cliente.
+ */
+export function accesoWebmailPermitido(host: string, usuario: string): boolean {
+  const cliente = clienteDelWebmail(host);
+  if (!cliente) return true;
+  const buzon = resolverBuzon(usuario);
+  return buzon !== null && buzon.clientId === cliente;
+}
+
+/** Buzón de `usuario` si es del cliente dueño del webmail `host`. */
+function buzonDelWebmail(host: string, usuario: string): { mailboxId: string; clientId: string } | null {
+  const cliente = clienteDelWebmail(host);
+  if (!cliente) return null;
+  const buzon = resolverBuzon(usuario);
+  return buzon && buzon.clientId === cliente ? buzon : null;
+}
+
+/**
+ * ¿Le toca la bienvenida? Su cliente usa ya el correo web nuevo, pasó a él
+ * desde Roundcube (bulwark_desde) cuando el buzón ya existía, y el titular
+ * aún no la ha cerrado.
+ */
+export function debeVerBienvenida(mailboxId: string, clientId: string): boolean {
+  if (motorCorreoWebEnServicio(clientId) !== 'bulwark') return false;
+  const fila = db
+    .prepare(
+      `SELECT m.created_at, m.bienvenida_correo_web_at, c.bulwark_desde
+       FROM mailboxes m JOIN domains d ON d.id = m.domain_id JOIN clients c ON c.id = d.client_id
+       WHERE m.id = ? AND c.id = ?`,
+    )
+    .get(mailboxId, clientId) as
+    | { created_at: number; bienvenida_correo_web_at: number | null; bulwark_desde: number | null }
+    | undefined;
+  if (!fila || fila.bulwark_desde === null || fila.bienvenida_correo_web_at !== null) return false;
+  return fila.created_at < fila.bulwark_desde;
+}
+
+export interface MarcaBienvenida {
+  /** Nombre del servicio (Ajustes → Identidad del servidor). */
+  nombre: string;
+  /**
+   * Logotipos del servicio como data URL (o null): el script los pinta en el
+   * dominio del webmail de cada cliente, que no puede pedírselos al panel.
+   */
+  logoClaro: string | null;
+  logoOscuro: string | null;
+}
+
+export interface Bienvenida {
+  mostrar: boolean;
+  marca?: MarcaBienvenida;
+  /** Lo que la política deja usar: la bienvenida no habla de lo que no hay. */
+  funciones?: { calendario: boolean; contactos: boolean };
+  /** «Mi buzón» del cliente, donde se cambia la contraseña. */
+  miBuzonUrl?: string | null;
+}
+
+export function bienvenidaPara(host: string, usuario: string): Bienvenida {
+  const buzon = buzonDelWebmail(host, usuario);
+  if (!buzon || !debeVerBienvenida(buzon.mailboxId, buzon.clientId)) return { mostrar: false };
+  const ajustes = ajustesCorreoWeb();
+  const entrada = calcularEstadoDeseado().marca.find((e) => e.host === host);
+  return {
+    mostrar: true,
+    // La da el servicio, no la empresa del cliente: su logotipo, no el del webmail.
+    marca: {
+      nombre: getInstanceSettings().brandName,
+      logoClaro: logoServicioComoDataUrl('logoClaro'),
+      logoOscuro: logoServicioComoDataUrl('logoOscuro'),
+    },
+    funciones: { calendario: ajustes.calendario, contactos: ajustes.contactos },
+    miBuzonUrl: entrada?.loginWebsiteUrl ?? null,
+  };
+}
+
+/** El titular ha cerrado (o terminado) la bienvenida: no se le vuelve a mostrar. */
+export function marcarBienvenidaVista(host: string, usuario: string): boolean {
+  const buzon = buzonDelWebmail(host, usuario);
+  if (!buzon) return false;
+  return (
+    db
+      .prepare('UPDATE mailboxes SET bienvenida_correo_web_at = ? WHERE id = ? AND bienvenida_correo_web_at IS NULL')
+      .run(now(), buzon.mailboxId).changes > 0
+  );
+}
+
+/** Rutas del webmail: sin secreto configurado no existen, como las demás /api/webmail/*. */
+function exigirTokenWebmail(cabecera: unknown): void {
+  if (!config.webmailToken) throw notFound('Ruta no encontrada.');
+  if (!tokenWebmailValido(cabecera)) throw unauthorized('El token del webmail no es válido.', 'webmail_token_invalid');
+}
+
+export function registerWebmailAccesoRoutes(app: FastifyInstance): void {
+  /*
+   * ¿Puede este usuario usar este webmail? No comprueba contraseñas (eso lo
+   * hace el motor), así que no cuenta fallos. Siempre 200 con un sí o un no:
+   * quien pregunta no tiene que interpretar códigos.
+   */
+  app.post('/api/webmail/acceso', async (req, reply) => {
+    exigirTokenWebmail(req.headers['x-mailway-token']);
+    const { host, user } = consultaSchema.parse(req.body ?? {});
+    reply.header('Cache-Control', 'no-store');
+    return { permitido: accesoWebmailPermitido(host, user) };
+  });
+
+  /*
+   * Bienvenida del correo web nuevo. La pasarela de Bulwark solo pregunta por
+   * el usuario que Bulwark acaba de comprobar contra el motor (su cookie
+   * firmada), así que esto no sirve para averiguar qué direcciones existen.
+   */
+  app.post('/api/webmail/bienvenida', async (req, reply) => {
+    exigirTokenWebmail(req.headers['x-mailway-token']);
+    const { host, user } = consultaSchema.parse(req.body ?? {});
+    reply.header('Cache-Control', 'no-store');
+    return bienvenidaPara(host, user);
+  });
+
+  app.post('/api/webmail/bienvenida/vista', async (req, reply) => {
+    exigirTokenWebmail(req.headers['x-mailway-token']);
+    const { host, user } = consultaSchema.parse(req.body ?? {});
+    reply.header('Cache-Control', 'no-store');
+    return { ok: true, marcada: marcarBienvenidaVista(host, user) };
+  });
+}

@@ -361,6 +361,12 @@ services:
       - /tmp:size=64m
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    environment:
+      # Con ellas la pasarela pregunta al panel si cada buzón puede usar el
+      # webmail de ese cliente y si le toca la bienvenida del correo web nuevo
+      # (bulwark/nginx/mailway.js). Sin ellas deja pasar y no hay bienvenida.
+      MAILWAY_PANEL_INTERNAL_URL: ${MAILWAY_PANEL_INTERNAL_URL:-http://mailway-panel:4100}
+      MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:
