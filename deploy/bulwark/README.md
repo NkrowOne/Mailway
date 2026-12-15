@@ -193,6 +193,7 @@ Bulwark los conserva.
 | `STALWART_FEATURES` | `false` | Sin pestaña Seguridad: contraseña, contraseñas de aplicación y 2FA siguen en «Mi buzón», que conserva las contraseñas de aplicación, limpia enlaces y sesiones del portal y deja auditoría. |
 | `STALWART_JMAP_PASSTHROUGH_ENABLED` | `false` | Cierra `/api/account/stalwart/jmap`, el paso a los métodos `x:` con la sesión del usuario (la pasarela también lo cierra). |
 | `LOGIN_SHOW_TOTP`, `LOGIN_SHOW_TOKEN_LOGIN` | `false` | Mailway no usa 2FA del motor ni acceso con token. |
+| `LOGIN_SHOW_REMEMBER_ME` | `true` | «Recordarme» a la vista y sin marcar: la sesión acaba al cerrar el navegador salvo que se pida. Sin ella, Bulwark (1.15+) recuerda cada acceso 30 días, con la contraseña cifrada en la cookie, y «Mi buzón» no puede cerrar esas sesiones. |
 | `STALWART_ADMIN_ACCESS` | `off` | Ser administrador del motor no abre la administración de Bulwark: solo `ADMIN_PASSWORD`. |
 | `ALLOW_CUSTOM_JMAP_ENDPOINT`, `OAUTH_ENABLED` | `false` | Un único servidor JMAP, el de la instalación. |
 | `BULWARK_TELEMETRY`, `BULWARK_UPDATE_CHECK`, `CONNECTOR_ENABLED` | `off`/`false` | Nada hacia servicios de Bulwark. Las versiones se actualizan con `mailway update`. |
@@ -202,12 +203,13 @@ Bulwark los conserva.
 | `SETTINGS_SYNC_ENABLED` | `true` | Ajustes del usuario en el servidor, cifrados con `SESSION_SECRET`. |
 | `LOG_FORMAT`, `LOG_LEVEL` | `json`, `info` | Registro estructurado. |
 | `VERSION_CHECK_DATA_DIR`, `TELEMETRY_DATA_DIR` | `/tmp/…` | Con la raíz en solo lectura; sin esto, `/api/system/update-status` responde 500. |
-| `APP_SHORT_NAME`, `FAVICON_URL`, `PWA_ICON_URL`, `APP_LOGO_*`, `LOGIN_LOGO_*` | marca de Mailway | Sin ellos se verían el logotipo y el favicon de Bulwark en cualquier nombre sin marca propia. |
+| `APP_SHORT_NAME`, `FAVICON_URL`, `PWA_ICON_URL`, `APP_LOGO_*`, `LOGIN_LOGO_*_URL` | marca de Mailway | Sin ellos se verían el logotipo y el favicon de Bulwark en cualquier nombre sin marca propia. |
+| `LOGIN_LOGO_MAX_HEIGHT`, `LOGIN_LOGO_MAX_WIDTH` | `64px`, `240px` | El logotipo del acceso cabe apaisado (sin ellas, una caja de 64×64 lo encoge). Son de toda la instancia. |
 
 No se fija `PWA_THEME_COLOR`: sin él, Bulwark ajusta el color de la barra del
 navegador al tema claro u oscuro.
 
-Lo que no se puede configurar en 1.13: el idioma por defecto cuando el
+Lo que no se puede configurar en 1.17: el idioma por defecto cuando el
 navegador no pide uno conocido es el inglés (solo cambia compilando la imagen
 con `NEXT_PUBLIC_DEFAULT_LOCALE=es`); el registro de los textos en español
 mezcla «tú» y «usted»; «Bulwark» aparece en algunos textos.
@@ -222,6 +224,13 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
   (`/api/%61dmin`, `//admin` y `/admin/../admin` también). También en
   peticiones con la cabecera `Next-Action` (acciones de servidor de Next.js,
   que se invocan desde cualquier ruta; Bulwark 1.13 no tiene ninguna).
+- **404 en los accesos que Mailway no usa** y que no pasarían por la
+  comprobación por cliente: `/api/auth/totp-token-exchange` (contraseña y
+  código TOTP a tokens del motor), `/api/auth/sso/` y `/api/auth/reauth/`
+  (inicio de sesión único), `/api/auth/pair/` (vincular un móvil: crearía una
+  contraseña de aplicación fuera de «Mi buzón») y `/api/auth/token` salvo
+  `DELETE` (canjear y renovar tokens OAuth; cerrar sesión solo borra cookies).
+  El acceso con contraseña no los usa.
 - Excepciones de solo lectura (GET y HEAD) que el correo web necesita y que
   Bulwark deja públicas por diseño: `/api/admin/policy` (sin ella el
   navegador vuelve a la política por defecto y pierde la de Mailway),
@@ -229,8 +238,10 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
   `/api/admin/themes/<id>/css`.
 - **404 en `/api/favicon` y `/api/translate`**: el servidor de Bulwark pediría
   el favicon a cada dominio que escribe a un buzón (el remitente sabría cuándo
-  se ve su correo) y la traducción va a MyMemory. La política de 1.13 no puede
-  apagarlos. Sin favicon, Bulwark muestra las iniciales.
+  se ve su correo) y la traducción va a MyMemory. La traducción es un
+  complemento (apagados) y los favicons van apagados con candado en la
+  política; la pasarela los corta igual. Sin favicon, Bulwark muestra las
+  iniciales.
 - **IP real**: Bulwark recibe una sola IP en `X-Forwarded-For` y `X-Real-IP`.
 
   | Petición que llega de Traefik | IP para Bulwark |
@@ -352,7 +363,8 @@ interruptores explícitos:
 | `filesEnabled` | no (Ajustes) | Archivos del motor: ocupan la cuota del buzón. |
 | `calendarEnabled`, `calendarTasksEnabled`, `contactsEnabled` | sí (Ajustes) | Calendario y contactos del motor (JMAP/CalDAV/CardDAV). |
 | `accountArchiveEnabled`, `accountArchivePasswordsEnabled` | no | Copia de la lista de cuentas (y sus contraseñas) en el servidor de Bulwark. |
-| resto | valor de Bulwark | Plantillas, S/MIME, etiquetas, temas incluidos… |
+| `smimeEnabled` | no | S/MIME y PGP son complementos desde Bulwark 1.7.6 (el interruptor ya no hace nada) y los complementos van apagados. Se firma y cifra desde los clientes de escritorio. |
+| resto | valor de Bulwark | Plantillas, etiquetas, temas incluidos… |
 | `defaultSidebarApps` | «Mi buzón» | Enlace al panel en la barra lateral, en otra pestaña. Es de toda la instancia (la política no es por nombre): el enlace de cada cliente es el del pie del acceso. |
 | `pushRelayUrl` | vacío (Ajustes) | Sin relé propio, quien active las notificaciones del navegador las recibe por el relé alojado de Bulwark (ve la suscripción y los identificadores de lo que cambia, no el contenido). Con `relePush` se fija uno propio. |
 
@@ -360,9 +372,28 @@ Las marcadas «Ajustes» las decide la administración en **Ajustes → Correo w
 nuevo** (`GET|PUT /api/settings/correo-web`) para toda la instancia: la
 política de Bulwark es una sola, no la hay por dominio.
 
-`defaults` (`senderFavicons: false`) se guarda pero **Bulwark 1.13 no lo
-aplica** (comprobado en el código y en el ensayo); por eso la pasarela corta
-`/api/favicon`.
+Ajustes del usuario que fija la política (Bulwark 1.16+ los aplica en el
+navegador; comprobado en el ensayo):
+
+| Ajuste | Cómo | Valor | Por qué |
+|---|---|---|---|
+| `externalContentPolicy` | con candado | `ask` | Imágenes y contenido remotos (píxeles de seguimiento) solo cuando se piden en cada mensaje. |
+| `replyIdentityMatch` | con candado | `exact` | Al responder, solo las identidades del buzón: con `domain`, Bulwark pondría de remitente un alias del dominio, que en el motor es una lista. |
+| `senderFavicons` | con candado | `false` | Sin peticiones a los dominios de los remitentes (la pasarela también las corta). |
+| `signaturePosition` | de partida | `above_quote` | La firma al final de lo escrito, encima de la cita. |
+| `sendDelaySeconds` | de partida | `10` | «Deshacer envío» durante 10 s: el motor retiene el mensaje (FUTURERELEASE) y cancelarlo no deja rastro fuera. |
+
+Con candado, Bulwark lo aplica en cada carga, también sobre lo que el usuario
+hubiera elegido o importado. De partida, solo a quien no lo ha cambiado.
+
+**Complementos**: ninguno. Encender los complementos obliga a servir su
+marco con `'unsafe-eval'` y a abrir `/api/admin/plugins/*` en la pasarela;
+los privilegiados (S/MIME, PGP) tienen acceso total al origen del correo de
+todos los clientes, y la configuración de cada uno es una sola para toda la
+instancia, que no encaja con un servicio por clientes. Lo que harían los
+útiles ya lo hacen el motor (filtro de correo no deseado), la pasarela y la
+política. El directorio de extensiones (`extensions.bulwarkmail.org`) solo se
+consulta desde la administración de Bulwark, que la pasarela cierra.
 
 ## Lo que necesita del motor (Stalwart 0.16)
 
@@ -421,7 +452,8 @@ pasarela del motor y la retirada de `Forwarded`:
 
 Se pierde:
 
-- La caducidad de la sesión por inactividad (Bulwark no la aplica) y el aviso
+- La caducidad de la sesión por inactividad (Bulwark no la aplica: la sesión
+  acaba al cerrar el navegador salvo con «Recordarme») y el aviso
   claro de contraseña cambiada (`mailway_sesion`): Bulwark muestra «Conexión
   perdida. Intentando reconectar…» y sigue reintentando.
 - El cambio de contraseña dentro del correo web: se hace en «Mi buzón».
@@ -430,6 +462,16 @@ Se pierde:
 - Los favicons de los remitentes (la pasarela los corta).
 - Libretas, identidades y firmas de Roundcube: no pasan solas (la bienvenida
   lo recuerda).
+- El nombre del remitente: es el de la identidad JMAP, que el titular edita
+  en Bulwark; cambiar el nombre visible en el panel no la cambia.
+- Ajustes y plantillas tras un cambio de dominio: Bulwark los guarda por
+  usuario de acceso, así que tras actualizar dispositivos empiezan de nuevo
+  (en Roundcube los traslada `mailway_cuentas`).
+- Filtros y ausencia: Bulwark los ofrece (Sieve del motor), con un editor de
+  Sieve en bruto que Roundcube no muestra. Los reenvíos los limita el motor.
+- S/MIME y PGP en el correo web (siguen en los clientes de escritorio).
+- Contactos limpios en los móviles: Bulwark crea en los contactos del motor
+  la libreta «Trusted Senders» (en inglés), que los móviles ven por CardDAV.
 - El español por defecto para navegadores en otro idioma y un registro
   uniforme de los textos.
 - Una superficie más simple: Roundcube entra por IMAP desde la red exenta y
@@ -445,7 +487,8 @@ Se gana:
 - Calendario, contactos y (si se activan) archivos del motor, compartidos con
   los dispositivos; push en tiempo real; aplicación instalable (PWA).
 - Interfaz actual: hilos, varias cuentas, plantillas, envío programado,
-  S/MIME, aviso de remitente sin verificar.
+  deshacer envío, aviso de remitente sin verificar (DKIM, SPF y DMARC del
+  motor).
 - CSP estricta con nonce y el correo HTML en un marco aislado.
 - El bloqueo por IP real del navegador en el motor, que con Roundcube no
   existía (todo llegaba desde la red exenta).
@@ -530,14 +573,17 @@ contraseña buena y mala y la lectura de la bandeja por JMAP con CORS; la IP
 real en todos los casos de la tabla; el bloqueo del motor (IP de control
 bloqueada, Bulwark no, cómo cuenta por buzón); el límite de
 `/api/auth/stalwart-context`; la
-cabecera `Forwarded`; límites y registros sin secretos. Un doble del panel
+cabecera `Forwarded`; los accesos por tokens, inicio de sesión único y
+vincular un móvil cerrados; la política con candado y «deshacer envío»
+(retener y cancelar en el motor); límites y registros sin secretos. Un doble del panel
 (`node` en la imagen de Bulwark) responde a `mailway.js`: cada webmail solo
 para su cliente (la contraseña buena de otro cliente se rechaza; sin el
 panel, se accede igual) y la bienvenida (cookie firmada, una sola vez). Con
 Playwright añade un Chromium real (acceso, bandeja, la bienvenida paso a
 paso en claro, oscuro y móvil sin tapar lo que señala, el aviso del acceso
-denegado, «Mi buzón», sin pestaña Seguridad, sin violaciones de la CSP ni
-peticiones a terceros) y, con `MWB_PESTANA_SEGUNDOS`, la medida de la
+denegado, Nubimio en el acceso y en Configuración, la guía a petición,
+«Recordarme» sin marcar, la política aplicada en el navegador, «Mi buzón»,
+sin pestaña Seguridad, sin violaciones de la CSP ni peticiones a terceros) y, con `MWB_PESTANA_SEGUNDOS`, la medida de la
 pestaña abierta.
 
 Necesita docker, curl, jq, openssl y node con las dependencias del

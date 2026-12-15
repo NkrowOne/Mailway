@@ -665,7 +665,11 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   solo llega a la pasarela, con los nombres que publica el panel; la API de
   administración de Bulwark (el panel la usa directamente, sin la pasarela)
   da 404 por la pasarela, igual que su asistente, la suplantación con JWT, el paso a los
-  métodos `x:` del motor y las acciones de servidor de Next.js. Otro
+  métodos `x:` del motor y las acciones de servidor de Next.js. También los
+  accesos que no pasan por la comprobación por cliente: contraseña a tokens
+  del motor, inicio de sesión único, vincular un móvil (crearía una
+  contraseña de aplicación fuera de «Mi buzón») y canjear o renovar tokens
+  OAuth (cerrar sesión sigue). Otro
   contenedor de la red de Traefik sí llega a Bulwark directamente: su
   administración la protege `ADMIN_PASSWORD` (5 intentos por IP y 50 en total
   cada 15 minutos).
@@ -694,6 +698,13 @@ Bulwark es el correo web JMAP que el panel ofrece por cliente, opcional
   pasarela de Bulwark añade su límite general: 20 comprobaciones por minuto y
   ráfagas de 40 por IP real (calculada como la del motor), y 180 por minuto
   en toda la instancia, solo en `POST` y `PUT` de `/api/auth/*`.
+- **Sesión y correo seguro**: «Recordarme» va a la vista y sin marcar
+  (`LOGIN_SHOW_REMEMBER_ME`); sin ella, Bulwark recuerda cada acceso 30 días
+  con la contraseña cifrada en la cookie. La política fija con candado el
+  contenido remoto a petición (píxeles de seguimiento), las respuestas solo
+  con las identidades del buzón y los favicons apagados. Sin complementos:
+  su marco necesitaría `'unsafe-eval'` y los privilegiados (S/MIME, PGP)
+  tienen acceso total al origen del correo de todos los clientes.
 - **Cabeceras de IP**: la pasarela de Bulwark entrega una sola IP real y
   retira `Forwarded`, `CF-Connecting-IP` y `True-Client-IP`; la del motor
   hace lo mismo con el JMAP del navegador.

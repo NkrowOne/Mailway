@@ -346,7 +346,7 @@
         : {
           titulo: 'Hemos cambiado tu bandeja de correo',
           texto: function () {
-            return ['Tu correo tiene una bandeja nueva' + extras + '. Tus mensajes y tus carpetas siguen aquí, como antes.'];
+            return ['Tu correo tiene una bandeja nueva' + extras + '. Tus mensajes y carpetas siguen igual.'];
           },
           secundario: 'Omitir',
           principal: 'Ver lo básico',
@@ -356,7 +356,7 @@
         texto: function (movil) {
           return [movil || tactil()
             ? 'Pulsa el botón del lápiz para escribir un mensaje nuevo.'
-            : 'Pulsa «Redactar», el botón del lápiz, para escribir un mensaje nuevo. También puedes pulsar la tecla C.'];
+            : 'Pulsa «Redactar» (el lápiz) o la tecla C para escribir un mensaje nuevo.'];
         },
         objetivo: [['[data-tour="compose-button"]']],
       },
@@ -364,8 +364,8 @@
         titulo: 'Busca en tu correo',
         texto: function (movil) {
           return [movil || tactil()
-            ? 'Pulsa el buscador para encontrar mensajes por remitente, asunto o contenido.'
-            : 'Encuentra mensajes por remitente, asunto o contenido desde el buscador. La tecla / te lleva directamente a él.'];
+            ? 'Busca mensajes por remitente, asunto o contenido.'
+            : 'Busca mensajes por remitente, asunto o contenido. Atajo: tecla /.'];
         },
         objetivo: [['[data-tour="search-input"]', '[data-mobile-mail-search]', '[data-tour="nav-search"]']],
       },
@@ -373,8 +373,8 @@
         titulo: 'Organiza tus mensajes',
         texto: function (movil) {
           return [movil
-            ? 'Tus carpetas están en el menú. En la lista, desliza un mensaje hacia un lado para archivarlo o eliminarlo, o mantenlo pulsado para ver más opciones.'
-            : 'Tus carpetas están en la barra lateral. Arrastra un mensaje a una carpeta, o pulsa sobre él con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
+            ? 'Las carpetas están en el menú. Desliza un mensaje para archivarlo o eliminarlo; mantenlo pulsado para ver más opciones.'
+            : 'Las carpetas están en la barra lateral. Arrastra un mensaje a una carpeta o pulsa con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
         },
         objetivo: [['[data-tour="sidebar"]', '[data-sidebar-toggle]']],
       },
@@ -388,7 +388,7 @@
         texto: function (movil) {
           var lineas = [(ambos ? 'Están' : 'Está') + ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.'];
           if (f.contactos) {
-            lineas.push('Los contactos de tu correo anterior no se copian automáticamente: puedes importarlos en «Contactos» desde un archivo vCard.');
+            lineas.push('Los contactos del correo anterior no se copian: impórtalos en «Contactos» con un archivo vCard.');
           }
           return lineas;
         },
@@ -399,8 +399,8 @@
       titulo: 'Personaliza tu correo',
       texto: function () {
         return [
-          'En «Configuración» puedes cambiar tu firma, activar la respuesta automática («Ausencia») y elegir el modo oscuro.',
-          'La firma de tu correo anterior no se copia automáticamente: vuelve a crearla allí.',
+          'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
+          'La firma del correo anterior no se copia: créala allí.',
         ];
       },
       enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
@@ -819,7 +819,7 @@
         // Bulwark (una carga completa cerraría la sesión que no se recuerda)
         // y allí se abre.
         guiaPendiente = true;
-        var correo = document.querySelector('a[data-tour="nav-mail"]');
+        var correo = enlaceAlCorreo();
         if (correo) correo.click();
         else location.assign('/');
       },
@@ -833,6 +833,24 @@
       el('p', { texto: 'Correo gestionado por Nubimio.' }),
       el('div', { class: 'enlaces' }, [guia, el('a', { href: NUBIMIO_SOPORTE, texto: 'Soporte' })]),
     ]));
+  }
+
+  /**
+   * El enlace «Correo» de Bulwark: el de la barra lateral (escritorio) o el
+   * de la barra inferior (móvil, sin ancla data-tour: el que lleva a la raíz
+   * o a la de su idioma). Primero el que se ve.
+   */
+  function enlaceAlCorreo() {
+    var candidatos = [].slice.call(document.querySelectorAll('a[data-tour="nav-mail"], nav[data-mobile-navigation] a[href]'))
+      .filter(function (a) {
+        if (a.getAttribute('data-tour') === 'nav-mail') return true;
+        try {
+          return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/i.test(new URL(a.href, location.href).pathname);
+        } catch (e) {
+          return false;
+        }
+      });
+    return candidatos.filter(visible)[0] || candidatos[0] || null;
   }
 
   /** Configuración está a la vista (su ruta es /<idioma>/settings/...). */

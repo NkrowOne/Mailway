@@ -294,6 +294,10 @@ async function recorrerPasos(pagina, zonas, donde) {
     Boolean(acceso && acceso.enlaces.length === 1 && acceso.enlaces[0].href === 'https://www.nubimio.com' &&
       acceso.enlaces[0].nueva === 'noopener noreferrer'), JSON.stringify(acceso && acceso.enlaces));
 
+  const recordarme = pagina.locator('label', { hasText: 'Recordarme' }).locator('input[type="checkbox"]');
+  comprobar('«Recordarme» a la vista y sin marcar (la sesión acaba al cerrar el navegador)',
+    (await recordarme.count()) === 1 && !(await recordarme.isChecked()));
+
   await pagina.fill('#username', process.env.MWB_BUZON);
   await pagina.fill('#password', process.env.MWB_CLAVE);
   await pagina.click('button[type="submit"]');
@@ -304,6 +308,15 @@ async function recorrerPasos(pagina, zonas, donde) {
     motor.some((m) => m.estado === 200 && m.ruta === 'POST /jmap/'),
     JSON.stringify(motor.slice(-5)),
   );
+
+  // La política de Mailway, ya aplicada en el navegador (Bulwark 1.16+).
+  await pagina.waitForTimeout(1500);
+  const ajustesBulwark = await pagina.evaluate(() => {
+    const e = JSON.parse(localStorage.getItem('settings-storage') || '{}').state || {};
+    return [e.externalContentPolicy, e.replyIdentityMatch, e.senderFavicons, e.signaturePosition, e.sendDelaySeconds].map(String).join(' ');
+  });
+  comprobar('la política llega al navegador: contenido remoto a petición, respuestas con las identidades propias, ' +
+    'sin favicons, firma encima de la cita y 10 s para deshacer el envío', ajustesBulwark === 'ask exact false above_quote 10', ajustesBulwark);
 
   // ------------------------------------------------ Bienvenida (escritorio)
   comprobar('aparece la bienvenida del correo web nuevo', await esperarTarjeta(pagina));
@@ -474,6 +487,21 @@ async function recorrerPasos(pagina, zonas, donde) {
   comprobar('× la cierra', await tarjetaDe(movil).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
   await movil.waitForTimeout(800);
   comprobar('y también avisa al panel', vistas.join(',') === '204', vistas.join(','));
+  // La guía desde Configuración: en el móvil vuelve por la barra inferior.
+  await movil.locator('nav[data-mobile-navigation] a[href$="/settings"]').first().click();
+  const bloqueMovil = movil.locator('#mailway-nubimio-ajustes');
+  await bloqueMovil.waitFor({ timeout: 15000 }).catch(() => {});
+  await bloqueMovil.scrollIntoViewIfNeeded().catch(() => {});
+  await bloqueMovil.getByRole('button', { name: 'Guía de la bandeja' }).click().catch(() => {});
+  const guiaMovil = await esperarTarjeta(movil);
+  g = guiaMovil ? await geometria(movil, []) : { titulo: null };
+  comprobar('móvil: «Guía de la bandeja» vuelve a la bandeja por la barra inferior, sin perder la sesión',
+    guiaMovil && g.titulo === 'Guía de la bandeja' && (await movil.locator('#password').count()) === 0, `${g.titulo} / ${movil.url()}`);
+  if (guiaMovil) {
+    await tarjetaDe(movil).getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await movil.waitForTimeout(800);
+    comprobar('móvil: «Cerrar» cierra la guía sin anotarla', (await tarjetaDe(movil).count()) === 0 && vistas.join(',') === '204', vistas.join(','));
+  }
 
   // --------------------------------- Acceso desde el webmail de otro cliente
   for (const [donde, opciones] of [['escritorio', {}], ['móvil', MOVIL]]) {

@@ -169,7 +169,15 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.equal(politica.features.contactsEnabled, true);
   // Interruptor de la 1.17.2, explícito como los demás.
   assert.equal(politica.features.tagsAboveSharedEnabled, false);
-  assert.deepEqual(politica.defaults, { senderFavicons: false });
+  assert.equal(politica.features.smimeEnabled, false);
+  // Correo seguro: contenido remoto a petición, respuestas solo con las
+  // identidades propias y sin favicons, con candado.
+  assert.deepEqual(politica.restrictions, {
+    externalContentPolicy: { locked: true, value: 'ask' },
+    replyIdentityMatch: { locked: true, value: 'exact' },
+    senderFavicons: { locked: true, value: false },
+  });
+  assert.deepEqual(politica.defaults, { senderFavicons: false, signaturePosition: 'above_quote', sendDelaySeconds: 10 });
   assert.deepEqual(politica.defaultSidebarApps, [
     {
       id: ID_APP_MI_BUZON,
@@ -565,7 +573,14 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
     assert.ok(readme.includes(enEnsayo), `README y prueba.sh no fijan la misma imagen (${enEnsayo})`);
   }
   const entorno = leer('deploy/bulwark/bulwark.env');
-  for (const linea of ['STALWART_FEATURES=false', 'STALWART_ADMIN_ACCESS=off', 'TRUSTED_PROXY_DEPTH=1', 'COOKIE_SECURE=true']) {
+  for (const linea of [
+    'STALWART_FEATURES=false',
+    'STALWART_ADMIN_ACCESS=off',
+    'TRUSTED_PROXY_DEPTH=1',
+    'COOKIE_SECURE=true',
+    // Sin ella, Bulwark recuerda cada acceso 30 días.
+    'LOGIN_SHOW_REMEMBER_ME=true',
+  ]) {
     assert.ok(entorno.split('\n').includes(linea), linea);
   }
   // Docker toma el valor literal: sin comillas ni comentarios en la misma línea.

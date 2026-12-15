@@ -579,9 +579,18 @@ printf 'POST-auth %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.
 printf 'PUT-politica %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X PUT -H 'content-type: application/json' -d '{}' https://webmail.cliente.test/api/admin/policy)"
 printf 'GET-politica %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/api/admin/policy)"
 printf 'Next-Action %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X POST -H 'Next-Action: 0123456789abcdef' -d '[]' https://webmail.cliente.test/es/login)"
+# Accesos que no pasan por la comprobación por cliente: tokens del motor,
+# inicio de sesión único y vincular un móvil.
+for ruta in /api/auth/totp-token-exchange /api/auth/pair/create /api/auth/pair/redeem /api/auth/sso/start /api/auth/reauth/sso \
+  '/api/auth/token?slot=0' /API/AUTH/TOTP-TOKEN-EXCHANGE; do
+  printf 'TOKENS %s %s\n' "$ruta" "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X POST -H 'Origin: https://webmail.cliente.test' \
+    -H 'content-type: application/json' -d '{}' "https://webmail.cliente.test$ruta")"
+done
+printf 'TOKEN-PUT %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X PUT -H 'Origin: https://webmail.cliente.test' 'https://webmail.cliente.test/api/auth/token?slot=0')"
+printf 'TOKEN-DELETE %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X DELETE -H 'Origin: https://webmail.cliente.test' 'https://webmail.cliente.test/api/auth/token?slot=0')"
 EOF
 )
-BLOQUEADAS=$(awk '$1 !~ /^(PUT|GET|POST|Next)/ && $2 != "404" {print}' <<<"$SALIDA")
+BLOQUEADAS=$(awk '$1 !~ /^(PUT|GET|POST|Next|TOKEN)/ && $2 != "404" {print}' <<<"$SALIDA")
 if [ -z "$BLOQUEADAS" ] && [ "$(grep -c ' 404$' <<<"$SALIDA")" -ge 24 ]; then
   ok 'administración, asistente, suplantación y paso x: devuelven 404 por la pasarela (también %XX, mayúsculas, // y ..)'
 else
@@ -591,6 +600,11 @@ comprobar 'acceso de administración: 404 por la pasarela' 'POST-auth 404' "$(gr
 comprobar 'la política no se puede escribir por la pasarela' 'PUT-politica 404' "$(grep '^PUT-politica' <<<"$SALIDA")"
 comprobar 'la política se puede leer (el correo web la necesita)' 'GET-politica 200' "$(grep '^GET-politica' <<<"$SALIDA")"
 comprobar 'acciones de servidor de Next.js rechazadas' 'Next-Action 404' "$(grep '^Next-Action' <<<"$SALIDA")"
+comprobar 'contraseña a tokens, inicio de sesión único y vincular un móvil: 404 por la pasarela' '' \
+  "$(awk '$1 == "TOKENS" && $3 != "404" {print $2, $3}' <<<"$SALIDA")"
+comprobar 'renovar tokens OAuth: 404' 'TOKEN-PUT 404' "$(grep '^TOKEN-PUT' <<<"$SALIDA")"
+comprobar 'cerrar sesión (DELETE /api/auth/token) sigue llegando a Bulwark' 'llega' \
+  "$(awk '$1 == "TOKEN-DELETE" {print ($2 != "404" && $2 != "000") ? "llega" : $2}' <<<"$SALIDA")"
 
 # Por dentro (como el panel): la administración existe y responde.
 comprobar 'por la red interna: /admin existe' '200' "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PUERTO_BULWARK/admin")"
@@ -697,6 +711,11 @@ comprobar 'petición de otro sitio rechazada por Bulwark tras la pasarela (Host 
 comprobar 'sesión de Bulwark creada (contexto del buzón)' '{"ok":true}' "$(sed -n 's/^CONTEXTO //p' <<<"$SALIDA")"
 comprobar 'con sesión, la política completa trae «Mi buzón» en la barra lateral' 'Mi buzón https://panel.mwb.test/mi-buzon tab' \
   "$(sed -n 's/^POLITICA-COMPLETA //p' <<<"$SALIDA" | jq -r '.defaultSidebarApps[0] | "\(.name) \(.url) \(.openMode)"')"
+comprobar 'con sesión, la política lleva el correo seguro (con candado) y los valores de partida' \
+  'ask true exact true false true above_quote 10 false' \
+  "$(sed -n 's/^POLITICA-COMPLETA //p' <<<"$SALIDA" | jq -r '[.restrictions.externalContentPolicy.value, .restrictions.externalContentPolicy.locked,
+    .restrictions.replyIdentityMatch.value, .restrictions.replyIdentityMatch.locked, .restrictions.senderFavicons.value,
+    .restrictions.senderFavicons.locked, .defaults.signaturePosition, .defaults.sendDelaySeconds, .features.smimeEnabled] | map(tostring) | join(" ")')"
 comprobar 'el paso a los métodos x: de Stalwart no existe ni con sesión' '404' "$(sed -n 's/^PASO-X //p' <<<"$SALIDA")"
 contiene 'la bandeja de entrada se lee por JMAP desde el origen del webmail' "$(sed -n 's/^BANDEJA //p' <<<"$SALIDA")" "$ASUNTO"
 
@@ -792,6 +811,37 @@ comprobar 'si el panel no responde, se deja pasar (en menos de 5 s)' '{"result":
   "$(awk '{print $1, ($2 < 5 ? "sí" : "no: " $2 " s")}' <<<"$SALIDA")"
 docker start mwb-panel >/dev/null
 esperar 'el doble del panel (tras pararlo)' curl -fsS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado"
+
+# ------------------------------------------------------ Deshacer envío --
+
+seccion 'Deshacer envío (la política lo deja en 10 s)'
+# Bulwark retiene el envío en el motor (FUTURERELEASE, HOLDFOR) y, al
+# deshacerlo, cancela el envío: ana se escribe a sí misma y lo cancela.
+jmap_ana() {
+  curl -sS -u "ana@cliente.test:$CLAVE_ANA" -H 'Content-Type: application/json' \
+    "http://127.0.0.1:$PUERTO_MOTOR/jmap" -d "$1"
+}
+USING_ANA='"urn:ietf:params:jmap:core","urn:ietf:params:jmap:mail","urn:ietf:params:jmap:submission"'
+CUENTA_ANA=$(curl -sS -u "ana@cliente.test:$CLAVE_ANA" "http://127.0.0.1:$PUERTO_MOTOR/jmap/session" |
+  jq -r '.primaryAccounts["urn:ietf:params:jmap:submission"]')
+comprobar 'el motor ofrece retener envíos (FUTURERELEASE)' 'true' \
+  "$(curl -sS -u "ana@cliente.test:$CLAVE_ANA" "http://127.0.0.1:$PUERTO_MOTOR/jmap/session" |
+    jq -r --arg c "$CUENTA_ANA" '.accounts[$c].accountCapabilities["urn:ietf:params:jmap:submission"] |
+      (.submissionExtensions | has("FUTURERELEASE")) and .maxDelayedSend > 0')"
+R=$(jmap_ana "{\"using\":[$USING_ANA],\"methodCalls\":[[\"Mailbox/query\",{\"accountId\":\"$CUENTA_ANA\",\"filter\":{\"role\":\"drafts\"}},\"m\"],[\"Identity/get\",{\"accountId\":\"$CUENTA_ANA\"},\"i\"]]}")
+BORRADORES=$(jq -r '.methodResponses[0][1].ids[0]' <<<"$R")
+IDENTIDAD=$(jq -r '.methodResponses[1][1].list[0].id' <<<"$R")
+ASUNTO_DESHACER="Deshacer $(openssl rand -hex 4)"
+R=$(jmap_ana "{\"using\":[$USING_ANA],\"methodCalls\":[[\"Email/set\",{\"accountId\":\"$CUENTA_ANA\",\"create\":{\"c\":{\"mailboxIds\":{\"$BORRADORES\":true},\"keywords\":{\"\$draft\":true},\"from\":[{\"email\":\"ana@cliente.test\"}],\"to\":[{\"email\":\"ana@cliente.test\"}],\"subject\":\"$ASUNTO_DESHACER\",\"textBody\":[{\"partId\":\"t\",\"type\":\"text/plain\"}],\"bodyValues\":{\"t\":{\"value\":\"Hola.\"}}}}},\"e\"],[\"EmailSubmission/set\",{\"accountId\":\"$CUENTA_ANA\",\"create\":{\"s\":{\"identityId\":\"$IDENTIDAD\",\"emailId\":\"#c\",\"envelope\":{\"mailFrom\":{\"email\":\"ana@cliente.test\",\"parameters\":{\"HOLDFOR\":\"10\"}},\"rcptTo\":[{\"email\":\"ana@cliente.test\"}]}}}},\"s\"]]}")
+ENVIO=$(jq -r '.methodResponses[1][1].created.s.id // empty' <<<"$R")
+comprobar 'un envío retenido 10 s queda pendiente' 'pending' "$(jq -r '.methodResponses[1][1].created.s.undoStatus // .methodResponses[1][1].notCreated' <<<"$R")"
+R=$(jmap_ana "{\"using\":[$USING_ANA],\"methodCalls\":[[\"EmailSubmission/set\",{\"accountId\":\"$CUENTA_ANA\",\"update\":{\"$ENVIO\":{\"undoStatus\":\"canceled\"}}},\"u\"],[\"EmailSubmission/get\",{\"accountId\":\"$CUENTA_ANA\",\"ids\":[\"$ENVIO\"],\"properties\":[\"undoStatus\"]},\"g\"]]}")
+comprobar 'deshacerlo lo cancela' 'canceled' "$(jq -r '.methodResponses[1][1].list[0].undoStatus' <<<"$R")"
+sleep 13
+R=$(jmap_ana "{\"using\":[$USING_ANA],\"methodCalls\":[[\"Mailbox/query\",{\"accountId\":\"$CUENTA_ANA\",\"filter\":{\"role\":\"inbox\"}},\"m\"]]}")
+ENTRADA=$(jq -r '.methodResponses[0][1].ids[0]' <<<"$R")
+R=$(jmap_ana "{\"using\":[$USING_ANA],\"methodCalls\":[[\"Email/query\",{\"accountId\":\"$CUENTA_ANA\",\"filter\":{\"subject\":\"$ASUNTO_DESHACER\",\"inMailbox\":\"$ENTRADA\"}},\"q\"]]}")
+comprobar 'y pasado el plazo no llega' '0' "$(jq -r '.methodResponses[0][1].ids | length' <<<"$R")"
 
 # ---------------------------------------------------------------- CORS --
 
