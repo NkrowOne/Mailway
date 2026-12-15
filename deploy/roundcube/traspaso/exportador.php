@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Exportador de Roundcube para el traspaso al correo web nuevo (Bulwark).
+ * Exportador de Roundcube para el traspaso a Bulwark.
  *
  * Cuando un cliente pasa de Roundcube a Bulwark, el panel copia en el motor
  * (JMAP) los contactos, los grupos, las identidades y las firmas que cada
@@ -24,7 +24,7 @@
  *   preferencias, respuestas, direcciones recogidas ni contraseñas.
  * - Con `desde` (segundos UTC), solo lo cambiado desde entonces: el panel
  *   vuelve a mirar lo que el titular crea o cambia en Roundcube después de la
- *   primera copia (el diseño anterior detrás de Bulwark). Lo decide la
+ *   primera copia (Roundcube dentro de Bulwark). Lo decide la
  *   columna `changed`, que Roundcube pone al crear, cambiar y borrar
  *   contactos, grupos e identidades; un contacto añadido a un grupo solo deja
  *   la fecha de su fila en contactgroupmembers, y uno quitado no deja nada.

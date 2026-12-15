@@ -1410,7 +1410,7 @@ aplicación.
 | `PATCH /api/portal/profile` | `{ displayName (≤ 80) }` → `{ displayName }`. |
 | `GET\|PUT\|DELETE /api/portal/photo` | Foto del buzón (sección 2.5). `PUT { photo }` → `{ photoUrl, photoUpdatedAt }`. |
 | `POST /api/portal/logout` | Cierra la sesión. |
-| `POST /api/portal/password` | `{ current, next (≥ 10) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. `reopenWebmail: true` si el buzón usa el correo web nuevo: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
+| `POST /api/portal/password` | `{ current, next (≥ 10) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. `reopenWebmail: true` si el buzón usa Bulwark: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
 | `GET /api/portal/mobileconfig` | Perfil de Apple sin contraseña. |
 | `GET\|POST /api/portal/app-passwords`, `DELETE /api/portal/app-passwords/:appId` | Contraseñas de aplicación del buzón (`POST` con `{ name }` → `{ appPassword, password, snippets }`, con las variables listas para copiar de la sección 2.6). Máximo 25 activas por buzón: `409 app_password_limit`, igual que en el panel. |
 
@@ -1466,6 +1466,17 @@ Roundcube, en español, con cambio de contraseña (**Ajustes → Contraseña**),
 filtros, reenvío y aviso de ausencia (**Ajustes → Filtros**, por ManageSieve),
 carpeta de archivo y botón «Marcar como Spam». Su enlace de ayuda lleva a «Mi
 buzón».
+
+La primera vez que un titular abre su bandeja, Roundcube le muestra una guía
+breve sobre la interfaz real (redactar, buscar, ordenar, correo no deseado y
+Configuración). Se guarda como vista en sus preferencias de Roundcube y la
+puede repetir desde Configuración > Preferencias > Interfaz de usuario o
+«Acerca de». Bajo el acceso, al pie de las carpetas y en «Acerca de» aparece
+«Ofrecido por nubimio_», con enlace a la web de Nubimio. Cuando Roundcube se
+sirve dentro del webmail de Bulwark de un cliente, un enlace discreto «Usar
+Bulwark» (acceso, pie de las carpetas y Preferencias) lleva a
+`/_mailway/usar-bulwark`; las dos opciones están al mismo nivel y no hay
+avisos.
 
 El cambio de contraseña llama al panel por la red interna:
 

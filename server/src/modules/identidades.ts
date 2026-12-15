@@ -6,7 +6,7 @@ import { loginParaMotor } from './direcciones';
 import { mantenimientoActivo } from './mantenimiento';
 
 /*
- * Nombre del remitente en el correo web nuevo (Bulwark) con Stalwart 0.16.
+ * Nombre del remitente en Bulwark con Stalwart 0.16.
  *
  * Bulwark firma con la identidad de envío JMAP del buzón, y Stalwart la crea
  * una sola vez (la primera vez que alguien la lee) con la descripción de la
@@ -20,7 +20,7 @@ import { mantenimientoActivo } from './mantenimiento';
  *
  * Todo va en segundo plano y en fila (ninguna ruta lo espera): un fallo solo
  * deja el nombre como estaba hasta la siguiente ocasión (otro cambio de
- * nombre, el paso del cliente al correo web nuevo o el siguiente acceso).
+ * nombre, el paso del cliente a Bulwark o el siguiente acceso).
  * Con Stalwart 0.15 y con el motor de demostración no hay identidades y no
  * se hace nada.
  */
@@ -148,7 +148,7 @@ let cola: Promise<void> = Promise.resolve();
  * para el mismo buzón antes de que le toque se juntan en una.
  *
  * La llaman el cambio de nombre visible (perfil.ts y el PATCH del buzón) y,
- * como el `login_after` de mailway_perfil, cada acceso al correo web nuevo.
+ * como el `login_after` de mailway_perfil, cada acceso a Bulwark.
  */
 export function programarIdentidadBuzon(mailboxId: string, opciones: { anterior?: string } = {}): void {
   const ya = pendientes.get(mailboxId);
@@ -173,7 +173,7 @@ export function programarIdentidadBuzon(mailboxId: string, opciones: { anterior?
 
 /**
  * Programa la puesta al día de todos los buzones del cliente, sin esperarla.
- * La llama el paso del cliente al correo web nuevo (correoweb.ts): los
+ * La llama el paso del cliente a Bulwark (correoweb.ts): los
  * buzones creados sin nombre tienen la identidad con la dirección, y los que
  * cambiaron de nombre antes de existir esto, la de entonces.
  */

@@ -250,7 +250,7 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
     assert.equal((await identidadesDelTitular(ana.email, clave)).length, identidades.length);
     assert.equal(actividad().length, 1);
 
-    // Copia de lo cambiado después: el titular entra en el diseño anterior.
+    // Copia de lo cambiado después: el titular entra en Roundcube dentro de Bulwark.
     const acceso = await ctx.app.inject({
       method: 'POST',
       url: '/api/webmail/acceso',
@@ -258,7 +258,7 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
       payload: { host: 'webmail.general.test', user: ana.email, webmail: 'roundcube' },
     });
     assert.equal(acceso.json().permitido, true);
-    // En el correo web nuevo borra a Luisa.
+    // En Bulwark borra a Luisa.
     const borrado = await comoTitular(ana.email, clave, 'urn:ietf:params:jmap:contacts', [
       ['ContactCard/set', { accountId: '$CUENTA', destroy: [porNombre.Luisa.id] }, 's'],
     ]);
@@ -286,7 +286,7 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
     const uid = (id: number) => uidTraspaso(ana.mailboxId, 7, 'contacto', id);
     assert.deepEqual(Object.values(enMotor[uid(1)].phones).map((p: any) => p.number), ['+34 611 111 111']);
     assert.ok(enMotor[uid(1)].media, 'la foto sigue');
-    assert.equal(enMotor[uid(2)], undefined, 'borrada en el correo web nuevo: no vuelve');
+    assert.equal(enMotor[uid(2)], undefined, 'borrada en Bulwark: no vuelve');
     assert.equal(enMotor[uid(4)]?.name?.full, 'Marta Nueva');
     const amigos = Object.values(enMotor).find((t: any) => t.kind === 'group') as any;
     assert.ok(amigos.members[uid(4)] && amigos.members[uid(1)], JSON.stringify(amigos.members));
@@ -302,7 +302,7 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
       identidadesActualizadas: 1,
     });
 
-    // Lo que el titular cambia en el correo web nuevo manda sobre lo que cambie después en Roundcube.
+    // Lo que el titular cambia en Bulwark manda sobre lo que cambie después en Roundcube.
     const cambiado = await comoTitular(ana.email, clave, 'urn:ietf:params:jmap:contacts', [
       ['ContactCard/set', { accountId: '$CUENTA', update: { [enMotor[uid(1)].id]: { notes: { n1: { note: 'Del titular' } } } } }, 's'],
     ]);

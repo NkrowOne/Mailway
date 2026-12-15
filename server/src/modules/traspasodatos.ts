@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { tipoDeImagen } from '../core/imagenes';
 
 /*
- * Datos del traspaso de Roundcube al correo web nuevo (traspasoroundcube.ts):
+ * Datos del traspaso de Roundcube a Bulwark (traspasoroundcube.ts):
  * lo que devuelve el exportador del webmail (deploy/roundcube/traspaso), su
  * conversión a los objetos JMAP que lee Bulwark (ContactCard de RFC 9553 e
  * Identity de RFC 8621) y la limpieza de las firmas HTML.
@@ -241,7 +241,7 @@ function nombreCompleto(c: ContactoExportado): string {
  * teléfonos (solo sus cifras), sin mayúsculas. Dos «Juan» con teléfonos
  * distintos son dos contactos; el mismo contacto en la fila de antes y en la
  * de después de un cambio de dominio, o uno que el titular ya creó igual en
- * el correo web nuevo, es uno.
+ * Bulwark, es uno.
  */
 export function claveContenido(nombre: string, correos: string[], telefonos: string[] = []): string | null {
   const n = nombre.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -916,7 +916,7 @@ export function planIdentidades(existentes: IdentidadMotor[], nuevas: IdentidadN
  * que la de Roundcube (que se cambió después de copiarla), o null si ya lo
  * dice. Las firmas, «responder a» y CCO se sustituyen también cuando en
  * Roundcube han quedado vacíos: la identidad es la que se copió y nadie la ha
- * tocado en el correo web nuevo. El nombre vacío no: al copiarla tampoco se
+ * tocado en Bulwark. El nombre vacío no: al copiarla tampoco se
  * quitó el que ya tenía la identidad del motor.
  */
 export function cambiosDeIdentidad(e: IdentidadMotor, n: IdentidadNueva): CambiosIdentidad | null {
@@ -1006,7 +1006,7 @@ export const MAX_TARJETAS_CAMBIADAS = 50_000;
  * - `vistos`: por fila de Roundcube, el id más alto ya copiado (o mirado) de
  *   cada tipo. Los ids de Roundcube solo crecen: lo que falta en el motor con
  *   un id menor o igual ya se copió (o se descartó) y el titular lo borró en
- *   el correo web nuevo; nunca se vuelve a crear.
+ *   Bulwark; nunca se vuelve a crear.
  * - `tarjetas` e `identidades`: el estado JMAP de cada tipo tras la última
  *   escritura del traspaso (o la última lectura sin escribir). Lo que el
  *   motor dice que cambió desde entonces lo cambió el titular (o un cliente

@@ -21,7 +21,7 @@ import {
 } from './helpers';
 
 /*
- * Nombre del remitente del correo web nuevo: la identidad de envío JMAP de
+ * Nombre del remitente de Bulwark: la identidad de envío JMAP de
  * Stalwart 0.16 sigue al nombre visible del panel con la regla de
  * mailway_perfil (se respeta lo que el titular escribió en el correo web).
  * El motor de demostración simula las identidades de 0.16 solo con
@@ -232,7 +232,7 @@ test('con el motor en mantenimiento no se toca nada', async () => {
   );
 });
 
-test('paso al correo web nuevo: todos los buzones del cliente y solo los suyos', async () => {
+test('paso a Bulwark: todos los buzones del cliente y solo los suyos', async () => {
   const a = await buzon();
   const b = await createMailbox(ctx, a.domainId);
   const c = await createMailbox(ctx, a.domainId);

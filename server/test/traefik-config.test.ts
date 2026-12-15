@@ -240,11 +240,11 @@ test('si un dominio de cliente coincide con la base de la instancia, no se dupli
   assert.ok(routers['mailway-mtasts-dom_d']);
 });
 
-/* ------------------------- Correo web nuevo (Bulwark) ------------------------- */
+/* ------------------------- Bulwark ------------------------- */
 
 const BULWARK = 'http://mailway-bulwark-gw:8080';
 
-/** Un segundo cliente que ha elegido el correo web nuevo, con sus nombres. */
+/** Un segundo cliente que ha elegido Bulwark, con sus nombres. */
 function seedClienteBulwark(): void {
   seedClient();
   db.prepare(

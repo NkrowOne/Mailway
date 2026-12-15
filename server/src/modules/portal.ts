@@ -302,7 +302,7 @@ export function buzonDelPanel(req: FastifyRequest, mailboxId: string): Titular {
 }
 
 /**
- * ¿Entra el titular al correo web por el nuevo (Bulwark)? Su cliente lo usa y
+ * ¿Entra el titular al correo web por Bulwark? Su cliente lo usa y
  * su webmail es uno propio en servicio (la dirección general sigue en Roundcube).
  */
 function usaCorreoWebNuevo(titular: Titular): boolean {
@@ -1477,7 +1477,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       // Contraseñas de aplicación que dejaron de funcionar al actualizar el
       // servidor de correo: «Mi buzón» avisa arriba para que cree otras.
       invalidatedAppPasswords: contrasenasInvalidadas(titular.id),
-      // Su webmail es el correo web nuevo (Bulwark): tras cambiar la
+      // Su webmail es Bulwark: tras cambiar la
       // contraseña hay que cerrarlo y volver a entrar (ver la ruta siguiente).
       newWebmail: usaCorreoWebNuevo(titular),
     };
@@ -1501,7 +1501,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     });
     alCambiarContrasenaBuzon(titular.id, tokenHash);
     auditTitular(req, titular.clientId, 'portal.password_changed', { email: titular.email });
-    // El correo web nuevo no vuelve al acceso al cambiar la contraseña: sigue
+    // Bulwark no vuelve al acceso al cambiar la contraseña: sigue
     // reintentando con la anterior desde la IP del titular y el motor acaba
     // bloqueándola (deploy/bulwark/README.md, «Riesgos»). «Mi buzón» pide
     // cerrarlo y volver a entrar.

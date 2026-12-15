@@ -1238,7 +1238,7 @@ export function registerCorreoWebRoutes(app: FastifyInstance): void {
     const actuales = ajustesCorreoWeb();
     const nuevos: AjustesCorreoWeb = { ...actuales, ...cambios };
     if (nuevos.paraNuevos === 'bulwark' && actuales.paraNuevos !== 'bulwark') {
-      // Los clientes nuevos irán directos al nuevo: tiene que poder servirse
+      // Los clientes nuevos irán directos a Bulwark: tiene que poder servirse
       // ya, con el CORS del motor abierto (prepararMotorParaBulwark lo abre).
       const aplicados = await withLock(CERROJO_CORS, () =>
         prepararMotorParaBulwark('Los clientes nuevos se siguen creando con Roundcube.'),

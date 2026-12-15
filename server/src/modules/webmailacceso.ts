@@ -11,7 +11,7 @@ import { getInstanceSettings } from './settings';
 import { anotarDisenoAnterior } from './traspasoroundcube';
 
 /*
- * Quién puede acceder a cada webmail, y la bienvenida del correo web nuevo.
+ * Quién puede acceder a cada webmail, y la bienvenida de Bulwark.
  *
  * Cada webmail propio de un cliente (webmail.<dominio> y los demás nombres de
  * tipo «webmail» de client_domains) es de esa empresa: solo acceden los
@@ -27,16 +27,16 @@ import { anotarDisenoAnterior } from './traspasoroundcube';
  *    con las que Bulwark comprueba el acceso y guarda la sesión.
  * Los dos dejan pasar si el panel no responde: el webmail nunca depende del
  * panel para funcionar. Roundcube lo dice (`webmail: "roundcube"`): si el
- * buzón es de un cliente con el correo web nuevo, ha entrado en el diseño
- * anterior y lo que cree o cambie allí se copiará al nuevo
+ * buzón es de un cliente con Bulwark, ha entrado en Roundcube dentro
+ * de Bulwark y lo que cree o cambie allí se copiará a Bulwark
  * (traspasoroundcube.ts). Anotarlo nunca cambia la respuesta.
  *
  * La bienvenida («Hemos cambiado tu bandeja de correo») la pinta un script de
  * la pasarela de Bulwark, una vez por buzón y solo a los que ya existían
- * cuando su cliente pasó de Roundcube al correo web nuevo. La firma el
+ * cuando su cliente pasó de Roundcube a Bulwark. La firma el
  * servicio (su nombre y su logotipo, en marcaservicio.ts), no el cliente.
- * La misma respuesta lleva siempre, a los buzones del cliente que usa el
- * correo web nuevo, el enlace a su «Mi buzón»: el script lo pone en
+ * La misma respuesta lleva siempre, a los buzones del cliente que usa
+ * Bulwark, el enlace a su «Mi buzón»: el script lo pone en
  * Configuración («Cambiar contraseña»), porque Bulwark no cambia contraseñas.
  */
 
@@ -89,7 +89,7 @@ function buzonDelWebmail(host: string, usuario: string): { mailboxId: string; cl
 }
 
 /**
- * ¿Le toca la bienvenida? Su cliente usa ya el correo web nuevo, pasó a él
+ * ¿Le toca la bienvenida? Su cliente usa ya Bulwark, pasó a él
  * desde Roundcube (bulwark_desde) cuando el buzón ya existía, y el titular
  * aún no la ha cerrado.
  */
@@ -219,7 +219,7 @@ export function registerWebmailAccesoRoutes(app: FastifyInstance): void {
   });
 
   /*
-   * Bienvenida del correo web nuevo. La pasarela de Bulwark solo pregunta por
+   * Bienvenida de Bulwark. La pasarela de Bulwark solo pregunta por
    * el usuario que Bulwark acaba de comprobar contra el motor (su cookie
    * firmada), así que esto no sirve para averiguar qué direcciones existen.
    */

@@ -13,9 +13,9 @@
  *   → 200 {"permitido": true|false}
  *
  * `webmail` dice al panel que pregunta Roundcube (la pasarela de Bulwark usa
- * la misma ruta sin él). Si el buzón es de un cliente que ya usa el correo
- * web nuevo, el panel anota que vuelve a usar este diseño y copiará después
- * al nuevo lo que cree o cambie aquí (contactos, grupos, identidades y
+ * la misma ruta sin él). Si el buzón es de un cliente que ya usa
+ * Bulwark, el panel anota que vuelve a usar Roundcube y copiará después
+ * a Bulwark lo que cree o cambie aquí (contactos, grupos, identidades y
  * firmas). No cambia la respuesta.
  *
  * - login_after: recién aceptada la contraseña (o la llave de acceso), se
@@ -74,7 +74,7 @@ class mailway_acceso extends rcube_plugin
 
     public function init()
     {
-        // Diseño anterior detrás de la pasarela de Bulwark (mailway.php): solo
+        // Roundcube detrás de la pasarela de Bulwark (mailway.php): solo
         // se acepta la contraseña enviada por el formulario de acceso. Va
         // antes de la comprobación del panel porque no depende de él.
         if (rcube::get_instance()->config->get('mailway_diseno_anterior', false)) {
@@ -112,7 +112,7 @@ class mailway_acceso extends rcube_plugin
     }
 
     /**
-     * Diseño anterior: el intento de acceso tiene que llegar como el del
+     * Roundcube dentro de Bulwark: el intento de acceso tiene que llegar como el del
      * formulario, un POST a «?_task=login».
      *
      * La pasarela limita los intentos de acceso por IP, y solo puede

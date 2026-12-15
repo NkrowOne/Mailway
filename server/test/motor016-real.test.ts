@@ -521,7 +521,7 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
     assert.deepEqual(estado.trustedNetworks, REDES);
     assert.equal(estado.acme, null);
     assert.equal(estado.certificateFiles, false);
-    // Sin clientes con el correo web nuevo, el CORS cerrado no es una comprobación.
+    // Sin clientes con Bulwark, el CORS cerrado no es una comprobación.
     assert.deepEqual(estado.extra, {
       submission587: true,
       maxAppPasswords: true,
@@ -535,7 +535,7 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
     const [seguridad] = await leer<{ authBanPeriod?: number | null }>('Security', ['singleton'], ['authBanPeriod']);
     assert.equal(seguridad?.authBanPeriod, 3_600_000);
 
-    // CORS para el correo web nuevo: se abre cuando hace falta y se cierra después.
+    // CORS para Bulwark: se abre cuando hace falta y se cierra después.
     await motor.applyRecommended({ hostname: NOMBRE_SERVIDOR, trustedNetworks: REDES, maxAppPasswords: 100, permissiveCors: true });
     const [abierto] = await leer<{ usePermissiveCors?: boolean }>('Http', ['singleton'], ['usePermissiveCors']);
     assert.equal(abierto?.usePermissiveCors, true);

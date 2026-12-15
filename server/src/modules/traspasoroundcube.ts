@@ -37,7 +37,7 @@ import {
 import { motorCorreoWebDe } from './webmailmotor';
 
 /*
- * Traspaso de Roundcube al correo web nuevo (Bulwark).
+ * Traspaso de Roundcube a Bulwark.
  *
  * Cuando un cliente pasa a Bulwark, sus buzones pierden lo que solo vivía en
  * la base de Roundcube: la libreta de direcciones, los grupos, las
@@ -66,7 +66,7 @@ import { motorCorreoWebDe } from './webmailmotor';
  * MAX_INTENTOS, quedan como «fallido» con un aviso al cliente.
  *
  * Copia de lo cambiado después. El titular puede seguir usando Roundcube
- * (el diseño anterior, en /anterior/ de su webmail) o su cliente volver a él
+ * (Roundcube dentro de Bulwark, en /roundcube/ de su webmail) o su cliente volver a él
  * un tiempo. Lo que crea o cambia allí se copia también:
  * - La ruta de acceso del webmail anota en `anterior_at` cuándo entró en
  *   Roundcube un buzón de un cliente con Bulwark (`anotarDisenoAnterior`);
@@ -77,7 +77,7 @@ import { motorCorreoWebDe } from './webmailmotor';
  * - Lo nuevo se crea con su UID fijo; lo que ya está en el motor se
  *   sustituye solo si nadie lo ha cambiado allí desde la última escritura
  *   del traspaso (el estado JMAP guardado y sus «changes»); lo que el
- *   titular borró en el correo web nuevo no se vuelve a crear (los ids de
+ *   titular borró en Bulwark no se vuelve a crear (los ids de
  *   Roundcube solo crecen: `vistos`). Ver `seguimientoSchema`.
  * - Los borrados en Roundcube no se copian, y los grupos solo suman
  *   miembros: Roundcube no deja rastro de un miembro quitado.
@@ -107,7 +107,7 @@ const POR_ESCRITURA = 50;
 const BYTES_POR_ESCRITURA = 4 * 1024 * 1024;
 /** Hasta 10 usuarios por petición (el tope del exportador). */
 const MAX_USUARIOS = 10;
-/** Tras el último acceso al diseño anterior, días en que se sigue mirando qué cambia en Roundcube. */
+/** Tras el último acceso a Roundcube dentro de Bulwark, días en que se sigue mirando qué cambia en Roundcube. */
 const DIAS_DISENO_ANTERIOR = 30;
 /** Cada cuánto se mira, como mucho, lo cambiado en Roundcube de un buzón. */
 const CADA_INCREMENTAL_MS = 3_600_000;
@@ -152,7 +152,7 @@ class EsperaDelBuzon extends Error {
 }
 
 /**
- * Alguien (el titular desde el correo web nuevo o un cliente suyo) ha
+ * Alguien (el titular desde Bulwark o un cliente suyo) ha
  * cambiado los contactos del buzón entre la lectura y la escritura: no se
  * escribe nada encima; se vuelve a mirar más tarde.
  */
@@ -717,7 +717,7 @@ export class DestinoMemoria implements DestinoTraspaso {
   }
 
   /**
-   * Lo que haría el titular en el correo web nuevo (o un cliente suyo) con
+   * Lo que haría el titular en Bulwark (o un cliente suyo) con
    * esa cuenta (pruebas): cambia los estados como cualquier escritura.
    */
   comoTitular(direccion: string) {
@@ -1028,7 +1028,7 @@ interface Copiado {
  *   teléfonos, o un grupo con ese nombre).
  * - Lo que ya está en el motor con ese UID se sustituye por lo de Roundcube
  *   solo si nadie lo ha cambiado allí desde la última escritura del
- *   traspaso (`cambiadas`): el correo web nuevo manda.
+ *   traspaso (`cambiadas`): Bulwark manda.
  * - Lo ya visto que falta en el motor lo borró el titular: no se resucita.
  * - Los grupos suman miembros, nunca los quitan: Roundcube no deja rastro de
  *   un miembro quitado.
@@ -1199,7 +1199,7 @@ async function copiarContactos(
           }
           continue;
         }
-        // Ya copiado (o descartado) y borrado después en el correo web nuevo.
+        // Ya copiado (o descartado) y borrado después en Bulwark.
         if (contacto.id <= idVisto(seg, fila.fila, 'c')) continue;
         const tarjeta = tarjetaDeContacto(contacto, uid, libreta);
         if (!tarjeta) continue;
@@ -1279,7 +1279,7 @@ interface IdentidadesCopiadas {
 /**
  * Copia en el motor las identidades que trae `resumen`. Con `seg` (todas las
  * copias salvo la parte que queda de una hecha por una versión anterior):
- * - La que ya se copió y nadie ha cambiado en el correo web nuevo
+ * - La que ya se copió y nadie ha cambiado en Bulwark
  *   (`identidadesMotor`) se sustituye por lo de Roundcube; la que el titular
  *   cambió o borró allí, no (ni se vuelve a crear).
  * - La nueva se crea o completa la que crea el motor, como en la primera
@@ -1339,7 +1339,7 @@ async function copiarIdentidades(
       if (cambios) sustituir.push({ id: copiada, cambios, nueva: n });
       continue;
     }
-    // Ya vista y no copiada (o borrada después en el correo web nuevo): no se crea.
+    // Ya vista y no copiada (o borrada después en Bulwark): no se crea.
     if (seg && n.origenes.every((o) => numeroDeOrigen(o).id <= idVisto(seg, numeroDeOrigen(o).fila, 'i'))) continue;
     nuevas.push(n);
   }
@@ -1521,7 +1521,7 @@ async function traspasarBuzon(fila: FilaTraspaso): Promise<Resultado> {
 
 /**
  * Copia de lo cambiado después: lo que el titular ha creado o cambiado en
- * Roundcube desde la última copia (el diseño anterior, o el tiempo en que su
+ * Roundcube desde la última copia (Roundcube dentro de Bulwark, o el tiempo en que su
  * cliente volvió a Roundcube). `detalle` se va llenando con lo copiado, para
  * la actividad aunque algo falle a medias. Devuelve si el buzón ya no existe
  * y cuánto se ha creado (para los totales).
@@ -1757,7 +1757,7 @@ async function procesarCambios(fila: FilaTraspaso): Promise<'seguir' | 'parar'> 
     db
       .prepare('UPDATE roundcube_traspasos SET siguiente_intento = ?, ultimo_error = ?, updated_at = ? WHERE mailbox_id = ?')
       .run(Date.now() + ms, error === null ? null : error.slice(0, 500), now(), id);
-  // Con Roundcube como correo web no hay nada que llevar al nuevo (si vuelve, se mira lo de este tiempo).
+  // Con Roundcube como correo web no hay nada que llevar a Bulwark (si vuelve, se mira lo de este tiempo).
   if (motorCorreoWebDe(clientId) !== 'bulwark') {
     despues(CADA_INCREMENTAL_MS, null);
     return 'seguir';
@@ -1876,7 +1876,7 @@ function despertar(): void {
  * buzón: lo ya copiado no se repite (ni se resucita lo que el titular borró
  * después); los que fallaron o no tenían datos se vuelven a intentar. Si el
  * cliente vuelve de Roundcube, lo que sus titulares crearon o cambiaron allí
- * desde la copia se copia también (como tras usar el diseño anterior).
+ * desde la copia se copia también (como tras usar Roundcube dentro de Bulwark).
  */
 export function programarTraspasoRoundcube(clientId: string): void {
   try {
@@ -1895,7 +1895,7 @@ export function programarTraspasoRoundcube(clientId: string): void {
          WHERE client_id = ? AND estado IN ('fallido', 'sin_datos')`,
       ).run(t, clientId);
       // Volvió de Roundcube después de la última copia (bulwark_desde es
-      // cuándo pasó al correo web nuevo): a mirar lo cambiado en ese tiempo.
+      // cuándo pasó a Bulwark): a mirar lo cambiado en ese tiempo.
       // Sin adelantar la próxima vuelta: como pronto, una hora tras la copia.
       db.prepare(
         `UPDATE roundcube_traspasos SET anterior_at = ?
@@ -1928,8 +1928,8 @@ export function reanudarTraspasosRoundcube(): void {
 }
 
 /**
- * El titular ha accedido al diseño anterior (Roundcube) de un buzón cuyo
- * cliente usa el correo web nuevo: desde ahora y durante 30 días, lo que
+ * El titular ha accedido a Roundcube (dentro de Bulwark) de un buzón cuyo
+ * cliente usa Bulwark: desde ahora y durante 30 días, lo que
  * cree o cambie allí se copia también, como mucho una vez por hora. Lo llama
  * la ruta de acceso del webmail, así que solo anota (sin motor ni
  * exportador) y nunca lanza: el acceso no depende de esto.

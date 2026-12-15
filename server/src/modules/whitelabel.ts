@@ -137,7 +137,7 @@ export function kindAvailable(kind: DomainKind): boolean {
 
 /**
  * Servicio y destino de Traefik para un nombre concreto. Los webmail de un
- * cliente con el correo web nuevo van a Bulwark (su pasarela) mientras se
+ * cliente con Bulwark van a Bulwark (su pasarela) mientras se
  * pueda servir (`conBulwark`: Bulwark disponible y Stalwart 0.16); si no,
  * a Roundcube, como los de los demás clientes: nunca se quedan sin destino.
  * La dirección general del webmail no pasa por aquí y sigue en Roundcube.
@@ -154,7 +154,7 @@ export function backendFor(
 }
 
 /**
- * Un webmail de un cliente con el correo web nuevo ha entrado en servicio o
+ * Un webmail de un cliente con Bulwark ha entrado en servicio o
  * ha salido: su marca en Bulwark tiene que seguirlo (sin esperar al vigilante).
  */
 function avisarCorreoWeb(clientId: string): void {
@@ -937,7 +937,7 @@ export function eliminarDominioPropio(id: string, opts: { descartar?: boolean } 
   fallosSeguidos.delete(id);
   // El vigilante ya no volverá a mirarlo: su alerta quedaría abierta para siempre.
   resolveAlert(`whitelabel:${id}`);
-  // El correo web nuevo (Bulwark) deja de servir ese nombre.
+  // Bulwark deja de servir ese nombre.
   if (actual.kind === 'webmail' && actual.status === 'active') avisarCorreoWeb(actual.client_id);
 }
 
@@ -965,7 +965,7 @@ export async function refreshClientDomain(id: string): Promise<ClientDomain> {
         now(),
         id,
       ) as DomainRow;
-    // Si estaba en servicio, el correo web nuevo deja de usarlo.
+    // Si estaba en servicio, Bulwark deja de usarlo.
     if (domain.status === 'active') avisarCorreoWeb(domain.clientId);
     return toDomain(row);
   }
@@ -1372,7 +1372,7 @@ export function registerWhitelabelRoutes(app: FastifyInstance): void {
       tokenFromEnv: Boolean(config.traefikTokenOverride),
       certResolver,
       webmailBackend: config.traefik.webmailBackend,
-      // Destino de los webmail de los clientes con el correo web nuevo (null si no está disponible).
+      // Destino de los webmail de los clientes con Bulwark (null si no está disponible).
       bulwarkBackend: estadoBulwark().disponible ? config.bulwark.backendUrl : null,
       panelBackend: config.traefik.panelBackend,
       panelDomainsAvailable: kindAvailable('panel'),

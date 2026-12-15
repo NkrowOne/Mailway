@@ -18,7 +18,7 @@ import { AJUSTES_CORREO_WEB_POR_DEFECTO, guardarAjustesCorreoWeb } from '../src/
 import { adminContext, createClient, createDomain, type TestContext } from './helpers';
 
 /*
- * El correo web nuevo de extremo a extremo contra contenedores DE VERDAD:
+ * Bulwark de extremo a extremo contra contenedores DE VERDAD:
  * Stalwart 0.16.25 y Bulwark 1.17.2 (la imagen fijada en
  * deploy/bulwark/README.md, con su configuración de referencia). Comprueba
  * que elegir Bulwark para el primer cliente abre el CORS del motor (y fija la
@@ -196,7 +196,7 @@ async function peticionesABulwark(fn: () => Promise<unknown>): Promise<{ metodo:
 
 /* --------------------------------- Prueba ---------------------------------- */
 
-describe('correo web nuevo contra Stalwart 0.16 y Bulwark reales', { skip: omitir }, () => {
+describe('Bulwark contra Stalwart 0.16 real', { skip: omitir }, () => {
   let ctx: TestContext;
   let clientId = '';
   let hosts: string[] = [];
@@ -225,8 +225,8 @@ describe('correo web nuevo contra Stalwart 0.16 y Bulwark reales', { skip: omiti
     config.bulwark.url = await arrancarIntermediario();
     config.bulwark.adminPassword = CLAVE_BULWARK;
     config.bulwark.backendUrl = 'http://mailway-bulwark-gw:8080';
-    // El cliente nace con Roundcube: aquí se prueba pasarlo al nuevo con el
-    // motor recién puesto en marcha (los clientes nuevos con el nuevo, lo
+    // El cliente nace con Roundcube: aquí se prueba pasarlo a Bulwark con el
+    // motor recién puesto en marcha (los clientes nuevos con Bulwark, lo
     // predeterminado, los prueba correoweb-general.test.ts).
     guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
     const cliente = await createClient(ctx, { name: `Cliente Real ${sufijo}` });
@@ -249,7 +249,7 @@ describe('correo web nuevo contra Stalwart 0.16 y Bulwark reales', { skip: omiti
     intermediario?.close();
   });
 
-  test('elegir el correo web nuevo abre el CORS del motor y fija la caducidad del bloqueo', async () => {
+  test('elegir Bulwark abre el CORS del motor y fija la caducidad del bloqueo', async () => {
     const antes = await ajustesDelMotor();
     assert.equal(antes.cors, false, 'el motor recién puesto en marcha no tiene CORS');
     const res = await ctx.app.inject({
@@ -369,7 +369,7 @@ describe('correo web nuevo contra Stalwart 0.16 y Bulwark reales', { skip: omiti
     assert.deepEqual(
       listAlerts({}).filter((a) => a.type.startsWith('bulwark_')),
       [],
-      'sin avisos del correo web nuevo',
+      'sin avisos de Bulwark',
     );
     const panel = await ctx.app.inject({ method: 'GET', url: '/api/dashboard/admin', headers: { cookie: ctx.adminCookie } });
     const resumen = panel.json().bulwark as { salud: { ok: boolean }; enServicio: boolean; clientes: number; sincronizacion: { pendiente: boolean } };

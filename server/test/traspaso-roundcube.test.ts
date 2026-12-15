@@ -221,7 +221,7 @@ describe('identidades', () => {
 
 /* -------------------------------- Trabajador --------------------------------- */
 
-describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, () => {
+describe('traspaso de Roundcube a Bulwark', { concurrency: false }, () => {
   let ctx: TestContext;
   let exportador: ExportadorFalso;
   const urlAnterior = config.roundcubeTraspasoUrl;
@@ -516,7 +516,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     assert.equal(alerta.client_id, ana.clientId);
     assert.match(alerta.message, new RegExp(ana.email));
 
-    // Elegir otra vez el correo web nuevo lo vuelve a intentar y cierra el aviso.
+    // Elegir otra vez Bulwark lo vuelve a intentar y cierra el aviso.
     destinoMemoriaTraspaso.fallo = null;
     await traspasar(ana.clientId);
     assert.equal(filaTraspaso(ana.mailboxId)!.estado, 'hecho');
@@ -639,7 +639,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     ).map((f) => JSON.parse(f.detail));
   }
 
-  /** Copia hecha, el titular accede al diseño anterior y Roundcube queda como lo deja la prueba. */
+  /** Copia hecha, el titular accede a Roundcube dentro de Bulwark y queda como lo deja la prueba. */
   async function copiadoYEnElAnterior(local = 'ana') {
     const ana = await clienteConBuzon(local);
     const datos: FilaFalsa = datosDeAna(ana.email);
@@ -653,7 +653,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     return { ...ana, datos, cuenta: destinoMemoriaTraspaso.de(ana.email)!, uid: (id: number) => uidTraspaso(ana.mailboxId, 10, 'contacto', id) };
   }
 
-  test('acceder a Roundcube con el correo web nuevo anota el buzón; nada más lo anota', async () => {
+  test('acceder a Roundcube con Bulwark anota el buzón; nada más lo anota', async () => {
     const ana = await clienteConBuzon();
     aBulwark(ana.clientId);
     // La pasarela de Bulwark (sin `webmail`) y un valor desconocido: no.
@@ -668,7 +668,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     ).run(otro.clientId, `webmail.${otro.dominio}`, Date.now(), Date.now());
     assert.equal((await acceder(ana.email, { webmail: 'roundcube' }, `webmail.${otro.dominio}`)).json().permitido, false);
     assert.equal(filaTraspaso(ana.mailboxId), undefined);
-    // Un cliente con Roundcube: su webmail es Roundcube, no hay nada que llevar al nuevo.
+    // Un cliente con Roundcube: su webmail es Roundcube, no hay nada que llevar a Bulwark.
     assert.equal((await acceder(otro.email, { webmail: 'roundcube' }, `webmail.${otro.dominio}`)).json().permitido, true);
     assert.equal(filaTraspaso(otro.mailboxId), undefined);
 
@@ -716,7 +716,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     assert.ok(fila.siguiente_intento > Date.now());
   });
 
-  test('copia lo creado y lo cambiado en Roundcube después, sin pisar el correo web nuevo ni resucitar lo borrado', async () => {
+  test('copia lo creado y lo cambiado en Roundcube después, sin pisar Bulwark ni resucitar lo borrado', async () => {
     const ana = await copiadoYEnElAnterior();
     const desde = (db.prepare('SELECT roundcube_desde FROM roundcube_traspasos WHERE mailbox_id = ?').get(ana.mailboxId) as {
       roundcube_desde: number;
@@ -728,11 +728,11 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     await esperarTraspasosRoundcube();
     assert.equal(exportador.peticiones.length, 0);
 
-    // En el correo web nuevo, el titular borra a Luisa y cambia el duplicado.
+    // En Bulwark, el titular borra a Luisa y cambia el duplicado.
     const titular = destinoMemoriaTraspaso.comoTitular(ana.email);
     titular.borrarTarjeta(ana.uid(2));
     titular.cambiarTarjeta(ana.uid(3), { name: { full: 'Luisa (copia)' } });
-    // En Roundcube: uno nuevo, Pepe cambia de teléfono, Luisa y el duplicado también cambian, y el grupo suma al nuevo.
+    // En Roundcube: uno nuevo, Pepe cambia de teléfono, Luisa y el duplicado también cambian, y el grupo suma a Bulwark.
     const ahora = segundos();
     const [pepe, luisa, duplicado] = ana.datos.contactos;
     Object.assign(pepe!, { telefonos: [{ tipo: 'mobile', valor: '611 111 111' }], cambio: ahora });
@@ -754,8 +754,8 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     assert.ok(tarjeta(ana.uid(4)), 'el nuevo, con su UID fijo');
     assert.match(JSON.stringify(tarjeta(ana.uid(1))!.phones), /611 111 111/);
     assert.ok(tarjeta(ana.uid(1))!.media, 'la foto sigue');
-    assert.equal(tarjeta(ana.uid(2)), undefined, 'borrado en el correo web nuevo: no vuelve');
-    assert.equal(tarjeta(ana.uid(3))!.name.full, 'Luisa (copia)', 'cambiado en el correo web nuevo: manda el nuevo');
+    assert.equal(tarjeta(ana.uid(2)), undefined, 'borrado en Bulwark: no vuelve');
+    assert.equal(tarjeta(ana.uid(3))!.name.full, 'Luisa (copia)', 'cambiado en Bulwark: manda el nuevo');
     const grupo = ana.cuenta.tarjetas.find((t) => t.kind === 'group')!;
     assert.ok(grupo.members[ana.uid(4)] && grupo.members[ana.uid(1)]);
     assert.equal(ana.cuenta.tarjetas.length, 4);
@@ -781,7 +781,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     assert.equal(actividadDe(ana.clientId).length, 2);
   });
 
-  test('lo borrado en el correo web nuevo y sin cambios en Roundcube no se vuelve a crear, ni mirándolo todo', async () => {
+  test('lo borrado en Bulwark y sin cambios en Roundcube no se vuelve a crear, ni mirándolo todo', async () => {
     const ana = await copiadoYEnElAnterior();
     destinoMemoriaTraspaso.comoTitular(ana.email).borrarTarjeta(ana.uid(1));
     await mirarCambios(ana.mailboxId);
@@ -808,7 +808,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     assert.equal(ana.cuenta.identidades[0]!.name, 'Ana García');
     assert.equal(actividadDe(ana.clientId).at(-1)!.identidadesActualizadas, 1);
 
-    // El titular la cambia en el correo web nuevo: desde entonces manda ese cambio.
+    // El titular la cambia en Bulwark: desde entonces manda ese cambio.
     destinoMemoriaTraspaso.comoTitular(ana.email).cambiarIdentidad(ana.cuenta.identidades[0]!.id, { name: 'Ana (móvil)' });
     Object.assign(identidad, { firma: '<p>Otra firma</p>', cambio: segundos() });
     await mirarCambios(ana.mailboxId);
@@ -909,7 +909,7 @@ describe('traspaso de Roundcube al correo web nuevo', { concurrency: false }, ()
     // Vuelve a Roundcube y, mientras, el titular crea un contacto allí.
     db.prepare(`UPDATE clients SET webmail_motor = 'roundcube' WHERE id = ?`).run(ana.clientId);
     datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio: segundos() });
-    // Y vuelve al correo web nuevo (como pasarABulwark: bulwark_desde es ahora).
+    // Y vuelve a Bulwark (como pasarABulwark: bulwark_desde es ahora).
     db.prepare(`UPDATE clients SET webmail_motor = 'bulwark', bulwark_desde = ? WHERE id = ?`).run(Date.now() + 1, ana.clientId);
     exportador.peticiones = [];
     programarTraspasoRoundcube(ana.clientId);

@@ -38,7 +38,7 @@ import {
 } from './helpers';
 
 /*
- * Correo web por cliente (Roundcube o el nuevo, Bulwark): la elección, la
+ * Correo web por cliente (Roundcube o Bulwark): la elección, la
  * marca con sus imágenes, la sincronización con la API de administración
  * (contra el Bulwark falso de bulwark-falso.ts), el CORS del motor, el
  * vigilante y lo que ven «Mi buzón» y el panel de control.
@@ -71,7 +71,7 @@ before(async () => {
   setInstanceSettings({ mailHostname: HOST, panelUrl: PANEL });
   // Aquí se prueba la elección de cada cliente: nacen con Roundcube para que
   // darlos de alta no hable con el motor simulado ni abra su CORS. Los
-  // clientes que nacen con el nuevo (lo predeterminado) los prueba
+  // clientes que nacen con Bulwark (lo predeterminado) los prueba
   // correoweb-general.test.ts.
   guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
 });
@@ -484,7 +484,7 @@ describe('elegir el correo web', () => {
     }
   });
 
-  test('al pasar al nuevo, el remitente toma el nombre visible y se programa el traspaso de Roundcube', async () => {
+  test('al pasar a Bulwark, el remitente toma el nombre visible y se programa el traspaso de Roundcube', async () => {
     configurarBulwark('http://mailway-bulwark:3000');
     const motor = simular016({ corsInicial: true });
     motorDemo().identidadesJmap = true;
@@ -522,7 +522,7 @@ describe('elegir el correo web', () => {
     }
   });
 
-  test('durante el mantenimiento del motor no se elige el nuevo (503)', async () => {
+  test('durante el mantenimiento del motor no se elige Bulwark (503)', async () => {
     configurarBulwark('http://mailway-bulwark:3000');
     const { clientId } = await createClient(ctx);
     activarMantenimiento(5);
@@ -722,7 +722,7 @@ describe('sincronización con Bulwark', () => {
 
 /* -------------------------------- Vigilante ------------------------------- */
 
-describe('vigilante del correo web nuevo', () => {
+describe('vigilante de Bulwark', () => {
   test('salud: aviso bulwark:salud al segundo fallo seguido y se cierra al responder', async () => {
     const falso = await bulwarkFalso();
     configurarBulwark(falso.url);
@@ -774,7 +774,7 @@ describe('vigilante del correo web nuevo', () => {
 
 /* ------------------------ «Mi buzón» y panel de control ------------------------ */
 
-test('«Mi buzón»: tras cambiar la contraseña, aviso de cerrar el correo web solo si es el nuevo', async () => {
+test('«Mi buzón»: tras cambiar la contraseña, aviso de cerrar el correo web solo si es Bulwark', async () => {
   configurarBulwark('http://mailway-bulwark:3000');
   anotarApiDelMotor('jmap016');
   const { clientId, domainId } = await clienteConWebmails(['active']);
@@ -807,7 +807,7 @@ test('«Mi buzón»: tras cambiar la contraseña, aviso de cerrar el correo web 
   assert.equal((await como(cookie, 'GET', '/api/portal/me')).json().newWebmail, false);
 });
 
-test('panel de control: el estado del correo web nuevo solo si está configurado', async () => {
+test('panel de control: el estado de Bulwark solo si está configurado', async () => {
   quitarBulwark();
   assert.equal((await comoAdmin('GET', '/api/dashboard/admin')).json().bulwark, null);
   const falso = await bulwarkFalso();
