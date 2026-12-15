@@ -479,10 +479,15 @@ contraseña buena y mala y la lectura de la bandeja por JMAP con CORS; la IP
 real en todos los casos de la tabla; el bloqueo del motor (IP de control
 bloqueada, Bulwark no, cómo cuenta por buzón); el límite de
 `/api/auth/stalwart-context`; la
-cabecera `Forwarded`; límites y registros sin secretos. Con Playwright añade
-un Chromium real (acceso, bandeja, «Mi buzón», sin pestaña Seguridad, sin
-violaciones de la CSP ni peticiones a terceros) y, con
-`MWB_PESTANA_SEGUNDOS`, la medida de la pestaña abierta.
+cabecera `Forwarded`; límites y registros sin secretos. Un doble del panel
+(`node` en la imagen de Bulwark) responde a `mailway.js`: cada webmail solo
+para su cliente (la contraseña buena de otro cliente se rechaza; sin el
+panel, se accede igual) y la bienvenida (cookie firmada, una sola vez). Con
+Playwright añade un Chromium real (acceso, bandeja, la bienvenida paso a
+paso en claro, oscuro y móvil sin tapar lo que señala, el aviso del acceso
+denegado, «Mi buzón», sin pestaña Seguridad, sin violaciones de la CSP ni
+peticiones a terceros) y, con `MWB_PESTANA_SEGUNDOS`, la medida de la
+pestaña abierta.
 
 Necesita docker, curl, jq, openssl y node con las dependencias del
 repositorio. Solo crea contenedores, redes y volúmenes `mwb-*` con la etiqueta
