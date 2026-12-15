@@ -9,7 +9,6 @@ import {
   MAX_IMAGEN_BYTES,
   MOTORES_CORREO_WEB,
   NOMBRE_MOTOR,
-  PAPEL_MOTOR,
   RUTA_AJUSTES_CORREO_WEB,
   SE_GANA,
   SE_PIERDE,
@@ -35,14 +34,13 @@ import { useToast } from '../ui/toast';
 import { BandaAviso, Botonera } from './gestion/comun';
 
 /*
-  Correo web de un cliente: el correo web nuevo (Bulwark, el principal) o
-  Roundcube (la alternativa), y la marca del nuevo. Va en «Marca blanca»,
+  Correo web de un cliente: Bulwark o Roundcube, y la marca de Bulwark. Va en «Marca blanca»,
   porque solo cambia los webmail propios del cliente: la dirección general
-  del webmail sigue siendo Roundcube. Los clientes nuevos empiezan con el
-  nuevo; los que ya existían siguen con Roundcube hasta que la
+  del webmail sigue siendo Roundcube. Los clientes nuevos empiezan con el que
+  fijan los Ajustes; los que ya existían siguen con Roundcube hasta que la
   administración los pasa.
   - La administración elige (con lo que se gana y se pierde) y edita la marca.
-  - Un usuario del cliente solo ve la marca, y solo si usa el correo web nuevo.
+  - Un usuario del cliente solo ve la marca, y solo si usa Bulwark.
 */
 
 function claveConsulta(clientId: string) {
@@ -119,7 +117,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
       toast(
         'ok',
         data.motor === 'bulwark'
-          ? 'El cliente usa ahora el correo web nuevo. Sus webmail cambian en unos segundos.'
+          ? 'El cliente usa ahora Bulwark. Sus webmail cambian en unos segundos.'
           : 'El cliente usa ahora Roundcube. Sus webmail cambian en unos segundos.',
       );
     },
@@ -131,27 +129,26 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
     setConfirmar(motor);
   }
 
-  // El principal primero; volver a Roundcube siempre se puede.
+  // Cambiar de uno a otro siempre se puede mientras Bulwark esté disponible.
   const opciones = MOTORES_CORREO_WEB.map((motor) => ({
     motor,
     bloqueo: motor === 'bulwark' && estado.motor !== 'bulwark' ? sinBulwark : null,
   }));
-  const titulo = (motor: MotorCorreoWeb) => (motor === 'bulwark' ? 'Usar el correo web nuevo' : 'Usar Roundcube');
+  const titulo = (motor: MotorCorreoWeb) => (motor === 'bulwark' ? 'Usar Bulwark' : 'Usar Roundcube');
 
   return (
     <Hoja title="Correo web" meta="Webmail propios del cliente" className="mb-4" flush>
       {estado.motor === 'roundcube' && !sinBulwark && (
-        // Los clientes que ya existían no cambian solos: que se vea que este sigue en la alternativa.
+        // Los clientes que ya existían no cambian solos: que se vea cuál usa.
         <p className="max-w-[75ch] px-4 pt-4 text-base font-medium text-tinta">
-          Este cliente sigue con Roundcube. El correo web nuevo es el principal y los clientes nuevos ya empiezan
-          con él.
+          Este cliente usa Roundcube. Se puede cambiar a Bulwark.
         </p>
       )}
       {estado.motor === 'bulwark' && estado.enServicio !== 'bulwark' && (
         <div className="px-4 pt-4">
           <BandaAviso>
-            El cliente tiene elegido el correo web nuevo, pero sus webmail se sirven ahora con Roundcube.{' '}
-            {motivoSinServicio(estado)} Volverán al nuevo en cuanto esté disponible.
+            El cliente tiene elegido Bulwark, pero sus webmail se sirven ahora con Roundcube.{' '}
+            {motivoSinServicio(estado)} Volverán a Bulwark en cuanto esté disponible.
           </BandaAviso>
         </div>
       )}
@@ -166,7 +163,6 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
               <div className="min-w-0 max-w-[68ch] flex-1 basis-64">
                 <p className="text-base font-medium text-tinta">
                   {NOMBRE_MOTOR[opcion.motor]}
-                  <span className="font-normal text-tinta-3"> · {PAPEL_MOTOR[opcion.motor]}</span>
                 </p>
                 <p className="text-sm text-tinta-2">{DESCRIPCION_MOTOR[opcion.motor]}</p>
                 {!elegida && opcion.bloqueo && <p className="mt-1 text-sm text-tinta-3">{opcion.bloqueo}</p>}
@@ -192,7 +188,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
       <div className="flex flex-col gap-3 px-4 py-3.5">
         <details className="group max-w-[75ch]">
           <summary className="cursor-pointer text-sm font-medium text-petroleo hover:text-tinta">
-            Qué cambia con el correo web nuevo
+            Qué cambia con Bulwark
           </summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <ListaCambios titulo="Se gana" elementos={SE_GANA} />
@@ -205,10 +201,10 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
             : `Se aplica a ${enServicio.map((w) => w.hostname).join(', ')}. La dirección general del webmail sigue siendo Roundcube.`}
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-3">
-          El correo web de los clientes nuevos y las funciones del correo web nuevo (comunes a todos los clientes)
+          El correo web de los clientes nuevos y las funciones de Bulwark (comunes a todos los clientes)
           se eligen en{' '}
           <Link to={RUTA_AJUSTES_CORREO_WEB} className="text-petroleo underline underline-offset-2 hover:text-tinta">
-            «Ajustes» → «Correo web nuevo»
+            «Ajustes» → «Bulwark»
           </Link>
           .
         </p>
@@ -237,7 +233,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
           {confirmar === 'bulwark' ? (
             <>
               <p>
-                Los webmail propios del cliente abrirán el correo web nuevo en unos segundos y quien lo tenga abierto
+                Los webmail propios del cliente abrirán Bulwark en unos segundos y quien lo tenga abierto
                 tendrá que volver a acceder. El correo, el calendario y los contactos siguen en el servidor.
               </p>
               <p>
@@ -249,7 +245,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
           ) : (
             <p>
               Los webmail propios del cliente abrirán Roundcube en unos segundos. Las libretas, identidades y firmas
-              creadas en el correo web nuevo no pasan a Roundcube; el correo, el calendario y los contactos siguen en
+              creadas en Bulwark no pasan a Roundcube; el correo, el calendario y los contactos siguen en
               el servidor.
             </p>
           )}
@@ -298,7 +294,7 @@ function HojaMarca({ clientId, estado, isAdmin }: { clientId: string; estado: Es
 
   return (
     <Hoja
-      title="Marca del correo web nuevo"
+      title="Marca de Bulwark"
       meta={
         isAdmin && sincronizacion
           ? sincronizacion.error
@@ -323,12 +319,12 @@ function HojaMarca({ clientId, estado, isAdmin }: { clientId: string; estado: Es
         )}
         {!isAdmin && (
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Tu correo web es el nuevo: su pantalla de acceso y su barra muestran esta marca en tus webmail propios.
+            Tu correo web es Bulwark: su pantalla de acceso y su barra muestran esta marca en tus webmail propios.
           </p>
         )}
         {!isAdmin && estado.enServicio !== 'bulwark' && (
           <BandaAviso>
-            Ahora tu correo web se sirve con Roundcube. La marca se mostrará cuando el correo web nuevo vuelva a estar
+            Ahora tu correo web se sirve con Roundcube. La marca se mostrará cuando Bulwark vuelva a estar
             disponible.
           </BandaAviso>
         )}

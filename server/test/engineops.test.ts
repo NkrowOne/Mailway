@@ -175,16 +175,18 @@ test('el límite de contraseñas de aplicación del motor cubre las del panel, l
   assert.ok(MAX_CONTRASENAS_APLICACION_MOTOR >= MAX_ACTIVE_APP_PASSWORDS + MAX_FORMULARIOS_POR_CLIENTE + 50);
 });
 
-test('el CORS del motor sigue al correo web nuevo: con Bulwark disponible, si los clientes nuevos nacen con él o alguno lo usa', () => {
+test('el CORS del motor sigue a Bulwark: con Bulwark disponible, si los clientes nuevos nacen con él o alguno lo usa', () => {
   const original = { ...config.bulwark };
   try {
     config.bulwark.url = 'http://mailway-bulwark:3000';
     config.bulwark.adminPassword = 'clave';
     config.bulwark.backendUrl = 'http://mailway-bulwark-gw:8080';
-    // Lo predeterminado: los clientes nuevos nacen con el nuevo.
-    assert.equal(recommendedInput(HOST).permissiveCors, true, 'el próximo cliente nace con él');
-    guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
+    // Lo predeterminado: Roundcube para los nuevos y sin clientes que lo usen, cerrado.
     assert.equal(recommendedInput(HOST).permissiveCors, false, 'con Roundcube para los nuevos y sin clientes que lo usen, cerrado');
+    guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'bulwark' });
+    assert.equal(recommendedInput(HOST).permissiveCors, true, 'con Bulwark para los nuevos, el próximo cliente nace con él');
+    guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'roundcube' });
+    assert.equal(recommendedInput(HOST).permissiveCors, false);
     db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id = ?`).run(clientId);
     assert.equal(recommendedInput(HOST).permissiveCors, true);
     // Quien lo aplica justo antes de guardar la elección lo fija a mano.
@@ -201,7 +203,7 @@ test('el CORS del motor sigue al correo web nuevo: con Bulwark disponible, si lo
 test('las comprobaciones nuevas del motor 0.16 tienen nombre legible', async () => {
   const { etiquetaComprobacion } = await import('../src/modules/engineops');
   assert.equal(etiquetaComprobacion('authBanExpiry'), 'Caducidad del bloqueo por fallos de acceso');
-  assert.equal(etiquetaComprobacion('permissiveCors'), 'CORS del motor para el correo web nuevo');
+  assert.equal(etiquetaComprobacion('permissiveCors'), 'CORS del motor para Bulwark');
 });
 
 test('emitir el certificado con Cloudflare configura el ACME del motor', async () => {

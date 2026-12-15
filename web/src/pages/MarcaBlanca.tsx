@@ -202,7 +202,7 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
         </Hoja>
       )}
 
-      {/* El correo web de sus webmail propios (Roundcube o el nuevo) y su marca. */}
+      {/* El correo web de sus webmail propios (Bulwark o Roundcube) y su marca. */}
       {clienteDelInterruptor && <HojasCorreoWeb clientId={clienteDelInterruptor} isAdmin={isAdmin} />}
       {clienteDelInterruptor && <HojaWebmailAutomatico clientId={clienteDelInterruptor} isAdmin={isAdmin} />}
 

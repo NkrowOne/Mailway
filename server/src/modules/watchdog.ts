@@ -697,9 +697,9 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
       await paso('certificado del motor', checkTlsDelMotor, log);
       await paso('nombre del motor', checkNombreDelMotor, log);
       await paso('copia de las contraseñas', checkCopiaDeContrasenas, log);
-      // El correo web nuevo (Bulwark), si está configurado: su salud y la
+      // Bulwark, si está configurado: su salud y la
       // marca y la política pendientes. Se para con el motor, como el webmail.
-      await paso('correo web nuevo', vigilarCorreoWebNuevo, log);
+      await paso('Bulwark', vigilarCorreoWebNuevo, log);
       // Lo que escribe en el motor también espera al final del mantenimiento.
       await paso('recepción en otro proveedor', checkRecepcionExterna, log);
       await paso('correo no deseado', checkAntispam, log);

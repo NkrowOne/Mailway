@@ -102,7 +102,7 @@ export interface Client {
   createdAt: number;
   /** Referencia en un sistema externo; «skyway:…» si lo gestiona Skyway. */
   externalRef: string | null;
-  /** Correo web de sus webmail propios: el nuevo (el principal) o Roundcube. Servidores anteriores no lo envían. */
+  /** Correo web de sus webmail propios: Bulwark o Roundcube. Servidores anteriores no lo envían. */
   webmailMotor?: 'roundcube' | 'bulwark';
   plan?: Plan;
   usage?: ClientUsage;
@@ -383,11 +383,11 @@ export interface AdminDashboard {
   engine: { ok: boolean; api?: 'rest015' | 'jmap016' | 'demo'; detail?: string };
   queue: { pending: number; oldestSeconds: number | null };
   instance: InstanceSettings;
-  /** El correo web nuevo (Bulwark), si está configurado; null o ausente si no. */
+  /** Bulwark, si está configurado; null o ausente si no. */
   bulwark?: ResumenCorreoWebNuevo | null;
 }
 
-/** Estado del correo web nuevo para el panel de control (GET /api/dashboard/admin). */
+/** Estado de Bulwark para el panel de control (GET /api/dashboard/admin). */
 export interface ResumenCorreoWebNuevo {
   disponible: boolean;
   motivo: string | null;

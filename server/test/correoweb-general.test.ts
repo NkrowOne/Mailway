@@ -15,7 +15,12 @@ import {
 } from '../src/modules/correoweb';
 import { activarMantenimiento, desactivarMantenimiento } from '../src/modules/mantenimiento';
 import { deleteSetting, setInstanceSettings } from '../src/modules/settings';
-import { corsPermisivoNecesario, motorCorreoWebDe } from '../src/modules/webmailmotor';
+import {
+  AJUSTES_CORREO_WEB_POR_DEFECTO,
+  corsPermisivoNecesario,
+  guardarAjustesCorreoWeb,
+  motorCorreoWebDe,
+} from '../src/modules/webmailmotor';
 import { bulwarkFalso, CONTRASENA } from './bulwark-falso';
 import { adminContext, createClient, createDomain, type TestContext } from './helpers';
 
@@ -48,6 +53,11 @@ afterEach(async () => {
   olvidarApiDelMotorParaPruebas();
   olvidarRevisionCorsParaPruebas();
 });
+
+/** Bulwark para los clientes nuevos (lo predeterminado es Roundcube), sin pasar por la ruta. */
+function nuevosConBulwark(): void {
+  guardarAjustesCorreoWeb({ ...AJUSTES_CORREO_WEB_POR_DEFECTO, paraNuevos: 'bulwark' });
+}
 
 async function conBulwark(): Promise<void> {
   const falso = await bulwarkFalso();
@@ -121,8 +131,8 @@ test('ajustes generales: valores por defecto y solo para la administración', as
   const res = await comoAdmin('GET', '/api/settings/correo-web');
   assert.equal(res.statusCode, 200, res.body);
   const body = res.json();
-  // El correo web nuevo es el principal: los clientes nuevos nacen con él.
-  assert.deepEqual(body.ajustes, { paraNuevos: 'bulwark', calendario: true, contactos: true, archivos: false, relePush: '' });
+  // Roundcube y Bulwark son dos opciones; los clientes nuevos nacen con Roundcube salvo que se elija Bulwark.
+  assert.deepEqual(body.ajustes, { paraNuevos: 'roundcube', calendario: true, contactos: true, archivos: false, relePush: '' });
   assert.equal(body.estado.disponible, false);
 
   const cliente = await createClient(ctx, { name: `General ${++seq}`, withUser: true });
@@ -158,11 +168,11 @@ test('las funciones de los usuarios van a la política de Bulwark', async () => 
   assert.equal(calcularEstadoDeseado().politica.pushRelayUrl, 'https://push.ejemplo.es');
 });
 
-test('Roundcube para los clientes nuevos se elige siempre; volver al nuevo, solo si se puede servir, y abre el CORS', async () => {
-  // Guardar las funciones no cambia el de los clientes nuevos (lo predeterminado), aunque no se pueda servir.
+test('Roundcube para los clientes nuevos se elige siempre; Bulwark, solo si se puede servir, y abre el CORS', async () => {
+  // Guardar las funciones no cambia el de los clientes nuevos (lo predeterminado).
   const funciones = await comoAdmin('PUT', '/api/settings/correo-web', { archivos: true });
   assert.equal(funciones.statusCode, 200, funciones.body);
-  assert.equal(funciones.json().ajustes.paraNuevos, 'bulwark');
+  assert.equal(funciones.json().ajustes.paraNuevos, 'roundcube');
 
   const aRoundcube = await comoAdmin('PUT', '/api/settings/correo-web', { paraNuevos: 'roundcube' });
   assert.equal(aRoundcube.statusCode, 200, aRoundcube.body);
@@ -224,6 +234,7 @@ test('clientes nuevos sin el nuevo en servicio: nacen con Roundcube, sin avisos'
 test('clientes nuevos con el nuevo en servicio: el alta abre antes el CORS y nacen con él; los demás no cambian', async () => {
   const antiguo = await createClient(ctx, { name: `Antiguo ${++seq}` });
   await conBulwark();
+  nuevosConBulwark();
   const motor = simular016();
   try {
     assert.equal(motor.estado.cors, false);
@@ -262,6 +273,7 @@ test('clientes nuevos con el nuevo en servicio: el alta abre antes el CORS y nac
 
 test('si el servidor de correo no está listo, el cliente nace con Roundcube: Actividad y Avisos; elegirlo después cierra el aviso', async () => {
   await conBulwark();
+  nuevosConBulwark();
   const motor = simular016();
   try {
     motor.estado.falla = true;
@@ -305,10 +317,11 @@ test('el vigilante abre el CORS del motor cuando el nuevo lo necesita, y solo en
   assert.equal(await conciliarCorsDelMotor({ forzar: true }), false);
   const existente = await createClient(ctx, { name: `Existente ${++seq}` });
   await conBulwark();
+  nuevosConBulwark();
   const motor = simular016();
   try {
-    // Bulwark recién activado por el instalador: los clientes nuevos nacerán
-    // con él y el CORS está cerrado. La primera vuelta lo abre.
+    // Bulwark elegido para los clientes nuevos y el CORS cerrado: la primera
+    // vuelta lo abre.
     assert.equal(await conciliarCorsDelMotor(), true);
     assert.equal(motor.estado.cors, true);
     assert.equal(auditoria('engine.recommended_applied').at(-1)!.permissiveCors, true);
@@ -351,6 +364,7 @@ test('pasar a todos los clientes de una vez, con una entrada en la Actividad de 
   const a = await createClient(ctx, { name: `Todos A ${++seq}` });
   const b = await createClient(ctx, { name: `Todos B ${++seq}` });
   await conBulwark();
+  nuevosConBulwark();
   const motor = simular016();
   try {
     const res = await comoAdmin('POST', '/api/settings/correo-web/todos', { motor: 'bulwark' });
@@ -369,10 +383,10 @@ test('pasar a todos los clientes de una vez, con una entrada en la Actividad de 
     assert.equal(motorCorreoWebDe(a.clientId), 'roundcube');
     assert.equal(vuelta.json().clientes.conBulwark, 0);
     await esperarTareasCorreoWeb();
-    assert.equal(motor.estado.cors, true, 'los clientes nuevos siguen naciendo con el nuevo: el CORS se queda');
+    assert.equal(motor.estado.cors, true, 'los clientes nuevos siguen naciendo con Bulwark: el CORS se queda');
     assert.equal((await comoAdmin('PUT', '/api/settings/correo-web', { paraNuevos: 'roundcube' })).statusCode, 200);
     await esperarTareasCorreoWeb();
-    assert.equal(motor.estado.cors, false, 'sin nadie en el nuevo, ni ahora ni para los nuevos, el CORS se cierra');
+    assert.equal(motor.estado.cors, false, 'sin nadie en Bulwark, ni ahora ni para los nuevos, el CORS se cierra');
   } finally {
     motor.restaurar();
   }

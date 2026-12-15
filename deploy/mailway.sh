@@ -13,8 +13,8 @@
 #   mailway comprobar           # diagnóstico de solo lectura (instalar.sh --comprobar)
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
 #   mailway migrar-motor        # Stalwart 0.15 → 0.16, con vuelta atrás (instalar.sh --migrar-motor)
-#   mailway bulwark on|off|status  # correo web nuevo, el principal (instalar.sh --activar-bulwark…)
-#   mailway bulwark anterior on|off  # diseño anterior en /anterior/ (instalar.sh --retirar-diseno-anterior…)
+#   mailway bulwark on|off|status  # Bulwark (instalar.sh --activar-bulwark…)
+#   mailway bulwark roundcube on|off  # Roundcube en /roundcube/ de los webmail con Bulwark (instalar.sh --retirar-roundcube…)
 #   mailway version
 #
 # «update» = «git pull» + «instalar.sh --actualizar»: el panel junto a Skyway
@@ -126,27 +126,25 @@ Uso: mailway <orden> [opciones]
                              correo recibido desde entonces queda en la 0.16).
   retirar-motor-anterior     Borra el volumen de la 0.15 que la migración
                              conserva como vuelta atrás (pide su nombre).
-  bulwark on                 Activa Bulwark, el correo web nuevo: el principal de
-                             los clientes, con Roundcube como alternativa. Con
-                             Stalwart 0.16 ya está activo salvo que se haya
-                             desactivado. Aplica la configuración como «update
+  bulwark on                 Activa Bulwark, uno de los dos correos web de los
+                             clientes (el otro es Roundcube). Con Stalwart 0.16
+                             ya está activo salvo que se haya desactivado. Aplica la configuración como «update
                              --reaplicar», sin git pull.
   bulwark off                Lo desactiva, también en las actualizaciones
                              siguientes: sus clientes vuelven a Roundcube. Sus
                              volúmenes y sus secretos se conservan.
   bulwark status             Si está activo, sus contenedores y lo que recibe el
                              panel. No cambia nada.
-  bulwark anterior off       Retira el diseño anterior (Roundcube en
-                             webmail.<dominio>/anterior/) de los clientes con
-                             Bulwark: quien lo usaba pasa al nuevo.
-  bulwark anterior on        Lo vuelve a ofrecer (es lo predeterminado).
+  bulwark roundcube off      Quita Roundcube de los webmail con Bulwark
+                             (webmail.<dominio>/roundcube/): quien lo usaba
+                             pasa a Bulwark.
+  bulwark roundcube on       Lo vuelve a ofrecer (es lo predeterminado).
   version                    Versión instalada y carpeta de Mailway.
   ayuda                      Muestra esta ayuda.
 
 Ni «update» ni «update --auto» cambian de motor: con Stalwart 0.15 (fin de
 su soporte de seguridad: 1 de diciembre de 2026) avisan de cómo migrar. Con
-Stalwart 0.16 activan Bulwark, el correo web principal, si nunca se ha
-elegido; tras «mailway bulwark off» lo dejan desactivado. Ninguna cambia el
+Stalwart 0.16 activan Bulwark si nunca se ha elegido; tras «mailway bulwark off» lo dejan desactivado. Ninguna cambia el
 correo web de los clientes que ya existen: se pasan en el panel.
 
 Los secretos que acepta el instalador (CLOUDFLARE_API_TOKEN, SKYWAY_TOKEN, etc.)
@@ -879,14 +877,14 @@ main() {
         1:on | 1:activar) exec bash "$RAIZ/deploy/instalar.sh" --activar-bulwark ;;
         1:off | 1:desactivar) exec bash "$RAIZ/deploy/instalar.sh" --desactivar-bulwark ;;
         1:status | 1:estado | 0:) exec bash "$RAIZ/deploy/instalar.sh" --estado-bulwark ;;
-        2:anterior)
+        2:roundcube)
           case "$2" in
-            on | ofrecer) exec bash "$RAIZ/deploy/instalar.sh" --ofrecer-diseno-anterior ;;
-            off | retirar) exec bash "$RAIZ/deploy/instalar.sh" --retirar-diseno-anterior ;;
-            *) fallo "Uso: mailway bulwark anterior on | off" ;;
+            on | ofrecer) exec bash "$RAIZ/deploy/instalar.sh" --ofrecer-roundcube ;;
+            off | retirar) exec bash "$RAIZ/deploy/instalar.sh" --retirar-roundcube ;;
+            *) fallo "Uso: mailway bulwark roundcube on | off" ;;
           esac
           ;;
-        *) fallo "Uso: mailway bulwark on | off | status | anterior on | anterior off" ;;
+        *) fallo "Uso: mailway bulwark on | off | status | roundcube on | roundcube off" ;;
       esac
       ;;
     instalar-comando)

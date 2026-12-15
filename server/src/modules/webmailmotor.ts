@@ -3,8 +3,8 @@ import { db } from '../core/db';
 import { ultimaApiDelMotor } from '../engine/apiconocida';
 
 /*
- * Correo web de cada cliente: Bulwark (el correo web nuevo, el principal) o
- * Roundcube (la alternativa, y el que se sirve mientras el nuevo no puede).
+ * Correo web de cada cliente: Bulwark o
+ * Roundcube (el que se sirve mientras Bulwark no puede).
  * Aquí solo lo que hay que saber deprisa y sin esperar a nadie: si Bulwark está instalado, qué ha elegido cada cliente y
  * a qué clientes se les sirve de verdad. Lo usan las rutas de Traefik
  * (whitelabel.ts), los ajustes recomendados del motor (engineops.ts) y la
@@ -51,8 +51,8 @@ export function estadoBulwark(): EstadoBulwark {
       configurado,
       disponible: false,
       motivo: configurado
-        ? `La instalación del correo web nuevo está incompleta: falta ${faltan.join(', ')} en el entorno del panel.`
-        : 'El correo web nuevo no está instalado en este servidor.',
+        ? `La instalación de Bulwark está incompleta: falta ${faltan.join(', ')} en el entorno del panel.`
+        : 'Bulwark no está instalado en este servidor.',
     };
   }
   if (!urlHttp(url)) {
@@ -79,12 +79,12 @@ export function bulwarkDisponible(): boolean {
 /* ------------------------- Ajustes generales ------------------------------ */
 
 /**
- * Ajustes del correo web nuevo para toda la instancia. La política de Bulwark
+ * Ajustes de Bulwark para toda la instancia. La política de Bulwark
  * es una sola para todos (no la hay por dominio), así que sus funciones se
  * deciden aquí; lo que va por cliente es la elección y la marca.
  */
 export interface AjustesCorreoWeb {
-  /** Correo web con el que nacen los clientes nuevos (el nuevo, salvo que se elija Roundcube). */
+  /** Correo web con el que nacen los clientes nuevos (Roundcube, salvo que se elija Bulwark). */
   paraNuevos: MotorCorreoWeb;
   /** Calendario y tareas (CalDAV/JMAP del motor). */
   calendario: boolean;
@@ -99,7 +99,7 @@ export interface AjustesCorreoWeb {
 const AJUSTE_GENERAL = 'correo_web_general';
 
 export const AJUSTES_CORREO_WEB_POR_DEFECTO: AjustesCorreoWeb = {
-  paraNuevos: 'bulwark',
+  paraNuevos: 'roundcube',
   calendario: true,
   contactos: true,
   archivos: false,
@@ -117,8 +117,8 @@ export function ajustesCorreoWeb(): AjustesCorreoWeb {
   }
   const d = AJUSTES_CORREO_WEB_POR_DEFECTO;
   return {
-    // El nuevo es el principal: solo un «roundcube» guardado lo cambia.
-    paraNuevos: guardados.paraNuevos === 'roundcube' ? 'roundcube' : d.paraNuevos,
+    // Roundcube es lo predeterminado: solo un «bulwark» guardado lo cambia.
+    paraNuevos: guardados.paraNuevos === 'bulwark' ? 'bulwark' : d.paraNuevos,
     calendario: typeof guardados.calendario === 'boolean' ? guardados.calendario : d.calendario,
     contactos: typeof guardados.contactos === 'boolean' ? guardados.contactos : d.contactos,
     archivos: typeof guardados.archivos === 'boolean' ? guardados.archivos : d.archivos,
@@ -134,7 +134,7 @@ export function guardarAjustesCorreoWeb(ajustes: AjustesCorreoWeb): void {
 }
 
 /**
- * ¿Toca intentar el nuevo para un cliente que se da de alta ahora? Lo elegido
+ * ¿Toca intentar Bulwark para un cliente que se da de alta ahora? Lo elegido
  * para los clientes nuevos y Bulwark disponible. La versión del motor y su
  * CORS los comprueba el alta antes de guardarlo (correoWebParaClienteNuevo,
  * en correoweb.ts): sin ellos, el cliente nace con Roundcube.
@@ -152,7 +152,7 @@ export function motorCorreoWebDe(clientId: string): MotorCorreoWeb {
 }
 
 /**
- * ¿Se sirve el correo web nuevo? Hace falta Bulwark disponible y Stalwart
+ * ¿Se sirve Bulwark? Hace falta Bulwark disponible y Stalwart
  * 0.16 (la última versión conocida del motor: no se espera a preguntarle).
  * Si deja de estar disponible o el motor vuelve a 0.15, los webmail de sus
  * clientes vuelven a Roundcube: nunca se quedan sin destino.
@@ -181,8 +181,7 @@ export function motorCorreoWebEnServicio(clientId: string): MotorCorreoWeb {
  */
 export function corsPermisivoNecesario(): boolean {
   if (!bulwarkDisponible()) return false;
-  // Con el nuevo para los clientes nuevos (lo predeterminado), el próximo
-  // nace con él: el CORS se queda abierto aunque hoy ningún cliente lo use.
+  // Con Bulwark para los clientes nuevos, el próximo nace con él: el CORS se queda abierto aunque hoy ningún cliente lo use.
   if (ajustesCorreoWeb().paraNuevos === 'bulwark') return true;
   return Boolean(db.prepare(`SELECT 1 FROM clients WHERE webmail_motor = 'bulwark' LIMIT 1`).get());
 }

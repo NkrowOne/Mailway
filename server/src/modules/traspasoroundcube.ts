@@ -1628,8 +1628,8 @@ function pausar(err: ErrorGeneral): void {
       severity: 'warning',
       type: TIPO_ALERTA,
       dedupeKey: ALERTA_EXPORTADOR,
-      title: 'No se pueden copiar los datos de Roundcube al correo web nuevo',
-      message: `Los contactos, las identidades y las firmas de los buzones que pasan al correo web nuevo se copian desde Roundcube, y ahora no se puede: ${err.message}`,
+      title: 'No se pueden copiar los datos de Roundcube a Bulwark',
+      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark se copian desde Roundcube, y ahora no se puede: ${err.message}`,
       remedy:
         'Los datos siguen en Roundcube y se copiarán solos cuando se pueda. Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail con el compose actual (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail): su exportador escucha en el puerto 8081 de la red interna.',
     });
@@ -1727,9 +1727,9 @@ async function procesarCopia(fila: FilaTraspaso): Promise<'seguir' | 'parar'> {
         clientId,
         dedupeKey: alertaCliente(clientId),
         title: 'No se han podido copiar algunos datos de Roundcube',
-        message: `Tras ${intentos} intentos no se han podido copiar al correo web nuevo los contactos, las identidades o las firmas de ${direccionDe(id) ?? 'un buzón'}. Último error: ${mensaje}`,
+        message: `Tras ${intentos} intentos no se han podido copiar a Bulwark los contactos, las identidades o las firmas de ${direccionDe(id) ?? 'un buzón'}. Último error: ${mensaje}`,
         remedy:
-          'Los datos siguen en Roundcube. Para volver a intentarlo con los buzones que fallaron, elige otra vez el correo web nuevo para este cliente: lo ya copiado no se duplica.',
+          'Los datos siguen en Roundcube. Para volver a intentarlo con los buzones que fallaron, elige otra vez Bulwark para este cliente: lo ya copiado no se duplica.',
       });
     } else {
       db.prepare(

@@ -32,7 +32,7 @@
 # sola IP en X-Forwarded-For, la real, y nunca la cabecera Forwarded (ver su
 # configuración en motor/pasarela/nginx.conf).
 #
-# Perfil `bulwark`: Bulwark, el correo web principal (se elige por cliente), y
+# Perfil `bulwark`: Bulwark, uno de los dos correos web (se elige por cliente), y
 # su pasarela. Solo con Stalwart 0.16 y solo si se activa (sudo mailway
 # bulwark on); ver deploy/bulwark/README.md.
 #
@@ -235,7 +235,7 @@ services:
       # de órdenes). Fuera de la raíz web y de /var/roundcube/config, cuyos
       # .php se cargarían como configuración.
       - ./roundcube/diagnostico:/opt/mailway:ro
-      # Traspaso al correo web nuevo: exportador de contactos, identidades y
+      # Traspaso a Bulwark: exportador de contactos, identidades y
       # firmas para el panel, en un sitio aparte de Apache en el puerto 8081.
       # No se publica ni tiene rutas de Traefik (las de arriba van al 80):
       # solo se llega por la red interna, como http://mailway-webmail:8081, y
@@ -411,7 +411,7 @@ services:
 
   # Pasarela de Bulwark (bulwark/nginx/nginx.conf): 404 en su administración
   # para el tráfico público, IP real, límite de comprobaciones de contraseña,
-  # HSTS, registro sin secretos y el diseño anterior (Roundcube en /anterior/).
+  # HSTS, registro sin secretos y Roundcube en /roundcube/.
   mailway-bulwark-gw:
     image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
     container_name: mailway-bulwark-gw
@@ -426,27 +426,26 @@ services:
     security_opt: ['no-new-privileges:true']
     environment:
       # Con ellas la pasarela pregunta al panel si cada buzón puede usar el
-      # webmail de ese cliente y si le toca la bienvenida del correo web nuevo
+      # webmail de ese cliente y si le toca la bienvenida de Bulwark
       # (bulwark/nginx/mailway.js). Sin ellas deja pasar y no hay bienvenida.
       MAILWAY_PANEL_INTERNAL_URL: ${MAILWAY_PANEL_INTERNAL_URL:-http://skyway-mailway-panel:4100}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
-      # Diseño anterior: Roundcube (mailway-webmail) en webmail.<dominio>/anterior/
-      # para los titulares de los clientes con Bulwark que quieran volver a él
-      # un tiempo. Con 0 se retira: /anterior/ lleva al correo web nuevo y
-      # Bulwark deja de ofrecerlo.
+      # Roundcube (mailway-webmail) también en webmail.<dominio>/roundcube/
+      # para los titulares de los clientes con Bulwark que lo prefieran. Con 0
+      # se quita: /roundcube/ lleva a Bulwark y Bulwark deja de ofrecerlo.
       MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:
       # La de Traefik, y por ella también llega a Roundcube (mailway-webmail:80)
-      # para el diseño anterior. Nunca la interna, la exenta del bloqueo.
+      # para servirlo en /roundcube/. Nunca la interna, la exenta del bloqueo.
       - skyway-edge
     labels:
       # Huella de bulwark/nginx/* (la pone el instalador): nginx no relee su
       # configuración solo; si cambia, Compose recrea la pasarela.
       - mailway.bulwark-gw-config=${MAILWAY_BULWARK_GW_HASH:-}
     # Sin depender de mailway-webmail: la pasarela arranca y sigue sana sin
-    # Roundcube (el diseño anterior responde 502 mientras tanto).
+    # Roundcube (/roundcube/ responde 502 mientras tanto).
     depends_on:
       - mailway-bulwark
     healthcheck:

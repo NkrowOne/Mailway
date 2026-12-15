@@ -152,7 +152,7 @@ export default function PanelAdmin() {
     },
   ];
 
-  // El correo web nuevo (Bulwark), solo si está configurado.
+  // Bulwark, solo si está configurado.
   const bulwark = dashboard.data.bulwark;
   if (bulwark) constantes.push(constanteCorreoWebNuevo(bulwark));
 
@@ -403,7 +403,7 @@ export default function PanelAdmin() {
 }
 
 /**
- * El correo web nuevo en «Tu servicio»: si responde, si se sirve (Stalwart
+ * Bulwark en «Tu servicio»: si responde, si se sirve (Stalwart
  * 0.16) y si la marca de los clientes está aplicada.
  */
 function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
@@ -415,7 +415,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
         : `Lo usan ${b.clientes} clientes.`;
   if (!b.disponible) {
     return {
-      concepto: 'Correo web nuevo',
+      concepto: 'Bulwark',
       valor: 'Incompleto',
       referencia: 'En marcha',
       veredicto: 'vigilar',
@@ -424,7 +424,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
   }
   if (!b.salud.ok) {
     return {
-      concepto: 'Correo web nuevo',
+      concepto: 'Bulwark',
       valor: 'Sin respuesta',
       referencia: 'En marcha',
       veredicto: 'fuera',
@@ -433,7 +433,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
   }
   if (b.sincronizacion.error) {
     return {
-      concepto: 'Correo web nuevo',
+      concepto: 'Bulwark',
       valor: 'En marcha',
       referencia: 'En marcha',
       veredicto: 'vigilar',
@@ -441,7 +441,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
     };
   }
   return {
-    concepto: 'Correo web nuevo',
+    concepto: 'Bulwark',
     valor: 'En marcha',
     referencia: 'En marcha',
     veredicto: b.enServicio || b.clientes === 0 ? 'normal' : 'vigilar',

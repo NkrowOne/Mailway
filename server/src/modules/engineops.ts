@@ -92,7 +92,7 @@ export const MAX_CONTRASENAS_APLICACION_MOTOR = 100;
 
 /**
  * Lo que Mailway pide al motor para funcionar bien detrás de Traefik. El
- * CORS depende de si algún cliente usa el correo web nuevo
+ * CORS depende de si algún cliente usa Bulwark
  * (corsPermisivoNecesario); `permissiveCors` lo fija a mano para quien lo
  * aplica justo antes de guardar esa elección (correoweb.ts).
  */
@@ -115,14 +115,14 @@ function descripcionAplicados(input: RecommendedInput, api: EngineApi | null): s
     'IP real de los visitantes por X-Forwarded-For',
     ...input.trustedNetworks.map((n) => `Red exenta del bloqueo automático: ${n}`),
   ];
-  // 0.15 no limita las contraseñas de aplicación ni tiene correo web nuevo:
+  // 0.15 no limita las contraseñas de aplicación ni tiene Bulwark:
   // no hay nada de eso que fijar.
   if (api === 'jmap016') {
     aplicados.push(`Máximo de contraseñas de aplicación por buzón: ${input.maxAppPasswords}`);
     aplicados.push(
       `Bloqueo automático por fallos de acceso con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
     );
-    if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita el correo web nuevo)');
+    if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita Bulwark)');
   }
   return aplicados;
 }
@@ -168,7 +168,7 @@ const ETIQUETAS_COMPROBACIONES: Record<string, string> = {
   defaultDomain: 'Dominio por defecto de la instancia',
   logToStdout: 'Registro del motor en la salida estándar',
   authBanExpiry: 'Caducidad del bloqueo por fallos de acceso',
-  permissiveCors: 'CORS del motor para el correo web nuevo',
+  permissiveCors: 'CORS del motor para Bulwark',
 };
 
 export function etiquetaComprobacion(clave: string): string {
