@@ -41,7 +41,8 @@ Qué cambia:
 - En el teléfono, el menú lateral (☰) lleva primero las carpetas, con los
   mensajes sin leer y la carpeta abierta marcada, como en las aplicaciones de
   correo del móvil (`menu.js`); Elastic las dejaba detrás del botón
-  «Carpetas».
+  «Carpetas». Al pie del menú, «Ofrecido por nubimio_», que en el teléfono
+  no se veía (está al pie de las carpetas).
 - En la pantalla de acceso, los avisos van dentro de la tarjeta, justo encima
   de «Acceder», como una banda del color del estado: el error se lee junto a
   los campos y no tapa nada. No se cierran solos (`acceso.js`): siguen hasta
@@ -122,7 +123,8 @@ Ficheros:
   Bulwark), en línea para que siga el color del texto.
 
 **Ofrecido por Nubimio.** Bajo el formulario de acceso, al pie de la columna
-de carpetas, en la presentación de la guía y en «Acerca de», un enlace
+de carpetas, al pie del menú lateral del teléfono, en la presentación de la
+guía y en «Acerca de», un enlace
 discreto «Ofrecido por nubimio_» a https://www.nubimio.com (otra pestaña,
 `rel="noopener noreferrer"`). Sale también con marca blanca: es quien da el
 servicio, no la marca del cliente.

@@ -413,6 +413,11 @@ class mailway_theme extends rcube_plugin
         } elseif ($plantilla === 'about') {
             $html = $this->nubimio_en_acerca($html);
         }
+        // Al pie del menú lateral, que en el teléfono es un cajón (mailway.css
+        // solo lo muestra ahí): en cualquier página con el menú.
+        if (!$acceso && empty($_REQUEST['_framed'])) {
+            $html = $this->nubimio_en_menu($html);
+        }
 
         $args['content'] = $html;
 
@@ -602,6 +607,20 @@ class mailway_theme extends rcube_plugin
         return $this->insertar_tras('/<div id="layout-sidebar"[^>]*>.*?<div class="footer small">/s', $html,
             ($bulwark !== '' ? "\n" . '<div id="mailway-bulwark">' . $bulwark . '</div>' : '')
             . "\n" . '<div id="mailway-ofrecido">' . $this->ofrecido_por() . '</div>');
+    }
+
+    /**
+     * Al pie del menú lateral (#layout-menu), detrás de la lista de tareas
+     * (#taskmenu). En el teléfono el menú es un cajón y las carpetas, con su
+     * pie, quedan detrás de otro botón: así «Ofrecido por» se ve al abrir el
+     * menú. En la tableta y el escritorio no se muestra (ya está al pie de
+     * las carpetas). #taskmenu solo lleva enlaces y spans: si un complemento
+     * le añadiera un bloque, no se encuentra su cierre y no se inserta nada.
+     */
+    private function nubimio_en_menu(string $html): string
+    {
+        return $this->insertar_tras('/<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?<\/div>/s', $html,
+            "\n" . '<div id="mailway-ofrecido-menu">' . $this->ofrecido_por() . '</div>');
     }
 
     /**

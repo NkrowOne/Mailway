@@ -505,6 +505,13 @@ comprobar(
         && !str_contains($correo, 'mailway-bulwark') && !preg_match(PROHIBIDOS, $correo),
     'la bandeja lleva «Ofrecido por» al pie de la columna de carpetas, sin «Usar Bulwark» ni aviso alguno'
 );
+// Y al pie del menú lateral, justo después de la lista de tareas: en el
+// teléfono es un cajón y el pie de las carpetas queda detrás de otro botón.
+comprobar(
+    (bool) preg_match('#<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?</div>\s*<div id="mailway-ofrecido-menu">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
+        && substr_count($correo, 'id="mailway-ofrecido-menu"') === 1,
+    'la bandeja lleva «Ofrecido por» al pie del menú lateral (el cajón del teléfono), una sola vez'
+);
 
 // Los avisos que la bandeja deja preparados para el navegador (sin conexión,
 // error del servidor) también van de tú y sin exclamaciones.

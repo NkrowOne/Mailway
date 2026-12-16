@@ -4192,6 +4192,34 @@ html.mailway #mailway-ofrecido-acceso a.mw-usar-bulwark {
   font-size: 13px;
 }
 
+/* Al pie del menú lateral: solo en el teléfono, donde el menú es un cajón y
+   el pie de las carpetas queda detrás de otro botón. Alineado con los
+   textos del menú. */
+html.mailway #mailway-ofrecido-menu {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #mailway-ofrecido-menu {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 28px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--mw-regla-suave);
+    line-height: 1;
+  }
+
+  html.mailway #mailway-ofrecido-menu a.mw-ofrecido {
+    font-size: 13px;
+  }
+
+  html.mailway #mailway-ofrecido-menu .mw-nubimio {
+    width: 61px;
+    height: 13px;
+  }
+}
+
 /* En «Acerca de»: arriba, separado de los datos de Roundcube. */
 html.mailway #mailway-acerca {
   display: flex;
