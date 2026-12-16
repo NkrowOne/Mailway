@@ -52,3 +52,307 @@ html.mailway #login-form .mailway-llave-icono {
   -webkit-mask: var(--mw-i-llave) center / 18px no-repeat;
   mask: var(--mw-i-llave) center / 18px no-repeat;
 }
+
+/* ------------------------------------------------------------------ */
+/* Aviso «Accede sin contraseña» de la bandeja (mailway_llave.js)      */
+/* ------------------------------------------------------------------ */
+
+/* Una tarjeta flotante del tema (DESIGN.md: hoja blanca, 12 px de radio,
+   sombra flotante, un solo acento petróleo) que entra deslizando desde
+   arriba: a la derecha en el escritorio, sobre el panel de lectura, y a lo
+   ancho en el móvil y la tableta. Los colores son las variables de
+   mailway_theme (claro y oscuro); sin el tema, los valores de respaldo.
+   Cada regla fija lo que Elastic y Bootstrap ponen a títulos, párrafos y
+   botones, para que no se cuele nada de la página.
+
+   z-index 99: por encima del correo y por debajo de los diálogos de
+   Roundcube (jQuery UI, 100 o más), de sus menús y cajones del móvil
+   (1300) y de los avisos emergentes (30001), que pueden explicar un error
+   del propio aviso. */
+.mailway-llave-aviso {
+  --mwl-curva: cubic-bezier(0.16, 1, 0.3, 1);
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  z-index: 99;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--mw-regla, rgb(23 31 30 / 0.1));
+  border-radius: var(--mw-radio-tarjeta, 12px);
+  background-color: var(--mw-hoja, #fff);
+  box-shadow: var(--mw-sombra-flotante, 0 12px 32px -8px rgb(23 31 30 / 0.18), 0 2px 6px rgb(23 31 30 / 0.06));
+  color: var(--mw-tinta, #171f1e);
+  font-family: var(--mw-letra, inherit);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 48px));
+  transition: transform 0.32s var(--mwl-curva), opacity 0.2s ease-out;
+}
+
+.mailway-llave-aviso.mailway-llave-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+/* El foco llega al aviso al aparecer (para anunciarlo); los botones tienen
+   su anillo, la tarjeta no lo necesita. El selector lleva html para ganar al
+   anillo general del tema (html.mailway :focus-visible). */
+html .mailway-llave-aviso:focus,
+html .mailway-llave-aviso:focus-visible {
+  outline: none;
+}
+
+.mailway-llave-aviso *,
+.mailway-llave-aviso *::before,
+.mailway-llave-aviso *::after {
+  box-sizing: border-box;
+}
+
+/* Sin el tema, el modo oscuro de Elastic. */
+html.dark-mode:not(.mailway) .mailway-llave-aviso {
+  border-color: rgb(255 255 255 / 0.1);
+  background-color: #2f3a3f;
+  color: #c5d1d3;
+}
+
+/* La llave en una tesela petróleo tenue, como las del panel. */
+.mailway-llave-aviso-icono {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background-color: var(--mw-acento-tenue, #e2f0ed);
+  color: var(--mw-acento, #0d5c5e);
+}
+
+.mailway-llave-aviso-icono svg {
+  display: block;
+}
+
+.mailway-llave-aviso-cuerpo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mailway-llave-aviso .mailway-llave-aviso-titulo {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.mailway-llave-aviso .mailway-llave-aviso-texto {
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--mw-tinta-2, #485452);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-aviso-texto {
+  color: inherit;
+}
+
+.mailway-llave-aviso-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Los botones del panel: principal petróleo y secundario con borde. */
+.mailway-llave-aviso .mailway-llave-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--mw-radio-control, 8px);
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  white-space: normal;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.mailway-llave-aviso .mailway-llave-principal {
+  border-color: var(--mw-relleno, #0d5c5e);
+  background-color: var(--mw-relleno, #0d5c5e);
+  color: var(--mw-sobre-acento, #fff);
+}
+
+.mailway-llave-aviso .mailway-llave-principal:hover {
+  border-color: var(--mw-relleno-hondo, #09484a);
+  background-color: var(--mw-relleno-hondo, #09484a);
+}
+
+.mailway-llave-aviso .mailway-llave-secundario {
+  border-color: var(--mw-regla-fuerte, rgb(23 31 30 / 0.2));
+  background-color: var(--mw-hoja, #fff);
+  color: var(--mw-tinta, #171f1e);
+  font-weight: 500;
+}
+
+.mailway-llave-aviso .mailway-llave-secundario:hover {
+  background-color: var(--mw-hoja-2, #f7f9f8);
+}
+
+html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-secundario {
+  border-color: rgb(255 255 255 / 0.2);
+  background-color: transparent;
+  color: inherit;
+}
+
+.mailway-llave-aviso .mailway-llave-boton:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.mailway-llave-aviso .mailway-llave-boton:focus {
+  outline: none;
+}
+
+.mailway-llave-aviso .mailway-llave-boton:focus-visible {
+  outline: 2px solid var(--mw-acento, #0d5c5e);
+  outline-offset: 2px;
+}
+
+/* Móvil y tableta (los mismos cortes que los avisos emergentes del tema): a
+   lo ancho, arriba, con los márgenes del teléfono. */
+@media screen and (max-width: 768px) {
+  .mailway-llave-aviso {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 16px;
+    gap: 12px;
+  }
+}
+
+/* Teléfono: el icono a la altura del título y el texto y los botones a todo
+   el ancho de la tarjeta (en una columna junto al icono quedarían
+   estrechos). El cuerpo se deshace (display: contents) para que sus piezas
+   entren en la rejilla de la tarjeta; no tiene rol propio. */
+@media screen and (max-width: 480px) {
+  .mailway-llave-aviso {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 0;
+  }
+
+  .mailway-llave-aviso-cuerpo {
+    display: contents;
+  }
+
+  .mailway-llave-aviso-icono {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .mailway-llave-aviso .mailway-llave-aviso-texto,
+  .mailway-llave-aviso-botones {
+    grid-column: 1 / -1;
+  }
+
+  .mailway-llave-aviso .mailway-llave-aviso-texto {
+    margin-top: 10px;
+  }
+
+  /* Los dos botones a lo ancho de la tarjeta, el principal primero. */
+  .mailway-llave-aviso .mailway-llave-boton {
+    flex: 1 1 auto;
+  }
+}
+
+/* Pantallas táctiles: botones de dedo. */
+@media (pointer: coarse) {
+  .mailway-llave-aviso .mailway-llave-boton {
+    min-height: 44px;
+    padding: 0 18px;
+  }
+}
+
+/* Sin desplazamiento: aparece y se va con un fundido corto. */
+@media (prefers-reduced-motion: reduce) {
+  .mailway-llave-aviso {
+    transform: none;
+    transition: opacity 0.12s linear;
+  }
+}
+
+@media (forced-colors: active) {
+  .mailway-llave-aviso {
+    border: 1px solid CanvasText;
+  }
+
+  .mailway-llave-aviso .mailway-llave-boton {
+    border: 1px solid ButtonText;
+  }
+}
+
+@media print {
+  .mailway-llave-aviso {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Configuración > Preferencias > Llaves de acceso                     */
+/* ------------------------------------------------------------------ */
+
+/* El icono de la sección: la llave de iconos.css, como «Contraseña». */
+html.mailway .listing.iconized tr.mailway_llave > td.section {
+  --mw-icono: var(--mw-i-llave);
+}
+
+.mailway-llave-pref {
+  max-width: 560px;
+}
+
+.mailway-llave-pref p {
+  margin: 0 0 14px;
+}
+
+.mailway-llave-pref .mailway-llave-pref-nota {
+  color: var(--mw-tinta-2, inherit);
+}
+
+.mailway-llave-pref .btn {
+  white-space: normal;
+}

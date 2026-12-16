@@ -5,122 +5,18 @@ import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { retirarSesionesWebmailPendientes } from '../src/modules/llaves';
 import { setInstanceSettings } from '../src/modules/settings';
+import { Autenticador, ORIGEN } from './autenticador';
 import { adminContext, cookieFrom, createClient, createDomain, createMailbox, motorAcepta, setDomainOwnership } from './helpers';
 
 /*
  * Llaves de acceso (passkeys) de punta a punta con un autenticador por
- * programa: genera la llave P-256, el attestationObject «none» y las firmas
- * igual que un gestor de verdad (Proton Pass, 1Password…), así que las rutas
- * pasan por la verificación real de @simplewebauthn/server.
+ * programa (test/autenticador.ts), así que las rutas pasan por la
+ * verificación real de @simplewebauthn/server.
  */
 
 after(() => {
   setInstanceSettings({ panelUrl: '', webmailUrl: '' });
 });
-
-const PROTON_PASS = '50726f74-6f6e-5061-7373-50726f746f6e';
-const ORIGEN = 'http://localhost';
-
-/* ----------------------------- CBOR mínimo ------------------------------- */
-
-function cabecera(mayor: number, n: number): Buffer {
-  if (n < 24) return Buffer.from([(mayor << 5) | n]);
-  if (n < 256) return Buffer.from([(mayor << 5) | 24, n]);
-  const b = Buffer.alloc(3);
-  b[0] = (mayor << 5) | 25;
-  b.writeUInt16BE(n, 1);
-  return b;
-}
-
-type Cbor = number | string | Buffer | Map<Cbor, Cbor>;
-
-function cbor(v: Cbor): Buffer {
-  if (typeof v === 'number') return v >= 0 ? cabecera(0, v) : cabecera(1, -1 - v);
-  if (typeof v === 'string') {
-    const t = Buffer.from(v, 'utf8');
-    return Buffer.concat([cabecera(3, t.length), t]);
-  }
-  if (Buffer.isBuffer(v)) return Buffer.concat([cabecera(2, v.length), v]);
-  const partes: Buffer[] = [cabecera(5, v.size)];
-  for (const [k, val] of v) partes.push(cbor(k), cbor(val));
-  return Buffer.concat(partes);
-}
-
-/* ------------------------- Autenticador por programa ---------------------- */
-
-const b64 = (b: Buffer) => b.toString('base64url');
-
-class Autenticador {
-  readonly claves = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  readonly credId = crypto.randomBytes(16);
-  contador = 0;
-  userHandle: Buffer | null = null;
-
-  constructor(private readonly aaguid = PROTON_PASS) {}
-
-  private datos(rpId: string, flags: number, conCredencial: boolean): Buffer {
-    const contador = Buffer.alloc(4);
-    contador.writeUInt32BE(this.contador);
-    const partes = [crypto.createHash('sha256').update(rpId).digest(), Buffer.from([flags]), contador];
-    if (conCredencial) {
-      const jwk = this.claves.publicKey.export({ format: 'jwk' }) as { x: string; y: string };
-      const cose = new Map<Cbor, Cbor>([
-        [1, 2],
-        [3, -7],
-        [-1, 1],
-        [-2, Buffer.from(jwk.x, 'base64url')],
-        [-3, Buffer.from(jwk.y, 'base64url')],
-      ]);
-      const largo = Buffer.alloc(2);
-      largo.writeUInt16BE(this.credId.length);
-      partes.push(Buffer.from(this.aaguid.replace(/-/g, ''), 'hex'), largo, this.credId, cbor(cose));
-    }
-    return Buffer.concat(partes);
-  }
-
-  registro(opciones: { challenge: string; rp: { id: string }; user: { id: string } }, origen = ORIGEN) {
-    this.userHandle = Buffer.from(opciones.user.id, 'base64url');
-    const cliente = Buffer.from(
-      JSON.stringify({ type: 'webauthn.create', challenge: opciones.challenge, origin: origen, crossOrigin: false }),
-    );
-    // UP + UV + BE + BS + AT: presente, verificado, sincronizable y sincronizada.
-    const authData = this.datos(opciones.rp.id, 0x01 | 0x04 | 0x08 | 0x10 | 0x40, true);
-    const attestation = cbor(new Map<Cbor, Cbor>([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]));
-    return {
-      id: b64(this.credId),
-      rawId: b64(this.credId),
-      type: 'public-key',
-      response: { clientDataJSON: b64(cliente), attestationObject: b64(attestation), transports: ['internal'] },
-      clientExtensionResults: {},
-      authenticatorAttachment: 'platform',
-    };
-  }
-
-  acceso(opciones: { challenge: string; rpId: string }, origen = ORIGEN, flags = 0x01 | 0x04 | 0x08 | 0x10) {
-    this.contador += 1;
-    const cliente = Buffer.from(
-      JSON.stringify({ type: 'webauthn.get', challenge: opciones.challenge, origin: origen, crossOrigin: false }),
-    );
-    const authData = this.datos(opciones.rpId, flags, false);
-    const firma = crypto
-      .createSign('SHA256')
-      .update(Buffer.concat([authData, crypto.createHash('sha256').update(cliente).digest()]))
-      .sign(this.claves.privateKey);
-    return {
-      id: b64(this.credId),
-      rawId: b64(this.credId),
-      type: 'public-key',
-      response: {
-        clientDataJSON: b64(cliente),
-        authenticatorData: b64(authData),
-        signature: b64(firma),
-        userHandle: this.userHandle ? b64(this.userHandle) : undefined,
-      },
-      clientExtensionResults: {},
-      authenticatorAttachment: 'platform',
-    };
-  }
-}
 
 /* -------------------------------- Ayudas ---------------------------------- */
 
@@ -200,6 +96,7 @@ test('panel: registrar una llave, entrar con ella, renombrarla y borrarla', asyn
   assert.equal(lista.statusCode, 200, lista.body);
   assert.equal(lista.json().llaves.length, 1);
   assert.equal(lista.json().hostActual, 'localhost');
+  assert.equal(lista.json().altaAqui, true);
 
   // Entrar sin contraseña: deja una sesión del panel que vale como cualquier otra.
   const entrada = await entrarCon(app, '/api/auth', aut);
@@ -294,7 +191,7 @@ test('panel: la misma llave no se registra dos veces y hay un máximo por person
 });
 
 test('panel: sin sesión no se gestionan llaves y solo en los nombres del panel', async () => {
-  const { app } = await adminContext();
+  const { app, adminCookie } = await adminContext();
   const sin = await app.inject({ method: 'GET', url: '/api/auth/llaves' });
   assert.equal(sin.statusCode, 401);
 
@@ -309,6 +206,14 @@ test('panel: sin sesión no se gestionan llaves y solo en los nombres del panel'
     });
     assert.equal(otro.statusCode, 400);
     assert.equal(otro.json().code, 'passkey_host');
+    // La lista lo dice, para que la interfaz no ofrezca añadir una llave ahí.
+    const listaOtro = await app.inject({
+      method: 'GET',
+      url: '/api/auth/llaves',
+      headers: { cookie: adminCookie, host: 'otro-nombre.example' },
+    });
+    assert.equal(listaOtro.statusCode, 200, listaOtro.body);
+    assert.equal(listaOtro.json().altaAqui, false);
     // El nombre del panel por http (sin TLS): WebAuthn no funcionaría.
     const sinTls = await app.inject({
       method: 'POST',

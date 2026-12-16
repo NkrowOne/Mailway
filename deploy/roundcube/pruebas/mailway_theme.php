@@ -505,6 +505,13 @@ comprobar(
         && !str_contains($correo, 'mailway-bulwark') && !preg_match(PROHIBIDOS, $correo),
     'la bandeja lleva «Ofrecido por» al pie de la columna de carpetas, sin «Usar Bulwark» ni aviso alguno'
 );
+// Y al pie del menú lateral, justo después de la lista de tareas: en el
+// teléfono es un cajón y el pie de las carpetas queda detrás de otro botón.
+comprobar(
+    (bool) preg_match('#<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?</div>\s*<div id="mailway-ofrecido-menu">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
+        && substr_count($correo, 'id="mailway-ofrecido-menu"') === 1,
+    'la bandeja lleva «Ofrecido por» al pie del menú lateral (el cajón del teléfono), una sola vez'
+);
 
 // Los avisos que la bandeja deja preparados para el navegador (sin conexión,
 // error del servidor) también van de tú y sin exclamaciones.
@@ -515,6 +522,28 @@ comprobar(
         && $conTexto($correo, 'Error del servidor. Inténtalo de nuevo.')
         && !str_contains($correo, 'fallo al intentar alcanzar') && !str_contains($correo, '¡Error del servidor!'),
     'la bandeja lleva los avisos de conexión y de servidor de tú y sin exclamaciones'
+);
+// Sin el aviso de la carpeta vacía (la lista ya lo dice; en el móvil tapaba la
+// barra de arriba): avisos.js lo reconoce por el texto de la etiqueta.
+$avisos = (string) file_get_contents($tema . '/avisos.js');
+comprobar(
+    (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/avisos\.js#', $correo)
+        && $conTexto($correo, 'No se han encontrado mensajes en este buzón.')
+        && str_contains($avisos, 'rcmail.labels.nomessagesfound') && !str_contains($avisos, 'searchnomatch'),
+    'la bandeja carga avisos.js con el texto de la carpeta vacía, para no mostrar ese aviso (la búsqueda sin resultados sí avisa)'
+);
+// En el teléfono, el menú lateral lleva primero las carpetas (menu.js), que
+// copia de la barra lateral; «Correo» se oculta allí (mailway.css).
+$menu = (string) file_get_contents($tema . '/menu.js');
+$hoja = (string) file_get_contents($tema . '/mailway.css');
+comprobar(
+    (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/menu\.js#', $correo)
+        && $conTexto($correo, 'Carpetas')
+        && str_contains($menu, "getElementById('mailboxlist')") && str_contains($menu, "rcmail.command('list', mbox")
+        && str_contains($menu, 'textContent') && !str_contains($menu, 'innerHTML')
+        && str_contains($hoja, 'html.mailway.layout-phone #taskmenu nav.mw-carpetas')
+        && str_contains($hoja, 'html.mailway.layout-phone #taskmenu.mw-con-carpetas > a.mail'),
+    'la bandeja carga menu.js: en el teléfono, el menú lateral lleva primero las carpetas (sin «Correo») y sus nombres van como texto'
 );
 
 foreach ([

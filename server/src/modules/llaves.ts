@@ -52,6 +52,10 @@ import proveedores from './llaves-proveedores.json';
  * complemento mailway_llave de Roundcube (de servidor a servidor, con el
  * secreto compartido). Caduca a las 12 horas, al salir del webmail, al
  * cambiar la contraseña del buzón o al borrar la llave.
+ *
+ * Alta desde el webmail: quien ya está dentro de Roundcube añade una llave
+ * sin volver a escribir su contraseña (ver «Alta de una llave desde el
+ * webmail», más abajo).
  */
 
 export type Propietario = 'panel' | 'buzon';
@@ -162,6 +166,13 @@ function llaveDesconocida(tipo: Propietario, deLaOtra: boolean): HttpError {
   );
 }
 
+function limiteDeLlaves(): HttpError {
+  return conflict(
+    `Ya tienes ${MAX_LLAVES} llaves de acceso. Elimina las que ya no uses antes de añadir otra.`,
+    'passkey_limit',
+  );
+}
+
 function desafioCaducado(): HttpError {
   return badRequest('La comprobación ha caducado o ya se ha usado. Vuelve a intentarlo.', 'passkey_challenge');
 }
@@ -225,6 +236,20 @@ export function origenWebauthn(req: FastifyRequest): OrigenWebauthn {
   return { rpId, origin: new URL(`${req.protocol}://${req.host}`).origin };
 }
 
+/**
+ * Si en el nombre por el que llega la petición se pueden registrar llaves
+ * (los mismos criterios que origenWebauthn). La interfaz solo ofrece añadir
+ * una donde va a funcionar.
+ */
+export function altaPosibleAqui(req: FastifyRequest): boolean {
+  try {
+    origenWebauthn(req);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /* -------------------------------- Desafíos -------------------------------- */
 
 type Proposito = 'panel-acceso' | 'panel-registro' | 'buzon-acceso' | 'buzon-registro';
@@ -271,8 +296,12 @@ function claveFallos(req: FastifyRequest): string {
   return `llave:${req.ip || ''}`;
 }
 
-/** Comparte la tabla de intentos del inicio de sesión, con su propia clave y ventana. */
-function comprobarLimiteLlaves(req: FastifyRequest): void {
+/**
+ * Comparte la tabla de intentos del inicio de sesión, con su propia clave y
+ * ventana. Exportada para el alta desde el webmail (portal.ts), donde cuentan
+ * los códigos que no valen.
+ */
+export function comprobarLimiteLlaves(req: FastifyRequest): void {
   const desde = now() - VENTANA_FALLOS_MS;
   db.prepare("DELETE FROM login_attempts WHERE ip LIKE 'llave:%' AND attempted_at < ?").run(desde);
   const fallos = (
@@ -285,7 +314,7 @@ function comprobarLimiteLlaves(req: FastifyRequest): void {
   }
 }
 
-function registrarFalloLlave(req: FastifyRequest): void {
+export function registrarFalloLlave(req: FastifyRequest): void {
   db.prepare('INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)').run(claveFallos(req), now());
 }
 
@@ -332,12 +361,7 @@ export async function opcionesRegistro(
 ): Promise<{ desafio: string; opciones: unknown }> {
   const origen = origenWebauthn(req);
   const existentes = llavesDe(tipo, persona.id);
-  if (existentes.length >= MAX_LLAVES) {
-    throw conflict(
-      `Ya tienes ${MAX_LLAVES} llaves de acceso. Elimina las que ya no uses antes de añadir otra.`,
-      'passkey_limit',
-    );
-  }
+  if (existentes.length >= MAX_LLAVES) throw limiteDeLlaves();
   const opciones = await generateRegistrationOptions({
     rpName: getInstanceSettings().brandName || 'Mailway',
     rpID: origen.rpId,
@@ -640,9 +664,26 @@ export async function abrirSesionWebmail(
   try {
     db.prepare(
       `INSERT INTO webmail_passkey_sessions (id, mailbox_id, passkey_id, code_hash, code_expires_at, login,
-                                             engine_ref, engine_api, secret_enc, webmail_host, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, mailboxId, llaveId, hashToken(codigo), t + CODIGO_WEBMAIL_MS, login, ref, api, encryptSecret(secret), host, t, t + SESION_WEBMAIL_MS);
+                                             engine_ref, engine_api, secret_enc, secret_hash, webmail_host,
+                                             created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      mailboxId,
+      llaveId,
+      hashToken(codigo),
+      t + CODIGO_WEBMAIL_MS,
+      login,
+      ref,
+      api,
+      encryptSecret(secret),
+      // El secreto se borra al canjearlo; el hash queda para reconocerlo (ver
+      // esContrasenaDeSesionWebmail).
+      hashToken(secret),
+      host,
+      t,
+      t + SESION_WEBMAIL_MS,
+    );
   } catch (err) {
     await engine.removeAppPassword(login, ref).catch(() => undefined);
     throw err;
@@ -736,6 +777,8 @@ export function retirarSesionesWebmailPendientes(): Promise<void> {
          SELECT m.id FROM mailboxes m JOIN domains d ON d.id = m.domain_id JOIN clients c ON c.id = d.client_id
          WHERE m.status = 'suspended' OR c.suspended = 1)`,
     ).run(t);
+    // Lo mismo con los códigos para añadir una llave desde el webmail.
+    purgarAltasWebmail();
     const filas = db
       .prepare(
         `SELECT * FROM webmail_passkey_sessions
@@ -777,6 +820,131 @@ export function retirarSesionesWebmailPendientes(): Promise<void> {
   return retirando;
 }
 
+/* ------------------ Alta de una llave desde el webmail -------------------- */
+
+/*
+ * Quien ya está dentro de Roundcube (entró con su contraseña) añade una llave
+ * sin volver a escribirla: Roundcube presenta al panel la contraseña de la
+ * sesión, que se comprueba en local y con el límite de fallos por buzón de
+ * /api/webmail/password (las rutas están en portal.ts, junto a ese límite), y
+ * recibe un enlace a «Mi buzón» con un código de un solo uso en el fragmento
+ * (#): no llega a los registros de Traefik ni a ningún Referer.
+ *
+ * El código es la credencial de esa página (no hay sesión de «Mi buzón»): se
+ * guarda solo su hash, vale 10 minutos y para una sola llave, y solo en el
+ * «Mi buzón» donde ese webmail busca las llaves al entrar (una llave queda
+ * ligada al nombre en el que se registra). Deja de valer si el buzón se
+ * suspende (también al reactivarlo) o se borra, o si cambia su contraseña.
+ */
+
+/** Lo que tiene el titular para ir de su correo a «Mi buzón» y añadir la llave. */
+const ALTA_WEBMAIL_MS = 10 * 60_000;
+
+export interface AltaWebmail {
+  id: string;
+  mailboxId: string;
+  /** Webmail desde el que se pidió: allí vuelve el titular al terminar. */
+  webmailHost: string;
+  /** Nombre de «Mi buzón» en el que vale el código (y se registra la llave). */
+  portalHost: string;
+}
+
+/**
+ * Origen https de «Mi buzón» donde el titular añade, desde el webmail `host`,
+ * una llave que le sirva para entrar en ese mismo webmail, o null si desde ahí
+ * no se puede: buzón inexistente o suspendido, titular que no entra por
+ * Roundcube (su cliente usa Bulwark: el mismo criterio que
+ * portalCorreoWebDe), un nombre que no es uno de sus webmail Roundcube (los de
+ * su cliente o el general, como en abrirSesionWebmail) o un «Mi buzón» sin
+ * https, donde WebAuthn no funciona.
+ */
+export function portalAltaDesdeWebmail(mailboxId: string, host: string): string | null {
+  const buzon = buzonWebmail(mailboxId);
+  if (!buzon?.activo || portalCorreoWebDe(mailboxId) === null) return null;
+  const nombre = host.trim().toLowerCase();
+  if (!webmailsDelTitular(buzon).has(nombre)) return null;
+  // El «Mi buzón» al que ese webmail manda a entrar con llave: el del cliente
+  // desde su webmail propio y el de la instancia desde el general.
+  const portal = portalParaWebmail(nombre);
+  return portal && portal.startsWith('https://') && hostDe(portal) ? portal : null;
+}
+
+/** ¿Tiene ya el buzón alguna llave registrada en el nombre de ese «Mi buzón»? */
+export function tieneLlaveEnPortal(mailboxId: string, portal: string): boolean {
+  return Boolean(
+    db.prepare('SELECT 1 FROM mailbox_passkeys WHERE mailbox_id = ? AND rp_id = ? LIMIT 1').get(mailboxId, hostDe(portal)),
+  );
+}
+
+/** 409 passkey_limit si el buzón ya tiene el máximo de llaves: el enlace no serviría. */
+export function exigirHuecoParaLlave(mailboxId: string): void {
+  if (llavesDe('buzon', mailboxId).length >= MAX_LLAVES) throw limiteDeLlaves();
+}
+
+/**
+ * Limpieza oportunista: los códigos caducados y los de buzones suspendidos
+ * (así no vuelven a valer si se reactiva el buzón antes de que caduquen).
+ */
+function purgarAltasWebmail(): void {
+  db.prepare(
+    `DELETE FROM webmail_passkey_enrolments
+     WHERE expires_at <= ? OR mailbox_id IN (
+       SELECT m.id FROM mailboxes m JOIN domains d ON d.id = m.domain_id JOIN clients c ON c.id = d.client_id
+       WHERE m.status = 'suspended' OR c.suspended = 1)`,
+  ).run(now());
+}
+
+/** Crea el código y devuelve la URL de «Mi buzón» que lo lleva en el fragmento. */
+export function crearAltaWebmail(mailboxId: string, webmailHost: string, portal: string): string {
+  purgarAltasWebmail();
+  const codigo = crypto.randomBytes(32).toString('base64url');
+  const t = now();
+  db.prepare(
+    `INSERT INTO webmail_passkey_enrolments (id, mailbox_id, code_hash, webmail_host, portal_host, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(randomId('alw'), mailboxId, hashToken(codigo), webmailHost, hostDe(portal), t, t + ALTA_WEBMAIL_MS);
+  return `${portal}/mi-buzon/anadir-llave#codigo=${codigo}`;
+}
+
+/** El alta de este código si sigue pendiente (sin usar ni caducar y con el buzón activo), o null. */
+export function altaWebmailPendiente(codigo: string): AltaWebmail | null {
+  if (!CODIGO_RE.test(codigo)) return null;
+  purgarAltasWebmail();
+  const fila = db
+    .prepare(
+      `SELECT id, mailbox_id, webmail_host, portal_host FROM webmail_passkey_enrolments
+       WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?`,
+    )
+    .get(hashToken(codigo), now()) as
+    | { id: string; mailbox_id: string; webmail_host: string; portal_host: string }
+    | undefined;
+  if (!fila) return null;
+  return { id: fila.id, mailboxId: fila.mailbox_id, webmailHost: fila.webmail_host, portalHost: fila.portal_host };
+}
+
+/** Gasta el código (una sola llave por código). */
+export function marcarAltaWebmailUsada(id: string): void {
+  db.prepare('UPDATE webmail_passkey_enrolments SET used_at = ? WHERE id = ? AND used_at IS NULL').run(now(), id);
+}
+
+/** Anula los códigos pendientes del buzón: los pidió alguien con la contraseña anterior. */
+export function anularAltasWebmail(mailboxId: string): void {
+  db.prepare('DELETE FROM webmail_passkey_enrolments WHERE mailbox_id = ?').run(mailboxId);
+}
+
+/**
+ * ¿Es la contraseña temporal de una sesión del webmail abierta con llave?
+ * Roundcube la presenta como la de la sesión; no es la principal, pero
+ * tampoco un fallo: el titular no la conoce ni la ha tecleado.
+ */
+export function esContrasenaDeSesionWebmail(mailboxId: string, password: string): boolean {
+  return Boolean(
+    db
+      .prepare('SELECT 1 FROM webmail_passkey_sessions WHERE mailbox_id = ? AND secret_hash = ? LIMIT 1')
+      .get(mailboxId, hashToken(password)),
+  );
+}
+
 /* --------------------------------- Rutas ---------------------------------- */
 
 interface FilaUsuario {
@@ -795,7 +963,8 @@ function aUsuario(fila: FilaUsuario): AuthedUser {
 const codigoSchema = z.object({ codigo: z.string().min(1).max(128) });
 const salirSchema = z.object({ sesion: z.string().min(1).max(64) });
 
-function exigirTokenWebmail(req: FastifyRequest): void {
+/** Rutas /api/webmail/*: el secreto compartido con Roundcube (X-Mailway-Token). */
+export function exigirTokenWebmail(req: FastifyRequest): void {
   // Sin secreto compartido las rutas no existen, como las demás del webmail.
   if (!config.webmailToken) throw notFound('Ruta no encontrada.');
   if (!tokenWebmailValido(req.headers['x-mailway-token'])) {
@@ -805,7 +974,9 @@ function exigirTokenWebmail(req: FastifyRequest): void {
 
 /**
  * Rutas del panel (usuarios del panel) y del webmail (Roundcube). Las de
- * «Mi buzón» están en portal.ts, junto a su sesión.
+ * «Mi buzón» están en portal.ts, junto a su sesión, y también las del alta
+ * desde el webmail, que comprueban la contraseña del buzón con su límite de
+ * fallos.
  */
 export function registerLlavesRoutes(app: FastifyInstance): void {
   /* --------------------------- Panel: entrar ----------------------------- */
@@ -838,7 +1009,11 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
     // Con un token no: quien lo robara podría añadirse una llave y entrar.
     const user = requireSession(req);
     reply.header('Cache-Control', 'no-store');
-    return { llaves: listarLlaves('panel', user.id), hostActual: (req.hostname || '').toLowerCase() };
+    return {
+      llaves: listarLlaves('panel', user.id),
+      hostActual: (req.hostname || '').toLowerCase(),
+      altaAqui: altaPosibleAqui(req),
+    };
   });
 
   app.post('/api/auth/llaves/opciones', async (req) => {

@@ -2945,8 +2945,9 @@ html.mailway.dark-mode.layout-phone .popover-overlay {
    verde si confirma, como el aviso «correcto» del panel, y petróleo en el
    resto) y el texto en el color normal. En el escritorio,
    abajo a la derecha como en el panel. En el móvil y la tableta van arriba,
-   donde no los tapa el teclado. En el acceso van dentro de la tarjeta (más
-   abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
+   donde no los tapa el teclado, pero debajo de la barra superior (56 px en
+   Elastic): el menú, la carpeta y las acciones se pueden pulsar mientras
+   tanto. En el acceso van dentro de la tarjeta (más abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
    Elastic (role="alert" y div.voice, que sigue oculto). */
 html.mailway #messagestack {
   position: fixed;
@@ -2963,7 +2964,7 @@ html.mailway #messagestack {
 @media screen and (max-width: 768px) {
   html.mailway #messagestack {
     position: absolute;
-    top: calc(12px + env(safe-area-inset-top, 0px));
+    top: calc(64px + env(safe-area-inset-top, 0px));
     right: calc(16px + env(safe-area-inset-right, 0px));
     bottom: auto;
     left: calc(16px + env(safe-area-inset-left, 0px));
@@ -3902,6 +3903,97 @@ html.mailway .floating-action-buttons a.button .inner {
   }
 }
 
+/* Carpetas en el menú lateral del teléfono (menu.js): primero las carpetas,
+   con los sin leer y la abierta marcada, y después Contactos, Configuración
+   y el resto. «Correo» sobra: las carpetas ya son el correo. En la tableta y
+   el escritorio la barra lateral de carpetas ya está a la vista y el bloque
+   no se muestra. */
+html.mailway #taskmenu nav.mw-carpetas {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #layout-menu #taskmenu {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html.mailway.layout-phone #taskmenu nav.mw-carpetas {
+    display: block;
+    margin: 0 0 8px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--mw-regla-suave);
+  }
+
+  html.mailway.layout-phone #taskmenu.mw-con-carpetas > a.mail {
+    display: none;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta,
+  html.mailway.dark-mode #taskmenu a.mw-carpeta {
+    --mw-icono: var(--mw-i-carpeta);
+    gap: 0;
+    padding-left: calc(16px + var(--mw-nivel, 0) * 20px);
+    padding-right: 12px;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="inbox"] { --mw-icono: var(--mw-i-entrada); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="drafts"] { --mw-icono: var(--mw-i-borrador); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="sent"] { --mw-icono: var(--mw-i-enviar); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="junk"] { --mw-icono: var(--mw-i-spam); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="trash"] { --mw-icono: var(--mw-i-papelera); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="archive"] { --mw-icono: var(--mw-i-archivo); }
+
+  html.mailway #taskmenu a.mw-carpeta::before {
+    content: "";
+    display: block;
+    flex: none;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta span.inner {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta.mw-sin-leer,
+  html.mailway.dark-mode #taskmenu a.mw-carpeta.mw-sin-leer {
+    color: var(--mw-tinta);
+    font-weight: 650;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[aria-current="page"],
+  html.mailway.dark-mode #taskmenu a.mw-carpeta[aria-current="page"] {
+    color: var(--mw-acento);
+    background-color: var(--mw-acento-tenue);
+    font-weight: 650;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta .mw-carpeta-cuenta {
+    flex: none;
+    min-width: 24px;
+    height: 22px;
+    margin-left: 12px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background-color: var(--mw-acento-tenue);
+    color: var(--mw-acento);
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 22px;
+    text-align: center;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[aria-current="page"] .mw-carpeta-cuenta {
+    background-color: var(--mw-hoja);
+  }
+}
+
 /* Menús emergentes del móvil: cajón blanco con la cabecera en el mismo
    blanco (Elastic usa una banda azul). */
 html.mailway.layout-small .popover-header,
@@ -4098,6 +4190,34 @@ html.mailway a.mw-usar-bulwark:focus-visible {
 
 html.mailway #mailway-ofrecido-acceso a.mw-usar-bulwark {
   font-size: 13px;
+}
+
+/* Al pie del menú lateral: solo en el teléfono, donde el menú es un cajón y
+   el pie de las carpetas queda detrás de otro botón. Alineado con los
+   textos del menú. */
+html.mailway #mailway-ofrecido-menu {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #mailway-ofrecido-menu {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 28px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--mw-regla-suave);
+    line-height: 1;
+  }
+
+  html.mailway #mailway-ofrecido-menu a.mw-ofrecido {
+    font-size: 13px;
+  }
+
+  html.mailway #mailway-ofrecido-menu .mw-nubimio {
+    width: 61px;
+    height: 13px;
+  }
 }
 
 /* En «Acerca de»: arriba, separado de los datos de Roundcube. */

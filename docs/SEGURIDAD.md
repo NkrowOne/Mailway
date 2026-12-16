@@ -211,6 +211,35 @@ con el motor caído. Como mucho, quien robara la cookie de Roundcube tendría
 una contraseña que caduca sola y que el titular puede cortar cambiando la
 suya.
 
+**Añadir una llave desde el webmail.** Una llave del webmail solo sirve si se
+registra en el «Mi buzón» al que ese webmail manda a entrar, y el titular está
+en otro nombre (el del webmail). Por eso «Añadir llave de acceso» en Roundcube
+(complemento `mailway_llave`, aviso desplegable y Configuración → Preferencias)
+no registra nada allí:
+
+- el servidor de Roundcube presenta al panel, con `X-Mailway-Token`, el
+  usuario y la **contraseña de la sesión**, que el panel comprueba en local
+  contra la copia del hash (nunca pidiendo al motor que autentique) y con el
+  mismo límite de fallos por buzón que el cambio de contraseña desde el
+  webmail. El token solo no basta: quien lo tuviera no podría añadirse una
+  llave en un buzón ajeno. Una contraseña de aplicación, o la temporal de una
+  sesión abierta con llave, no sirve (`403 app_password`);
+- el panel solo lo ofrece si ese webmail es uno de Roundcube del titular (o el
+  general) y su «Mi buzón» va por https, y devuelve un enlace a
+  `/mi-buzon/anadir-llave` con un **código de un solo uso de 10 minutos** en el
+  fragmento (`#codigo=…`: no llega a registros ni a `Referer`). Se guarda solo
+  su hash;
+- la página registra la llave con ese código, sin abrir sesión de «Mi buzón»:
+  solo vale en el nombre desde el que se pidió, para una llave, y deja de valer
+  al usarse, al caducar, al cambiar la contraseña del buzón y al suspender o
+  borrar el buzón o su cliente. Un código que no vale cuenta como fallo por IP
+  (el límite de las llaves). El alta se anota como `portal.passkey_added` con
+  `via: "correo-web"`.
+
+El panel y «Mi buzón» ofrecen lo mismo con un aviso desplegable a quien no
+tiene ninguna llave en ese nombre; ahí la llave se registra con la sesión
+abierta, como desde la tarjeta «Llaves de acceso».
+
 ## 4. Autorización y aislamiento entre clientes
 
 - Cada ruta declara su nivel: `requireAuth`, `requireAdmin`,

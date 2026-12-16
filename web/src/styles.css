@@ -239,6 +239,76 @@
   animation: velo 220ms ease-out both;
 }
 
+/*
+  Aviso desplegable (llave de acceso): baja desde la cabecera abriéndose
+  hueco en la página, sin tapar nada. La fila de la rejilla crece de 0 a su
+  alto mientras la tarjeta se desliza desde arriba, recortada por su marco; al
+  cerrarse, lo mismo al revés. El recorte solo dura la animación: después, la
+  sombra y el anillo de foco no se cortan.
+*/
+@keyframes desplegar-hueco {
+  from { grid-template-rows: 0fr; }
+  to { grid-template-rows: 1fr; }
+}
+
+@keyframes plegar-hueco {
+  from { grid-template-rows: 1fr; }
+  to { grid-template-rows: 0fr; }
+}
+
+@keyframes desplegar-tarjeta {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes plegar-tarjeta {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+.desplegable {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.desplegable > * {
+  min-height: 0;
+}
+
+/* Entra frenando (280 ms) y sale acelerando, más corto (200 ms). */
+.desplegable-entrada {
+  animation: desplegar-hueco 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.desplegable-entrada > * > * {
+  animation: desplegar-tarjeta 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.desplegable-salida {
+  animation: plegar-hueco 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.desplegable-salida > * > * {
+  animation: plegar-tarjeta 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.desplegable-entrada > *,
+.desplegable-salida > * {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .revelar,
   .girar,
@@ -254,5 +324,14 @@
      sin fundido: aparece de una vez. */
   .entrada-diferida {
     animation: entrada-diferida 1ms linear 160ms backwards;
+  }
+
+  /* El aviso desplegable aparece y se va de una vez. Con 1 ms y no con
+     `none`: el componente espera al final de la animación para retirarlo. */
+  .desplegable-entrada,
+  .desplegable-salida,
+  .desplegable-entrada > * > *,
+  .desplegable-salida > * > * {
+    animation-duration: 1ms;
   }
 }
