@@ -2940,49 +2940,275 @@ html.mailway.dark-mode.layout-phone .popover-overlay {
   background-color: var(--mw-velo);
 }
 
-/* Avisos emergentes: tarjeta flotante con el icono del color del estado. */
-html.mailway #messagestack div {
+/* Avisos emergentes (#messagestack): la tarjeta flotante del panel, con un
+   círculo de estado (rojo si es un error, ámbar si es una advertencia,
+   verde si confirma, como el aviso «correcto» del panel, y petróleo en el
+   resto) y el texto en el color normal. En el escritorio,
+   abajo a la derecha como en el panel. En el móvil y la tableta van arriba,
+   donde no los tapa el teclado. En el acceso van dentro de la tarjeta (más
+   abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
+   Elastic (role="alert" y div.voice, que sigue oculto). */
+html.mailway #messagestack {
+  position: fixed;
+  top: auto;
+  right: 16px;
+  bottom: 16px;
+  left: auto;
+  z-index: 30001; /* sobre los diálogos y la guía de bienvenida */
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+@media screen and (max-width: 768px) {
+  html.mailway #messagestack {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: auto;
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+
+html.mailway #messagestack > div:not(.voice),
+html.mailway.dark-mode #messagestack > div:not(.voice) {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  min-height: 44px;
-  padding: 10px 16px;
+  width: 100%;
+  min-height: 0;
+  margin: 0 0 8px;
+  padding: 12px 14px;
   border: 1px solid var(--mw-regla);
   border-radius: var(--mw-radio-tarjeta);
   background-color: var(--mw-hoja);
   box-shadow: var(--mw-sombra-flotante);
   color: var(--mw-tinta);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
   opacity: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: mw-aviso-entra 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html.mailway #messagestack div i.icon::before,
-html.mailway.dark-mode #messagestack div i.icon::before {
+html.mailway #messagestack > div:not(.voice):last-child {
+  margin-bottom: 0;
+}
+
+/* «Cargando» y «Subiendo» no se cierran con un clic. */
+html.mailway #messagestack > div.loading {
+  cursor: default;
+}
+
+html.mailway #messagestack > div > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* El círculo de estado (20 px) sustituye al glifo de Font Awesome, que
+   Elastic agranda a 1,5em. */
+html.mailway #messagestack > div > i.icon,
+html.mailway.dark-mode #messagestack > div > i.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 50%;
+  background-color: var(--mw-acento-tenue);
   color: var(--mw-acento);
+  font-size: 14px !important;
+  line-height: 1;
 }
 
-html.mailway #messagestack .alert-danger i.icon::before,
-html.mailway.dark-mode #messagestack .alert-danger i.icon::before {
-  color: var(--mw-fuera);
+html.mailway #messagestack > div > i.icon::before,
+html.mailway.dark-mode #messagestack > div > i.icon::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  background: currentColor;
+  -webkit-mask: var(--mw-aviso-glifo, var(--mw-i-aviso-info)) center / 10px no-repeat;
+  mask: var(--mw-aviso-glifo, var(--mw-i-aviso-info)) center / 10px no-repeat;
+  color: inherit;
 }
 
-html.mailway #messagestack .alert-warning i.icon::before,
-html.mailway.dark-mode #messagestack .alert-warning i.icon::before {
-  color: var(--mw-vigilar);
-}
+html.mailway #messagestack > div.alert-success { --mw-aviso-glifo: var(--mw-i-aviso-ok); }
+html.mailway #messagestack > div.alert-warning { --mw-aviso-glifo: var(--mw-i-aviso-atencion); }
+html.mailway #messagestack > div.alert-danger { --mw-aviso-glifo: var(--mw-i-aviso-error); }
 
-html.mailway #messagestack .alert-success i.icon::before,
-html.mailway.dark-mode #messagestack .alert-success i.icon::before {
+html.mailway #messagestack > div.alert-success > i.icon,
+html.mailway.dark-mode #messagestack > div.alert-success > i.icon {
+  background-color: var(--mw-normal-tenue);
   color: var(--mw-normal);
 }
 
-html.mailway #messagestack div,
-html.mailway.dark-mode #messagestack .alert-info,
-html.mailway.dark-mode #messagestack .alert-danger,
-html.mailway.dark-mode #messagestack .alert-warning,
-html.mailway.dark-mode #messagestack .alert-success,
-html.mailway.dark-mode #messagestack .loading {
-  background-color: var(--mw-hoja);
-  color: var(--mw-tinta);
+html.mailway #messagestack > div.alert-warning > i.icon,
+html.mailway.dark-mode #messagestack > div.alert-warning > i.icon {
+  background-color: var(--mw-vigilar-tenue);
+  color: var(--mw-vigilar);
+}
+
+html.mailway #messagestack > div.alert-danger > i.icon,
+html.mailway.dark-mode #messagestack > div.alert-danger > i.icon {
+  background-color: var(--mw-fuera-tenue);
+  color: var(--mw-fuera);
+}
+
+/* Cargando: el aro del panel, petróleo sobre petróleo tenue, con el giro de
+   Elastic (spinner-border). */
+html.mailway #messagestack > div.loading > i.icon,
+html.mailway.dark-mode #messagestack > div.loading > i.icon {
+  background-color: transparent;
+}
+
+html.mailway #messagestack > div.loading > i.icon::before,
+html.mailway.dark-mode #messagestack > div.loading > i.icon::before {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--mw-acento-tenue);
+  border-top-color: var(--mw-acento);
+  border-radius: 50%;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}
+
+@keyframes mw-aviso-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes mw-aviso-entra-arriba {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media screen and (max-width: 768px) {
+  html.mailway #messagestack > div:not(.voice),
+  html.mailway.dark-mode #messagestack > div:not(.voice) {
+    animation-name: mw-aviso-entra-arriba;
+  }
+}
+
+/* En el acceso, los avisos van dentro de la tarjeta, encima de «Acceder»
+   (mailway_theme.php mueve la pila): se leen junto a los campos y nunca
+   tapan nada. Banda en línea como el aviso de error del panel: fondo y borde
+   del estado, sin sombra, y el círculo relleno para que destaque sobre el
+   fondo teñido. No se cierran solos (acceso.js). */
+html.mailway #login-form #messagestack {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  pointer-events: auto;
+}
+
+html.mailway #login-form #messagestack > div:not(.voice),
+html.mailway.dark-mode #login-form #messagestack > div:not(.voice) {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-color: color-mix(in srgb, var(--mw-acento) 35%, transparent);
+  border-radius: var(--mw-radio-boton);
+  background-color: var(--mw-acento-tenue);
+  box-shadow: none;
+  animation: mw-aviso-aparece 160ms ease-out;
+}
+
+html.mailway #login-form #messagestack > div.alert-success,
+html.mailway.dark-mode #login-form #messagestack > div.alert-success {
+  border-color: color-mix(in srgb, var(--mw-normal) 35%, transparent);
+  background-color: var(--mw-normal-tenue);
+}
+
+html.mailway #login-form #messagestack > div.alert-warning,
+html.mailway.dark-mode #login-form #messagestack > div.alert-warning {
+  border-color: color-mix(in srgb, var(--mw-vigilar) 35%, transparent);
+  background-color: var(--mw-vigilar-tenue);
+}
+
+html.mailway #login-form #messagestack > div.alert-danger,
+html.mailway.dark-mode #login-form #messagestack > div.alert-danger {
+  border-color: color-mix(in srgb, var(--mw-fuera) 35%, transparent);
+  background-color: var(--mw-fuera-tenue);
+}
+
+html.mailway #login-form #messagestack > div > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div > i.icon {
+  background-color: var(--mw-acento);
+  color: var(--mw-hoja);
+}
+
+html.mailway #login-form #messagestack > div.alert-success > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-success > i.icon {
+  background-color: var(--mw-normal);
+}
+
+html.mailway #login-form #messagestack > div.alert-warning > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-warning > i.icon {
+  background-color: var(--mw-vigilar);
+}
+
+html.mailway #login-form #messagestack > div.alert-danger > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-danger > i.icon {
+  background-color: var(--mw-fuera);
+}
+
+/* «Cargando» lo dice el botón: en la tarjeta, el aviso empujaría el botón
+   justo al pulsarlo. Roundcube lo desactiva al enviar el formulario. */
+html.mailway #login-form #messagestack > div.loading {
+  display: none;
+}
+
+/* El giro va en ::after, delante del texto con order: Elastic oculta el
+   ::before de este botón con !important. */
+html.mailway #rcmloginsubmit:disabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 1;
+  cursor: progress;
+}
+
+html.mailway #rcmloginsubmit:disabled::after {
+  content: "";
+  order: -1;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mw-gira 700ms linear infinite;
+}
+
+@keyframes mw-aviso-aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mw-gira {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Avisos en línea (cajas de Elastic) con los colores de estado del panel. */

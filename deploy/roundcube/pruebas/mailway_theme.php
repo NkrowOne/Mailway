@@ -16,7 +16,9 @@
  * buzón y nunca en marcos, ventana aparte, redacción ni otras tareas; la
  * acción que la anota (solo POST, con sesión y con el token en la cabecera
  * X-Roundcube-Request) y que no vuelva a salir; «Ver la guía» en Preferencias
- * y en «Acerca de», que la repite sin anotar; y Roundcube dentro del correo
+ * y en «Acerca de», que la repite sin anotar; los avisos del acceso dentro
+ * de la tarjeta, encima de «Acceder», también al cerrar la sesión (con
+ * «Dirección de correo» y «Acceder»); y Roundcube dentro del correo
  * web de Bulwark (la cabecera de su pasarela, con la ruta que da mailway.php,
  * sin escribirla aquí): «Usar Bulwark» en el acceso, al pie de las carpetas y
  * en Preferencias, sin aviso ni barra, y la guía también allí.
@@ -112,11 +114,29 @@ $usted = array_values(array_filter((array) $textosEditor, static fn ($t): bool =
     $t
 )));
 comprobar($usted === [], 'los textos del editor tratan de «tú» (sin «Pulse», «Introduzca», «su»…)', implode(' | ', $usted));
+// El menú de formatos del móvil («Párrafo»): «Formato» es el grupo de
+// negrita, cursiva…, no «Alineado».
+$menu = [
+    'Headings' => 'Títulos', 'Heading 1' => 'Título 1', 'Heading 6' => 'Título 6', 'Inline' => 'Formato',
+    'Blocks' => 'Bloques', 'Paragraph' => 'Párrafo', 'Div' => 'Bloque', 'Pre' => 'Preformateado',
+    'Align' => 'Alineación', 'Left' => 'Izquierda', 'Center' => 'Centro', 'Right' => 'Derecha', 'Justify' => 'Justificar',
+];
+$distintos = array_filter($menu, static fn (string $v, string $k): bool => ($textosEditor[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
+comprobar(
+    $distintos === [],
+    'tinymce/es.js: el menú de formatos dice «Títulos», «Formato», «Bloques» y «Alineación», y sus opciones, en español de España',
+    implode(' | ', array_map(static fn (string $k): string => $k . ' = ' . json_encode($textosEditor[$k] ?? null, JSON_UNESCAPED_UNICODE), array_keys($distintos)))
+);
 $editor = (string) file_get_contents($tema . '/editor.js');
 comprobar(
     str_contains($editor, "o.config.language = 'es';") && str_contains($editor, "'plugins/mailway_theme/tinymce/es.js'")
         && str_contains($editor, 'o.config.language_url') && !str_contains($editor, "'es_419'"),
     'editor.js usa tinymce/es.js cuando el editor se quedaría en inglés'
+);
+comprobar(
+    preg_match("/var VISTA_PREVIA = '([^']+)'/", $editor, $m) === 1 && str_contains($m[1], 'font-weight')
+        && str_contains($m[1], 'color') && !str_contains($m[1], 'background') && str_contains($editor, 'o.config.preview_styles = VISTA_PREVIA'),
+    'editor.js: las opciones del menú de formatos conservan la letra y el color, sin el fondo del área de escritura'
 );
 
 /* ------------------------ Configuración y complementos ----------------------- */
@@ -417,6 +437,58 @@ comprobar(
     (string) $http
 );
 
+comprobar(
+    (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $acceso)
+        && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $acceso),
+    'acceso: la etiqueta dice «Dirección de correo» y el botón, «Acceder»'
+);
+
+/** Si la pila de avisos va una sola vez, en el formulario y justo antes de «Acceder». */
+function avisosEnFormulario(string $pagina): bool
+{
+    return substr_count($pagina, 'id="messagestack"') === 1
+        && (bool) preg_match('#<form[^>]*id="login-form".*?<div id="messagestack"></div><p class="formbuttons"><button[^>]*id="rcmloginsubmit".*?</form>#s', $pagina)
+        && str_contains($pagina, 'rcmail.gui_object(\'message\', \'messagestack\')')
+        && (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/acceso\.js#', $pagina);
+}
+
+comprobar(
+    avisosEnFormulario($acceso),
+    'acceso: los avisos van en la tarjeta, justo encima de «Acceder» (una sola pila, con acceso.js)'
+);
+
+// Con la contraseña equivocada, el aviso dice lo mismo que el formulario y
+// «Mi buzón», sin «nombre de usuario».
+$fallido = navegador();
+[$http, , $pagina] = acceder($fallido, '/', 'ana@a.test', 'Clave-equivocada');
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $aviso === 'La dirección de correo o la contraseña no son correctas.' && !str_contains($pagina, 'nombre de usuario'),
+    'acceso fallido: «La dirección de correo o la contraseña no son correctas.»',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+[$http, , $pagina] = pedir(navegador(), '/?_task=login&_err=session');
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $aviso === 'Tu sesión ha caducado. Vuelve a acceder.',
+    'sesión caducada: «Tu sesión ha caducado. Vuelve a acceder.» (de tú, como en «Mi buzón»)',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+
+// Cerrar la sesión: la pantalla de acceso sale de una petición de otra tarea
+// y lleva lo mismo (textos y avisos en la tarjeta).
+$saliente = navegador();
+acceder($saliente, '/', 'ana@a.test', 'Clave-de-ana-1');
+[$http, , $pagina] = pedir($saliente, '/?_task=logout&_token=' . urlencode((string) (sesion($saliente)['request_token'] ?? '')));
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $http === 200 && $aviso === 'Se ha cerrado la sesión.' && avisosEnFormulario($pagina)
+        && (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $pagina)
+        && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $pagina),
+    'cierre de sesión: «Se ha cerrado la sesión.» en la tarjeta, con «Dirección de correo» y «Acceder»',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+
 $r = acceder($a, '/', 'ana@a.test', 'Clave-de-ana-1');
 comprobar($r[0] === 302 && str_contains($r[1], '_task=mail') && !empty(sesion($a)['user_id']), 'ana accede al correo', "{$r[0]} {$r[1]} " . registros());
 $token = (string) (sesion($a)['request_token'] ?? '');
@@ -432,6 +504,17 @@ comprobar(
     (bool) preg_match('#<div id="layout-sidebar"[^>]*>.*?<div class="footer small">\s*<div id="mailway-ofrecido">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
         && !str_contains($correo, 'mailway-bulwark') && !preg_match(PROHIBIDOS, $correo),
     'la bandeja lleva «Ofrecido por» al pie de la columna de carpetas, sin «Usar Bulwark» ni aviso alguno'
+);
+
+// Los avisos que la bandeja deja preparados para el navegador (sin conexión,
+// error del servidor) también van de tú y sin exclamaciones.
+$conTexto = static fn (string $pagina, string $texto): bool => str_contains($pagina, json_encode($texto))
+    || str_contains($pagina, json_encode($texto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+comprobar(
+    $conTexto($correo, 'No se ha podido conectar con el servidor. Comprueba tu conexión.')
+        && $conTexto($correo, 'Error del servidor. Inténtalo de nuevo.')
+        && !str_contains($correo, 'fallo al intentar alcanzar') && !str_contains($correo, '¡Error del servidor!'),
+    'la bandeja lleva los avisos de conexión y de servidor de tú y sin exclamaciones'
 );
 
 foreach ([
