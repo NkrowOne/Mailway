@@ -122,6 +122,7 @@ jobs:
           node --check deploy/roundcube/mailway_theme/guia.js
           node --check deploy/roundcube/mailway_theme/acceso.js
           node --check deploy/roundcube/mailway_theme/avisos.js
+          node --check deploy/roundcube/mailway_theme/menu.js
           node --check deploy/roundcube/mailway_theme/tinymce/es.js
           php -l deploy/roundcube/mailway_adjuntos/mailway_adjuntos.php
           php -l deploy/roundcube/mailway_adjuntos/localization/es_ES.inc

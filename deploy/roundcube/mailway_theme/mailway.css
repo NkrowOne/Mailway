@@ -3903,6 +3903,97 @@ html.mailway .floating-action-buttons a.button .inner {
   }
 }
 
+/* Carpetas en el menú lateral del teléfono (menu.js): primero las carpetas,
+   con los sin leer y la abierta marcada, y después Contactos, Configuración
+   y el resto. «Correo» sobra: las carpetas ya son el correo. En la tableta y
+   el escritorio la barra lateral de carpetas ya está a la vista y el bloque
+   no se muestra. */
+html.mailway #taskmenu nav.mw-carpetas {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #layout-menu #taskmenu {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html.mailway.layout-phone #taskmenu nav.mw-carpetas {
+    display: block;
+    margin: 0 0 8px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--mw-regla-suave);
+  }
+
+  html.mailway.layout-phone #taskmenu.mw-con-carpetas > a.mail {
+    display: none;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta,
+  html.mailway.dark-mode #taskmenu a.mw-carpeta {
+    --mw-icono: var(--mw-i-carpeta);
+    gap: 0;
+    padding-left: calc(16px + var(--mw-nivel, 0) * 20px);
+    padding-right: 12px;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="inbox"] { --mw-icono: var(--mw-i-entrada); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="drafts"] { --mw-icono: var(--mw-i-borrador); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="sent"] { --mw-icono: var(--mw-i-enviar); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="junk"] { --mw-icono: var(--mw-i-spam); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="trash"] { --mw-icono: var(--mw-i-papelera); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="archive"] { --mw-icono: var(--mw-i-archivo); }
+
+  html.mailway #taskmenu a.mw-carpeta::before {
+    content: "";
+    display: block;
+    flex: none;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta span.inner {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta.mw-sin-leer,
+  html.mailway.dark-mode #taskmenu a.mw-carpeta.mw-sin-leer {
+    color: var(--mw-tinta);
+    font-weight: 650;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[aria-current="page"],
+  html.mailway.dark-mode #taskmenu a.mw-carpeta[aria-current="page"] {
+    color: var(--mw-acento);
+    background-color: var(--mw-acento-tenue);
+    font-weight: 650;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta .mw-carpeta-cuenta {
+    flex: none;
+    min-width: 24px;
+    height: 22px;
+    margin-left: 12px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background-color: var(--mw-acento-tenue);
+    color: var(--mw-acento);
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 22px;
+    text-align: center;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[aria-current="page"] .mw-carpeta-cuenta {
+    background-color: var(--mw-hoja);
+  }
+}
+
 /* Menús emergentes del móvil: cajón blanco con la cabecera en el mismo
    blanco (Elastic usa una banda azul). */
 html.mailway.layout-small .popover-header,

@@ -525,6 +525,19 @@ comprobar(
         && str_contains($avisos, 'rcmail.labels.nomessagesfound') && !str_contains($avisos, 'searchnomatch'),
     'la bandeja carga avisos.js con el texto de la carpeta vacía, para no mostrar ese aviso (la búsqueda sin resultados sí avisa)'
 );
+// En el teléfono, el menú lateral lleva primero las carpetas (menu.js), que
+// copia de la barra lateral; «Correo» se oculta allí (mailway.css).
+$menu = (string) file_get_contents($tema . '/menu.js');
+$hoja = (string) file_get_contents($tema . '/mailway.css');
+comprobar(
+    (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/menu\.js#', $correo)
+        && $conTexto($correo, 'Carpetas')
+        && str_contains($menu, "getElementById('mailboxlist')") && str_contains($menu, "rcmail.command('list', mbox")
+        && str_contains($menu, 'textContent') && !str_contains($menu, 'innerHTML')
+        && str_contains($hoja, 'html.mailway.layout-phone #taskmenu nav.mw-carpetas')
+        && str_contains($hoja, 'html.mailway.layout-phone #taskmenu.mw-con-carpetas > a.mail'),
+    'la bandeja carga menu.js: en el teléfono, el menú lateral lleva primero las carpetas (sin «Correo») y sus nombres van como texto'
+);
 
 foreach ([
     'en un marco' => '/?_task=mail&_framed=1',

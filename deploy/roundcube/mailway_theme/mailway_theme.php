@@ -114,6 +114,11 @@ class mailway_theme extends rcube_plugin
         if ($rcmail->output instanceof rcmail_output_html) {
             $rcmail->output->add_label('nomessagesfound');
             $this->include_script('avisos.js');
+            // En el teléfono, el menú lateral lleva primero las carpetas (ver
+            // menu.js); «Carpetas» es el nombre de ese grupo para los lectores
+            // de pantalla.
+            $rcmail->output->add_label('folders');
+            $this->include_script('menu.js');
         }
         // Avisos del acceso, dentro de la tarjeta (ver avisos_en_formulario).
         // En cualquier tarea: al cerrar la sesión, la pantalla de acceso sale

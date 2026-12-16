@@ -38,6 +38,10 @@ Qué cambia:
   tapa el teclado, y debajo de la barra superior, que sigue a mano. No sale
   «No se han encontrado mensajes en este buzón» (`avisos.js`): la lista vacía
   y el pie ya lo dicen. Una búsqueda sin resultados sí avisa.
+- En el teléfono, el menú lateral (☰) lleva primero las carpetas, con los
+  mensajes sin leer y la carpeta abierta marcada, como en las aplicaciones de
+  correo del móvil (`menu.js`); Elastic las dejaba detrás del botón
+  «Carpetas».
 - En la pantalla de acceso, los avisos van dentro de la tarjeta, justo encima
   de «Acceder», como una banda del color del estado: el error se lee junto a
   los campos y no tapa nada. No se cierran solos (`acceso.js`): siguen hasta
@@ -91,6 +95,11 @@ Ficheros:
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido)
   y los glifos de los avisos emergentes, los del panel.
+- `menu.js`: en el teléfono, el menú lateral (☰) lleva primero las carpetas,
+  copiadas de la barra lateral al abrirlo (mismo orden, subcarpetas
+  desplegadas, sin leer y la carpeta abierta marcada), y después Contactos,
+  Configuración y el resto; «Correo» se oculta allí. En la tableta y el
+  escritorio la barra lateral ya está a la vista y no cambia nada.
 - `avisos.js`: quita el aviso de la carpeta vacía, que repite lo que dice la
   lista; lo reconoce por el texto de la etiqueta `nomessagesfound`, que
   `mailway_theme.php` pasa al navegador.
