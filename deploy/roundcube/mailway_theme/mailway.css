@@ -2945,8 +2945,9 @@ html.mailway.dark-mode.layout-phone .popover-overlay {
    verde si confirma, como el aviso «correcto» del panel, y petróleo en el
    resto) y el texto en el color normal. En el escritorio,
    abajo a la derecha como en el panel. En el móvil y la tableta van arriba,
-   donde no los tapa el teclado. En el acceso van dentro de la tarjeta (más
-   abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
+   donde no los tapa el teclado, pero debajo de la barra superior (56 px en
+   Elastic): el menú, la carpeta y las acciones se pueden pulsar mientras
+   tanto. En el acceso van dentro de la tarjeta (más abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
    Elastic (role="alert" y div.voice, que sigue oculto). */
 html.mailway #messagestack {
   position: fixed;
@@ -2963,7 +2964,7 @@ html.mailway #messagestack {
 @media screen and (max-width: 768px) {
   html.mailway #messagestack {
     position: absolute;
-    top: calc(12px + env(safe-area-inset-top, 0px));
+    top: calc(64px + env(safe-area-inset-top, 0px));
     right: calc(16px + env(safe-area-inset-right, 0px));
     bottom: auto;
     left: calc(16px + env(safe-area-inset-left, 0px));

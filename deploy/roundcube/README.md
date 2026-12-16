@@ -35,7 +35,9 @@ Qué cambia:
   confirmaciones, como el panel, y petróleo en el resto) y el
   texto en el color normal; se cierran con un clic, como en Elastic. Abajo a
   la derecha en el escritorio; en el móvil y la tableta, arriba, donde no los
-  tapa el teclado.
+  tapa el teclado, y debajo de la barra superior, que sigue a mano. No sale
+  «No se han encontrado mensajes en este buzón» (`avisos.js`): la lista vacía
+  y el pie ya lo dicen. Una búsqueda sin resultados sí avisa.
 - En la pantalla de acceso, los avisos van dentro de la tarjeta, justo encima
   de «Acceder», como una banda del color del estado: el error se lee junto a
   los campos y no tapa nada. No se cierran solos (`acceso.js`): siguen hasta
@@ -89,6 +91,9 @@ Ficheros:
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido)
   y los glifos de los avisos emergentes, los del panel.
+- `avisos.js`: quita el aviso de la carpeta vacía, que repite lo que dice la
+  lista; lo reconoce por el texto de la etiqueta `nomessagesfound`, que
+  `mailway_theme.php` pasa al navegador.
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
   del mensaje) y sale en español: Roundcube busca el idioma de TinyMCE como
   `es_ES` o `es` y la imagen solo trae `es_419`, casi todo sin traducir, así

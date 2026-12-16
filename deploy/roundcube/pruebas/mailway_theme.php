@@ -516,6 +516,15 @@ comprobar(
         && !str_contains($correo, 'fallo al intentar alcanzar') && !str_contains($correo, '¡Error del servidor!'),
     'la bandeja lleva los avisos de conexión y de servidor de tú y sin exclamaciones'
 );
+// Sin el aviso de la carpeta vacía (la lista ya lo dice; en el móvil tapaba la
+// barra de arriba): avisos.js lo reconoce por el texto de la etiqueta.
+$avisos = (string) file_get_contents($tema . '/avisos.js');
+comprobar(
+    (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/avisos\.js#', $correo)
+        && $conTexto($correo, 'No se han encontrado mensajes en este buzón.')
+        && str_contains($avisos, 'rcmail.labels.nomessagesfound') && !str_contains($avisos, 'searchnomatch'),
+    'la bandeja carga avisos.js con el texto de la carpeta vacía, para no mostrar ese aviso (la búsqueda sin resultados sí avisa)'
+);
 
 foreach ([
     'en un marco' => '/?_task=mail&_framed=1',

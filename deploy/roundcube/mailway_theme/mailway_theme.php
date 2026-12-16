@@ -108,6 +108,13 @@ class mailway_theme extends rcube_plugin
         $this->add_hook('render_page', [$this, 'render_page']);
 
         $rcmail = rcmail::get_instance();
+        // Sin el aviso de la carpeta vacía, que repite lo que dice la lista y
+        // en el móvil tapaba la barra de arriba (ver avisos.js). El navegador
+        // necesita el texto para reconocerlo.
+        if ($rcmail->output instanceof rcmail_output_html) {
+            $rcmail->output->add_label('nomessagesfound');
+            $this->include_script('avisos.js');
+        }
         // Avisos del acceso, dentro de la tarjeta (ver avisos_en_formulario).
         // En cualquier tarea: al cerrar la sesión, la pantalla de acceso sale
         // de una petición que empezó en el correo.
