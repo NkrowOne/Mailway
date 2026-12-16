@@ -91,7 +91,10 @@ test('índice y recursos con sus tipos y cabeceras de caché', async () => {
 });
 
 test('las rutas de la web y los recursos que no existen devuelven el índice; la API, 404', async () => {
-  for (const ruta of ['/clientes/cli_1/buzones', '/mi-buzon', '/assets/no-existe.js', '/assets', '/assets/']) {
+  // Las páginas de «Mi buzón» a las que manda el webmail (el código del alta
+  // de una llave va en el fragmento: el navegador no lo envía).
+  const paginas = ['/clientes/cli_1/buzones', '/mi-buzon', '/mi-buzon/correo-web', '/mi-buzon/anadir-llave'];
+  for (const ruta of [...paginas, '/assets/no-existe.js', '/assets', '/assets/']) {
     const res = await pedir(ruta);
     assert.equal(res.status, 200, ruta);
     assert.match(String(res.headers['content-type']), /^text\/html/, ruta);

@@ -986,6 +986,34 @@ const migrations: Migracion[] = [
         ON roundcube_traspasos(anterior_at)`);
     },
   },
+  {
+    // Añadir una llave de acceso desde Roundcube (modules/llaves.ts, «Alta de
+    // una llave desde el webmail»): el webmail comprueba con el panel la
+    // contraseña de la sesión y lleva al titular a «Mi buzón» con un código
+    // de un solo uso. Solo se guarda su hash; caduca a los 10 minutos y vale
+    // únicamente en `portal_host`, el «Mi buzón» desde el que ese webmail
+    // (`webmail_host`) entra con llave.
+    // `secret_hash`: hash de la contraseña temporal de cada sesión del
+    // webmail abierta con llave. El secreto se borra al canjearlo; con el
+    // hash se reconoce esa contraseña cuando el webmail la presenta donde
+    // hace falta la principal (no es un fallo: el titular no la conoce).
+    id: '027-alta-de-llaves-desde-el-correo',
+    sql: `
+      CREATE TABLE webmail_passkey_enrolments (
+        id TEXT PRIMARY KEY,
+        mailbox_id TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+        code_hash TEXT NOT NULL UNIQUE,
+        webmail_host TEXT NOT NULL,
+        portal_host TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX idx_webmail_passkey_enrolments_mailbox ON webmail_passkey_enrolments(mailbox_id);
+      CREATE INDEX idx_webmail_passkey_enrolments_expires ON webmail_passkey_enrolments(expires_at);
+      ALTER TABLE webmail_passkey_sessions ADD COLUMN secret_hash TEXT;
+    `,
+  },
 ];
 
 /**

@@ -11,7 +11,7 @@ import {
   newSessionToken,
   randomId,
 } from '../core/crypto';
-import { HttpError, badRequest, conflict, notFound, tooMany, unauthorized } from '../core/errors';
+import { HttpError, badRequest, conflict, forbidden, notFound, tooMany, unauthorized } from '../core/errors';
 import { buzonLockKey, withLock } from '../core/locks';
 import { getEngine } from '../engine';
 import { audit } from './audit';
@@ -60,17 +60,31 @@ import {
   ESTADO_RE,
   abrirSesionWebmail,
   accesoSchema,
+  altaWebmailPendiente,
+  anularAltasWebmail,
   borrarLlave,
   comprobarAcceso,
+  comprobarLimiteLlaves,
+  crearAltaWebmail,
+  esContrasenaDeSesionWebmail,
+  exigirHuecoParaLlave,
+  exigirTokenWebmail,
   listarLlaves,
+  marcarAltaWebmailUsada,
   nombreLlaveSchema,
   opcionesAcceso,
   opcionesRegistro,
+  origenWebauthn,
+  portalAltaDesdeWebmail,
   portalCorreoWebDe,
+  registrarFalloLlave,
   registrarLlave,
   registroSchema,
   renombrarLlave,
   retirarSesionesWebmail,
+  tieneLlaveEnPortal,
+  type AltaWebmail,
+  type Persona,
 } from './llaves';
 
 /**
@@ -193,6 +207,47 @@ function nombreReservado(): HttpError {
   return badRequest(
     'Los nombres que empiezan por «skyway:» están reservados para las aplicaciones de Skyway. Elige otro nombre.',
     'app_password_name_reserved',
+  );
+}
+
+/*
+ * Alta de una llave desde el webmail. Roundcube enseña estos mensajes tal
+ * cual al titular, que ya está dentro de su correo: le hablan de su correo,
+ * no de una pantalla de acceso.
+ */
+
+function llaveWebmailNoDisponible(): HttpError {
+  return notFound(
+    'Desde este correo no se pueden añadir llaves de acceso para este buzón.',
+    'passkey_webmail_unavailable',
+  );
+}
+
+function contrasenaWebmailIncorrecta(): HttpError {
+  return forbidden(
+    'La contraseña no es correcta. Si la has cambiado hace poco, sal de tu correo y vuelve a acceder.',
+    'invalid_password',
+  );
+}
+
+function contrasenaWebmailDeAplicacion(): HttpError {
+  return forbidden('Para añadir una llave de acceso, accede a tu correo con tu contraseña principal.', 'app_password');
+}
+
+const SIN_COMPROBAR_WEBMAIL = 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».';
+
+/** Errores de comprobarContrasenaPrincipal para el alta desde el webmail. */
+const ERRORES_ALTA_WEBMAIL: OtrosErroresContrasena = {
+  aplicacion: contrasenaWebmailDeAplicacion,
+  sinCopia: () => new HttpError(409, SIN_COMPROBAR_WEBMAIL, 'password_unverifiable'),
+  sinRespuesta: () => new HttpError(503, SIN_COMPROBAR_WEBMAIL, 'engine_unreachable'),
+  limite: () => demasiadosFallos('too_many_attempts'),
+};
+
+function altaNoValida(): HttpError {
+  return notFound(
+    'El enlace para añadir la llave ha caducado o ya se ha usado. Vuelve a tu correo y pulsa de nuevo «Añadir llave de acceso».',
+    'passkey_enrol_invalid',
   );
 }
 
@@ -415,15 +470,15 @@ function claveDeFallos(tecleado: string, titular: Titular | null): string {
   return titular ? titular.id : tecleado;
 }
 
-function comprobarLimite(clave: string, ip: string | null): void {
+function demasiadosFallos(code?: string): HttpError {
+  return tooMany('Se han producido demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.', code);
+}
+
+function comprobarLimite(clave: string, ip: string | null, error: () => HttpError = () => demasiadosFallos()): void {
   purgarFallos();
   const porBuzon = contarFallos(`buzon:${clave}`);
   const porIp = ip === null ? 0 : contarFallos(`buzon-ip:${ip}`);
-  if (porBuzon >= MAX_FALLOS_POR_BUZON || porIp >= MAX_FALLOS_POR_IP) {
-    throw tooMany(
-      'Se han producido demasiados intentos fallidos. Espera 15 minutos antes de volver a intentarlo.',
-    );
-  }
+  if (porBuzon >= MAX_FALLOS_POR_BUZON || porIp >= MAX_FALLOS_POR_IP) throw error();
 }
 
 function registrarFallo(clave: string, ip: string | null): void {
@@ -456,6 +511,15 @@ function crearLimitador(max: number, ventanaMs: number): (clave: string) => bool
 
 /* ----------------------- Comprobación de contraseñas ----------------------- */
 
+/** Los demás errores de comprobarContrasenaPrincipal, si no son los de «Mi buzón». */
+interface OtrosErroresContrasena {
+  aplicacion?: () => HttpError;
+  sinCopia?: () => HttpError;
+  sinRespuesta?: () => HttpError;
+  /** 429 por el límite de fallos. */
+  limite?: () => HttpError;
+}
+
 /**
  * Comprueba la contraseña PRINCIPAL del titular, con límite de fallos.
  * Devuelve normalmente o lanza el error adecuado para la interfaz.
@@ -465,17 +529,18 @@ async function comprobarContrasenaPrincipal(
   password: string,
   ip: string | null,
   errorSiIncorrecta: () => HttpError,
+  otros: OtrosErroresContrasena = {},
 ): Promise<void> {
-  comprobarLimite(titular.id, ip);
+  comprobarLimite(titular.id, ip, otros.limite);
   const resultado = await comprobarContrasenaBuzon(titular.id, password);
-  if (resultado === 'sin_respuesta') throw sinComprobacion();
-  if (resultado === 'sin_copia') throw sinCopia();
+  if (resultado === 'sin_respuesta') throw (otros.sinRespuesta ?? sinComprobacion)();
+  if (resultado === 'sin_copia') throw (otros.sinCopia ?? sinCopia)();
   if (resultado === 'incorrecta') {
     registrarFallo(titular.id, ip);
     throw errorSiIncorrecta();
   }
   // El motor también la acepta, pero gestionar la cuenta exige la principal.
-  if (resultado === 'aplicacion') throw contrasenaDeAplicacion();
+  if (resultado === 'aplicacion') throw (otros.aplicacion ?? contrasenaDeAplicacion)();
 }
 
 /* --------------------------- Enlaces: utilidades --------------------------- */
@@ -523,6 +588,9 @@ export function alCambiarContrasenaBuzon(mailboxId: string, sesionQueSeConserva?
   // Las sesiones del webmail abiertas con llave también: quien cambia la
   // contraseña espera que nadie más siga dentro.
   retirarSesionesWebmail(mailboxId);
+  // Y los enlaces para añadir una llave desde el webmail: los pidió quien
+  // tenía la contraseña anterior.
+  anularAltasWebmail(mailboxId);
   if (sesionQueSeConserva) {
     db.prepare('DELETE FROM mailbox_sessions WHERE mailbox_id = ? AND token_hash <> ?').run(
       mailboxId,
@@ -876,6 +944,11 @@ async function ocupacion(titular: Titular): Promise<{ usedBytes: number | null; 
   }
 }
 
+/** Lo que el gestor de contraseñas enseña de la llave del titular. */
+function personaDelTitular(titular: Titular): Persona {
+  return { id: titular.id, nombreUsuario: titular.email, nombreVisible: titular.displayName || titular.email };
+}
+
 /** URL de la foto con su fecha (o null si no hay): cambia al cambiar la foto. */
 function urlFoto(ruta: string, mailboxId: string): string | null {
   const fecha = fechaFoto(mailboxId);
@@ -961,6 +1034,25 @@ const webmailSchema = z.object({
 const webmailCuentaSchema = z.object({
   user: z.string().trim().toLowerCase().min(3).max(320),
 });
+
+/** Alta de una llave desde el webmail: el nombre por el que se ha entrado y el usuario de la sesión. */
+const webmailLlaveSchema = z.object({
+  host: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1)
+    .max(253)
+    // Como lo ve Roundcube: también con puerto o con punto final.
+    .transform((v) => v.replace(/:\d*$/, '').replace(/\.+$/, '')),
+  user: z.string().trim().toLowerCase().min(1).max(320),
+});
+
+const webmailAltaLlaveSchema = webmailLlaveSchema.extend({ password: z.string().min(1).max(1024) });
+
+const codigoAltaSchema = z.object({ codigo: z.string().min(1).max(128) });
+
+const altaLlaveSchema = registroSchema.extend({ codigo: z.string().min(1).max(128) });
 
 /* --------------------------------- Rutas ----------------------------------- */
 
@@ -1405,11 +1497,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
   app.post('/api/portal/llaves/opciones', async (req) => {
     const { titular } = sesionBuzon(req);
     z.object({}).parse(req.body ?? {});
-    return opcionesRegistro(
-      'buzon',
-      { id: titular.id, nombreUsuario: titular.email, nombreVisible: titular.displayName || titular.email },
-      req,
-    );
+    return opcionesRegistro('buzon', personaDelTitular(titular), req);
   });
 
   app.post('/api/portal/llaves', async (req) => {
@@ -1441,6 +1529,72 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       host: llave.host,
     });
     return { ok: true };
+  });
+
+  /* -------------- «Mi buzón»: añadir una llave desde el webmail -------------- */
+
+  /*
+   * La página /mi-buzon/anadir-llave#codigo=…, a la que manda Roundcube (ver
+   * /api/webmail/llave/alta). Sin sesión: el código es la credencial.
+   */
+
+  /**
+   * Alta pendiente del código y su titular. Un código que no vale cuenta como
+   * fallo de llave por IP. Solo vale en el «Mi buzón» desde el que se pidió:
+   * en otro nombre la llave quedaría ligada a uno por el que ese webmail no
+   * la busca.
+   */
+  function altaDelCodigo(req: FastifyRequest, codigo: string): { alta: AltaWebmail; titular: Titular } {
+    comprobarLimiteLlaves(req);
+    const alta = altaWebmailPendiente(codigo);
+    const titular = alta ? buzonPorId(alta.mailboxId) : null;
+    if (!alta || !titular?.activo) {
+      registrarFalloLlave(req);
+      throw altaNoValida();
+    }
+    if (origenWebauthn(req).rpId !== alta.portalHost) {
+      throw badRequest(
+        `Este enlace solo sirve en https://${alta.portalHost}. Vuelve a tu correo y pulsa de nuevo «Añadir llave de acceso».`,
+        'passkey_host',
+      );
+    }
+    return { alta, titular };
+  }
+
+  /** Vuelta al webmail desde el que se pidió: Roundcube avisa de que ya está. */
+  const vueltaAlWebmail = (alta: AltaWebmail) => `https://${alta.webmailHost}/?_task=mail&_mwllave_alta=1`;
+
+  app.post('/api/portal/llave/alta/datos', async (req, reply) => {
+    const { codigo } = codigoAltaSchema.parse(req.body ?? {});
+    const { alta, titular } = altaDelCodigo(req, codigo);
+    reply.header('Cache-Control', 'no-store');
+    return { email: titular.email, webmail: vueltaAlWebmail(alta) };
+  });
+
+  app.post('/api/portal/llave/alta/opciones', async (req) => {
+    const { codigo } = codigoAltaSchema.parse(req.body ?? {});
+    const { titular } = altaDelCodigo(req, codigo);
+    return opcionesRegistro('buzon', personaDelTitular(titular), req);
+  });
+
+  app.post('/api/portal/llave/alta', async (req) => {
+    const cuerpo = altaLlaveSchema.parse(req.body);
+    const { alta, titular } = altaDelCodigo(req, cuerpo.codigo);
+    // Una sola llave por código: dos peticiones a la vez con el mismo se
+    // ordenan con el cerrojo del buzón y la segunda ya lo encuentra gastado.
+    const llave = await withLock(buzonLockKey(titular.id), async () => {
+      if (!altaWebmailPendiente(cuerpo.codigo)) throw altaNoValida();
+      const nueva = await registrarLlave('buzon', titular.id, cuerpo, req);
+      marcarAltaWebmailUsada(alta.id);
+      return nueva;
+    });
+    auditTitular(req, titular.clientId, 'portal.passkey_added', {
+      email: titular.email,
+      nombre: llave.nombre,
+      host: llave.host,
+      via: 'correo-web',
+    });
+    return { llave, webmail: vueltaAlWebmail(alta) };
   });
 
   app.post('/api/portal/logout', async (req, reply) => {
@@ -1585,6 +1739,52 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       via: 'portal',
     });
     return { ok: true };
+  });
+
+  /* --------------- Webmail: añadir una llave desde Roundcube --------------- */
+
+  /*
+   * Roundcube (complemento mailway_llave) pregunta, tras acceder, si ofrece
+   * al titular añadir una llave. `user` es el usuario de la sesión (el del
+   * motor: durante un cambio de dominio, quizá la dirección anterior). Un
+   * buzón desconocido recibe lo mismo que uno al que no se le ofrece: no
+   * revela nada.
+   */
+  app.post('/api/webmail/llave/estado', async (req, reply) => {
+    exigirTokenWebmail(req);
+    const { host, user } = webmailLlaveSchema.parse(req.body ?? {});
+    reply.header('Cache-Control', 'no-store');
+    const titular = buzonPorDireccion(user);
+    const portal = titular ? portalAltaDesdeWebmail(titular.id, host) : null;
+    const tieneLlave = titular !== null && portal !== null && tieneLlaveEnPortal(titular.id, portal);
+    return { ofrecer: portal !== null && !tieneLlave, tieneLlave, portal };
+  });
+
+  /*
+   * «Añadir llave de acceso» en Roundcube: su servidor presenta la contraseña
+   * de la sesión, que se comprueba aquí en local (nunca pidiendo al motor que
+   * autentique) y con el mismo límite de fallos por buzón que el cambio de
+   * contraseña desde el webmail, y recibe el enlace a «Mi buzón» con el
+   * código del alta.
+   */
+  app.post('/api/webmail/llave/alta', async (req, reply) => {
+    exigirTokenWebmail(req);
+    const { host, user, password } = webmailAltaLlaveSchema.parse(req.body ?? {});
+    reply.header('Cache-Control', 'no-store');
+    const titular = buzonPorDireccion(user);
+    const portal = titular ? portalAltaDesdeWebmail(titular.id, host) : null;
+    if (!titular || !portal) throw llaveWebmailNoDisponible();
+    exigirHuecoParaLlave(titular.id);
+    // Con el cerrojo del buzón, como el cambio de contraseña desde el
+    // webmail: un código no sobrevive a un cambio que termina a la vez.
+    const url = await withLock(buzonLockKey(titular.id), async () => {
+      // Sesión abierta con llave: la contraseña es la temporal de esa sesión.
+      if (esContrasenaDeSesionWebmail(titular.id, password)) throw contrasenaWebmailDeAplicacion();
+      await comprobarContrasenaPrincipal(titular, password, null, contrasenaWebmailIncorrecta, ERRORES_ALTA_WEBMAIL);
+      return crearAltaWebmail(titular.id, host, portal);
+    });
+    auditTitular(req, titular.clientId, 'webmail.passkey_enrol_started', { email: titular.email });
+    return { url };
   });
 
   /* ------------------ Cambio de contraseña desde el webmail ----------------- */

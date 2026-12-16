@@ -1448,12 +1448,18 @@ Cada llave: `{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }`
 | `POST /api/auth/llaves`, `POST /api/portal/llaves` | `{ desafio, respuesta, nombre? }` → `{ llave }`. Sin nombre, el del gestor (por su AAGUID). |
 | `PATCH /api/auth/llaves/:id`, `PATCH /api/portal/llaves/:id` | `{ nombre }` → `{ llave }`. |
 | `DELETE /api/auth/llaves/:id`, `DELETE /api/portal/llaves/:id` | `{ ok }`. En «Mi buzón» cierra también las sesiones del webmail abiertas con esa llave. |
+| `POST /api/portal/llave/alta/datos` | `{ codigo }` → `{ email, webmail }`: el buzón del código de alta que da `/api/webmail/llave/alta` (página `/mi-buzon/anadir-llave#codigo=…`, sin sesión) y la vuelta al webmail (`https://<webmail>/?_task=mail&_mwllave_alta=1`). |
+| `POST /api/portal/llave/alta/opciones` | `{ codigo }` → `{ desafio, opciones }` para registrar la llave de ese buzón. |
+| `POST /api/portal/llave/alta` | `{ codigo, desafio, respuesta, nombre? }` → `{ llave, webmail }`. Gasta el código. |
 
 Errores: `401 passkey_invalid` (no se ha podido comprobar), `401 passkey_unknown`
 (no registrada en este nombre), `400 passkey_challenge` (desafío caducado o
 usado), `400 passkey_host` (nombre que no es del panel o sin https),
 `400 passkey_state`, `409 passkey_exists`, `409 passkey_limit` (10 por
-persona), `429` (20 fallos por IP cada 10 minutos). Las rutas `/api/auth/llaves*`
+persona), `429` (20 fallos por IP cada 10 minutos). Las rutas `/api/portal/llave/alta*`
+dan `404 passkey_enrol_invalid` si el código no existe, caducó (10 minutos), ya
+se usó o el buzón está suspendido (cuenta como fallo por IP), y
+`400 passkey_host` fuera del «Mi buzón» desde el que se pidió. Las rutas `/api/auth/llaves*`
 exigen la sesión del panel (`403 session_required` con un token).
 
 ### 6.3 Webmail
@@ -1498,8 +1504,9 @@ o formulario; sin secreto configurado, `404`; secreto incorrecto, `401`):
   es un buzón del mismo cliente que `user`**; si no, `404`. La foto de un
   empleado nunca se muestra a otra empresa alojada en la misma instancia.
 
-El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
-`deploy/roundcube/README.md`) usa tres rutas con el mismo secreto:
+El complemento `mailway_llave` (acceso al webmail con una llave de acceso y
+su alta desde el propio correo, ver `deploy/roundcube/README.md`) usa estas
+rutas con el mismo secreto:
 
 - `GET /api/webmail/llave/portal?host=` → `{ portal }`: origen de «Mi buzón» al
   que mandar al titular desde ese webmail; `404` si el nombre no es un webmail
@@ -1510,6 +1517,17 @@ El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
   como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
+- `POST /api/webmail/llave/estado` `{ host, user }` → `{ ofrecer, tieneLlave, portal }`:
+  si ese webmail admite llaves para ese buzón (`portal`, el origen de su
+  «Mi buzón», o `null`), si ya tiene alguna allí y si se le ofrece añadir una
+  (el aviso desplegable). Un buzón desconocido recibe `{ false, false, null }`.
+- `POST /api/webmail/llave/alta` `{ host, user, password }` → `{ url }`: con la
+  contraseña de la sesión (comprobada en local), el enlace
+  `https://<portal>/mi-buzon/anadir-llave#codigo=…` (10 minutos, un solo uso).
+  Errores: `404 passkey_webmail_unavailable`, `403 invalid_password` (cuenta
+  fallo), `403 app_password` (de aplicación o la temporal de una sesión con
+  llave), `409 password_unverifiable`, `409 passkey_limit`,
+  `429 too_many_attempts`, `503 engine_unreachable`.
 - `POST /api/webmail/acceso` `{ host, user, webmail? }` → `{ permitido }`: si
   ese buzón (dirección o usuario del motor) puede usar ese webmail. En un
   webmail de marca de un cliente, solo sus buzones; en la dirección general,
