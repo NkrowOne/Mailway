@@ -112,11 +112,29 @@ $usted = array_values(array_filter((array) $textosEditor, static fn ($t): bool =
     $t
 )));
 comprobar($usted === [], 'los textos del editor tratan de «tú» (sin «Pulse», «Introduzca», «su»…)', implode(' | ', $usted));
+// El menú de formatos del móvil («Párrafo»): «Formato» es el grupo de
+// negrita, cursiva…, no «Alineado».
+$menu = [
+    'Headings' => 'Títulos', 'Heading 1' => 'Título 1', 'Heading 6' => 'Título 6', 'Inline' => 'Formato',
+    'Blocks' => 'Bloques', 'Paragraph' => 'Párrafo', 'Div' => 'Bloque', 'Pre' => 'Preformateado',
+    'Align' => 'Alineación', 'Left' => 'Izquierda', 'Center' => 'Centro', 'Right' => 'Derecha', 'Justify' => 'Justificar',
+];
+$distintos = array_filter($menu, static fn (string $v, string $k): bool => ($textosEditor[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
+comprobar(
+    $distintos === [],
+    'tinymce/es.js: el menú de formatos dice «Títulos», «Formato», «Bloques» y «Alineación», y sus opciones, en español de España',
+    implode(' | ', array_map(static fn (string $k): string => $k . ' = ' . json_encode($textosEditor[$k] ?? null, JSON_UNESCAPED_UNICODE), array_keys($distintos)))
+);
 $editor = (string) file_get_contents($tema . '/editor.js');
 comprobar(
     str_contains($editor, "o.config.language = 'es';") && str_contains($editor, "'plugins/mailway_theme/tinymce/es.js'")
         && str_contains($editor, 'o.config.language_url') && !str_contains($editor, "'es_419'"),
     'editor.js usa tinymce/es.js cuando el editor se quedaría en inglés'
+);
+comprobar(
+    preg_match("/var VISTA_PREVIA = '([^']+)'/", $editor, $m) === 1 && str_contains($m[1], 'font-weight')
+        && str_contains($m[1], 'color') && !str_contains($m[1], 'background') && str_contains($editor, 'o.config.preview_styles = VISTA_PREVIA'),
+    'editor.js: las opciones del menú de formatos conservan la letra y el color, sin el fondo del área de escritura'
 );
 
 /* ------------------------ Configuración y complementos ----------------------- */
@@ -417,6 +435,30 @@ comprobar(
     (string) $http
 );
 
+comprobar(
+    (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $acceso)
+        && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $acceso),
+    'acceso: la etiqueta dice «Dirección de correo» y el botón, «Acceder»'
+);
+
+// Con la contraseña equivocada, el aviso dice lo mismo que el formulario y
+// «Mi buzón», sin «nombre de usuario».
+$fallido = navegador();
+[$http, , $pagina] = acceder($fallido, '/', 'ana@a.test', 'Clave-equivocada');
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $aviso === 'La dirección de correo o la contraseña no son correctas.' && !str_contains($pagina, 'nombre de usuario'),
+    'acceso fallido: «La dirección de correo o la contraseña no son correctas.»',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+[$http, , $pagina] = pedir(navegador(), '/?_task=login&_err=session');
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $aviso === 'Tu sesión ha caducado. Vuelve a acceder.',
+    'sesión caducada: «Tu sesión ha caducado. Vuelve a acceder.» (de tú, como en «Mi buzón»)',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+
 $r = acceder($a, '/', 'ana@a.test', 'Clave-de-ana-1');
 comprobar($r[0] === 302 && str_contains($r[1], '_task=mail') && !empty(sesion($a)['user_id']), 'ana accede al correo', "{$r[0]} {$r[1]} " . registros());
 $token = (string) (sesion($a)['request_token'] ?? '');
@@ -432,6 +474,17 @@ comprobar(
     (bool) preg_match('#<div id="layout-sidebar"[^>]*>.*?<div class="footer small">\s*<div id="mailway-ofrecido">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
         && !str_contains($correo, 'mailway-bulwark') && !preg_match(PROHIBIDOS, $correo),
     'la bandeja lleva «Ofrecido por» al pie de la columna de carpetas, sin «Usar Bulwark» ni aviso alguno'
+);
+
+// Los avisos que la bandeja deja preparados para el navegador (sin conexión,
+// error del servidor) también van de tú y sin exclamaciones.
+$conTexto = static fn (string $pagina, string $texto): bool => str_contains($pagina, json_encode($texto))
+    || str_contains($pagina, json_encode($texto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+comprobar(
+    $conTexto($correo, 'No se ha podido conectar con el servidor. Comprueba tu conexión.')
+        && $conTexto($correo, 'Error del servidor. Inténtalo de nuevo.')
+        && !str_contains($correo, 'fallo al intentar alcanzar') && !str_contains($correo, '¡Error del servidor!'),
+    'la bandeja lleva los avisos de conexión y de servidor de tú y sin exclamaciones'
 );
 
 foreach ([

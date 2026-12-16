@@ -30,6 +30,12 @@ Qué cambia:
 - Redacción con las cabeceras en filas y los destinatarios en fichas;
   formularios, interruptores, menús, diálogos y avisos con los controles del
   panel; pantalla de acceso con las etiquetas encima de los campos.
+- Avisos emergentes como los del panel: tarjeta con un círculo de estado
+  (rojo en los errores, ámbar en las advertencias, verde en las
+  confirmaciones, como el panel, y petróleo en el resto) y el
+  texto en el color normal; se cierran con un clic, como en Elastic. Abajo a
+  la derecha en el escritorio; en el móvil y la tableta, arriba, sobre la
+  cabecera, para que no tapen el formulario de acceso con el teclado abierto.
 - Campos de texto con fondo propio y borde visible (también De,
   Destinatario y Asunto al redactar), para que se vean aunque estén vacíos;
   al enfocarlos pasan a blanco con borde petróleo.
@@ -53,7 +59,15 @@ Qué cambia:
   petróleo (logotipo y nombre del servicio centrados y una bandeja de
   entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
   «Dirección de correo» y el botón «Acceder»; en el móvil, el panel queda
-  como franja de cabecera con la marca.
+  como franja de cabecera con la marca. Con la interfaz en español, sus
+  avisos usan las mismas palabras y tratan de tú: «La dirección de correo o
+  la contraseña no son correctas.», «Tu sesión ha caducado. Vuelve a
+  acceder.», «Tu navegador no acepta cookies. Actívalas para acceder.» y «Se
+  ha cerrado la sesión.». Lo mismo con los avisos generales que ve un
+  titular (conexión, servidor, destinatarios, adjuntos que aún se suben…):
+  «No se ha podido conectar con el servidor. Comprueba tu conexión.» en vez
+  de «¡Error de conexión (fallo al intentar alcanzar el servidor)!»
+  (`AVISOS_ES` en `mailway_theme.php`).
 - El enlace de soporte, que `mailway.php` apunta a «Mi buzón», se llama
   «Mi buzón» en lugar de «Obtener soporte» (si el operador cambia
   `support_url`, conserva la etiqueta de Roundcube).
@@ -67,16 +81,20 @@ Ficheros:
   cliente, añade el enlace «Usar Bulwark» (ver «Roundcube detrás de
   Bulwark»).
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
-- `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
+- `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido)
+  y los glifos de los avisos emergentes, los del panel.
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
   del mensaje) y sale en español: Roundcube busca el idioma de TinyMCE como
   `es_ES` o `es` y la imagen solo trae `es_419`, casi todo sin traducir, así
-  que con la interfaz en español carga `tinymce/es.js`.
+  que con la interfaz en español carga `tinymce/es.js`. En el menú de
+  formatos (el desplegable «Párrafo» del móvil), cada opción conserva su
+  letra y su color, sin el fondo del área de escritura.
 - `tinymce/es.js`: los textos del editor en español (barra, diálogos y
   avisos), de `langs5/es.js` del paquete npm `tinymce-i18n` 26.12.15, con la
   licencia de TinyMCE 5 (LGPL 2.1). Mailway lo pasó a «tú», corrigió los
-  avisos de `mailto:` y `http://` y tradujo «Rich Text Area» y «Blockquote»;
-  al actualizarlo, hay que conservar esos cambios.
+  avisos de `mailto:` y `http://`, tradujo «Rich Text Area» y «Blockquote»
+  y ajustó el menú de formatos («Títulos», «Formato», «Bloques»,
+  «Alineación»); al actualizarlo, hay que conservar esos cambios.
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
 - `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
   que se muestra una vez a cada buzón (solo se cargan cuando toca).

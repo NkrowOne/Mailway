@@ -56,6 +56,37 @@ class mailway_theme extends rcube_plugin
      */
     private const RUTA_USAR_BULWARK = '/_mailway/usar-bulwark';
 
+    /**
+     * Avisos en español con la guía de estilo: de tú, sin exclamaciones, qué
+     * ha pasado y qué hacer. Los de Roundcube dicen «nombre de usuario» donde
+     * se pide la dirección de correo, tratan de usted o gritan
+     * («¡Error de conexión (fallo al intentar alcanzar el servidor)!»). Solo
+     * los que ve un titular en el uso normal.
+     */
+    private const AVISOS_ES = [
+        // Acceso y sesión.
+        'loginfailed' => 'La dirección de correo o la contraseña no son correctas.',
+        'cookiesdisabled' => 'Tu navegador no acepta cookies. Actívalas para acceder.',
+        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Bórralas y vuelve a acceder.',
+        'sessionerror' => 'Tu sesión ha caducado. Vuelve a acceder.',
+        'loggedout' => 'Se ha cerrado la sesión.',
+        'noscriptwarning' => 'Este correo web necesita JavaScript. Actívalo en tu navegador.',
+        // Errores generales.
+        'errortitle' => 'Ha ocurrido un error.',
+        'servererror' => 'Error del servidor. Inténtalo de nuevo.',
+        'connerror' => 'No se ha podido conectar con el servidor. Comprueba tu conexión.',
+        'internalerror' => 'Ha ocurrido un error interno. Inténtalo de nuevo.',
+        'invalidrequest' => 'La petición no es válida y no se han guardado los datos.',
+        'opnotpermitted' => 'Esta operación no está permitida.',
+        // Redacción y contactos.
+        'norecipientwarning' => 'Añade al menos un destinatario.',
+        'nosenderwarning' => 'Indica la dirección de correo del remitente.',
+        'noemailwarning' => 'Introduce una dirección de correo válida.',
+        'nonamewarning' => 'Introduce un nombre.',
+        'notuploadedwarning' => 'Aún se están subiendo adjuntos. Espera o cancela la subida.',
+        'senttooquickly' => 'Espera $sec segundos antes de enviar este mensaje.',
+    ];
+
     public function init()
     {
         // Las reglas están escritas contra el marcado de Elastic; con otro
@@ -110,8 +141,23 @@ class mailway_theme extends rcube_plugin
         // En el acceso, el usuario es la dirección completa: la etiqueta lo
         // dice en lugar de «Nombre de usuario», que hace dudar a la gente. El
         // botón dice «Acceder», como el panel y «Mi buzón» (guía de estilo).
-        if ($this->logo_propio && $rcmail->task === 'login') {
+        // Solo en español: en otro idioma se quedan los textos de Roundcube.
+        $espanol = $this->en_espanol($rcmail);
+        if ($espanol && $this->logo_propio && $rcmail->task === 'login') {
             $rcmail->load_language(null, [], ['username' => 'Dirección de correo', 'login' => 'Acceder']);
+        }
+        // Los avisos, con las mismas palabras que el formulario y «Mi buzón»,
+        // de tú y sin exclamaciones. En cualquier tarea: el cierre
+        // de sesión llega con la tarea «logout» y la sesión caducada, también
+        // en las peticiones del correo.
+        if ($espanol) {
+            $rcmail->load_language(null, [], self::AVISOS_ES);
+            // Roundcube pasa estas dos al navegador al preparar la página,
+            // antes de cargar los complementos: se vuelven a pasar con el
+            // texto nuevo. Las demás se piden después y ya salen con él.
+            if ($rcmail->output instanceof rcmail_output_html) {
+                $rcmail->output->add_label('servererror', 'connerror');
+            }
         }
         // El enlace de soporte lleva a «Mi buzón» (mailway.php): se llama así
         // en lugar de «Obtener soporte», que promete algo que no es. Si el
@@ -507,6 +553,18 @@ class mailway_theme extends rcube_plugin
         $resultado = preg_replace_callback($patron, static fn (array $m): string => $m[0] . $nuevo, $html, 1);
 
         return is_string($resultado) ? $resultado : $html;
+    }
+
+    /**
+     * Si la interfaz va en español (es_ES, es_419…). En el acceso todavía no
+     * hay usuario: vale el idioma de la sesión, que Roundcube ya ha fijado con
+     * el de la configuración.
+     */
+    private function en_espanol(rcmail $rcmail): bool
+    {
+        $idioma = (string) ($_SESSION['language'] ?? $rcmail->config->get('language', ''));
+
+        return str_starts_with($idioma, 'es');
     }
 
     /**
