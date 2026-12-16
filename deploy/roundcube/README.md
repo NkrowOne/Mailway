@@ -371,7 +371,7 @@ como lo haría un navegador:
 
 ```sh
 docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \
-  roundcube/roundcubemail:1.7.5-apache php /opt/mailway-rc/pruebas/mailway_cuentas.php
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-rc/pruebas/mailway_cuentas.php
 ```
 
 Para desactivarlo, retira `mailway_cuentas` de `ROUNDCUBEMAIL_PLUGINS` y
@@ -429,6 +429,64 @@ del panel, que es quien conoce las llaves del titular.
   no acepta la contraseña temporal (que entonces se retira), con «No se ha
   podido acceder con tu llave de acceso…».
 
+### Añadir una llave desde el correo
+
+El titular que entra con su contraseña puede añadir una llave sin ir antes a
+«Mi buzón»: el webmail le pide al panel un enlace de un solo uso y lo lleva
+allí ya identificado.
+
+- **Aviso en la bandeja** (gancho `ready`): una tarjeta «Accede sin
+  contraseña» que entra deslizando desde arriba a la derecha (a lo ancho en
+  el móvil), con «Añadir llave de acceso» y «Ahora no». Solo en la página
+  completa de la bandeja (nunca en un marco ni en la ventana aparte) y solo
+  si el panel lo ofrece (`POST /api/webmail/llave/estado` con `{host,
+  user}`: `ofrecer`, `tieneLlave` y `portal`), la sesión no se abrió con una
+  llave, el titular no la ha pospuesto y no está en pantalla la guía del
+  correo de `mailway_theme`: si la guía sale, el aviso espera a la carga
+  siguiente (el servidor repite su condición, la preferencia `mailway_guia` o
+  `_mwguia=1`, y el navegador lo comprueba otra vez). En el móvil espera
+  también a que se vayan los avisos emergentes, que el tema pone arriba, en
+  su mismo sitio. Es un diálogo no modal con nombre y descripción; recibe el
+  foco solo si nadie lo tenía, y Escape equivale a «Ahora no». Sigue al tema
+  (variables `--mw-*`, modo oscuro, móvil, menos movimiento y alto
+  contraste) y queda por debajo de los diálogos, menús y avisos emergentes
+  de Roundcube.
+- **«Añadir llave de acceso»** (acción `plugin.mailway_llave_alta`): manda la
+  contraseña de la sesión (`get_user_password()`) al panel (`POST
+  /api/webmail/llave/alta` con `{host, user, password}`) y lleva la pestaña
+  entera al enlace que devuelve, tras comprobar que es https, del mismo
+  nombre y puerto que el portal, de `/mi-buzon/` y con `#codigo=…`. Si el
+  panel no lo da, un aviso lo explica y se sigue en el correo: contraseña de
+  aplicación (403 `app_password`: además, en esa sesión ya no se ofrece y
+  Preferencias lleva a «Mi buzón»), contraseña no válida (403), demasiados
+  intentos (429), máximo de llaves o contraseña que no se puede comprobar
+  ahora (409 y 503), llaves no disponibles para ese buzón (404) y cualquier
+  otro fallo. Una sesión abierta con llave no manda nunca su contraseña
+  temporal: se le dice que hace falta la principal.
+- **«Ahora no»** (acción `plugin.mailway_llave_ahora_no`): guarda la fecha en
+  la preferencia `mailway_llave_pospuesto` y el aviso no vuelve en 30 días.
+- **Vuelta** (`?_task=mail&_mwllave_alta=1`): olvida el estado guardado,
+  deja de ofrecer en esa sesión y muestra «Se ha añadido la llave de
+  acceso.», salvo que el panel diga que el buzón sigue sin llave (un enlace
+  preparado no da una confirmación falsa). El parámetro se quita de la barra
+  de direcciones.
+- **Configuración > Preferencias > Llaves de acceso** (ganchos
+  `preferences_sections_list` y `preferences_list`): «Accede a tu correo con
+  la huella, la cara o el PIN de tu dispositivo, sin escribir la
+  contraseña.» y «Añadir llave de acceso», o «Ya tienes una llave de acceso
+  para este correo.» y «Añadir otra llave». En una sesión abierta con llave
+  (o con contraseña de aplicación) explica que hace falta la contraseña
+  principal y enlaza con «Mi buzón». Solo aparece si el panel da un portal
+  para el buzón; sin él Roundcube quita la sección. No tiene nada que
+  guardar, así que se retira el botón «Guardar».
+
+Las dos acciones solo responden a un POST por AJAX con el token de la
+sesión en la cabecera `X-Roundcube-Request` (403 en otro caso): Roundcube
+no comprueba el token en un POST vacío, así que lo comprueba el complemento.
+La respuesta de `/estado` se guarda en la sesión cinco minutos (un minuto si
+el panel falla); si el panel no contesta, no hay aviso ni sección y el correo
+sigue igual.
+
 **Por qué el estado**: sin él, cualquiera podría usar su propia llave para
 conseguir un código y mandar el enlace a otra persona, que entraría sin darse
 cuenta en el buzón de quien se lo mandó («login CSRF»). El estado lo genera
@@ -445,7 +503,8 @@ que `mailway_cuentas` lo traduzca, y su aviso tiene que ir antes que el de
 `mailway_sesion`.
 
 No necesita configuración propia: lee `MAILWAY_PANEL_INTERNAL_URL` y
-`MAILWAY_WEBMAIL_TOKEN`; sin alguna de las dos no hace nada (ni botón). Los
+`MAILWAY_WEBMAIL_TOKEN`; sin alguna de las dos no hace nada (ni botón, ni
+aviso, ni sección en Preferencias). Los
 fallos del panel quedan en el registro de errores de Roundcube con el prefijo
 `mailway_llave:`, sin códigos ni contraseñas. El código de un solo uso sí
 aparece en el registro de accesos del servidor web, porque va en la URL de
@@ -458,12 +517,16 @@ del mismo contenedor, sin red): el botón, el viaje con estado (también el
 enlace abierto en otro navegador), la entrada con `mailway_cuentas`
 traduciendo el usuario, la sesión regenerada y la zona horaria, salir, la
 caducidad (también por AJAX), el cierre por `mailway_sesion` con su aviso y
-los fallos del panel. Lee los compose, así que necesita la carpeta `deploy`
-entera:
+los fallos del panel. También el alta desde el correo: cuándo sale el aviso
+(bandeja, marcos, guía, sesión con llave, «Ahora no» y sus 30 días), las
+acciones sin token o por GET, el enlace del panel y los que se rechazan, cada
+error con su aviso, la vuelta con y sin llave, la caché del estado y la
+sección de Preferencias en sus tres formas. Lee los compose, así que necesita
+la carpeta `deploy` entera:
 
 ```sh
 docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
-  roundcube/roundcubemail:1.7.5-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_llave.php
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_llave.php
 ```
 
 Para desactivarlo, retira `mailway_llave` de `ROUNDCUBEMAIL_PLUGINS` y recrea

@@ -15,6 +15,13 @@
  * fallos del panel. Además, que los dos compose montan el complemento y lo
  * ponen antes que mailway_cuentas y mailway_sesion.
  *
+ * Y añadir una llave desde el correo: el aviso de la bandeja (solo si el panel
+ * lo ofrece, sin posponer, sin sesión con llave y sin la guía de mailway_theme
+ * en la misma página; recordado en la sesión), «Ahora no» y la acción de alta
+ * (solo POST con el token en la cabecera), la contraseña que llega al panel,
+ * el enlace validado, los errores del panel, la vuelta con _mwllave_alta=1 y
+ * la sección «Llaves de acceso» de Preferencias.
+ *
  * Necesita la carpeta deploy entera (lee los compose):
  *
  *   docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
@@ -125,6 +132,71 @@ comprobar(
     'una respuesta del canje sin la forma esperada o ya caducada se descarta'
 );
 
+// Añadir una llave desde el correo.
+comprobar(
+    mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => false, 'portal' => 'https://Panel.Cliente.es/'])
+        === ['ofrecer' => true, 'tieneLlave' => false, 'portal' => 'https://panel.cliente.es']
+        && mailway_llave::validarEstado(['ofrecer' => false, 'tieneLlave' => true, 'portal' => 'https://p.es:8443'])
+        === ['ofrecer' => false, 'tieneLlave' => true, 'portal' => 'https://p.es:8443']
+        && mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => false, 'portal' => null])
+        === ['ofrecer' => false, 'tieneLlave' => false, 'portal' => null],
+    'el estado de las llaves se valida y, sin portal, no se ofrece aunque el panel diga «ofrecer»'
+);
+comprobar(
+    mailway_llave::validarEstado(null) === null
+        && mailway_llave::validarEstado(['ofrecer' => 'true', 'tieneLlave' => false, 'portal' => null]) === null
+        && mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => 0, 'portal' => null]) === null
+        && mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => false]) === null
+        && mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => false, 'portal' => 'http://panel.cliente.es']) === null
+        && mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => false, 'portal' => 'https://panel.cliente.es/mi-buzon']) === null
+        && mailway_llave::validarEstado(['ofrecer' => true, 'tieneLlave' => false, 'portal' => 'javascript:alert(1)']) === null,
+    'un estado sin la forma esperada, con un portal sin https, con ruta o de otro esquema se descarta'
+);
+$codigoUrl = str_repeat('aB3_-', 8) . 'xyz';
+$urlBuena = 'https://panel.cliente.es/mi-buzon/anadir-llave#codigo=' . $codigoUrl;
+comprobar(
+    mailway_llave::validarUrlAlta($urlBuena, 'https://panel.cliente.es') === $urlBuena
+        && mailway_llave::validarUrlAlta('https://p.es:8443/mi-buzon/anadir-llave#codigo=' . $codigoUrl, 'https://p.es:8443') !== null,
+    'el enlace para añadir la llave se acepta si es https, del portal y lleva el código en el fragmento'
+);
+comprobar(
+    mailway_llave::validarUrlAlta(null, 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta(str_replace('https:', 'http:', $urlBuena), 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta(str_replace('panel.cliente.es', 'otro.es', $urlBuena), 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta(str_replace('panel.cliente.es', 'panel.cliente.es.otro.es', $urlBuena), 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta(str_replace('panel.cliente.es', 'panel.cliente.es:444', $urlBuena), 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta(str_replace('https://', 'https://u:p@', $urlBuena), 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta(str_replace('/mi-buzon/', '/otra/', $urlBuena), 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta('https://panel.cliente.es/mi-buzon/anadir-llave?codigo=' . $codigoUrl, 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta('https://panel.cliente.es/mi-buzon/anadir-llave#codigo=corto', 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta($urlBuena . "\n", 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta('https://panel.cliente.es\\@otro.es/mi-buzon/x#codigo=' . $codigoUrl, 'https://panel.cliente.es') === null
+        && mailway_llave::validarUrlAlta($urlBuena, 'http://panel.cliente.es') === null,
+    'un enlace sin https, de otro nombre o puerto, con credenciales, otra ruta, sin el código en el fragmento o con caracteres raros se descarta'
+);
+comprobar(
+    mailway_llave::avisoDeAlta(403, 'app_password') === 'aplicacion'
+        && mailway_llave::avisoDeAlta(403, 'invalid_password') === 'contrasena'
+        && mailway_llave::avisoDeAlta(429, 'too_many_attempts') === 'intentos'
+        && mailway_llave::avisoDeAlta(409, 'passkey_limit') === 'limite'
+        && mailway_llave::avisoDeAlta(409, 'password_unverifiable') === 'sin_comprobar'
+        && mailway_llave::avisoDeAlta(503, 'engine_unreachable') === 'sin_comprobar'
+        && mailway_llave::avisoDeAlta(404, 'passkey_webmail_unavailable') === 'no_disponible'
+        && mailway_llave::avisoDeAlta(404, 'not_found') === 'fallo'
+        && mailway_llave::avisoDeAlta(403, 'webmail_token_invalid') === 'fallo'
+        && mailway_llave::avisoDeAlta(409, 'otro') === 'fallo'
+        && mailway_llave::avisoDeAlta(500, 'internal') === 'fallo',
+    'cada error del panel al pedir el enlace tiene su aviso (y lo desconocido, el genérico)'
+);
+$ahoraS = time();
+comprobar(
+    !mailway_llave::pospuestoVigente(0, $ahoraS)
+        && mailway_llave::pospuestoVigente($ahoraS - 29 * 86400, $ahoraS)
+        && !mailway_llave::pospuestoVigente($ahoraS - 30 * 86400, $ahoraS)
+        && !mailway_llave::pospuestoVigente($ahoraS - 31 * 86400, $ahoraS),
+    '«Ahora no» oculta el aviso 30 días'
+);
+
 /* -------------------- Compose: lista de complementos y montaje ---------------- */
 
 $compose = ['docker-compose.mail.yml', 'docker-compose.standalone.yml'];
@@ -167,7 +239,8 @@ putenv('MAILWAY_PANEL_INTERNAL_URL=http://127.0.0.1:1');
 putenv('MAILWAY_WEBMAIL_TOKEN=secreto');
 $api->handlers = [];
 (new mailway_llave($api))->init();
-$ganchos = ['startup', 'loginform_content', 'authenticate', 'login_after', 'login_failed', 'session_destroy', 'unauthenticated'];
+$ganchos = ['startup', 'loginform_content', 'authenticate', 'login_after', 'login_failed', 'session_destroy', 'unauthenticated',
+    'ready', 'preferences_sections_list', 'preferences_list', 'render_page'];
 comprobar(
     array_keys($api->handlers) === $ganchos,
     'con las dos variables registra sus ganchos',
@@ -247,6 +320,18 @@ switch ($ruta) {
         return;
     case '/api/webmail/llave/salir':
         $responder(200, ['ok' => true]);
+        return;
+    case '/api/webmail/llave/estado':
+        // Un buzón que el panel no conoce: 200 sin nada que ofrecer (no revela nada).
+        $r = $estado['estados'][$cuerpo['user'] ?? ''] ?? null;
+        if (is_array($r) && isset($r['espera'])) {
+            usleep((int) $r['espera'] * 1000);
+        }
+        $r ? $responder($r[0], $r[1]) : $responder(200, ['ofrecer' => false, 'tieneLlave' => false, 'portal' => null]);
+        return;
+    case '/api/webmail/llave/alta':
+        $r = $estado['altas'][$cuerpo['user'] ?? ''] ?? null;
+        $r ? $responder($r[0], $r[1]) : $responder(404, ['error' => 'No disponible.', 'code' => 'passkey_webmail_unavailable']);
         return;
     case '/api/webmail/cuenta':
         $r = $estado['cuentas'][$cuerpo['user'] ?? ''] ?? null;
@@ -902,6 +987,450 @@ comprobar(alAcceso($destino, 'fallo'), 'una respuesta del canje incompleta tampo
 comprobar(
     !str_contains(registroDeErrores() . registros(), 'Temporal-') && !str_contains(registroDeErrores(), $codigoAna),
     'los registros no contienen contraseñas temporales ni códigos'
+);
+
+/* --------------------- Añadir una llave desde el correo ----------------------- */
+
+const PORTAL = 'https://portal.test';
+const ESTADO_OFRECER = ['ofrecer' => true, 'tieneLlave' => false, 'portal' => PORTAL];
+const ESTADO_CON_LLAVE = ['ofrecer' => false, 'tieneLlave' => true, 'portal' => PORTAL];
+
+/** Lo que el panel contesta a /api/webmail/llave/estado y /alta para ese usuario. */
+function panelLlaves(string $usuario, ?array $estado, ?array $alta = null): void
+{
+    cambiarPanel(static function (array $p) use ($usuario, $estado, $alta): array {
+        if ($estado === null) {
+            unset($p['estados'][$usuario]);
+        } else {
+            $p['estados'][$usuario] = $estado;
+        }
+        if ($alta !== null) {
+            $p['altas'][$usuario] = $alta;
+        }
+
+        return $p;
+    });
+}
+
+/** Enlace válido de «Mi buzón» con un código nuevo. */
+function urlAlta(string $origen = PORTAL): string
+{
+    return $origen . '/mi-buzon/anadir-llave#codigo=' . rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+}
+
+/** Accede con contraseña por el formulario: [navegador, estado HTTP, Location]. */
+function accederConContrasena(string $usuario, string $clave): array
+{
+    $n = navegador();
+    [, , $pagina] = pedir($n, '?_task=login');
+    preg_match('/name="_token" value="([^"]+)"/', $pagina, $m);
+    $respuesta = $n[0]->request('POST', '?_task=login', ['form_params' => [
+        '_token' => $m[1] ?? '', '_task' => 'login', '_action' => 'login', '_timezone' => 'Europe/Madrid', '_url' => '',
+        '_user' => $usuario, '_pass' => $clave,
+    ]]);
+
+    return [$n, $respuesta->getStatusCode(), $respuesta->getHeaderLine('Location')];
+}
+
+/**
+ * Petición como rcmail.http_post (o con lo que se le pase): [estado HTTP,
+ * cuerpo]. $token: null sin cabecera, '' con el de la sesión, otro valor tal cual.
+ */
+function ajax(array $navegador, string $accion, ?string $token = '', string $metodo = 'POST', string $tarea = 'mail'): array
+{
+    $cabeceras = [];
+    if ($token !== null) {
+        $cabeceras['X-Roundcube-Request'] = $token === '' ? (string) (sesion($navegador)['request_token'] ?? '') : $token;
+    }
+    $opciones = ['headers' => $cabeceras];
+    if ($metodo === 'POST') {
+        $opciones['form_params'] = ['_remote' => '1', '_unlock' => '0'];
+    }
+    $respuesta = $navegador[0]->request($metodo, "?_task={$tarea}&_action={$accion}&_remote=1", $opciones);
+
+    return [$respuesta->getStatusCode(), (string) $respuesta->getBody()];
+}
+
+/** Respuesta JSON de una acción: [textos de display_message con su tipo, callbacks]. */
+function respuestaAjax(string $cuerpo): array
+{
+    $json = json_decode($cuerpo, true);
+    $avisos = [];
+    if (is_array($json) && preg_match_all('/display_message\(("(?:[^"\\\\]|\\\\.)*"),("[a-z]+")/', (string) ($json['exec'] ?? ''), $m, \PREG_SET_ORDER)) {
+        foreach ($m as $uno) {
+            $avisos[] = [json_decode($uno[1]), json_decode($uno[2])];
+        }
+    }
+
+    return [$avisos, is_array($json) ? ($json['callbacks'] ?? []) : null];
+}
+
+/** Avisos (display_message) que una página completa deja preparados: [[texto, tipo], …]. */
+function avisosPagina(string $pagina): array
+{
+    preg_match_all('/display_message\(("(?:[^"\\\\]|\\\\.)*"),("[a-z]+")/', $pagina, $m, \PREG_SET_ORDER);
+
+    return array_map(static fn (array $uno): array => [json_decode($uno[1]), json_decode($uno[2])], $m);
+}
+
+function conAviso(string $pagina): bool
+{
+    return str_contains($pagina, '"mailway_llave_aviso":true') && str_contains($pagina, 'plugins/mailway_llave/mailway_llave.js');
+}
+
+function sinAviso(string $pagina): bool
+{
+    return !str_contains($pagina, 'mailway_llave_aviso');
+}
+
+/** La guía de mailway_theme, vista: la bandeja ya no la carga. */
+function guiaVista(array $navegador): bool
+{
+    return ajax($navegador, 'plugin.mailway_guia')[0] === 200;
+}
+
+/** Las preferencias guardadas del buzón en la tabla users. */
+function preferencias(string $usuario): array
+{
+    global $rcube;
+    $db = $rcube->get_dbh();
+    $fila = $db->fetch_assoc($db->query('SELECT `preferences` FROM ' . $db->table_name('users', true) . ' WHERE `username` = ?', $usuario));
+    $prefs = is_array($fila) ? @unserialize((string) $fila['preferences'], ['allowed_classes' => false]) : [];
+
+    return is_array($prefs) ? $prefs : [];
+}
+
+$cuentasLlaves = [
+    'sara@ejemplo.test' => 'Clave-de-sara-1',
+    'teo@ejemplo.test' => 'Clave-de-teo-1',
+    'uma@ejemplo.test' => 'Clave-de-uma-1',
+    'vera@ejemplo.test' => 'Clave-de-vera-1',
+    'eva@ejemplo.test' => 'Temporal-eva-9',
+];
+cuentasImap($cuentasLlaves);
+
+// Sara accede con su contraseña; el panel le ofrece añadir una llave.
+panelLlaves('sara@ejemplo.test', [200, ESTADO_OFRECER]);
+[$s, $http, $destino] = accederConContrasena('sara@ejemplo.test', 'Clave-de-sara-1');
+comprobar($http === 302 && str_contains($destino, '_task=mail'), 'sara accede con su contraseña', "{$http} {$destino} " . registros());
+
+$antes = count(peticionesPanel());
+[$http, , $pagina] = pedir($s, '?_task=mail&_mbox=INBOX');
+comprobar(
+    $http === 200 && str_contains($pagina, 'plugins/mailway_theme/guia.js') && sinAviso($pagina)
+        && !peticionesDesde($antes, '/api/webmail/llave/estado'),
+    'la primera vez sale la guía del correo y el aviso espera (ni se pregunta al panel)',
+    "{$http} " . registros()
+);
+comprobar(guiaVista($s), 'sara termina la guía');
+
+$antes = count(peticionesPanel());
+[$http, , $pagina] = pedir($s, '?_task=mail&_mbox=INBOX');
+$estados = peticionesDesde($antes, '/api/webmail/llave/estado');
+comprobar(
+    $http === 200 && conAviso($pagina) && !str_contains($pagina, 'plugins/mailway_theme/guia.js'),
+    'en la siguiente carga de la bandeja, el aviso (rcmail.env.mailway_llave_aviso y mailway_llave.js)',
+    "{$http} " . registros()
+);
+comprobar(
+    count($estados) === 1 && $estados[0]['metodo'] === 'POST' && $estados[0]['token'] === TOKEN
+        && $estados[0]['cuerpo'] === ['host' => '127.0.0.1', 'user' => 'sara@ejemplo.test'],
+    'pregunta al panel POST /api/webmail/llave/estado {host, user} con X-Mailway-Token',
+    json_encode($estados)
+);
+$etiquetas = [
+    'aviso_titulo' => 'Accede sin contraseña',
+    'aviso_texto' => 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
+    'anadir' => 'Añadir llave de acceso',
+    'ahora_no' => 'Ahora no',
+];
+$faltan = array_filter(
+    $etiquetas,
+    static fn (string $texto, string $clave): bool => !str_contains($pagina, '"mailway_llave.' . $clave . '":' . json_encode($texto))
+        && !str_contains($pagina, '"mailway_llave.' . $clave . '":' . json_encode($texto, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)),
+    \ARRAY_FILTER_USE_BOTH
+);
+comprobar(!$faltan, 'con los textos del aviso para el navegador', implode(', ', array_keys($faltan)));
+
+$antes = count(peticionesPanel());
+[, , $pagina] = pedir($s, '?_task=mail&_mbox=INBOX');
+comprobar(conAviso($pagina) && !peticionesDesde($antes, '/api/webmail/llave/estado'), 'la respuesta del panel se recuerda en la sesión');
+
+$sitios = [
+    'en un marco' => '?_task=mail&_framed=1',
+    'en la ventana aparte' => '?_task=mail&_extwin=1',
+    'al redactar' => '?_task=mail&_action=compose',
+    'en los ajustes' => '?_task=settings',
+];
+foreach ($sitios as $donde => $ruta) {
+    [, , $otra] = pedir($s, $ruta);
+    comprobar(sinAviso($otra), "no sale {$donde}");
+}
+
+// Ofrecer = false (ya tiene llave), el panel falla o no tiene la ruta.
+panelLlaves('teo@ejemplo.test', [200, ESTADO_CON_LLAVE]);
+panelLlaves('uma@ejemplo.test', [500, ['error' => 'Error interno.', 'code' => 'internal']]);
+panelLlaves('vera@ejemplo.test', [404, ['error' => 'No encontrado.', 'code' => 'not_found']]);
+$errores = registroDeErrores();
+foreach (['teo@ejemplo.test' => 'Clave-de-teo-1', 'uma@ejemplo.test' => 'Clave-de-uma-1', 'vera@ejemplo.test' => 'Clave-de-vera-1'] as $usuario => $clave) {
+    [$n] = accederConContrasena($usuario, $clave);
+    guiaVista($n);
+    $antes = count(peticionesPanel());
+    [$http, , $pagina] = pedir($n, '?_task=mail');
+    comprobar(
+        $http === 200 && sinAviso($pagina) && count(peticionesDesde($antes, '/api/webmail/llave/estado')) === 1,
+        match ($usuario) {
+            'teo@ejemplo.test' => 'sin aviso si el panel no lo ofrece (ya tiene llave)',
+            'uma@ejemplo.test' => 'sin aviso si el panel falla: la bandeja carga igual',
+            default => 'sin aviso si el panel no tiene la ruta (404)',
+        },
+        "{$http} " . registros()
+    );
+}
+$nuevos = substr(registroDeErrores(), strlen($errores));
+comprobar(
+    str_contains($nuevos, 'mailway_llave: El panel ha respondido 500 al pedir el estado de las llaves')
+        && !str_contains($nuevos, '404 al pedir el estado'),
+    'el fallo del panel queda en el registro de errores (el 404, no)'
+);
+
+// «Ahora no»: solo POST, en AJAX y con el token de la sesión en la cabecera.
+[$http] = ajax($s, 'plugin.mailway_llave_ahora_no', '', 'GET');
+comprobar($http === 403 && !isset(preferencias('sara@ejemplo.test')[mailway_llave::PREF_POSPUESTO]), '«Ahora no» por GET no se guarda', (string) $http);
+[$http] = ajax($s, 'plugin.mailway_llave_ahora_no', null);
+comprobar($http === 403 && !isset(preferencias('sara@ejemplo.test')[mailway_llave::PREF_POSPUESTO]), 'ni por POST sin el token', (string) $http);
+[$http] = ajax($s, 'plugin.mailway_llave_ahora_no', 'otro-token');
+comprobar($http === 403 && !isset(preferencias('sara@ejemplo.test')[mailway_llave::PREF_POSPUESTO]), 'ni con un token que no es el de la sesión', (string) $http);
+$t0 = time();
+[$http, $cuerpo] = ajax($s, 'plugin.mailway_llave_ahora_no');
+$pospuesto = preferencias('sara@ejemplo.test')[mailway_llave::PREF_POSPUESTO] ?? null;
+comprobar(
+    $http === 200 && str_starts_with(trim($cuerpo), '{') && is_int($pospuesto) && $pospuesto >= $t0 && $pospuesto <= time(),
+    '«Ahora no» con el token guarda la fecha en las preferencias del buzón',
+    "{$http} " . json_encode($pospuesto) . ' ' . substr($cuerpo, 0, 200)
+);
+$antes = count(peticionesPanel());
+[, , $pagina] = pedir($s, '?_task=mail');
+comprobar(sinAviso($pagina) && !peticionesDesde($antes, '/api/webmail/llave/estado'), 'después no sale el aviso (ni se pregunta al panel)');
+[$s2] = accederConContrasena('sara@ejemplo.test', 'Clave-de-sara-1');
+[, , $pagina] = pedir($s2, '?_task=mail');
+comprobar(sinAviso($pagina), 'tampoco en otra sesión del mismo buzón');
+
+// La acción de alta: solo POST, en AJAX y con el token.
+$urlSara = urlAlta();
+panelLlaves('sara@ejemplo.test', [200, ESTADO_OFRECER], [200, ['url' => $urlSara]]);
+$antes = count(peticionesPanel());
+[$h1] = ajax($s2, 'plugin.mailway_llave_alta', '', 'GET');
+[$h2] = ajax($s2, 'plugin.mailway_llave_alta', null);
+[$h3] = ajax($s2, 'plugin.mailway_llave_alta', 'otro-token');
+comprobar(
+    $h1 === 403 && $h2 === 403 && $h3 === 403 && !peticionesDesde($antes, '/api/webmail/llave/alta'),
+    '«Añadir llave de acceso» sin POST, sin el token o con otro token: 403 y nada llega al panel',
+    "{$h1} {$h2} {$h3}"
+);
+[$http, $cuerpo] = ajax($s2, 'plugin.mailway_llave_alta');
+[$avisos, $callbacks] = respuestaAjax($cuerpo);
+$altas = peticionesDesde($antes, '/api/webmail/llave/alta');
+comprobar(
+    count($altas) === 1 && $altas[0]['metodo'] === 'POST' && $altas[0]['token'] === TOKEN
+        && $altas[0]['cuerpo'] === ['host' => '127.0.0.1', 'user' => 'sara@ejemplo.test', 'password' => 'Clave-de-sara-1'],
+    'con el token pide al panel POST /api/webmail/llave/alta {host, user, password} con la contraseña de la sesión',
+    json_encode($altas)
+);
+comprobar(
+    $http === 200 && $callbacks === [['plugin.mailway_llave_alta', ['url' => $urlSara]]] && !$avisos,
+    'y contesta al navegador con el enlace de «Mi buzón» (al que va en la misma pestaña)',
+    "{$http} " . substr($cuerpo, 0, 300)
+);
+
+/** La acción de alta con esta respuesta del panel: [avisos, callbacks]. */
+function altaCon(array $navegador, string $usuario, array $respuesta): array
+{
+    panelLlaves($usuario, [200, ESTADO_OFRECER], $respuesta);
+    [, $cuerpo] = ajax($navegador, 'plugin.mailway_llave_alta');
+
+    return respuestaAjax($cuerpo);
+}
+
+$errores = registroDeErrores();
+[$avisos, $callbacks] = altaCon($s2, 'sara@ejemplo.test', [200, ['url' => urlAlta('https://otro.test')]]);
+comprobar(
+    $avisos === [['Ahora no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error']]
+        && $callbacks === [['plugin.mailway_llave_alta', ['error' => 'fallo']]]
+        && str_contains(substr(registroDeErrores(), strlen($errores)), 'mailway_llave: El enlace que ha dado el panel para añadir la llave no es válido'),
+    'un enlace de otro sitio no se sigue: aviso y queda en el registro',
+    json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
+);
+$casos = [
+    'contraseña incorrecta (403 invalid_password)' => [[403, ['error' => 'x', 'code' => 'invalid_password']], 'No se ha podido comprobar tu contraseña. Cierra la sesión y vuelve a acceder.', 'error', 'contrasena'],
+    'demasiados intentos (429)' => [[429, ['error' => 'x', 'code' => 'too_many_attempts']], 'Se han hecho demasiados intentos. Espera unos minutos y vuelve a intentarlo.', 'warning', 'intentos'],
+    'diez llaves ya (409 passkey_limit)' => [[409, ['error' => 'x', 'code' => 'passkey_limit']], 'Ya tienes el máximo de llaves de acceso. Elimina alguna en «Mi buzón» para añadir otra.', 'warning', 'limite'],
+    'sin copia del hash (409 password_unverifiable)' => [[409, ['error' => 'x', 'code' => 'password_unverifiable']], 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
+    'sin respuesta (503)' => [[503, ['error' => 'x', 'code' => 'engine_unreachable']], 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
+    'error del panel (500)' => [[500, ['error' => 'x', 'code' => 'internal']], 'Ahora no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error', 'fallo'],
+];
+foreach ($casos as $caso => [$respuesta, $texto, $tipo, $codigo]) {
+    [$avisos, $callbacks] = altaCon($s2, 'sara@ejemplo.test', $respuesta);
+    comprobar(
+        $avisos === [[$texto, $tipo]] && $callbacks === [['plugin.mailway_llave_alta', ['error' => $codigo]]],
+        "{$caso}: «{$texto}» y se sigue en el correo",
+        json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
+    );
+}
+comprobar(
+    str_contains(substr(registroDeErrores(), strlen($errores)), 'mailway_llave: El panel ha respondido 500 (internal) al pedir el enlace para añadir la llave'),
+    'el error del panel queda en el registro de errores'
+);
+
+// Contraseña de aplicación: el aviso y, en esta sesión, ni se ofrece ni hay botón.
+[$t] = accederConContrasena('teo@ejemplo.test', 'Clave-de-teo-1');
+panelLlaves('teo@ejemplo.test', [200, ESTADO_OFRECER], [403, ['error' => 'x', 'code' => 'app_password']]);
+[, $cuerpo] = ajax($t, 'plugin.mailway_llave_alta');
+[$avisos, $callbacks] = respuestaAjax($cuerpo);
+comprobar(
+    $avisos === [['Para añadir una llave de acceso, accede a tu correo con tu contraseña principal.', 'warning']]
+        && $callbacks === [['plugin.mailway_llave_alta', ['error' => 'aplicacion']]],
+    'con una contraseña de aplicación (403 app_password): «accede a tu correo con tu contraseña principal»',
+    json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
+);
+[, , $pagina] = pedir($t, '?_task=mail');
+comprobar(sinAviso($pagina), 'y en esa sesión ya no se ofrece el aviso');
+
+// Este webmail ya no lo admite (404 passkey_webmail_unavailable): deja de ofrecerse.
+[$u] = accederConContrasena('uma@ejemplo.test', 'Clave-de-uma-1');
+panelLlaves('uma@ejemplo.test', [200, ESTADO_OFRECER], [404, ['error' => 'x', 'code' => 'passkey_webmail_unavailable']]);
+[, , $pagina] = pedir($u, '?_task=mail');
+$conAvisoAntes = conAviso($pagina);
+[, $cuerpo] = ajax($u, 'plugin.mailway_llave_alta');
+[$avisos] = respuestaAjax($cuerpo);
+$antes = count(peticionesPanel());
+[, , $pagina] = pedir($u, '?_task=mail');
+comprobar(
+    $conAvisoAntes && $avisos === [['Las llaves de acceso no están disponibles para tu correo.', 'warning']]
+        && sinAviso($pagina) && !peticionesDesde($antes, '/api/webmail/llave/estado'),
+    'si el panel ya no lo admite (404 passkey_webmail_unavailable), lo dice y deja de ofrecerse',
+    json_encode($avisos, \JSON_UNESCAPED_UNICODE)
+);
+
+// Sesión abierta con llave: ni aviso ni se manda su contraseña temporal.
+$e = navegador();
+$estado = irAlPanel($e);
+[$http, $destino] = volverDelPanel($e, codigoNuevo(canjeDe('eva@ejemplo.test', 'Temporal-eva-9', 'ses-eva-9')), (string) $estado);
+$conLlave = $http === 302 && str_contains($destino, '_task=mail') && isset(sesion($e)[mailway_llave::SESION]);
+guiaVista($e);
+panelLlaves('eva@ejemplo.test', [200, ESTADO_OFRECER], [200, ['url' => urlAlta()]]);
+$antes = count(peticionesPanel());
+[$http, , $pagina] = pedir($e, '?_task=mail');
+comprobar(
+    $conLlave && $http === 200 && sinAviso($pagina) && !peticionesDesde($antes, '/api/webmail/llave/estado'),
+    'en una sesión abierta con llave no sale el aviso (ni se pregunta al panel)',
+    "{$http} {$destino} " . registros()
+);
+[, $cuerpo] = ajax($e, 'plugin.mailway_llave_alta');
+[$avisos, $callbacks] = respuestaAjax($cuerpo);
+comprobar(
+    $avisos === [['Para añadir una llave de acceso, accede a tu correo con tu contraseña principal.', 'warning']]
+        && !peticionesDesde($antes, '/api/webmail/llave/alta'),
+    'y la acción de alta no manda la contraseña temporal al panel: pide la principal',
+    json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
+);
+
+// Vuelta de «Mi buzón» con _mwllave_alta=1.
+[$v] = accederConContrasena('vera@ejemplo.test', 'Clave-de-vera-1');
+guiaVista($v);
+panelLlaves('vera@ejemplo.test', [200, ESTADO_OFRECER]);
+[, , $pagina] = pedir($v, '?_task=mail');
+$conAvisoAntes = conAviso($pagina);
+panelLlaves('vera@ejemplo.test', [200, ESTADO_CON_LLAVE]);
+$antes = count(peticionesPanel());
+[$http, , $pagina] = pedir($v, '?_task=mail&_mwllave_alta=1');
+comprobar(
+    $conAvisoAntes && $http === 200 && avisosPagina($pagina) === [['Se ha añadido la llave de acceso.', 'confirmation']]
+        && sinAviso($pagina) && str_contains($pagina, '"mailway_llave_alta":true')
+        && count(peticionesDesde($antes, '/api/webmail/llave/estado')) === 1,
+    'al volver con _mwllave_alta=1: «Se ha añadido la llave de acceso.», se vuelve a preguntar al panel y no hay aviso',
+    "{$http} " . json_encode(avisosPagina($pagina), \JSON_UNESCAPED_UNICODE)
+);
+panelLlaves('vera@ejemplo.test', [200, ESTADO_OFRECER]);
+[, , $pagina] = pedir($v, '?_task=mail');
+comprobar(sinAviso($pagina) && !avisosPagina($pagina), 'y en esa sesión deja de ofrecerse, sin repetir la confirmación');
+// Un enlace con _mwllave_alta=1 escrito por cualquiera no confirma nada si el
+// panel dice que no hay llave.
+[$v2] = accederConContrasena('vera@ejemplo.test', 'Clave-de-vera-1');
+[, , $pagina] = pedir($v2, '?_task=mail&_mwllave_alta=1');
+comprobar(!avisosPagina($pagina) && sinAviso($pagina), 'con el panel diciendo que no tiene llave, _mwllave_alta=1 no confirma nada');
+
+/* ------------------- Configuración > Preferencias > Llaves -------------------- */
+
+/** La sección en la lista de Preferencias y su contenido: [¿en la lista?, HTML del marco]. */
+function seccionLlaves(array $navegador): array
+{
+    [, , $lista] = pedir($navegador, '?_task=settings&_action=preferences');
+    [, , $marco] = pedir($navegador, '?_task=settings&_action=edit-prefs&_section=mailway_llave&_framed=1');
+    $enLista = (bool) preg_match('#<tr id="rcmrowmailway_llave" class="mailway_llave"><td class="section">Llaves de acceso</td></tr>#', $lista);
+
+    return [$enLista, $marco];
+}
+
+[$p] = accederConContrasena('sara@ejemplo.test', 'Clave-de-sara-1');
+panelLlaves('sara@ejemplo.test', [200, ESTADO_OFRECER]);
+[$enLista, $marco] = seccionLlaves($p);
+comprobar(
+    $enLista && str_contains($marco, '<legend>Llaves de acceso</legend>')
+        && str_contains($marco, '<p class="mailway-llave-pref-texto">Accede a tu correo con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña.</p>')
+        && str_contains($marco, '<button type="button" class="btn btn-primary mailway-llave-anadir" data-mwllave="anadir">Añadir llave de acceso</button>')
+        && str_contains($marco, 'plugins/mailway_llave/mailway_llave.js'),
+    'Preferencias tiene la sección «Llaves de acceso» con la frase y «Añadir llave de acceso»',
+    substr((string) strstr($marco, '<fieldset'), 0, 600)
+);
+comprobar(
+    !str_contains($marco, 'class="formbuttons"') && !str_contains($marco, 'btn-primary submit'),
+    'sin el botón «Guardar», que no tendría nada que guardar',
+    substr((string) strstr($marco, 'formbuttons'), 0, 400)
+);
+[, , $general] = pedir($p, '?_task=settings&_action=edit-prefs&_section=general&_framed=1');
+comprobar(str_contains($general, 'class="formbuttons"'), 'las demás secciones conservan «Guardar»');
+
+[$p2] = accederConContrasena('teo@ejemplo.test', 'Clave-de-teo-1');
+panelLlaves('teo@ejemplo.test', [200, ESTADO_CON_LLAVE]);
+[$enLista, $marco] = seccionLlaves($p2);
+comprobar(
+    $enLista && str_contains($marco, 'Ya tienes una llave de acceso para este correo.')
+        && str_contains($marco, 'data-mwllave="anadir">Añadir otra llave</button>'),
+    'si ya tiene una: «Ya tienes una llave de acceso para este correo.» y «Añadir otra llave»'
+);
+
+[$p3] = accederConContrasena('uma@ejemplo.test', 'Clave-de-uma-1');
+panelLlaves('uma@ejemplo.test', [200, ['ofrecer' => false, 'tieneLlave' => false, 'portal' => null]]);
+[$enLista, $marco] = seccionLlaves($p3);
+comprobar(!$enLista && !str_contains($marco, 'mailway-llave-pref'), 'sin portal (este webmail no admite llaves para el buzón) no hay sección');
+
+[$p4] = accederConContrasena('vera@ejemplo.test', 'Clave-de-vera-1');
+panelLlaves('vera@ejemplo.test', [500, ['error' => 'x', 'code' => 'internal']]);
+[$enLista] = seccionLlaves($p4);
+comprobar(!$enLista, 'si el panel falla tampoco (y Preferencias carga igual)');
+
+// Sesión con llave (eva) y sesión con contraseña de aplicación (teo, ya avisado).
+panelLlaves('eva@ejemplo.test', [200, ESTADO_CON_LLAVE]);
+[$enLista, $marco] = seccionLlaves($e);
+comprobar(
+    $enLista && str_contains($marco, 'Ya tienes una llave de acceso para este correo.')
+        && str_contains($marco, 'Para añadir otra llave, accede a tu correo con tu contraseña principal o hazlo desde «Mi buzón».')
+        && str_contains($marco, '<a href="https://portal.test/mi-buzon" target="_blank" rel="noopener noreferrer" class="btn btn-secondary mailway-llave-mibuzon">Accede a «Mi buzón»</a>')
+        && !str_contains($marco, 'data-mwllave="anadir"'),
+    'en una sesión abierta con llave, en lugar del botón: accede con la contraseña principal o desde «Mi buzón»',
+    substr((string) strstr($marco, '<fieldset'), 0, 700)
+);
+[$enLista, $marco] = seccionLlaves($t);
+comprobar(
+    $enLista && str_contains($marco, 'Para añadir una llave de acceso, accede a tu correo con tu contraseña principal o hazlo desde «Mi buzón».')
+        && !str_contains($marco, 'data-mwllave="anadir"'),
+    'igual en una sesión con contraseña de aplicación'
+);
+
+comprobar(
+    !preg_match('/Clave-de-(sara|teo|uma|vera)-1|Temporal-eva/', registroDeErrores() . registros()),
+    'los registros no contienen las contraseñas que se mandan al panel'
 );
 
 /* ---------------------------------- Final ----------------------------------- */
