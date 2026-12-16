@@ -40,12 +40,15 @@ export function MarcoPortal({
   titulo,
   meta,
   acciones,
+  aviso,
   children,
 }: {
   marca: string;
   titulo: ReactNode;
   meta?: ReactNode;
   acciones?: ReactNode;
+  /** Aviso desplegable bajo la barra, antes del título (la llave de acceso en «Mi buzón»). */
+  aviso?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -59,7 +62,11 @@ export function MarcoPortal({
           {acciones}
         </div>
       </header>
-      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8">
+      {/* Fuera de <main>, cuyo espacio entre tarjetas no se pliega: el aviso
+          trae su propio margen y se lo lleva al cerrarse. */}
+      {aviso && <div className="mx-auto max-w-3xl px-4 sm:px-6">{aviso}</div>}
+      {/* Enfocable: el foco vuelve aquí si estaba en el aviso al cerrarse. */}
+      <main tabIndex={-1} className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 focus:outline-none sm:px-6 sm:py-8">
         <div className="mb-2">
           <h1 className="titular text-2xl text-tinta sm:text-3xl">{titulo}</h1>
           {meta && <div className="mt-1.5 max-w-2xl text-base text-tinta-2">{meta}</div>}

@@ -25,6 +25,7 @@ import { api, ApiError, type Alert, type User } from '../lib/api';
 import { plural } from '../lib/format';
 import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
 import { useToast } from '../ui/toast';
+import { AvisoLlaveAcceso } from '../components/AvisoLlaveAcceso';
 import { PanelTools } from './PanelTools';
 
 /** Color de la barra del navegador móvil: el mismo blanco que la barra superior. */
@@ -222,6 +223,14 @@ export function AppShell({
   });
   const avisosAbiertos = alerts.data?.alerts.length ?? 0;
 
+  // Ya está en caché (App la lee al arrancar). Con un token de gestión no se
+  // ofrece añadir una llave: sus rutas exigen la sesión del panel.
+  const me = useQuery({
+    queryKey: ['me'],
+    queryFn: () => api.get<{ user: User | null; via?: { kind: 'session' | 'token' } }>('/api/auth/me'),
+  });
+  const conSesion = me.data?.via?.kind !== 'token';
+
   useBloqueoDesplazamiento(open);
 
   // Dentro del panel, la barra del navegador móvil continúa la barra
@@ -250,9 +259,10 @@ export function AppShell({
     const mismaVista = claveVista(rutaAnterior.current) === claveVista(location.pathname);
     rutaAnterior.current = location.pathname;
     setOpen(false);
-    if (tipoNavegacion !== 'POP') window.scrollTo({ top: 0 });
+    // Con un ancla (/cuenta#llaves-acceso) la propia vista lleva hasta ella.
+    if (tipoNavegacion !== 'POP' && !location.hash) window.scrollTo({ top: 0 });
     if (!mismaVista) mainRef.current?.focus({ preventScroll: true });
-  }, [location.pathname, tipoNavegacion]);
+  }, [location.pathname, location.hash, tipoNavegacion]);
 
   // Cajón móvil: modal de verdad. Escape cierra, el foco no sale de él, el
   // resto de la página queda inerte y, al cerrarlo, el foco vuelve al botón
@@ -512,6 +522,18 @@ export function AppShell({
             {/* Búsqueda y ayuda fuera de <main>: no se repiten al cambiar de
                 vista, y el foco y «Ir al contenido» van directos a la página. */}
             <PanelTools user={user} />
+            {/* Bajo la barra de búsqueda y antes de la vista: se abre hueco
+                en lugar de tapar la acción principal, que está arriba. */}
+            {conSesion && (
+              <AvisoLlaveAcceso
+                key={user.id}
+                base="/api/auth"
+                area="panel"
+                cuenta={user.id}
+                className="pb-5"
+                devolverFoco={() => mainRef.current?.focus({ preventScroll: true })}
+              />
+            )}
             <main ref={mainRef} id="contenido" tabIndex={-1} className="min-w-0 focus:outline-none">
               {/* La clave remonta la vista con un fundido corto: la página
                   nueva entra sin saltos en lugar de sustituir a la anterior

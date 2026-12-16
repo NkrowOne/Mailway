@@ -29,7 +29,8 @@ import { AvisoAtencion, AvisoError, AvisoHecho, BotonCopiarTactil, MarcoPortal, 
 import { VariablesIntegracion } from '../../components/VariablesIntegracion';
 import { AvatarBuzon } from '../../components/FotoBuzon';
 import { HojaPerfil } from './Perfil';
-import { EntrarConLlave, HojaLlavesAcceso } from '../../components/LlavesAcceso';
+import { AnclaLlavesAcceso, EntrarConLlave, HojaLlavesAcceso } from '../../components/LlavesAcceso';
+import { AvisoLlaveAcceso } from '../../components/AvisoLlaveAcceso';
 import { entrarConLlave, leerOrigen, type ListaLlaves } from '../../lib/llaves';
 import { MarcoAccesoPortal } from './MarcoAcceso';
 import { CampoContrasena } from '../bienvenida/CampoContrasena';
@@ -236,6 +237,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
           Cerrar sesión
         </Button>
       }
+      aviso={<AvisoLlaveAcceso base="/api/portal" area="mi-buzon" cuenta={me.email.toLowerCase()} className="pt-6 sm:pt-8" />}
     >
       {me.invalidatedAppPasswords > 0 && <AvisoContrasenasInvalidadas cuantas={me.invalidatedAppPasswords} />}
       {(me.loginPending || actualizado) && (
@@ -287,12 +289,15 @@ function InicioBuzon({ me }: { me: PortalMe }) {
       <div id="contrasenas-aplicacion" className="scroll-mt-4">
         <HojaContrasenasAplicacion />
       </div>
-      <HojaLlavesAcceso
-        base="/api/portal"
-        tactil
-        nota={(lista) => <NotaLlavesCorreoWeb lista={lista} />}
-        notaEliminar="También se cierran las sesiones de tu correo en el navegador abiertas con ella."
-      />
+      {/* Destino del aviso de arriba y del webmail («Llaves de acceso» en sus ajustes). */}
+      <AnclaLlavesAcceso>
+        <HojaLlavesAcceso
+          base="/api/portal"
+          tactil
+          nota={(lista) => <NotaLlavesCorreoWeb lista={lista} />}
+          notaEliminar="También se cierran las sesiones de tu correo en el navegador abiertas con ella."
+        />
+      </AnclaLlavesAcceso>
       <HojaCambioContrasena correoWebNuevo={me.newWebmail === true} />
     </MarcoPortal>
   );

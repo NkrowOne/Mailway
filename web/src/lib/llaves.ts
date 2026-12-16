@@ -3,6 +3,7 @@ import {
   startRegistration,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
+  type RegistrationResponseJSON,
 } from '@simplewebauthn/browser';
 import { api, ApiError } from './api';
 
@@ -39,6 +40,8 @@ export interface Llave {
 export interface ListaLlaves {
   llaves: Llave[];
   hostActual: string;
+  /** Se pueden añadir llaves en este nombre (panel o «Mi buzón» por https). */
+  altaAqui?: boolean;
   /**
    * Solo en «Mi buzón»: origen (`https://panel.cliente.es`) desde el que el
    * webmail ofrece entrar con llave; null si el titular no tiene un webmail
@@ -182,4 +185,100 @@ export function leerOrigen(origen: string | null | undefined): { origen: string;
   } catch {
     return null;
   }
+}
+
+/* ----------------------- Alta desde el correo web ------------------------- */
+
+/*
+  El webmail (Roundcube) no puede crear la llave: las de «Mi buzón» están
+  ligadas a la dirección del portal. Comprueba la contraseña de la sesión y
+  manda al titular a /mi-buzon/anadir-llave#codigo=… con un código de un solo
+  uso que hace de credencial (sin sesión de «Mi buzón»). Va en el fragmento
+  para que no llegue a los registros ni al Referer.
+*/
+
+/**
+ * Código del enlace del webmail: 32 bytes en base64url, 43 caracteres.
+ * Cualquier otra cosa se descarta sin enviarla.
+ */
+export function codigoAltaValido(valor: string | null | undefined): string | null {
+  return valor && /^[A-Za-z0-9_-]{43}$/.test(valor) ? valor : null;
+}
+
+/** POST /api/portal/llave/alta/datos */
+export interface DatosAltaCorreoWeb {
+  /** Dirección del buzón para el que se añade la llave. */
+  email: string;
+  /** Vuelta al webmail (`https://…/?_task=mail&_mwllave_alta=1`). */
+  webmail: string;
+}
+
+/** POST /api/portal/llave/alta */
+export interface AltaCorreoWeb {
+  llave: Llave;
+  webmail: string;
+}
+
+/** Para quién es el código y adónde se vuelve. 404 `passkey_enrol_invalid` si ya no vale. */
+export function datosAltaCorreoWeb(codigo: string): Promise<DatosAltaCorreoWeb> {
+  return api.post<DatosAltaCorreoWeb>('/api/portal/llave/alta/datos', { codigo });
+}
+
+/** Opciones de registro (con su desafío) para el buzón del código. */
+export function opcionesAltaCorreoWeb(codigo: string): Promise<OpcionesRegistro> {
+  return api.post<OpcionesRegistro>('/api/portal/llave/alta/opciones', { codigo });
+}
+
+/** Guarda la llave firmada; el código queda usado. */
+export function completarAltaCorreoWeb(
+  codigo: string,
+  desafio: string,
+  respuesta: RegistrationResponseJSON,
+  nombre?: string,
+): Promise<AltaCorreoWeb> {
+  const limpio = nombre?.trim();
+  return api.post<AltaCorreoWeb>('/api/portal/llave/alta', {
+    codigo,
+    desafio,
+    respuesta,
+    ...(limpio ? { nombre: limpio } : {}),
+  });
+}
+
+/**
+ * Alta completa con el código: opciones, diálogo del navegador y guardado.
+ * Cada intento pide un desafío nuevo; el código sigue valiendo hasta que se
+ * usa o caduca, así que tras cancelar el diálogo se puede repetir.
+ */
+export async function registrarLlaveCorreoWeb(codigo: string): Promise<AltaCorreoWeb> {
+  const { desafio, opciones } = await opcionesAltaCorreoWeb(codigo);
+  const respuesta = await startRegistration({ optionsJSON: opciones });
+  return completarAltaCorreoWeb(codigo, desafio, respuesta);
+}
+
+/**
+ * Dirección del webmail que llega del servidor, para enlazarla: solo https,
+ * sin credenciales ni puerto y con un nombre de host válido. null si no.
+ */
+export function enlaceWebmailSeguro(valor: string | null | undefined): string | null {
+  if (!valor) return null;
+  try {
+    const url = new URL(valor);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    if (!hostValido(url.hostname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * La misma vuelta al webmail sin la marca de «llave añadida»: para volver
+ * sin haberla añadido (cancelar, enlace caducado), el webmail no debe
+ * anunciar que se ha añadido.
+ */
+export function sinMarcaDeAlta(enlace: string): string {
+  const url = new URL(enlace);
+  url.searchParams.delete('_mwllave_alta');
+  return url.href;
 }

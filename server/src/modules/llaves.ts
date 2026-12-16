@@ -236,6 +236,20 @@ export function origenWebauthn(req: FastifyRequest): OrigenWebauthn {
   return { rpId, origin: new URL(`${req.protocol}://${req.host}`).origin };
 }
 
+/**
+ * Si en el nombre por el que llega la petición se pueden registrar llaves
+ * (los mismos criterios que origenWebauthn). La interfaz solo ofrece añadir
+ * una donde va a funcionar.
+ */
+export function altaPosibleAqui(req: FastifyRequest): boolean {
+  try {
+    origenWebauthn(req);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /* -------------------------------- Desafíos -------------------------------- */
 
 type Proposito = 'panel-acceso' | 'panel-registro' | 'buzon-acceso' | 'buzon-registro';
@@ -995,7 +1009,11 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
     // Con un token no: quien lo robara podría añadirse una llave y entrar.
     const user = requireSession(req);
     reply.header('Cache-Control', 'no-store');
-    return { llaves: listarLlaves('panel', user.id), hostActual: (req.hostname || '').toLowerCase() };
+    return {
+      llaves: listarLlaves('panel', user.id),
+      hostActual: (req.hostname || '').toLowerCase(),
+      altaAqui: altaPosibleAqui(req),
+    };
   });
 
   app.post('/api/auth/llaves/opciones', async (req) => {

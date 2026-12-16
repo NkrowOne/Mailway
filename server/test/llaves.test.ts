@@ -96,6 +96,7 @@ test('panel: registrar una llave, entrar con ella, renombrarla y borrarla', asyn
   assert.equal(lista.statusCode, 200, lista.body);
   assert.equal(lista.json().llaves.length, 1);
   assert.equal(lista.json().hostActual, 'localhost');
+  assert.equal(lista.json().altaAqui, true);
 
   // Entrar sin contraseña: deja una sesión del panel que vale como cualquier otra.
   const entrada = await entrarCon(app, '/api/auth', aut);
@@ -190,7 +191,7 @@ test('panel: la misma llave no se registra dos veces y hay un máximo por person
 });
 
 test('panel: sin sesión no se gestionan llaves y solo en los nombres del panel', async () => {
-  const { app } = await adminContext();
+  const { app, adminCookie } = await adminContext();
   const sin = await app.inject({ method: 'GET', url: '/api/auth/llaves' });
   assert.equal(sin.statusCode, 401);
 
@@ -205,6 +206,14 @@ test('panel: sin sesión no se gestionan llaves y solo en los nombres del panel'
     });
     assert.equal(otro.statusCode, 400);
     assert.equal(otro.json().code, 'passkey_host');
+    // La lista lo dice, para que la interfaz no ofrezca añadir una llave ahí.
+    const listaOtro = await app.inject({
+      method: 'GET',
+      url: '/api/auth/llaves',
+      headers: { cookie: adminCookie, host: 'otro-nombre.example' },
+    });
+    assert.equal(listaOtro.statusCode, 200, listaOtro.body);
+    assert.equal(listaOtro.json().altaAqui, false);
     // El nombre del panel por http (sin TLS): WebAuthn no funcionaría.
     const sinTls = await app.inject({
       method: 'POST',

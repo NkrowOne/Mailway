@@ -159,6 +159,11 @@ export function PanelTools({ user }: { user: User }) {
               title: 'Cambiar tu contraseña',
               text: 'En «Mi cuenta» se cambia la contraseña con la que accedes a este panel.',
             },
+            {
+              to: '/cuenta#llaves-acceso',
+              title: 'Añadir una llave de acceso',
+              text: 'En «Mi cuenta», en «Llaves de acceso», se añade una llave para acceder al panel con la huella, la cara o el PIN de tu dispositivo.',
+            },
           ].map((item) => (
             <li key={item.to}>
               <Link

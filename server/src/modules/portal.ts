@@ -60,6 +60,7 @@ import {
   ESTADO_RE,
   abrirSesionWebmail,
   accesoSchema,
+  altaPosibleAqui,
   altaWebmailPendiente,
   anularAltasWebmail,
   borrarLlave,
@@ -1490,6 +1491,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     return {
       llaves: listarLlaves('buzon', titular.id),
       hostActual: (req.hostname || '').toLowerCase(),
+      altaAqui: altaPosibleAqui(req),
       portalCorreoWeb: portalCorreoWebDe(titular.id),
     };
   });

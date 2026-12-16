@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, Hoja, Membrete } from '../ui/kit';
 import { useToast } from '../ui/toast';
-import { HojaLlavesAcceso } from '../components/LlavesAcceso';
+import { AnclaLlavesAcceso, HojaLlavesAcceso } from '../components/LlavesAcceso';
 
 const LONGITUD_MINIMA = 10;
 
@@ -146,7 +146,11 @@ export default function Cuenta() {
         </Hoja>
         )}
 
-        {user && conSesion && <HojaLlavesAcceso base="/api/auth" />}
+        {user && conSesion && (
+          <AnclaLlavesAcceso>
+            <HojaLlavesAcceso base="/api/auth" />
+          </AnclaLlavesAcceso>
+        )}
       </div>
     </>
   );
