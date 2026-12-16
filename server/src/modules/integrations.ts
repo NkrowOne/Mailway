@@ -407,7 +407,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
       return { id, created: true };
     });
 
-    // El correo web con el que nace (el nuevo, si el servidor de correo está
+    // El correo web con el que nace (Bulwark, si el servidor de correo está
     // listo) se decide antes y puede esperar al motor; createOnce vuelve a
     // mirar si otra llamada lo ha creado entretanto. Importación diferida,
     // como en clients.ts: correoweb.ts acaba cargando módulos que cargan este.

@@ -9,8 +9,14 @@
  * webmail de una no debe abrir el buzón de otra. La dirección general sigue
  * abierta a todos. Quién puede acceder por cada nombre lo decide el panel:
  *
- *   POST /api/webmail/acceso {host, user} con X-Mailway-Token
+ *   POST /api/webmail/acceso {host, user, webmail: "roundcube"} con X-Mailway-Token
  *   → 200 {"permitido": true|false}
+ *
+ * `webmail` dice al panel que pregunta Roundcube (la pasarela de Bulwark usa
+ * la misma ruta sin él). Si el buzón es de un cliente que ya usa
+ * Bulwark, el panel anota que vuelve a usar Roundcube y copiará después
+ * a Bulwark lo que cree o cambie aquí (contactos, grupos, identidades y
+ * firmas). No cambia la respuesta.
  *
  * - login_after: recién aceptada la contraseña (o la llave de acceso), se
  *   pregunta al panel por el nombre por el que se ha llegado y el usuario del
@@ -68,6 +74,13 @@ class mailway_acceso extends rcube_plugin
 
     public function init()
     {
+        // Roundcube detrás de la pasarela de Bulwark (mailway.php): solo
+        // se acepta la contraseña enviada por el formulario de acceso. Va
+        // antes de la comprobación del panel porque no depende de él.
+        if (rcube::get_instance()->config->get('mailway_diseno_anterior', false)) {
+            $this->add_hook('authenticate', [$this, 'authenticate']);
+        }
+
         $panel = rtrim(trim((string) getenv('MAILWAY_PANEL_INTERNAL_URL')), '/');
         $token = trim((string) getenv('MAILWAY_WEBMAIL_TOKEN'));
         if ($panel === '' || $token === '') {
@@ -94,6 +107,31 @@ class mailway_acceso extends rcube_plugin
         // vuelve; rcmail::url() omite las que valen null.
         $args[self::AVISO] = null;
         $this->comprobar(rcmail::get_instance());
+
+        return $args;
+    }
+
+    /**
+     * Roundcube dentro de Bulwark: el intento de acceso tiene que llegar como el del
+     * formulario, un POST a «?_task=login».
+     *
+     * La pasarela limita los intentos de acceso por IP, y solo puede
+     * reconocerlos por el método y la dirección: no lee el cuerpo. Roundcube,
+     * en cambio, toma _action también del cuerpo y trata como acceso
+     * cualquier petición sin sesión, así que un POST a «?_task=mail» con
+     * _action=login en el cuerpo sería un intento que escapa del límite. Aquí
+     * se descarta sin consultar al servidor de correo, con el mismo «error de
+     * inicio de sesión» de siempre. El formulario de Roundcube envía a
+     * «?_task=login» y no nota nada.
+     */
+    public function authenticate($args)
+    {
+        $consulta = (string) ($_SERVER['QUERY_STRING'] ?? '');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+            || !preg_match('/(?:^|&)_task=login(?:&|$)/', $consulta)
+        ) {
+            $args['abort'] = true;
+        }
 
         return $args;
     }
@@ -163,7 +201,7 @@ class mailway_acceso extends rcube_plugin
             ]);
             $respuesta = $cliente->request('POST', $this->panel . '/api/webmail/acceso', [
                 'headers' => ['X-Mailway-Token' => $this->token, 'Accept' => 'application/json'],
-                'json' => ['host' => $host, 'user' => $usuario],
+                'json' => ['host' => $host, 'user' => $usuario, 'webmail' => 'roundcube'],
             ]);
             $cuerpo = (string) $respuesta->getBody();
         } catch (Throwable $e) {

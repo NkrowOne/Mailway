@@ -527,6 +527,9 @@ export class DemoEngine implements MailEngine {
       mailwayRules: this.antispamAplicado,
       strictDnsbl: this.antispamAplicado,
       spamThreshold: 5,
+      senderGuard: this.antispamAplicado,
+      // Lo que traen las dos series de serie, también antes de aplicar nada.
+      junkRetentionDays: 30,
     };
   }
 

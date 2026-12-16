@@ -101,6 +101,28 @@ test('las reglas que faltan solo avisan pasado el margen de la descarga', async 
   }
 });
 
+test('sin el remitente propio o sin el borrado de Spam a 30 días, el aviso lo dice', async () => {
+  const motor = motorDemo();
+  const estado = motor.getAntispamStatus.bind(motor);
+  motor.getAntispamStatus = async () => ({ ...(await estado()), senderGuard: false, junkRetentionDays: null });
+  try {
+    await aplicarAntispam();
+    const guardado = estadoAntispamGuardado()!;
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'motor_antispam'").run(
+      JSON.stringify({ ...guardado, reglasPedidasEn: Date.now() - 3 * 3600_000 }),
+    );
+    await aplicarAntispam();
+    const aviso = avisoAbierto();
+    assert.ok(aviso, 'hay aviso');
+    assert.match(aviso.message, /dirección ajena como remitente/);
+    assert.match(aviso.message, /Spam no se borra a los 30 días/);
+  } finally {
+    motor.getAntispamStatus = estado;
+  }
+  await aplicarAntispam();
+  assert.equal(avisoAbierto(), null, 'resuelto');
+});
+
 test('GET y POST /api/engine/antispam: solo la administración, y queda en la actividad', async () => {
   const { userCookie } = await createClient(ctx, { withUser: true });
   for (const method of ['GET', 'POST'] as const) {
@@ -112,6 +134,7 @@ test('GET y POST /api/engine/antispam: solo la administración, y queda en la ac
   assert.equal(res.statusCode, 200);
   let cuerpo = res.json();
   assert.equal(cuerpo.status.mailwayRules, false);
+  assert.equal(cuerpo.status.senderGuard, false);
   assert.ok(cuerpo.missing.length > 0);
   assert.equal(cuerpo.checkedAt, null);
 
@@ -123,6 +146,8 @@ test('GET y POST /api/engine/antispam: solo la administración, y queda en la ac
     { applied: true, changed: true, rulesRequested: true },
   );
   assert.equal(cuerpo.status.strictDnsbl, true);
+  assert.equal(cuerpo.status.senderGuard, true);
+  assert.equal(cuerpo.status.junkRetentionDays, 30);
   const auditado = db.prepare("SELECT detail FROM audit_log WHERE action = 'engine.antispam_applied'").get() as
     | { detail: string }
     | undefined;

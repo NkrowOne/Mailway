@@ -3,15 +3,40 @@
 /**
  * Capa visual de Mailway sobre Elastic (Roundcube 1.7).
  *
- * Solo apariencia: añade dos hojas de estilo (iconos y tema), una clase en
+ * Apariencia: añade dos hojas de estilo (iconos y tema), una clase en
  * <html>, el color de la barra del navegador, el icono de Mailway en la
  * pestaña y su logotipo (con el nombre del servicio en la pantalla de
  * acceso). No toca la autenticación, el contenido de los mensajes, los
  * atajos ni la navegación: si algo de esto fallara, el webmail seguiría
- * funcionando con el aspecto original de Elastic.
+ * funcionando con el aspecto original de Elastic. Lo único que guarda es la
+ * marca de la guía en las preferencias del buzón.
+ *
+ * Además:
+ * - «Ofrecido por» y el logotipo de Nubimio, la empresa que da el servicio
+ *   (no la marca del cliente, que se queda como está): bajo el formulario de
+ *   acceso, al pie de la columna de carpetas y en «Acerca de».
+ * - La guía del correo (guia.js): un recorrido sobre la bandeja real que se
+ *   muestra una vez a cada buzón. Al omitirla o terminarla se anota en sus
+ *   preferencias de Roundcube (acción plugin.mailway_guia) y no vuelve a
+ *   salir; «Ver la guía» (Configuración > Preferencias > Interfaz de usuario
+ *   y «Acerca de») la repite sin anotar nada.
+ * - «Usar Bulwark» cuando Roundcube se sirve dentro del correo web de Bulwark
+ *   de un cliente (mailway_diseno_anterior, de mailway.php): las dos son
+ *   opciones del mismo correo y el titular pasa de una a otra con un enlace
+ *   discreto (pantalla de acceso, pie de las carpetas y Preferencias), sin
+ *   avisos ni barras.
  */
 class mailway_theme extends rcube_plugin
 {
+    /** Web de Nubimio, a la que lleva «Ofrecido por» (la misma que en Bulwark). */
+    private const NUBIMIO_WEB = 'https://www.nubimio.com';
+
+    /** Preferencia del usuario de Roundcube que anota la guía como vista. */
+    private const PREF_GUIA = 'mailway_guia';
+
+    /** Parámetro de la bandeja que repite la guía («Ver la guía»). */
+    private const PARAM_REPASO = '_mwguia';
+
     /** El favicon de Elastic cuando nadie ha configurado otro. */
     private const FAVICON_ROUNDCUBE = '/images/favicon.ico';
 
@@ -20,6 +45,16 @@ class mailway_theme extends rcube_plugin
 
     /** @var bool Si se pone el logotipo de Mailway (el operador no tiene el suyo). */
     private $logo_propio = false;
+
+    /** @var bool Si Roundcube se sirve dentro del correo web de Bulwark de un cliente. */
+    private $dentro_de_bulwark = false;
+
+    /**
+     * Ruta de la pasarela de Bulwark (deploy/bulwark/nginx) que olvida la
+     * elección de Roundcube y abre Bulwark. Es de la raíz del dominio del
+     * webmail, no de Roundcube: no depende de la ruta en la que se sirva.
+     */
+    private const RUTA_USAR_BULWARK = '/_mailway/usar-bulwark';
 
     public function init()
     {
@@ -35,10 +70,14 @@ class mailway_theme extends rcube_plugin
         $this->include_script('editor.js');
         $this->add_hook('render_page', [$this, 'render_page']);
 
+        $rcmail = rcmail::get_instance();
+        // Dentro del correo web de Bulwark de un cliente (mailway.php pone el
+        // valor con la cabecera de su pasarela): con «Usar Bulwark».
+        $this->dentro_de_bulwark = (bool) $rcmail->config->get('mailway_diseno_anterior', false);
+
         // Panel vacío propio (vacio.html) en lugar de la marca de agua de
         // Elastic, que muestra el logotipo de Roundcube aunque haya marca
         // blanca. Si el operador configuró otra página, se respeta.
-        $rcmail = rcmail::get_instance();
         if ($rcmail->output instanceof rcmail_output_html
             && $rcmail->config->get('blankpage_url', '/watermark.html') === '/watermark.html'
         ) {
@@ -88,6 +127,144 @@ class mailway_theme extends rcube_plugin
             $logo['elastic:*'] = $this->urlbase . 'logo.svg' . ($fecha ? '?s=' . $fecha : '');
             $rcmail->config->set('skin_logo', $logo);
         }
+
+        // La guía, en el webmail general y dentro de Bulwark por igual.
+        // «ready» llega con el usuario ya autenticado y la petición
+        // comprobada; «startup» llegaría antes, también sin sesión.
+        $this->add_hook('ready', [$this, 'ready']);
+        $this->add_hook('preferences_list', [$this, 'preferences_list']);
+        $this->register_action('plugin.mailway_guia', [$this, 'guia_vista']);
+    }
+
+    /**
+     * Carga la guía en la bandeja si toca: la primera vez que el buzón la ve
+     * o cuando la pide con «Ver la guía» (parámetro _mwguia=1).
+     *
+     * Solo en la vista de la lista (tarea mail sin acción) y en la página
+     * completa: no en los marcos, en la ventana aparte ni al redactar. Los
+     * scripts y la hoja de estilos de la guía solo se añaden entonces; quien
+     * ya la ha visto no descarga nada.
+     */
+    public function ready($args)
+    {
+        $rcmail = rcmail::get_instance();
+        $salida = $rcmail->output;
+        if (!$salida instanceof rcmail_output_html
+            || ($args['task'] ?? '') !== 'mail'
+            || !in_array((string) ($args['action'] ?? ''), ['', 'index'], true)
+            || empty($rcmail->user->ID)
+            || !empty($_REQUEST['_framed'])
+            || !empty($_REQUEST['_extwin'])
+        ) {
+            return $args;
+        }
+
+        $repaso = rcube_utils::get_input_string(self::PARAM_REPASO, rcube_utils::INPUT_GET) === '1';
+        if (!$repaso && !empty($rcmail->config->get(self::PREF_GUIA))) {
+            return $args;
+        }
+
+        // Lo que la guía nombra depende de los complementos activos: sin ellos
+        // no se habla de su sección ni se señala su botón.
+        $activos = (array) $rcmail->plugins->active_plugins;
+        $salida->set_env('mailway_guia', [
+            'repaso' => $repaso,
+            'spam' => in_array('markasjunk', $activos, true),
+            'ausencia' => in_array('managesieve', $activos, true) && (int) $rcmail->config->get('managesieve_vacation', 0) > 0,
+            'contrasena' => in_array('password', $activos, true),
+        ]);
+        $this->include_stylesheet('guia.css');
+        $this->include_script('guia.js');
+
+        return $args;
+    }
+
+    /**
+     * Anota la guía como vista (al pulsar «Omitir» o «Finalizar», o con Esc).
+     *
+     * Solo por POST y con el token de la sesión en la cabecera
+     * X-Roundcube-Request, como la manda rcmail.http_post. check_request() de
+     * Roundcube da por buena una petición POST sin cuerpo, así que aquí se
+     * exige la cabecera siempre: un formulario de otro sitio no puede
+     * ponerla. Sin sesión, Roundcube ya contesta «session_error» antes de
+     * llegar aquí.
+     */
+    public function guia_vista()
+    {
+        $rcmail = rcmail::get_instance();
+        $esperado = (string) $rcmail->get_request_token();
+        $recibido = (string) rcube_utils::request_header('X-Roundcube-Request');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+            || empty($rcmail->user->ID)
+            || $esperado === ''
+            || !hash_equals($esperado, $recibido)
+        ) {
+            http_response_code(403);
+            exit('Invalid Request');
+        }
+
+        $rcmail->user->save_prefs([self::PREF_GUIA => 1]);
+        $rcmail->output->send();
+    }
+
+    /**
+     * Configuración > Preferencias > Interfaz de usuario: «Ver la guía» y,
+     * dentro de Bulwark, «Usar Bulwark».
+     *
+     * «Ver la guía» es un enlace a la bandeja con _mwguia=1 que se abre en la
+     * página completa (las preferencias van en un marco): allí se repite la
+     * guía.
+     */
+    public function preferences_list($args)
+    {
+        if (($args['section'] ?? '') !== 'general') {
+            return $args;
+        }
+
+        $args['blocks']['mailway_guia'] = [
+            'name' => rcube::Q('Guía'),
+            'options' => [
+                'mailway_guia' => [
+                    'title' => rcube::Q('Lo esencial de tu correo, paso a paso'),
+                    'content' => $this->enlace_guia(),
+                ],
+            ],
+        ];
+
+        if ($this->dentro_de_bulwark) {
+            $args['blocks']['mailway_bulwark'] = [
+                'name' => rcube::Q('Correo web'),
+                'options' => [
+                    'mailway_bulwark' => [
+                        'title' => rcube::Q('Tu correo en Bulwark'),
+                        'content' => $this->enlace_bulwark('btn btn-secondary mw-usar-bulwark-boton'),
+                    ],
+                ],
+            ];
+        }
+
+        return $args;
+    }
+
+    /**
+     * «Usar Bulwark»: a la pasarela, en la página completa (target _top: las
+     * preferencias van en un marco), que olvida la elección de Roundcube y
+     * abre Bulwark en la misma pestaña.
+     */
+    private function enlace_bulwark(string $clase): string
+    {
+        return html::a(['href' => self::RUTA_USAR_BULWARK, 'target' => '_top', 'class' => $clase], rcube::Q('Usar Bulwark'));
+    }
+
+    /** Botón «Ver la guía»: la bandeja con la guía, en la página completa. */
+    private function enlace_guia(): string
+    {
+        $url = rcmail::get_instance()->url(['_task' => 'mail', self::PARAM_REPASO => 1]);
+
+        return html::a(
+            ['href' => $url, 'target' => '_top', 'class' => 'btn btn-secondary mw-ver-guia'],
+            rcube::Q('Ver la guía')
+        );
     }
 
     /**
@@ -150,6 +327,19 @@ class mailway_theme extends rcube_plugin
 
         if ($acceso && $this->logo_propio) {
             $html = $this->marca_en_acceso($html, rcmail::get_instance());
+        }
+
+        // Nubimio: con marca blanca o sin ella, porque es quien da el
+        // servicio, no una marca más del cliente.
+        $plantilla = (string) ($args['template'] ?? '');
+        if ($acceso) {
+            $html = $this->nubimio_en_acceso($html);
+        } elseif ($plantilla === 'mail' && empty($_REQUEST['_framed']) && empty($_REQUEST['_extwin'])) {
+            // La bandeja en la página completa: en un marco o en la ventana
+            // aparte, la columna de carpetas no es la del titular.
+            $html = $this->nubimio_en_carpetas($html);
+        } elseif ($plantilla === 'about') {
+            $html = $this->nubimio_en_acerca($html);
         }
 
         $args['content'] = $html;
@@ -224,6 +414,99 @@ class mailway_theme extends rcube_plugin
         );
 
         return $html;
+    }
+
+    /**
+     * Logotipo de Nubimio («nubimio_») en línea, para que siga al color del
+     * texto: las letras en su tinta (#131928) o, en oscuro, en su claro
+     * (#f4f4f7), y el guion en su cian (mailway.css). El vector es el de su
+     * web y vive en nubimio.svg; si no se puede leer, queda el nombre.
+     */
+    private function nubimio_svg(): string
+    {
+        static $svg = null;
+        if ($svg === null) {
+            $fichero = (string) @file_get_contents($this->home . '/nubimio.svg');
+            $svg = str_starts_with($fichero, '<svg ')
+                ? '<svg class="mw-nubimio" role="img" aria-label="Nubimio" focusable="false" ' . substr(trim($fichero), 5)
+                : '<span class="mw-nubimio-texto">Nubimio</span>';
+        }
+
+        return $svg;
+    }
+
+    /** «Ofrecido por nubimio_»: enlace a su web, en otra pestaña. */
+    private function ofrecido_por(): string
+    {
+        return '<a class="mw-ofrecido" href="' . self::NUBIMIO_WEB . '" target="_blank" rel="noopener noreferrer">'
+            . '<span>Ofrecido por</span>' . $this->nubimio_svg() . '</a>';
+    }
+
+    /**
+     * Bajo la tarjeta del formulario de acceso. Dentro de Bulwark, encima,
+     * «Usar Bulwark» (quien llega aquí puede no haber accedido aún).
+     */
+    private function nubimio_en_acceso(string $html): string
+    {
+        return $this->insertar_tras('/<form\b[^>]*\bid="login-form".*?<\/form>/s', $html,
+            "\n" . '<div id="mailway-ofrecido-acceso">' . $this->usar_bulwark() . $this->ofrecido_por() . '</div>');
+    }
+
+    /**
+     * Enlace discreto a Bulwark, con un icono de cambio, para la pantalla de
+     * acceso y el pie de las carpetas. Vacío fuera de Bulwark.
+     */
+    private function usar_bulwark(): string
+    {
+        if (!$this->dentro_de_bulwark) {
+            return '';
+        }
+        $icono = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'
+            . ' stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            . '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>';
+
+        return '<a class="mw-usar-bulwark" href="' . self::RUTA_USAR_BULWARK . '" target="_top">'
+            . $icono . '<span>Usar Bulwark</span></a>';
+    }
+
+    /**
+     * Al pie de la columna de carpetas, en el pie de Elastic (donde va la
+     * cuota), así que queda siempre abajo y la lista se acorta lo que ocupa.
+     * En el teléfono sale al abrir las carpetas. La guía copia de aquí el
+     * logotipo para su presentación. Dentro de Bulwark, encima, «Usar
+     * Bulwark».
+     */
+    private function nubimio_en_carpetas(string $html): string
+    {
+        $bulwark = $this->usar_bulwark();
+
+        return $this->insertar_tras('/<div id="layout-sidebar"[^>]*>.*?<div class="footer small">/s', $html,
+            ($bulwark !== '' ? "\n" . '<div id="mailway-bulwark">' . $bulwark . '</div>' : '')
+            . "\n" . '<div id="mailway-ofrecido">' . $this->ofrecido_por() . '</div>');
+    }
+
+    /**
+     * Al principio de «Acerca de»: «Ofrecido por nubimio_» y «Ver la guía».
+     * Es un marco dentro de un diálogo: el botón abre la bandeja en la página
+     * completa.
+     */
+    private function nubimio_en_acerca(string $html): string
+    {
+        $bloque = '<div id="mailway-acerca">' . $this->ofrecido_por() . $this->enlace_guia() . '</div>';
+
+        return $this->insertar_tras('/<div class="frame-content">/', $html, "\n" . $bloque);
+    }
+
+    /**
+     * Pone $nuevo justo después de lo primero que encaje con $patron (con una
+     * función y no con «$0» en el reemplazo, para que nada de lo insertado se
+     * lea como referencia). Si no encaja, la página se queda como estaba.
+     */
+    private function insertar_tras(string $patron, string $html, string $nuevo): string
+    {
+        $resultado = preg_replace_callback($patron, static fn (array $m): string => $m[0] . $nuevo, $html, 1);
+
+        return is_string($resultado) ? $resultado : $html;
     }
 
     /**

@@ -2334,7 +2334,7 @@ async function cancelarSinCerrojo(
       audit(req, 'mailbox.login_updated', { id: b.id, de: cambio.de, a: cambio.a, por: 'cancelacion' }, fila.client_id);
     }
   }
-  // Los ajustes del correo web nuevo vuelven al usuario de dominio.es
+  // Los ajustes de Bulwark vuelven al usuario de dominio.es
   // iniciando sesión con el de dominio2.es: antes de quitar esa dirección.
   await esperarTrasladosAjustes(buzonesDe(fila.id).map((b) => b.id));
 
@@ -2431,7 +2431,7 @@ async function darDeBajaSinCerrojo(
       audit(req, 'mailbox.login_updated', { id: b.id, de: cambio.de, a: cambio.a, por: 'baja' }, fila.client_id);
     }
   }
-  // Los ajustes del correo web nuevo pasan al usuario nuevo iniciando sesión
+  // Los ajustes de Bulwark pasan al usuario nuevo iniciando sesión
   // con el anterior: antes de quitar las direcciones @dominio.es.
   await esperarTrasladosAjustes(buzonesDe(fila.id).map((b) => b.id));
 

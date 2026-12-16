@@ -235,12 +235,12 @@ test('una base con la primera 013 (sin las columnas del interruptor) recupera el
 });
 
 /*
- * Migración 023: el correo web nuevo pasa a ser el principal. Guardar
- * cualquier ajuste del correo web nuevo escribía también paraNuevos
- * «roundcube», el valor predeterminado de entonces: se cambia una vez al
- * nuevo, sin tocar el resto de ajustes ni a los clientes que ya existen.
+ * Migración 023: Bulwark pasa a ser la opción de los clientes nuevos. Guardar
+ * cualquier ajuste de Bulwark escribía también paraNuevos
+ * «roundcube», el valor predeterminado de entonces: se cambia una vez a
+ * «bulwark», sin tocar el resto de ajustes ni a los clientes que ya existen.
  */
-test('migración 023: los clientes nuevos pasan al correo web nuevo una sola vez; los que existen no cambian', () => {
+test('migración 023: los clientes nuevos pasan a Bulwark una sola vez; los que existen no cambian', () => {
   const base = baseVacia();
   ejecutarMigraciones(base, { hasta: '022-bienvenida-del-correo-web' });
   const t = Date.now();

@@ -20,7 +20,9 @@
  * respuesta en 2 s se accede; sin las variables no hace nada; las sesiones ya
  * abiertas se comprueban una vez (página normal, AJAX y marco) y otra vez si
  * cambia el nombre; la entrada con llave denegada retira su contraseña
- * temporal; y el orden y el montaje en los dos compose.
+ * temporal; Roundcube dentro de la pasarela de Bulwark («Usar Bulwark», rutas
+ * y cookies bajo /roundcube/, y la contraseña solo por el formulario); y el
+ * orden y el montaje en los dos compose.
  *
  * Necesita la carpeta deploy entera (lee los compose):
  *
@@ -604,8 +606,8 @@ $accesos = accesosDesde($antes);
 comprobar(
     dentro($r, $a) && count($accesos) === 1 && $accesos[0]['metodo'] === 'POST' && $accesos[0]['token'] === TOKEN
         && str_starts_with((string) $accesos[0]['tipo'], 'application/json')
-        && $accesos[0]['cuerpo'] === ['host' => '127.0.0.1', 'user' => 'olga@b.test'],
-    'en la dirección general se accede; pregunta al panel POST /api/webmail/acceso {host, user} con X-Mailway-Token',
+        && $accesos[0]['cuerpo'] === ['host' => '127.0.0.1', 'user' => 'olga@b.test', 'webmail' => 'roundcube'],
+    'en la dirección general se accede; pregunta al panel POST /api/webmail/acceso {host, user, webmail} con X-Mailway-Token',
     "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
 );
 comprobar((sesion($a)[mailway_acceso::SESION] ?? null) === '127.0.0.1', 'y anota en la sesión el nombre ya comprobado');
@@ -616,7 +618,7 @@ $antes = count(peticionesPanel());
 $r = acceder($b, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
 $accesos = accesosDesde($antes);
 comprobar(
-    dentro($r, $b) && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test'],
+    dentro($r, $b) && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube'],
     'el buzón del cliente accede a su webmail de marca',
     "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
 );
@@ -649,7 +651,7 @@ $tras = array_slice(peticionesPanel(), $antes);
 $posAcceso = array_search('/api/webmail/acceso', array_column($tras, 'ruta'), true);
 comprobar(
     $r[0] === 302 && alAviso($r[1]) && ultimoLoginImap() === ['usuario' => 'olga@b.test', 'valida' => true]
-        && $posAcceso !== false && $tras[$posAcceso]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test'],
+        && $posAcceso !== false && $tras[$posAcceso]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test', 'webmail' => 'roundcube'],
     'el buzón de otro cliente, tras aceptar el IMAP su contraseña, vuelve a la pantalla de acceso con el aviso',
     "{$r[0]} {$r[1]} " . json_encode($tras) . ' ' . registros()
 );
@@ -779,7 +781,7 @@ $antes = count(peticionesPanel());
 $accesos = accesosDesde($antes);
 comprobar(
     $abierta && $http === 302 && alAviso($destino) && count($accesos) === 1
-        && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test']
+        && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test', 'webmail' => 'roundcube']
         && empty(sesion($i)['user_id']) && cookie($i, 'roundcube_sessauth') === null,
     'una sesión ya abierta del buzón de otro cliente se cierra en su primera petición y va al acceso con el aviso',
     "{$http} {$destino} " . json_encode($accesos) . ' ' . registros()
@@ -887,6 +889,110 @@ comprobar(
         && !str_contains(registroDeErrores(), 'Temporal-'),
     'el registro no contiene el código de un solo uso de la vuelta (va en la URL) ni la contraseña temporal'
 );
+
+/* ------------------------- Roundcube dentro de Bulwark ---------------------- */
+
+// La pasarela de Bulwark sirve este Roundcube en /roundcube/ con la cabecera
+// X-Mailway-Diseno: anterior. El servidor integrado de PHP lleva /roundcube/
+// al index.php de la raíz, como la pasarela al quitar el prefijo; las cookies
+// con Path=/roundcube/ solo viajan en esas peticiones, como en el navegador.
+const DISENO = ['X-Mailway-Diseno' => 'anterior'];
+const USAR_BULWARK = '<a class="mw-usar-bulwark" href="/_mailway/usar-bulwark" target="_top">';
+
+function intentosImap(): int
+{
+    return is_file(TMP . '/imap.jsonl') ? count(file(TMP . '/imap.jsonl', \FILE_IGNORE_NEW_LINES | \FILE_SKIP_EMPTY_LINES)) : 0;
+}
+
+/** POST a Roundcube dentro de Bulwark: [estado HTTP, Location, cuerpo, Set-Cookie]. */
+function enviarAnterior(array $navegador, string $consulta, string $host, array $campos): array
+{
+    $respuesta = $navegador['con']->request('POST', '/roundcube/' . $consulta, [
+        'headers' => ['Host' => $host] + DISENO,
+        'form_params' => $campos,
+    ]);
+
+    return [
+        $respuesta->getStatusCode(), $respuesta->getHeaderLine('Location'), (string) $respuesta->getBody(),
+        implode("\n", $respuesta->getHeader('Set-Cookie')),
+    ];
+}
+
+/** El formulario de acceso de Roundcube dentro de Bulwark, enviado a $destino (por defecto, el suyo). */
+function accederAnterior(array $navegador, string $host, string $usuario, string $clave, ?string $destino = null): array
+{
+    [, , $pagina] = pedir($navegador, '/roundcube/?_task=login', $host, DISENO);
+    preg_match('/name="_token" value="([^"]+)"/', $pagina, $m);
+    preg_match('/<form[^>]*id="login-form"[^>]*action="([^"]+)"/', $pagina, $accion);
+
+    return enviarAnterior($navegador, $destino ?? substr(html_entity_decode($accion[1] ?? ''), strlen('/roundcube/')), $host, [
+        '_token' => $m[1] ?? '', '_task' => 'login', '_action' => 'login', '_timezone' => 'Europe/Madrid', '_url' => '',
+        '_user' => $usuario, '_pass' => $clave,
+    ]);
+}
+
+$v = navegador();
+$respuesta = $v['con']->request('GET', '/roundcube/', ['headers' => ['Host' => 'webmail.a.test'] + DISENO]);
+$pagina = (string) $respuesta->getBody();
+$galletas = implode("\n", $respuesta->getHeader('Set-Cookie'));
+comprobar(
+    $respuesta->getStatusCode() === 200
+        && preg_match('/<div id="mailway-ofrecido-acceso">\s*' . preg_quote(USAR_BULWARK, '/') . '/', $pagina)
+        && !str_contains($pagina, 'mailway-diseno') && !str_contains($pagina, 'se actualizará')
+        && preg_match('/<form[^>]*id="login-form"[^>]*action="\/roundcube\/\?_task=login"/', $pagina)
+        && preg_match('/roundcube_sessid=[^;]+;.*path=\/roundcube\//i', $galletas),
+    'dentro de Bulwark, el acceso ofrece «Usar Bulwark» sin avisos, va a /roundcube/ y deja sus cookies bajo /roundcube/',
+    $respuesta->getStatusCode() . ' ' . $galletas
+);
+[, , $sinCabecera] = pedir(navegador(), '?_task=login', 'webmail.a.test');
+comprobar(
+    !str_contains($sinCabecera, 'mw-usar-bulwark') && str_contains($sinCabecera, 'action="/?_task=login"'),
+    'sin la cabecera no hay «Usar Bulwark» ni prefijo'
+);
+
+$antes = count(peticionesPanel());
+$r = accederAnterior($v, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
+$accesos = accesosDesde($antes);
+comprobar(
+    $r[0] === 302 && str_starts_with($r[1], '/roundcube/?_task=mail') && !empty(sesion($v)['user_id'])
+        && preg_match('/roundcube_sessauth=[^;]+;.*path=\/roundcube\//i', $r[3])
+        && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube'],
+    'el buzón del cliente accede a Roundcube dentro de Bulwark: vuelve a /roundcube/ y el panel comprueba el nombre como siempre',
+    "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
+);
+[$http, , $correo] = pedir($v, '/roundcube/?_task=mail', 'webmail.a.test', DISENO);
+[$httpMarco, , $marco] = pedir($v, '/roundcube/?_task=settings&_action=preferences&_framed=1', 'webmail.a.test', DISENO);
+comprobar(
+    $http === 200 && str_contains($correo, '<div id="mailway-bulwark">') && str_contains($correo, '"comm_path":"/roundcube/?_task=mail"')
+        && $httpMarco === 200 && !str_contains($marco, 'id="mailway-bulwark"'),
+    'dentro, «Usar Bulwark» sale al pie de las carpetas y no en los marcos',
+    "{$http} {$httpMarco}"
+);
+
+$antes = count(peticionesPanel());
+$d = navegador();
+$r = accederAnterior($d, 'webmail.a.test', 'olga@b.test', 'Clave-de-olga-1');
+comprobar(
+    $r[0] === 302 && str_contains($r[1], '_mwacceso=1') && empty(sesion($d)['user_id']),
+    'el buzón de otro cliente tampoco accede a Roundcube dentro de Bulwark',
+    "{$r[0]} {$r[1]} " . json_encode(accesosDesde($antes))
+);
+
+// Un intento de acceso que no llega como el del formulario (otra tarea en la
+// dirección y _action=login en el cuerpo) no se distingue en la pasarela de
+// una petición AJAX, que no limita: se rechaza sin preguntar al IMAP.
+$e = navegador();
+$imap = intentosImap();
+$r = accederAnterior($e, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1', '?_task=mail');
+$r2 = accederAnterior($e, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1', '?_task=mail&_x=_task=login');
+comprobar(
+    $r[0] === 401 && $r2[0] === 401 && empty(sesion($e)['user_id']) && intentosImap() === $imap,
+    'dentro de Bulwark, la contraseña solo se acepta por el formulario (POST a ?_task=login), sin preguntar al IMAP',
+    "{$r[0]} {$r[1]} {$r2[0]} " . (intentosImap() - $imap)
+);
+$f = navegador();
+$r = acceder($f, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
+comprobar(dentro($r, $f), 'sin la cabecera de Bulwark, el acceso sigue como siempre', "{$r[0]} {$r[1]}");
 
 /* ---------------------------------- Registros -------------------------------- */
 

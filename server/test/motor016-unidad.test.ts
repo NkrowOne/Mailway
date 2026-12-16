@@ -1382,7 +1382,7 @@ describe('ajustes recomendados y estado', () => {
     assert.deepEqual(estado.trustedNetworks, []);
     assert.equal(estado.acme, null);
     assert.equal(estado.certificateFiles, false);
-    // Sin clientes con el correo web nuevo, el CORS cerrado no es una comprobación.
+    // Sin clientes con Bulwark, el CORS cerrado no es una comprobación.
     assert.deepEqual(estado.extra, {
       submission587: false,
       maxAppPasswords: false,
@@ -1420,7 +1420,7 @@ describe('ajustes recomendados y estado', () => {
     for (const p of ['sysAccountPasswordUpdate', 'sysAppPasswordCreate', 'sysAppPasswordDestroy', 'sysApiKeyCreate']) {
       assert.equal(rolUsuario.disabledPermissions[p], true, p);
     }
-    // El bloqueo por fallos de acceso caduca a la hora; sin correo web nuevo, sin CORS.
+    // El bloqueo por fallos de acceso caduca a la hora; sin Bulwark, sin CORS.
     assert.equal(motorFalso.seguridad.authBanPeriod, 3_600_000);
     assert.equal(motorFalso.http.usePermissiveCors, false);
 
@@ -1528,7 +1528,7 @@ describe('ajustes recomendados y estado', () => {
     assert.ok(!motorFalso.metodos().some((m) => m.endsWith('/set')));
   });
 
-  test('CORS del correo web nuevo: se abre cuando hace falta, se cierra cuando sobra y el estado lo compara', async () => {
+  test('CORS de Bulwark: se abre cuando hace falta, se cierra cuando sobra y el estado lo compara', async () => {
     await motor.applyRecommended({ hostname: HOST, trustedNetworks: [], maxAppPasswords: 100, permissiveCors: true });
     assert.equal(motorFalso.http.usePermissiveCors, true);
     // Sin indicar qué se quiere, el estado compara con lo último pedido.

@@ -798,7 +798,7 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
   // Un solo interruptor para los tres campos, como en la bienvenida.
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
-  // El correo web nuevo no vuelve solo al acceso tras un cambio de contraseña:
+  // Bulwark no vuelve solo al acceso tras un cambio de contraseña:
   // sigue intentándolo con la anterior y el servidor acaba bloqueando la conexión.
   const [cerrarCorreoWeb, setCerrarCorreoWeb] = useState(false);
 

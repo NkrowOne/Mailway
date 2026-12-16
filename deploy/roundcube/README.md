@@ -1,9 +1,10 @@
 # Roundcube en Mailway
 
-Seis complementos propios (`mailway_theme`, `mailway_perfil`,
-`mailway_sesion`, `mailway_cuentas`, `mailway_llave` y `mailway_acceso`), la
+Nueve complementos propios (`mailway_theme`, `mailway_perfil`,
+`mailway_sesion`, `mailway_cuentas`, `mailway_llave`, `mailway_acceso`,
+`mailway_adjuntos`, `mailway_remitente` y `mailway_spam`), la
 configuración (`mailway.php`), el diagnóstico que usa el instalador y el
-exportador del traspaso al correo web nuevo (`traspaso/`).
+exportador del traspaso a Bulwark (`traspaso/`).
 
 ## Apariencia (`mailway_theme`)
 
@@ -62,12 +63,51 @@ Ficheros:
 - `mailway_theme.php`: incluye las hojas de estilo, marca `<html>` con la
   clase `mailway` (para que las reglas valgan igual en claro y en oscuro sin
   `!important`), ajusta `theme-color`, pone los iconos de la pestaña y apunta
-  el panel vacío a `vacio.html`.
+  el panel vacío a `vacio.html`. Servido dentro del webmail de Bulwark de un
+  cliente, añade el enlace «Usar Bulwark» (ver «Roundcube detrás de
+  Bulwark»).
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
 - `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
-  del mensaje).
+  del mensaje) y sale en español: Roundcube busca el idioma de TinyMCE como
+  `es_ES` o `es` y la imagen solo trae `es_419`, casi todo sin traducir, así
+  que con la interfaz en español carga `tinymce/es.js`.
+- `tinymce/es.js`: los textos del editor en español (barra, diálogos y
+  avisos), de `langs5/es.js` del paquete npm `tinymce-i18n` 26.12.15, con la
+  licencia de TinyMCE 5 (LGPL 2.1). Mailway lo pasó a «tú», corrigió los
+  avisos de `mailto:` y `http://` y tradujo «Rich Text Area» y «Blockquote»;
+  al actualizarlo, hay que conservar esos cambios.
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
+- `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
+  que se muestra una vez a cada buzón (solo se cargan cuando toca).
+- `nubimio.svg`: el logotipo de Nubimio (el mismo vector que la bienvenida de
+  Bulwark), en línea para que siga el color del texto.
+
+**Ofrecido por Nubimio.** Bajo el formulario de acceso, al pie de la columna
+de carpetas, en la presentación de la guía y en «Acerca de», un enlace
+discreto «Ofrecido por nubimio_» a https://www.nubimio.com (otra pestaña,
+`rel="noopener noreferrer"`). Sale también con marca blanca: es quien da el
+servicio, no la marca del cliente.
+
+**Guía del correo.** La primera vez que un buzón abre la bandeja, una
+presentación centrada («Te enseñamos a usar tu correo») y cinco pasos sobre la
+interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
+deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
+y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
+no sale del globo y los atajos de Roundcube no se disparan) y respeta
+«reducir movimiento». Al omitirla o terminarla se guarda `mailway_guia = 1`
+en las preferencias del buzón con la acción `plugin.mailway_guia` (solo POST,
+con sesión y con el token en la cabecera `X-Roundcube-Request`) y no vuelve a
+salir. «Ver la guía», en Configuración > Preferencias > Interfaz de usuario y
+en «Acerca de», la repite (`?_task=mail&_mwguia=1`) sin guardar nada. Nunca se
+carga en marcos, en la ventana aparte, al redactar ni fuera de la bandeja.
+Sale igual en el webmail general y dentro de Bulwark. Prueba:
+`pruebas/mailway_theme.php`:
+
+```sh
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_theme.php
+```
 
 El tema es Elastic, el que trae la imagen de Roundcube (no hay que mantener
 una copia). `mailway.php` lo fija para todos (`skin` en `dont_override`):
@@ -129,6 +169,92 @@ acceso normal fallido sigue igual. No depende del panel. En una sesión iniciada
 llave de acceso, el aviso de la pantalla de acceso lo pone `mailway_llave`
 (ver más abajo).
 
+## Adjuntar archivos e imágenes (`mailway_adjuntos`)
+
+Complemento funcional de la redacción con Elastic, aparte de la capa visual.
+Usa la subida de Roundcube (la acción `upload` y su lista de adjuntos) y el
+manejador de subidas de TinyMCE, así que los borradores, el envío y las
+imágenes en el texto (convertidas en `cid:` al guardar o enviar) siguen el
+camino de siempre.
+
+- **Botón «Adjuntar»** en la barra de la redacción, también en el móvil: un
+  clic abre el selector de archivos, con varios a la vez.
+- **Arrastrar**: al pasar archivos por la ventana aparece «Suelta los
+  archivos aquí», con el límite por archivo. Con el editor HTML hay una
+  segunda zona, «Insertar en el texto», para las imágenes PNG, JPEG, GIF o
+  WebP; el resto se adjunta.
+- **Pegar**: una imagen pegada en el editor HTML va al texto (y aparece como
+  ficha «En el texto»); en texto sin formato, y cualquier otro archivo, se
+  adjunta. Las imágenes pegadas se llaman «imagen-1.png», «imagen-2.png»…
+- **«Insertar imagen»** en la barra del editor: «Desde tu ordenador» abre el
+  selector sin pasar por el diálogo de la dirección; «Desde una dirección
+  web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
+  ancho.
+- **Fichas** encima del texto, en la región «Adjuntos»: miniatura, nombre,
+  tamaño, progreso de la subida, «Cancelar» y «Quitar». Quitar la ficha de
+  una imagen del texto la quita también del texto. Mientras algo se sube, el
+  mensaje no se puede enviar.
+- **Errores en la propia ficha**, con «Reintentar» y «Quitar»: «El archivo
+  supera el límite de 25 MB.», «Los adjuntos de un mensaje no pueden superar
+  25 MB en total.», «No se ha podido subir el archivo. Comprueba la
+  conexión.», archivo vacío y carpeta.
+
+Los avisos se leen con lector de pantalla y todo funciona con el teclado
+(las fichas van entre el asunto y el texto). El límite por archivo es el
+menor entre la subida de PHP (`ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE`, 25 MB) y
+`max_message_size` de `mailway.php` dividido entre 1,33 (la codificación de
+los adjuntos): con 34 MB, 25 MB, como Gmail. El total de un mensaje sigue la
+misma regla. No depende del panel y no se carga fuera de la redacción.
+Prueba: `pruebas/mailway_adjuntos.php`:
+
+```sh
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_adjuntos.php
+```
+
+## Solo con la dirección del buzón (`mailway_remitente`)
+
+Los buzones de todos los clientes comparten el motor. Sin esto, un titular
+podía crear en «Identidades» una con la dirección de otra persona (de su
+empresa o de otro cliente) y enviar con ella. El motor lo rechaza
+(`docs/SEGURIDAD.md`, sección 7); este complemento lo adelanta y lo explica:
+
+- **Identidades**: la dirección no se cambia (`identities_level` 1 en
+  `mailway.php`; cualquier otro valor pasa a 1, 3 o 4). Las nuevas nacen con
+  la dirección vigente del buzón; el nombre, la firma, «Responder a» y «Cco»
+  se siguen cambiando. Al acceder, las que tenían una dirección ajena pasan a
+  la del buzón con su nombre y su firma; no se borra ninguna.
+- **Envío**: From con una sola dirección, igual a la del sobre y del buzón
+  (su dirección vigente o su usuario del motor); Sender, si lo hay, la misma.
+  Si no, no sale y se explica; el rechazo del motor se explica igual.
+- **«Redirigir»** conserva el From original: se quita del menú de Reenviar y
+  no se envía.
+- Los acuses de recibo salen con la dirección del buzón en el sobre
+  (`mdn_use_from`).
+
+Las direcciones salen de `POST /api/webmail/cuenta`; al acceder se usa la
+respuesta que ya recibió `mailway_cuentas` (una sola consulta). Si el panel
+no responde, no se toca ninguna identidad, el envío solo exige que From sea
+el sobre y se vuelve a preguntar a los cinco minutos. Va detrás de
+`mailway_cuentas`. Prueba: `pruebas/mailway_remitente.php` (con la carpeta
+`deploy` entera, como `mailway_acceso`).
+
+## Carpeta Spam (`mailway_spam`)
+
+La carpeta del motor («Junk Mail») se llama «Spam» y los botones, «Marcar
+como spam» y «No es spam» (en español). Mover un mensaje a Spam o sacarlo
+enseña al filtro: una muestra por mensaje (las marcas de markasjunk se
+quedan en las de serie; con `$Junk` y `$NotJunk` cada botón dejaría dos o
+tres). Al abrir un mensaje de Spam o marcado por el filtro
+(`X-Spam-Status: Yes`), un aviso: «Este mensaje está en Spam. No abras
+enlaces ni adjuntos si no conoces al remitente.», con la dirección completa
+del remitente. En esos mensajes las imágenes remotas no se cargan nunca, ni
+con «Permitir», `_safe=1` o la preferencia de cargarlas. En la lista de
+Spam, «Los mensajes de Spam se eliminan a los 30 días.»
+(`mailway_spam_dias`; el borrado lo hace el motor) y «Vaciar Spam», con
+confirmación. Va delante de `markasjunk` (pinta sus botones al iniciarse).
+Prueba: `pruebas/mailway_spam.php`.
+
 ## Configuración y diagnóstico
 
 `mailway.php` es la configuración de Mailway para Roundcube (servidores,
@@ -168,8 +294,11 @@ valida esta capa PHP/CSS y la prueba requiere una instancia de Roundcube.
 Para volver al aspecto original, retira `mailway_theme` de la variable de
 complementos y recrea solo el servicio; para dejar de usar el nombre y la
 foto del panel, retira `mailway_perfil` (las identidades conservan el nombre
-que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave` y
-`mailway_acceso` se retiran igual (sin `mailway_acceso`, cualquier buzón vuelve
+que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave`,
+`mailway_acceso`, `mailway_adjuntos`, `mailway_remitente` y `mailway_spam` se
+retiran igual (sin `mailway_remitente`, el motor sigue rechazando un
+remitente ajeno, pero Roundcube deja crear identidades ajenas y muestra el
+error genérico del SMTP; sin `mailway_acceso`, cualquier buzón vuelve
 a poder acceder por el webmail de marca de otro cliente). No hay cambios de
 esquema ni de datos.
 
@@ -329,9 +458,14 @@ lo decide el panel, que conoce los nombres y los buzones de cada cliente:
 ```
 POST <MAILWAY_PANEL_INTERNAL_URL>/api/webmail/acceso
 X-Mailway-Token: <MAILWAY_WEBMAIL_TOKEN>
-{"host": "webmail.cliente.es", "user": "<usuario del motor de la sesión>"}
+{"host": "webmail.cliente.es", "user": "<usuario del motor de la sesión>", "webmail": "roundcube"}
 → 200 {"permitido": true | false}
 ```
+
+`webmail` dice al panel que pregunta Roundcube (la pasarela de Bulwark usa la
+misma ruta sin él). Si el buzón es de un cliente que ya usa Bulwark, el
+panel anota que usa Roundcube para copiar después a Bulwark lo que cambie aquí
+(ver «Traspaso a Bulwark»). No cambia la respuesta.
 
 - **Al acceder** (gancho `login_after`), con la contraseña o con la llave de
   acceso ya aceptadas, pregunta por el nombre por el que se ha llegado y el
@@ -409,9 +543,61 @@ docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
 Para desactivarlo, retira `mailway_acceso` de `ROUNDCUBEMAIL_PLUGINS` y recrea
 solo el webmail. No cambia el esquema de Roundcube.
 
-## Traspaso al correo web nuevo: `traspaso/`
+## Roundcube detrás de Bulwark
 
-Cuando la administración pasa un cliente al correo web nuevo (Bulwark), el
+Un cliente con Bulwark tiene su `webmail.<dominio>` en la pasarela de
+Bulwark. Roundcube y Bulwark son dos opciones equivalentes y los titulares
+pasan de una a otra desde el mismo nombre: «Usar Roundcube» (en la pantalla de
+acceso y en los ajustes de Bulwark) lleva a
+`https://webmail.<dominio>/roundcube/`. La pasarela pasa esas peticiones a este
+mismo contenedor sin el prefijo y con la cabecera
+`X-Mailway-Diseno: anterior`, que pone siempre ella (la que mande el
+navegador se reemplaza). Detalle de la pasarela en
+[deploy/bulwark/README.md](../bulwark/README.md).
+
+Con esa cabecera:
+
+- **Rutas y cookies** (`mailway.php`): `request_path` y `session_path` pasan a
+  `/roundcube/`. Roundcube no puede deducir el prefijo, que la pasarela quita;
+  así las redirecciones (al acceder y al salir) vuelven a `/roundcube/` y sus
+  cookies quedan bajo esa ruta, sin mezclarse con las de Bulwark. Del valor de
+  la cabecera solo se comprueba si es `anterior`; nunca se copia en la
+  configuración. Quien la envíe a mano a la dirección general solo consigue,
+  para sí mismo, enlaces que no funcionan.
+- **Enlace «Usar Bulwark»** (`mailway_theme`): un enlace discreto en la
+  pantalla de acceso, al pie de las carpetas y en las preferencias, sin avisos
+  ni franjas. Lleva a `/_mailway/usar-bulwark`, donde la pasarela olvida la
+  preferencia y abre Bulwark.
+- **Acceso solo por el formulario** (`mailway_acceso`, gancho
+  `authenticate`): la pasarela limita los intentos de acceso por IP y solo los
+  reconoce por el método y la dirección (`POST` a `?_task=login`), porque no
+  lee el cuerpo. Roundcube toma `_action` también del cuerpo y trata como
+  acceso cualquier petición sin sesión, así que un `POST` a `?_task=mail` con
+  `_action=login` sería un intento fuera del límite. Ese intento se descarta
+  sin consultar al servidor de correo, con el «Error de inicio de sesión» de
+  siempre. El formulario de Roundcube envía a `?_task=login` y no nota nada.
+  Sin la cabecera, el acceso no cambia.
+
+El resto es como en cualquier webmail de marca: `mailway_acceso` deja acceder
+solo a los buzones del cliente del nombre (el panel lo comprueba como
+siempre), y lo que el titular crea o cambia en Roundcube se importa a Bulwark
+(ver «Traspaso a Bulwark»). La llave de acceso no se ofrece en estos nombres:
+el panel no da portal para un cliente con Bulwark.
+
+`pruebas/mailway_acceso.php` lo cubre con la imagen real: el formulario bajo
+`/roundcube/`, las cookies con `Path=/roundcube/`, el acceso del buzón del
+cliente (que vuelve a `/roundcube/`), el buzón de otro cliente rechazado y el
+intento de acceso fuera del formulario rechazado sin preguntar al IMAP.
+
+Para dejar de ofrecer Roundcube dentro de Bulwark:
+`sudo mailway bulwark roundcube off` (`MAILWAY_DISENO_ANTERIOR=0`). La pasarela
+redirige `/roundcube/` a Bulwark, quita los enlaces «Usar Roundcube» y lleva a
+Bulwark a quien aún tuviera elegido Roundcube. `sudo mailway bulwark roundcube
+on` lo vuelve a ofrecer.
+
+## Traspaso a Bulwark: `traspaso/`
+
+Cuando la administración pasa un cliente a Bulwark, el
 panel copia al servidor de correo, una vez por buzón y en segundo plano, lo
 que solo vivía en la base de Roundcube: la libreta de direcciones (con fotos y
 grupos), las identidades y sus firmas. Bulwark los lee del motor por JMAP
@@ -445,7 +631,14 @@ ese periodo. Una fila más antigua es de otra persona que tuvo la misma
 dirección (quizá de otro cliente) y nunca sale; las apartadas
 (`#apartado-<id>`) tampoco. `resumen` da las filas, sus identidades y grupos;
 `contactos`, una página de 200 contactos de una de esas filas (y nada si la
-fila no es del buzón). Solo lo que se copia, normalizado y con topes: nada de
+fila no es del buzón). Con `desde` (segundos UTC del reloj de la base de
+Roundcube), solo lo cambiado desde entonces según la columna `changed`, que
+Roundcube pone al día al crear, cambiar o borrar: los contactos y las
+identidades cambiados y los grupos cambiados o con un miembro añadido después
+(con todos sus miembros). Cada fila trae además `previos`: el id más alto de
+sus contactos, grupos e identidades que no han cambiado desde entonces.
+`resumen` devuelve siempre `ahora`, el reloj de la base, desde el que el panel
+pide la vez siguiente. Solo lo que se copia, normalizado y con topes: nada de
 preferencias, mensajes, direcciones recogidas ni contraseñas. Nunca escribe.
 
 **Qué hace el panel con ello** (`server/src/modules/traspasoroundcube.ts`):
@@ -459,9 +652,24 @@ etiquetas y atributos que admite Bulwark (sin scripts, manejadores ni enlaces
 tope del motor (2047 bytes; si no cabe, sin las imágenes incrustadas o solo en
 texto). Una identidad solo se copia si su dirección es de la cuenta; la que
 crea el motor se completa en vez de duplicarla. Lo que el titular borre
-después en el correo web nuevo no vuelve: volver a elegir Bulwark solo
-reintenta los buzones que fallaron. Si el exportador no responde, avisa en
-el panel y lo reintenta solo.
+después en Bulwark no vuelve, y volver a elegir Bulwark reintenta
+los buzones que fallaron. Si el exportador no responde, avisa en el panel y
+lo reintenta solo.
+
+**Lo cambiado después.** Si el titular vuelve a usar Roundcube (dentro de
+Bulwark, o su cliente vuelve a Roundcube un tiempo),
+`mailway_acceso` lo anota en el panel al acceder, y durante 30 días el panel
+pide aquí, como mucho una vez por hora y buzón, solo lo cambiado desde la
+última copia (`desde`). Lo nuevo se crea con su identificador fijo. Lo ya
+copiado se sustituye solo si nadie lo ha cambiado en Bulwark
+desde la última escritura del panel: el panel guarda el estado JMAP de la
+cuenta tras escribir, le pregunta al motor qué ha cambiado desde entonces y
+escribe los contactos con `ifInState`. Lo que falta en el motor con un id que
+el panel ya había visto lo borró el titular y no se vuelve a crear; los ids
+de Roundcube solo crecen. Por eso no conviene ejecutar `bin/cleandb.sh` de
+Roundcube (Mailway no lo hace): al purgar los borrados, SQLite podría
+reutilizar un id. Los borrados en Roundcube no se copian, y los grupos solo
+suman miembros, porque Roundcube no deja rastro de un miembro quitado.
 
 Tras actualizar, recrea el webmail para que Apache cargue el sitio (el
 `.conf` se monta como fichero suelto y Apache lo lee al arrancar):
@@ -473,7 +681,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.mail.yml up -d --
 La prueba `pruebas/traspaso.php` usa la biblioteca y el esquema SQLite de la
 imagen real: crea filas, contactos (con foto), grupos e identidades con las
 clases de Roundcube y comprueba la validación, los periodos, las páginas, el
-aislamiento entre filas y la entrada HTTP con el servidor integrado de PHP:
+aislamiento entre filas, lo cambiado desde un momento (`desde`, `previos` y
+`ahora`) y la entrada HTTP con el servidor integrado de PHP:
 
 ```sh
 docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \

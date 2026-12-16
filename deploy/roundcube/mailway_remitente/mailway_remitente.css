@@ -1,0 +1,6 @@
+/* «Redirigir» no está disponible (ver mailway_remitente.js). */
+#forward-menu li:has(> a.bounce),
+#forward-menu a.bounce,
+a.button.bounce {
+  display: none !important;
+}

@@ -1,6 +1,8 @@
 /*
  * Pasarela de Bulwark (njs): cada webmail solo para los buzones de su cliente,
- * y la identidad para la bienvenida del correo web nuevo.
+ * la identidad para la bienvenida de Bulwark, si se ofrece Roundcube (en
+ * /roundcube/) y si una petición abre el acceso en modo «añadir otra cuenta»
+ * (cerrado: una sesión, un buzón).
  *
  * Cada webmail propio de un cliente (webmail.<dominio>…) es de esa empresa:
  * solo acceden sus buzones. Bulwark no sabe nada de clientes, así que lo
@@ -40,6 +42,8 @@ const crypto = require('crypto');
 
 const PANEL = (process.env.MAILWAY_PANEL_INTERNAL_URL || '').trim().replace(/\/+$/, '');
 const TOKEN = (process.env.MAILWAY_WEBMAIL_TOKEN || '').trim();
+// Solo «0» lo retira: sin la variable, o con cualquier otro valor, se ofrece.
+const DISENO_ANTERIOR = (process.env.MAILWAY_DISENO_ANTERIOR || '').trim() !== '0';
 
 const RUTA_VERIFY = '/api/auth/verify';
 const RUTA_CONTEXTO = '/api/auth/stalwart-context';
@@ -285,4 +289,48 @@ async function bienvenida(r) {
   responderJson(r, 200, respuestaBienvenida(datos));
 }
 
-export default { acceso, bienvenida };
+/* -------------------------------- Roundcube --------------------------------- */
+
+/**
+ * $mw_diseno_anterior (js_set): «1» si se ofrece Roundcube en /roundcube/,
+ * «0» si se ha retirado (MAILWAY_DISENO_ANTERIOR=0; los nombres internos son
+ * los de siempre). Lo usan las rutas de nginx.conf y la etiqueta del script
+ * de cada página de Bulwark, que con «0» no enlaza con él.
+ */
+function disenoAnterior() {
+  return DISENO_ANTERIOR ? '1' : '0';
+}
+
+/* ------------------------- Una sesión, un buzón ----------------------------- */
+
+/** Como decodifica URLSearchParams: «+» es un espacio y cada %XX, su byte. */
+function decodificarConsulta(texto) {
+  return texto.replace(/\+/g, ' ').replace(/%([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+/**
+ * $mw_agregar_cuenta_consulta (js_set): «1» si la cadena de consulta pide el
+ * acceso de Bulwark en modo «añadir otra cuenta» (?mode=add-account), el que
+ * deja entrar con un segundo buzón en la misma sesión del navegador; «0» si
+ * no. Cada webmail de marca es de una empresa y cada sesión, de un buzón.
+ *
+ * Se lee como la lee Bulwark (URLSearchParams en la página de acceso): por
+ * «&», con el nombre y el valor decodificados, así que «mod%65=add%2Daccount»
+ * cuenta igual. Cualquier «mode» con ese valor, también en mayúsculas,
+ * aunque Bulwark solo mire el primero y lo compare tal cual: cerrar de más
+ * aquí no quita nada. nginx.conf solo lo pregunta en la ruta del acceso.
+ */
+function agregarCuenta(r) {
+  const consulta = String(r.variables.args || '');
+  if (consulta === '') return '0';
+  const pide = consulta.split('&').some((par) => {
+    const igual = par.indexOf('=');
+    if (igual === -1) return false;
+    const nombre = decodificarConsulta(par.slice(0, igual)).toLowerCase();
+    const valor = decodificarConsulta(par.slice(igual + 1)).trim().toLowerCase();
+    return nombre === 'mode' && valor === 'add-account';
+  });
+  return pide ? '1' : '0';
+}
+
+export default { acceso, bienvenida, disenoAnterior, agregarCuenta };

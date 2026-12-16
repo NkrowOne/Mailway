@@ -254,6 +254,57 @@ export class ClienteCorreo {
   }
 
   /**
+   * Envía un mensaje autenticado por el 465, como un programa de correo, con
+   * el MAIL FROM y las cabeceras de remitente que se indiquen. Devuelve en qué
+   * paso se quedó y la respuesta del motor: «DATA» con 250 si lo aceptó.
+   */
+  async smtpEnviarComo(opciones: {
+    usuario: string;
+    clave: string;
+    mailFrom: string;
+    para: string;
+    /** Cabeceras de remitente tal cual («From: …», «Sender: …»), sin el resto. */
+    remitente: string[];
+    asunto: string;
+  }): Promise<{ paso: 'AUTH' | 'MAIL' | 'RCPT' | 'DATA'; codigo: number; texto: string }> {
+    const { c } = await this.abrirEnvio(465);
+    try {
+      if ((await this.auth(c, opciones.usuario, opciones.clave)) !== 'ok') {
+        return { paso: 'AUTH', codigo: 535, texto: 'rechazado' };
+      }
+      const orden = async (linea: string): Promise<{ codigo: number; texto: string }> => {
+        c.enviar(linea);
+        const r = await c.esperar(/^\d{3} [^\r\n]*\r\n/m, 60_000);
+        // La última línea de una respuesta es la única con espacio tras el código.
+        const final = /^(\d{3}) ([^\r\n]*)/m.exec(r);
+        return { codigo: Number(final?.[1] ?? 0), texto: (final?.[2] ?? r).trim() };
+      };
+      let r = await orden(`MAIL FROM:<${opciones.mailFrom}>`);
+      if (r.codigo !== 250) return { paso: 'MAIL', ...r };
+      r = await orden(`RCPT TO:<${opciones.para}>`);
+      if (r.codigo !== 250) return { paso: 'RCPT', ...r };
+      r = await orden('DATA');
+      if (r.codigo !== 354) return { paso: 'DATA', ...r };
+      r = await orden(
+        [
+          ...opciones.remitente,
+          `To: <${opciones.para}>`,
+          `Subject: ${opciones.asunto}`,
+          `Message-ID: <${crypto.randomUUID()}@prueba.mailway.test>`,
+          `Date: ${new Date().toUTCString()}`,
+          '',
+          'Mensaje de la prueba del remitente propio.',
+          '.',
+        ].join('\r\n'),
+      );
+      c.enviar('QUIT');
+      return { paso: 'DATA', ...r };
+    } finally {
+      c.cerrar();
+    }
+  }
+
+  /**
    * Entrega un mensaje por el 25 sin autenticar, como un servidor de
    * Internet que entrega a un dominio de esta instancia.
    */

@@ -95,8 +95,7 @@ export interface Client {
   /** Referencia en un sistema externo (p. ej. "skyway:project:<id>"), o null. */
   externalRef: string | null;
   /**
-   * Correo web elegido para sus webmail propios: el nuevo (Bulwark, el
-   * principal) o Roundcube. Se cambia con PUT /api/clients/:id/webmail
+   * Correo web elegido para sus webmail propios: Bulwark o Roundcube. Se cambia con PUT /api/clients/:id/webmail
    * (correoweb.ts).
    */
   webmailMotor: 'roundcube' | 'bulwark';
@@ -598,7 +597,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const id = randomId('cli');
     const userPassword = body.user ? body.user.password || generateMailboxPassword() : null;
 
-    // El correo web con el que nace (el nuevo, si el servidor de correo está
+    // El correo web con el que nace (Bulwark, si el servidor de correo está
     // listo) se decide antes de guardarlo y puede esperar al motor: el slug y
     // el correo del usuario se vuelven a mirar dentro de la transacción.
     // Importación diferida: correoweb.ts carga engineops, que acaba cargando

@@ -21,7 +21,8 @@
 #     soporte sin cambiar nunca de motor, y «migrar-motor», «revertir-motor» y
 #     «retirar-motor-anterior» pasan al instalador solo -y;
 #   - «bulwark on|off|status» llama a --activar-bulwark, --desactivar-bulwark
-#     y --estado-bulwark, y rechaza cualquier otra cosa.
+#     y --estado-bulwark; «bulwark roundcube on|off», a --ofrecer-roundcube
+#     y --retirar-roundcube; y rechaza cualquier otra cosa.
 #
 #   bash deploy/prueba-actualizacion.sh     # código 1 si alguna comprobación falla
 #
@@ -556,6 +557,16 @@ comprobar "otra orden: termina con 1" igual "$CODIGO" 1
 comprobar "sin llamar al instalador" no_contiene "$REGISTRO" "instalar "
 ejecutar_mailway bulwark on -y
 comprobar "más de una opción: termina con 1" igual "$CODIGO" 1
+comprobar "sin llamar al instalador" no_contiene "$REGISTRO" "instalar "
+ejecutar_mailway bulwark roundcube off
+comprobar "bulwark roundcube off llega al instalador" contiene "$REGISTRO" "instalar --retirar-roundcube 1.3.0"
+ejecutar_mailway bulwark roundcube on
+comprobar "y bulwark roundcube on" contiene "$REGISTRO" "instalar --ofrecer-roundcube 1.3.0"
+: >"$REGISTRO"
+ejecutar_mailway bulwark roundcube
+comprobar "roundcube sin on ni off: termina con 1" igual "$CODIGO" 1
+ejecutar_mailway bulwark roundcube quitar
+comprobar "roundcube con otra cosa: termina con 1" igual "$CODIGO" 1
 comprobar "sin llamar al instalador" no_contiene "$REGISTRO" "instalar "
 
 echo "# Ningún doble ha recibido una llamada que no esperaba"

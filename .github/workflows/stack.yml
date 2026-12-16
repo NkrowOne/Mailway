@@ -117,6 +117,25 @@ jobs:
           php -l deploy/roundcube/traspaso/exportador.php
           php -l deploy/roundcube/traspaso/publico/exportar.php
           php -l deploy/roundcube/pruebas/traspaso.php
+          php -l deploy/roundcube/mailway_theme/mailway_theme.php
+          php -l deploy/roundcube/pruebas/mailway_theme.php
+          node --check deploy/roundcube/mailway_theme/guia.js
+          node --check deploy/roundcube/mailway_theme/tinymce/es.js
+          php -l deploy/roundcube/mailway_adjuntos/mailway_adjuntos.php
+          php -l deploy/roundcube/mailway_adjuntos/localization/es_ES.inc
+          php -l deploy/roundcube/mailway_adjuntos/localization/en_US.inc
+          php -l deploy/roundcube/pruebas/mailway_adjuntos.php
+          node --check deploy/roundcube/mailway_adjuntos/mailway_adjuntos.js
+          php -l deploy/roundcube/mailway_remitente/mailway_remitente.php
+          php -l deploy/roundcube/mailway_remitente/localization/es_ES.inc
+          php -l deploy/roundcube/mailway_remitente/localization/en_US.inc
+          php -l deploy/roundcube/pruebas/mailway_remitente.php
+          node --check deploy/roundcube/mailway_remitente/mailway_remitente.js
+          php -l deploy/roundcube/mailway_spam/mailway_spam.php
+          php -l deploy/roundcube/mailway_spam/localization/es_ES.inc
+          php -l deploy/roundcube/mailway_spam/localization/en_US.inc
+          php -l deploy/roundcube/pruebas/mailway_spam.php
+          node --check deploy/roundcube/mailway_spam/mailway_spam.js
           node --check deploy/roundcube/mailway_llave/mailway_llave.js
           node --check deploy/prueba-panel-motor.js
           node --check deploy/bulwark/prueba-navegador.cjs
@@ -356,10 +375,14 @@ jobs:
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_llave.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_acceso.php || estado=1
           docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" "$roundcube" php /opt/mailway-rc/pruebas/traspaso.php || estado=1
+          docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_theme.php || estado=1
+          docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_adjuntos.php || estado=1
+          docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_remitente.php || estado=1
+          docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_spam.php || estado=1
           exit "$estado"
 
-  # La pila de la 0.16 con Bulwark: la instalación lo activa sola (es el
-  # correo web principal) y «instalar.sh --activar-bulwark» lo deja igual
+  # La pila de la 0.16 con Bulwark: la instalación lo activa sola (activo
+  # por defecto con la 0.16) y «instalar.sh --activar-bulwark» lo deja igual
   # (Bulwark y su pasarela sanos, solo en las redes internas, la API de
   # administración solo por dentro, el acceso con un buzón por la red exenta
   # y el 443 interno del motor, secretos generados una vez y nunca a la

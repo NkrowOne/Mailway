@@ -22,9 +22,15 @@
  *   acaba preguntando a un resolutor de respaldo, no hay falsos positivos.
  *
  * Los umbrales (5 puntos = correo no deseado, que el motor mueve a «Junk
- * Mail») y el clasificador estadístico, que aprende de lo que cada titular
- * mueve a esa carpeta o saca de ella (también con el botón del webmail), son
- * los de Stalwart.
+ * Mail») y el clasificador estadístico son los de Stalwart. El clasificador
+ * aprende de lo que cada titular mueve a esa carpeta o saca de ella (también
+ * con los botones del webmail): las dos series guardan una muestra por cada
+ * movimiento (comprobado con 0.16.27 real y en el código de 0.15.5) y
+ * entrenan el modelo cada 12 horas en cuanto hay 100 de cada clase.
+ *
+ * Con la misma política van el remitente propio y la limpieza de Spam (al
+ * final de este fichero): no son reglas del filtro, pero el vigilante los
+ * aplica y los repara igual.
  */
 
 /** Regla, lista de bloqueo y etiqueta de Mailway: todas empiezan así. */
@@ -337,3 +343,124 @@ export function listasDesactivadas016(): { nombre: string; tipo: string }[] {
 
 /** Cada cuánto se piden las reglas nuevas a Stalwart 0.16 (0.15 ya no tiene versiones nuevas). */
 export const FRECUENCIA_REGLAS_MS = 7 * 24 * 60 * 60 * 1000;
+
+/* -------------------- Remitente propio y limpieza de Spam ------------------- */
+
+/**
+ * Remitente propio. Stalwart exige de serie (must-match-sender, en las dos
+ * series) que MAIL FROM sea una dirección del buzón que inicia sesión, pero
+ * no mira la cabecera From: un titular podía enviar con su MAIL FROM y
+ * «From: beto@otro-cliente.es», y el mensaje salía firmado con el DKIM de su
+ * dominio y llegaba con «X-Spam-Status: No» (comprobado con 0.15.5 y 0.16.27
+ * reales, por SMTP y por JMAP, el envío del correo web). Este guion de Sieve
+ * del sistema corre en la fase DATA de las sesiones autenticadas (también los
+ * envíos por JMAP pasan por ella) y exige una sola dirección en From, que sea
+ * la de MAIL FROM, y lo mismo en Sender si lo hay. Con `address :all :is`
+ * basta que coincida una dirección de la lista: por eso se cuentan antes
+ * (dos autores o dos cabeceras From pasarían). El nombre visible no se
+ * vigila: «"beto@otro.es" <ana@suyo.es>» sale, con la dirección de quien lo
+ * envía.
+ *
+ * Lo que sigue saliendo: los envíos del panel (API, formularios, «Configura
+ * tu correo»), que usan la dirección del buzón en From y en MAIL FROM, y el
+ * correo que genera el propio motor (respuestas automáticas, redirecciones de
+ * Sieve, listas), que no pasa por una sesión autenticada. Lo que deja de
+ * salir: «Redirigir» de un cliente de correo, que conserva el From original.
+ */
+export const GUION_REMITENTE_ID = 'mailway-remitente';
+
+export const GUION_REMITENTE = [
+  'require ["variables", "envelope", "reject", "relational", "comparator-i;ascii-numeric"];',
+  '',
+  '# Mailway: un envío autenticado solo sale con la dirección de MAIL FROM (que',
+  '# el motor ya exige que sea del buzón) como remitente en From y en Sender.',
+  'if not string :is "${env.authenticated_as}" "" {',
+  '    if anyof (',
+  '        not header :count "eq" :comparator "i;ascii-numeric" "from" "1",',
+  '        not address :count "eq" :comparator "i;ascii-numeric" "from" "1",',
+  '        not address :all :comparator "i;unicode-casemap" :is "from" "${envelope.from}",',
+  '        header :count "gt" :comparator "i;ascii-numeric" "sender" "1",',
+  '        allof (',
+  '            exists "sender",',
+  '            anyof (',
+  '                not address :count "eq" :comparator "i;ascii-numeric" "sender" "1",',
+  '                not address :all :comparator "i;unicode-casemap" :is "sender" "${envelope.from}"',
+  '            )',
+  '        )',
+  '    ) {',
+  '        reject "550 5.7.1 El remitente (From) tiene que ser tu propia direccion de correo.";',
+  '        stop;',
+  '    }',
+  '}',
+].join('\n');
+
+/** Texto con el que el motor rechaza el envío (el webmail lo reconoce y lo traduce). */
+export const RECHAZO_REMITENTE = 'El remitente (From) tiene que ser tu propia direccion de correo.';
+
+/** Qué guion corre en la fase DATA: el de Mailway en las sesiones autenticadas; ninguno en las demás. */
+export const SELECTOR_REMITENTE: ExpresionMotor = {
+  si: [['!is_empty(authenticated_as)', `'${GUION_REMITENTE_ID}'`]],
+  sino: 'false',
+};
+
+/**
+ * Días que pasa un mensaje en Spam (y en la Papelera) antes de que el motor
+ * lo borre. Es lo que traen las dos series de serie; Mailway lo fija para que
+ * el aviso del webmail («se eliminan a los 30 días») diga la verdad. Cuenta
+ * desde que el mensaje entra en la carpeta.
+ */
+export const DIAS_SPAM = 30;
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+/** 0.15: prefijos que se vacían antes de escribir el remitente propio (no quedan condiciones de otra versión). */
+export const PREFIJOS_REMITENTE_015 = [
+  'session.data.script',
+  `sieve.trusted.scripts.${GUION_REMITENTE_ID}`,
+  'session.auth.must-match-sender',
+] as const;
+
+/** 0.15: claves del remitente propio (clave → valor). */
+export function ajustesRemitente015(): Record<string, string> {
+  return {
+    [`sieve.trusted.scripts.${GUION_REMITENTE_ID}.contents`]: GUION_REMITENTE,
+    ...bloque015('session.data.script', SELECTOR_REMITENTE),
+    'session.auth.must-match-sender': 'true',
+  };
+}
+
+/** 0.15: ¿es una clave del remitente propio? */
+export function esClaveRemitente015(clave: string): boolean {
+  return PREFIJOS_REMITENTE_015.some((p) => clave === p || clave.startsWith(`${p}.`));
+}
+
+/** 0.15: clave del borrado de Spam y Papelera (sin ella, 30 días). */
+export const CLAVE_RETENCION_015 = 'email.auto-expunge';
+export const VALOR_RETENCION_015 = `${DIAS_SPAM}d`;
+
+/** Días de una duración de Stalwart («30d», «720h»); null si está desactivado o no se entiende. */
+export function diasDeDuracion015(valor: string | undefined): number | null {
+  if (valor === undefined) return DIAS_SPAM;
+  const m = /^\s*(\d+)\s*(ms|s|m|h|d|w)?\s*$/i.exec(valor);
+  if (!m) return null;
+  const unidad: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: DIA_MS, w: 7 * DIA_MS };
+  const dias = (Number(m[1]) * unidad[(m[2] ?? 'ms').toLowerCase()]!) / DIA_MS;
+  return dias > 0 ? dias : null;
+}
+
+/** 0.16: `x:SieveSystemScript` del remitente propio (sin id). */
+export function guionRemitente016(): Record<string, unknown> {
+  return {
+    name: GUION_REMITENTE_ID,
+    description: DESCRIPCION_016,
+    isActive: true,
+    contents: GUION_REMITENTE,
+  };
+}
+
+/** 0.16: retención de Spam y Papelera en milisegundos (`x:DataRetention.expungeTrashAfter`). */
+export const RETENCION_016_MS = DIAS_SPAM * DIA_MS;
+
+/** 0.16: días de `expungeTrashAfter`; null si está desactivado. */
+export function diasDeRetencion016(ms: unknown): number | null {
+  return typeof ms === 'number' && ms > 0 ? ms / DIA_MS : null;
+}

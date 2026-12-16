@@ -9,7 +9,7 @@ import { mantenimientoActivo } from './mantenimiento';
 import { bulwarkDisponible } from './webmailmotor';
 
 /*
- * Ajustes y plantillas del correo web nuevo (Bulwark) tras actualizar
+ * Ajustes y plantillas de Bulwark tras actualizar
  * dispositivos.
  *
  * Bulwark guarda los ajustes de cada usuario, plantillas incluidas, en un
@@ -263,7 +263,7 @@ export function programarTrasladoAjustesBulwark(mailboxId: string, de: string, a
       () => undefined,
       () => {
         // Nunca afecta al cambio de usuario: en el peor caso, el titular
-        // empieza en el correo web nuevo con los ajustes de partida.
+        // empieza en Bulwark con los ajustes de partida.
       },
     )
     .finally(() => {

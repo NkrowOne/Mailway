@@ -25,7 +25,7 @@
 #     motor (el panel y el enlace del webmail con él, Traefik, la identidad
 #     pendiente) se mira antes de empezar: si falla, no se migra;
 #   - --revertir-motor y --retirar-motor-anterior, también cuando se niegan;
-#   - Bulwark, el correo web principal: sin elegir, se activa con la 0.16 (y
+#   - Bulwark: sin elegir, se activa con la 0.16 (y
 #     queda escrito) y con la 0.15 sigue sin elegir; desactivado (0) sigue
 #     así; --activar-bulwark se niega con la 0.15; con la 0.16, sus dos
 #     secretos se generan una vez y nunca se muestran, Compose recibe el
@@ -1179,7 +1179,7 @@ bloque_bulwark() {
 linea_bloque() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$TMP/bloque"; }
 # El bloque pasa a deploy/.env (como lo haría escribir_env).
 guardar_bloque() {
-  grep -v -E '^(MAILWAY_BULWARK|BULWARK_)' "$ENV_FILE" >"$ENV_FILE.n"
+  grep -v -E '^(MAILWAY_BULWARK|BULWARK_|MAILWAY_DISENO_ANTERIOR)' "$ENV_FILE" >"$ENV_FILE.n"
   cat "$TMP/bloque" >>"$ENV_FILE.n"
   mv "$ENV_FILE.n" "$ENV_FILE"
 }
@@ -1201,6 +1201,17 @@ escribir_env_prueba "MAILWAY_MOTOR='stalwart-0.16'"
 ejecutar cambiar_bulwark activar
 comprobar "termina bien" igual "$CODIGO" 0
 comprobar "MAILWAY_BULWARK=1 en deploy/.env" igual "$(valor_env MAILWAY_BULWARK)" 1
+
+echo "# Roundcube dentro de Bulwark: quitarlo y ofrecerlo de nuevo lo pide en deploy/.env (y sigue como --actualizar)"
+ejecutar cambiar_bulwark retirar-roundcube
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "MAILWAY_DISENO_ANTERIOR=0 en deploy/.env" igual "$(valor_env MAILWAY_DISENO_ANTERIOR)" 0
+comprobar "sin tocar Bulwark" igual "$(valor_env MAILWAY_BULWARK)" 1
+ejecutar bloque_bulwark stalwart-0.16
+comprobar "el bloque de Bulwark lo conserva" igual "$(linea_bloque MAILWAY_DISENO_ANTERIOR)" 0
+ejecutar cambiar_bulwark ofrecer-roundcube
+comprobar "ofrecerlo de nuevo: termina bien" igual "$CODIGO" 0
+comprobar "MAILWAY_DISENO_ANTERIOR=1 en deploy/.env" igual "$(valor_env MAILWAY_DISENO_ANTERIOR)" 1
 
 echo "# Bulwark activo: dos secretos generados una vez, nunca a la vista, y lo que recibe el panel"
 ejecutar bloque_bulwark stalwart-0.16
@@ -1233,7 +1244,7 @@ comprobar "termina bien" igual "$CODIGO" 0
 comprobar "deploy/.env lo guardará activo" igual "$(linea_bloque MAILWAY_BULWARK)" 1
 comprobar "con sus dos secretos" coincide "$(linea_bloque BULWARK_SESSION_SECRET)" '^[0-9a-f]{64}$'
 comprobar "el panel recibe sus variables" igual "$(linea_bloque MAILWAY_BULWARK_URL)" "http://mailway-bulwark:3000"
-comprobar "dice que es el principal y cómo desactivarlo" contiene "$SALIDA" "se activa por defecto con Stalwart 0.16"
+comprobar "dice que se activa por defecto y cómo desactivarlo" contiene "$SALIDA" "se activa por defecto con Stalwart 0.16"
 comprobar "y la orden" contiene "$SALIDA" "sudo mailway bulwark off"
 guardar_bloque
 ejecutar bloque_bulwark stalwart-0.16

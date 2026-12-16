@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { HttpError, badRequest } from '../core/errors';
 
 /*
- * Bulwark (el correo web nuevo, JMAP, que cada cliente usa en lugar de
+ * Bulwark (JMAP, que cada cliente usa en lugar de
  * Roundcube): la marca por dominio que Mailway le aplica, su política y el
  * cliente de su API de administración.
  *

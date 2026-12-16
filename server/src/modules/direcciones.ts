@@ -455,8 +455,8 @@ type AvisoCambioDeUsuario = (mailboxId: string, anterior: string, nuevo: string)
 const avisosCambioDeUsuario: AvisoCambioDeUsuario[] = [];
 
 /**
- * Para quien guarda algo por el usuario con el que se entra (los ajustes del
- * correo web nuevo, ajustesbulwark.ts): se le avisa, sin esperarle, cada vez
+ * Para quien guarda algo por el usuario con el que se entra (los ajustes de
+ * Bulwark, ajustesbulwark.ts): se le avisa, sin esperarle, cada vez
  * que un buzón pasa a entrar con otro usuario, por cualquier vía. Se registra
  * así, y no importándolo aquí, para que este módulo no cree ciclos.
  */

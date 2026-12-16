@@ -205,6 +205,10 @@ export interface EstadoAntispam {
     mailwayRules: boolean;
     strictDnsbl: boolean;
     spamThreshold: number | null;
+    /** El motor solo deja enviar con la dirección del buzón como remitente. */
+    senderGuard: boolean;
+    /** Días tras los que el motor borra el correo de Spam (null: nunca). */
+    junkRetentionDays: number | null;
   } | null;
   /** El motor no respondió (el estado guardado sigue valiendo). */
   error: string | null;

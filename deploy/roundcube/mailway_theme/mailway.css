@@ -2654,6 +2654,15 @@ html.mailway.dark-mode .tox .tox-tbtn--enabled {
   background: var(--mw-acento-tenue);
 }
 
+/* Avisos del editor (una imagen que no se ha podido subir): TinyMCE los pinta
+   claros también en oscuro, pero Elastic aclara en oscuro sus botones sin
+   fondo y el «×» casi no se veía sobre el aviso. En reposo toma el color del
+   texto del aviso; al pasar el ratón o con el foco sigue el de Elastic, que
+   le pone fondo oscuro. */
+html.mailway.dark-mode .tox .tox-notification__dismiss:not(:hover):not(:focus) {
+  color: inherit;
+}
+
 html.mailway .html-editor .editor-toolbar,
 html.mailway.dark-mode .html-editor .editor-toolbar {
   background-color: var(--mw-hoja-2);
@@ -3738,6 +3747,183 @@ html.mailway body.action-print {
   html.mailway body,
   html.mailway.iframe body {
     background-color: #ffffff;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Ofrecido por Nubimio                                                */
+/* ------------------------------------------------------------------ */
+
+/* La empresa que da el servicio (mailway_theme.php): una línea pequeña y
+   discreta, en el gris de los metadatos, con su logotipo a la altura de las
+   minúsculas. Las letras van en su tinta o, en oscuro, en su claro; el guion,
+   en su cian. Sale también con marca blanca: no es la marca del cliente. */
+html.mailway a.mw-ofrecido,
+html.mailway.dark-mode a.mw-ofrecido {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  border-radius: 6px;
+  color: var(--mw-tinta-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+html.mailway a.mw-ofrecido:hover {
+  color: var(--mw-tinta-2);
+  text-decoration: none;
+}
+
+html.mailway a.mw-ofrecido:focus-visible {
+  outline: 2px solid var(--mw-acento);
+  outline-offset: 2px;
+}
+
+html.mailway .mw-nubimio {
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 11px;
+  overflow: visible;
+  color: #131928;
+}
+
+html.mailway.dark-mode .mw-nubimio {
+  color: #f4f4f7;
+}
+
+html.mailway .mw-nubimio-texto {
+  color: var(--mw-tinta-2);
+  font-weight: 650;
+}
+
+/* Bajo la tarjeta del acceso, centrado; dentro de Bulwark, «Usar Bulwark»
+   encima. */
+html.mailway #mailway-ofrecido-acceso {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 20px;
+}
+
+/* Al pie de las carpetas, debajo de la cuota si la hay (y de «Usar Bulwark»
+   dentro de Bulwark). Elastic le da una altura fija de una línea: aquí crece
+   con lo que lleva. */
+html.mailway #layout-sidebar > .footer:has(#mailway-ofrecido) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--mw-regla-suave);
+}
+
+html.mailway #mailway-bulwark {
+  order: 2;
+  display: flex;
+  line-height: 1;
+}
+
+html.mailway #mailway-ofrecido {
+  order: 3;
+  display: flex;
+  line-height: 1;
+}
+
+/* «Usar Bulwark» (Roundcube dentro del correo web de Bulwark): un enlace
+   discreto con un icono de cambio, en el gris de los textos secundarios y con
+   el acento al pasar por encima, como los demás enlaces del tema. */
+html.mailway a.mw-usar-bulwark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  border-radius: 6px;
+  color: var(--mw-tinta-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+html.mailway a.mw-usar-bulwark svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+html.mailway a.mw-usar-bulwark:hover {
+  color: var(--mw-acento);
+  text-decoration: none;
+}
+
+html.mailway a.mw-usar-bulwark:focus-visible {
+  outline: 2px solid var(--mw-acento);
+  outline-offset: 2px;
+}
+
+html.mailway #mailway-ofrecido-acceso a.mw-usar-bulwark {
+  font-size: 13px;
+}
+
+/* En «Acerca de»: arriba, separado de los datos de Roundcube. */
+html.mailway #mailway-acerca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 0 0 20px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--mw-regla);
+}
+
+html.mailway #mailway-acerca a.mw-ofrecido {
+  font-size: 13px;
+}
+
+html.mailway #mailway-acerca .mw-nubimio {
+  width: 61px;
+  height: 13px;
+}
+
+/* «Ver la guía» (Acerca de y Preferencias) y «Usar Bulwark» (Preferencias):
+   botones secundarios normales. */
+html.mailway a.mw-ver-guia,
+html.mailway a.mw-usar-bulwark-boton {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+}
+
+@media (pointer: coarse) {
+  html.mailway a.mw-ofrecido,
+  html.mailway a.mw-usar-bulwark {
+    min-height: 44px;
+  }
+
+  html.mailway #layout-sidebar > .footer:has(#mailway-ofrecido) {
+    gap: 0;
+    padding-top: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (forced-colors: active) {
+  html.mailway .mw-nubimio {
+    color: CanvasText;
+  }
+
+  html.mailway .mw-nubimio-cursor {
+    fill: CanvasText;
   }
 }
 

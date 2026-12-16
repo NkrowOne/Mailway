@@ -602,6 +602,30 @@ suya.
   - al volver a la 0.15 (`mailway revertir-motor`), las contraseñas de
     aplicación de la 0.15 que el motor todavía tiene vuelven a valer, y las
     creadas en la 0.16 se marcan como invalidadas: no existen en la 0.15.
+- **Remitente propio**: el motor exige que el sobre (MAIL FROM) de un envío
+  autenticado sea del buzón, pero no miraba la cabecera From: un buzón podía
+  enviar con la dirección de otro cliente y el mensaje salía con el DKIM de
+  su dominio (comprobado con 0.15.5 y 0.16.27, por SMTP y JMAP). Mailway
+  instala un guion Sieve de sistema (`mailway-remitente`,
+  `engine/antispam.ts`) en la fase DATA de las sesiones autenticadas: From
+  con una sola dirección igual a MAIL FROM, y Sender, si lo hay, la misma; si
+  no, `550 5.7.1`. Alias, remitente vacío y subdirecciones ya fallan en MAIL
+  FROM (`501 5.5.4`). Lo aplica el vigilante cada hora con el filtro (0.15:
+  `sieve.trusted.scripts`, `session.data.script`,
+  `session.auth.must-match-sender`; 0.16: `x:SieveSystemScript`,
+  `x:MtaStageData.script`, `x:MtaStageAuth.mustMatchSender`) y sustituye
+  cualquier guion de DATA puesto a mano. Los envíos por JMAP (Bulwark, también
+  los retenidos para «deshacer envío») pasan por el mismo guion, y el motor
+  rechaza las identidades JMAP con una dirección ajena. Lo que envía el panel
+  ya usa la dirección del buzón con el que se autentica. No cubre el nombre
+  visible ni `Resent-From`.
+  En Roundcube, `mailway_remitente` lo adelanta y quita «Redirigir».
+- **Spam a 30 días**: el motor borra lo que lleva 30 días en Spam y en la
+  Papelera (0.15 `email.auto-expunge`, 0.16
+  `x:DataRetention.expungeTrashAfter`); Mailway lo devuelve a 30 si cambia.
+- **Spam en Roundcube**: en los mensajes de Spam o marcados por el filtro
+  nunca se cargan imágenes remotas y se muestra la dirección completa del
+  remitente.
 
 ### Stalwart 0.16 y el cambio de motor
 
@@ -653,11 +677,11 @@ suya.
   extractor escribe la clave privada con ese grupo y permisos 0640 (carpetas
   0750), para lo que conserva solo la capacidad `CHOWN`.
 
-### Bulwark (correo web nuevo)
+### Bulwark
 
-Bulwark es el correo web JMAP que el panel sirve por cliente, el principal
-(con Stalwart 0.16 el instalador lo activa por defecto; `sudo mailway
-bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
+Bulwark es uno de los dos correos web que el panel sirve por cliente, junto a
+Roundcube y en pie de igualdad (con Stalwart 0.16 el instalador lo activa por
+defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 [deploy/bulwark/README.md](../deploy/bulwark/README.md) («Riesgos conocidos»).
 
 - **Dos contenedores sin puertos publicados**: Bulwark (en la red interna y en
@@ -681,8 +705,8 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo
   es el de cualquier cliente JMAP en el navegador). El panel lo abre **solo
   mientras hace falta**: algún cliente usa Bulwark o los clientes nuevos van
-  a empezar con él (lo predeterminado, así que con Bulwark activo suele estar
-  abierto). Lo abre antes de guardar cualquier cosa que mande a alguien a
+  a empezar con él (Ajustes → Bulwark; por defecto empiezan con Roundcube).
+  Lo abre antes de guardar cualquier cosa que mande a alguien a
   Bulwark, también el alta de un cliente (si no puede, el cliente nace con
   Roundcube), y lo cierra cuando ya nadie lo necesita. Si se quitan las variables de Bulwark con el CORS abierto
   (`sudo mailway bulwark off`), sigue abierto hasta volver a aplicar los
@@ -771,6 +795,10 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   «Recordarme») bloquea las peticiones con credenciales que queden, borra las
   cookies de sesión de todas las cuentas y lo que Bulwark guarda en el
   navegador.
+- **Una sesión, un buzón**: la pasarela cierra el acceso en modo «añadir otra
+  cuenta» (302 a `/`, sin caché) y la API de la copia de la lista de cuentas
+  (404). El script solo añade CSS (hojas adoptadas) y cambia un texto exacto
+  ya hidratado; no lee ni envía nada de la sesión.
 - **Nombre del remitente y ajustes tras un cambio de usuario**: el panel pone
   al día el nombre de la identidad JMAP con JMAP de administración (nunca con
   la contraseña del titular) y solo si el titular no lo ha editado. Para
@@ -779,7 +807,7 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   guardada ni registrada), accede a Bulwark por la red interna con los dos
   usuarios del buzón y la retira al terminar; solo lo intenta si las dos
   direcciones son de la cuenta, para no sumar fallos al bloqueo automático.
-- **Traspaso de Roundcube al correo web nuevo**: el panel lee los contactos,
+- **Traspaso de Roundcube a Bulwark**: el panel lee los contactos,
   grupos, identidades y firmas de cada buzón con un exportador de solo
   lectura dentro del webmail (`deploy/roundcube/traspaso`), en un sitio de
   Apache aparte en el puerto 8081 que no se publica ni enruta Traefik. Exige
@@ -803,6 +831,51 @@ bulwark off` lo desactiva y Roundcube queda como alternativa). Detalle en
   contraseña del buzón está en la memoria de la pestaña (un XSS la expondría;
   la CSP con nonce y el correo HTML aislado lo mitigan). Por eso Dependabot
   solo propone sus parches y no se fusionan solos (sección 11).
+
+
+#### Roundcube dentro de Bulwark (`/roundcube/`)
+
+Mientras se ofrece (`MAILWAY_DISENO_ANTERIOR`, retirable con `sudo mailway
+bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
+`https://webmail.<dominio>/roundcube/`.
+
+- **Cabecera `X-Mailway-Diseno`**: la pone siempre la pasarela
+  (`proxy_set_header` sustituye la del navegador). Roundcube solo comprueba si
+  vale «anterior», y con ella cambia las rutas de sus direcciones y cookies
+  (`/roundcube/`), muestra el enlace «Usar Bulwark» y aplica un guarda de acceso más estricto.
+  Enviada a mano al webmail general, que no pasa por la pasarela, solo deja al
+  remitente con enlaces que no existen y con ese guarda: no da acceso a nada.
+- **IP real**: la pasarela envía una sola IP en `X-Forwarded-For` y
+  `X-Real-IP` (la de su tabla) y quita `Forwarded`, `CF-Connecting-IP` y
+  `True-Client-IP`. Roundcube solo cree `X-Forwarded-For` de
+  `proxy_whitelist`, las redes de Docker.
+- **Cada webmail, su cliente**: `Host` se conserva y `mailway_acceso`
+  pregunta al panel por ese buzón en ese nombre. En el ensayo, la contraseña
+  buena de otro cliente no accede.
+- **Límite de accesos**: Roundcube habla con el motor por la red exenta del
+  bloqueo automático de IPs, y su `login_rate_limit` solo cuenta usuarios que
+  ya tienen fila en su tabla, así que no frena probar direcciones nuevas. Por
+  eso el límite va en la pasarela: 20 por minuto y ráfagas de 40 por IP real,
+  180 por minuto en la instancia, sobre los `POST` con `_task=login` en la
+  consulta. Roundcube también acepta `_action=login` en el cuerpo con otra
+  `_task` (sin sesión fuerza la tarea de acceso): `mailway_acceso` aborta con
+  401, sin consultar al motor, cualquier intento por la pasarela sin
+  `_task=login` en la consulta. Límite y guarda usan la misma expresión, y
+  ninguna comprobación de contraseña escapa al límite.
+- **Cookie `mw_diseno`**: `HttpOnly`, `Secure`, `SameSite=Lax`; solo la lee la
+  pasarela. Un enlace desde otro sitio a `/_mailway/usar-roundcube` solo
+  cambia qué correo web se abre en la raíz, sin datos ni sesión.
+- **Redirecciones de compatibilidad** desde `/anterior/`,
+  `/_mailway/diseno-anterior` y `/_mailway/nuevo-diseno`: van a destinos
+  fijos y no copian nada de la petición, así que no permiten inyectar
+  cabeceras ni redirigir fuera.
+- **Mismo origen**: Roundcube y Bulwark comparten origen mientras se ofrezca
+  Roundcube dentro de Bulwark. Un XSS en uno alcanza las rutas y el almacenamiento del
+  otro en ese navegador; las cookies de Roundcube van bajo `/roundcube/`, pero
+  la ruta no separa orígenes. Se puede retirar con
+  `MAILWAY_DISENO_ANTERIOR=0`.
+- La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
+  de Traefik, donde ya estaba.
 
 ## 8. Rutas públicas
 

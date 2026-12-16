@@ -227,9 +227,18 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
     assert.ok(ventas.some((i) => i.name === 'Ventas' && i.textSignature === 'Equipo de ventas'), JSON.stringify(ventas));
     assert.ok(!identidades.some((i) => i.email.startsWith('ajena@')));
 
-    // Repetir la copia entera no duplica nada.
+    // Repetir la copia entera no duplica nada, ni sustituye nada: lo que
+    // devuelve el motor es lo que se escribió (si no, cada vuelta cambiaría
+    // todas las tarjetas).
+    const actividad = () =>
+      (
+        db
+          .prepare(`SELECT detail FROM audit_log WHERE action = 'mailbox.roundcube_copied' AND client_id = ? ORDER BY rowid`)
+          .all(cliente.clientId) as { detail: string }[]
+      ).map((f) => JSON.parse(f.detail) as Record<string, unknown>);
     db.prepare(
-      `UPDATE roundcube_traspasos SET estado = 'pendiente', contactos_at = NULL, identidades_at = NULL WHERE mailbox_id = ?`,
+      `UPDATE roundcube_traspasos SET estado = 'pendiente', contactos_at = NULL, identidades_at = NULL, siguiente_intento = 0
+       WHERE mailbox_id = ?`,
     ).run(ana.mailboxId);
     reanudarTraspasosRoundcube();
     await esperarTraspasosRoundcube();
@@ -239,5 +248,71 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
     );
     assert.equal((await tarjetasDelTitular(ana.email, clave)).length, 3);
     assert.equal((await identidadesDelTitular(ana.email, clave)).length, identidades.length);
+    assert.equal(actividad().length, 1);
+
+    // Copia de lo cambiado después: el titular entra en Roundcube dentro de Bulwark.
+    const acceso = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/webmail/acceso',
+      headers: { 'x-mailway-token': TOKEN },
+      payload: { host: 'webmail.general.test', user: ana.email, webmail: 'roundcube' },
+    });
+    assert.equal(acceso.json().permitido, true);
+    // En Bulwark borra a Luisa.
+    const borrado = await comoTitular(ana.email, clave, 'urn:ietf:params:jmap:contacts', [
+      ['ContactCard/set', { accountId: '$CUENTA', destroy: [porNombre.Luisa.id] }, 's'],
+    ]);
+    assert.deepEqual(borrado[0][1].destroyed, [porNombre.Luisa.id], JSON.stringify(borrado));
+    // En Roundcube: Pepe cambia de teléfono, Luisa cambia, uno nuevo en el grupo y otra firma.
+    const datos = exportador.filas[0]!;
+    const cambio = Math.floor(Date.now() / 1000);
+    Object.assign(datos.contactos[0]!, { telefonos: [{ tipo: 'mobile', valor: '+34 611 111 111' }], cambio });
+    Object.assign(datos.contactos[1]!, { notas: 'Cambiada en Roundcube', cambio });
+    datos.contactos.push({ id: 4, nombre: 'Marta Nueva', correos: [{ tipo: 'home', valor: 'marta@casa.es' }], cambio });
+    Object.assign(datos.grupos![0]!, { miembros: [1, 2, 4], cambio });
+    Object.assign(datos.identidades![0]!, { firma: '<p>Ana García · Ventas</p>', cambio });
+    const mirar = async () => {
+      db.prepare('UPDATE roundcube_traspasos SET siguiente_intento = 0 WHERE mailbox_id = ?').run(ana.mailboxId);
+      reanudarTraspasosRoundcube();
+      await esperarTraspasosRoundcube();
+      const fila = db.prepare('SELECT ultimo_error FROM roundcube_traspasos WHERE mailbox_id = ?').get(ana.mailboxId) as {
+        ultimo_error: string | null;
+      };
+      assert.equal(fila.ultimo_error, null);
+    };
+    await mirar();
+
+    let enMotor = Object.fromEntries((await tarjetasDelTitular(ana.email, clave)).map((t) => [t.uid, t]));
+    const uid = (id: number) => uidTraspaso(ana.mailboxId, 7, 'contacto', id);
+    assert.deepEqual(Object.values(enMotor[uid(1)].phones).map((p: any) => p.number), ['+34 611 111 111']);
+    assert.ok(enMotor[uid(1)].media, 'la foto sigue');
+    assert.equal(enMotor[uid(2)], undefined, 'borrada en Bulwark: no vuelve');
+    assert.equal(enMotor[uid(4)]?.name?.full, 'Marta Nueva');
+    const amigos = Object.values(enMotor).find((t: any) => t.kind === 'group') as any;
+    assert.ok(amigos.members[uid(4)] && amigos.members[uid(1)], JSON.stringify(amigos.members));
+    const firmas = (await identidadesDelTitular(ana.email, clave)).filter((i) => i.email === ana.email);
+    assert.equal(firmas.length, 1);
+    assert.equal(firmas[0].htmlSignature, '<p>Ana García · Ventas</p>');
+    assert.deepEqual(actividad().at(-1), {
+      email: ana.email,
+      cambiosRoundcube: true,
+      contactos: 1,
+      contactosActualizados: 1,
+      gruposActualizados: 1,
+      identidadesActualizadas: 1,
+    });
+
+    // Lo que el titular cambia en Bulwark manda sobre lo que cambie después en Roundcube.
+    const cambiado = await comoTitular(ana.email, clave, 'urn:ietf:params:jmap:contacts', [
+      ['ContactCard/set', { accountId: '$CUENTA', update: { [enMotor[uid(1)].id]: { notes: { n1: { note: 'Del titular' } } } } }, 's'],
+    ]);
+    assert.ok(cambiado[0][1].updated, JSON.stringify(cambiado));
+    Object.assign(datos.contactos[0]!, { telefonos: [{ tipo: 'mobile', valor: '+34 622 222 222' }], cambio: Math.floor(Date.now() / 1000) });
+    Object.assign(datos.contactos.find((c) => c.id === 4)!, { nombre: 'Marta Nueva Ruiz', cambio: Math.floor(Date.now() / 1000) });
+    await mirar();
+    enMotor = Object.fromEntries((await tarjetasDelTitular(ana.email, clave)).map((t) => [t.uid, t]));
+    assert.deepEqual(Object.values(enMotor[uid(1)].phones).map((p: any) => p.number), ['+34 611 111 111']);
+    assert.equal(enMotor[uid(1)].notes.n1.note, 'Del titular');
+    assert.equal(enMotor[uid(4)].name.full, 'Marta Nueva Ruiz');
   });
 });

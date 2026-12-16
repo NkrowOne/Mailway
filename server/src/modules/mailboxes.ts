@@ -824,7 +824,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
            WHERE id = ?`,
         ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
       });
-      // El remitente del correo web nuevo (identidad JMAP) sigue al nombre visible.
+      // El remitente de Bulwark (identidad JMAP) sigue al nombre visible.
       if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
 
       const changes: Record<string, unknown> = {};

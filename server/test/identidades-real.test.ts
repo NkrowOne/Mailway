@@ -15,7 +15,7 @@ import {
 import { adminContext, cookieFrom, createClient, createDomain, createMailbox, type TestContext } from './helpers';
 
 /*
- * Nombre del remitente del correo web nuevo contra un Stalwart 0.16 DE VERDAD:
+ * Nombre del remitente de Bulwark contra un Stalwart 0.16 DE VERDAD:
  * las rutas reales del panel, el driver JMAP y lo que ve el titular al leer
  * sus identidades con su propia credencial (lo mismo que lee Bulwark).
  *
@@ -199,7 +199,7 @@ describe('identidades de envío con Stalwart 0.16 real', { skip: omitir, concurr
     assert.deepEqual(tras, { [beto.email]: 'Beto', [`beto@${otro.domain}`]: beto.email });
   });
 
-  test('paso al correo web nuevo: se ponen al día los buzones del cliente', async () => {
+  test('paso a Bulwark: se ponen al día los buzones del cliente', async () => {
     const cliente = await createClient(ctx);
     const { domainId } = await nuevoDominio(cliente.clientId, 'idp');
     const carla = await createMailbox(ctx, domainId, 'carla');

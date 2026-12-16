@@ -627,6 +627,19 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
         valor: s.strictDnsbl ? 'Solo cuentan los listados reales' : 'Pendientes',
         veredicto: s.strictDnsbl ? 'normal' : 'fuera',
       },
+      {
+        concepto: 'Remitente propio',
+        valor: s.senderGuard ? 'Aplicado' : 'Pendiente',
+        veredicto: s.senderGuard ? 'normal' : 'fuera',
+        nota: s.senderGuard
+          ? undefined
+          : 'Comprobación de Mailway: cada buzón envía solo con su propia dirección como remitente, nunca con la de otra persona.',
+      },
+      {
+        concepto: 'Borrado de Spam',
+        valor: s.junkRetentionDays === null ? 'Nunca' : `A los ${s.junkRetentionDays} días`,
+        veredicto: s.junkRetentionDays === 30 ? 'normal' : 'fuera',
+      },
     ];
     contenido = (
       <>
@@ -641,9 +654,9 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           ))}
         </div>
         <p className="max-w-[75ch] px-4 pt-3 text-sm text-tinta-2">
-          El correo no deseado va a la carpeta «Junk Mail» de cada buzón. El filtro aprende de lo que cada titular
-          mueve a esa carpeta o saca de ella, también con «Marcar como Spam» y «Este mensaje no es spam» en el
-          webmail.
+          El correo no deseado va a la carpeta «Junk Mail» de cada buzón («Spam» en Roundcube) y se borra a los 30
+          días. El filtro aprende de lo que cada titular mueve a esa carpeta o saca de ella desde cualquier programa
+          de correo; en Roundcube, con «Marcar como spam» y «No es spam».
         </p>
       </>
     );

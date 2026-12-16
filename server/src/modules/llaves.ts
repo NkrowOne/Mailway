@@ -552,7 +552,7 @@ function portalDelCliente(clientId: string | null): string | null {
   return instancia || null;
 }
 
-/** Webmail Roundcube propios de un cliente en servicio (con el correo web nuevo no hay ninguno). */
+/** Webmail Roundcube propios de un cliente en servicio (con Bulwark no hay ninguno). */
 function webmailsRoundcubeDelCliente(clientId: string): string[] {
   if (motorCorreoWebEnServicio(clientId) === 'bulwark') return [];
   return (

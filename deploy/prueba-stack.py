@@ -21,7 +21,7 @@ un Traefik de Skyway simulado del que solo se usa su volumen de certificados
                           los programas de correo; la administración y el
                           autoservicio del motor, 403).
   --bulwark               la de --motor stalwart-0.16 con Bulwark, que la
-                          instalación activa sola (es el correo web principal)
+                          instalación activa sola (activo por defecto con la 0.16)
                           y «instalar.sh --activar-bulwark» deja igual: sus dos contenedores
                           sanos, solo en las redes internas y sin puertos
                           publicados; la API de administración solo por dentro
@@ -622,12 +622,19 @@ class Pila:
         html = esperar(pagina, 'la pantalla de acceso del webmail', segundos=60)
         for marca, que in (('skins/elastic/styles/', 'la hoja de estilos de Elastic'),
                            ('plugins/mailway_theme/mailway.css', 'la capa visual de Mailway'),
-                           ('plugins/mailway_theme/editor.js', 'el editor en modo oscuro'),
+                           ('plugins/mailway_theme/editor.js', 'el editor (modo oscuro e idioma)'),
                            ('plugins/mailway_theme/logo.svg', 'el logotipo de Mailway'),
                            ('plugins/mailway_theme/favicon.svg', 'el icono de Mailway'),
                            ('id="mailway-portada"', 'la portada del acceso')):
             assert marca in html, f'falta {que} en la pantalla de acceso del webmail'
-        registrar('OK: el webmail usa Elastic con la capa, el logotipo, el icono y la portada de Mailway.')
+        # El español del editor HTML (editor.js lo carga en la redacción): va
+        # dentro de la carpeta del tema, que el compose monta entera, y se sirve
+        # por static.php como el resto de los ficheros de los complementos.
+        r = docker('exec', 'mailway-webmail', 'php', '-r',
+                   'echo @file_get_contents("http://127.0.0.1/static.php/plugins/mailway_theme/tinymce/es.js");',
+                   comprobar=False)
+        assert "tinymce.addI18n('es'," in r.stdout, 'el webmail no sirve plugins/mailway_theme/tinymce/es.js'
+        registrar('OK: el webmail usa Elastic con la capa, el logotipo, el icono, la portada y el español del editor de Mailway.')
 
     def comprobar_contrasena_incorrecta(self) -> None:
         r = self.acceso_webmail('contraseña-incorrecta')
@@ -1333,12 +1340,12 @@ def prueba_016(pila: Pila) -> None:
 def prueba_bulwark(pila: Pila) -> None:
     pila.preparar(volcado_antiguo=False)
     salida = pila.instalar()
-    # Es el correo web principal: con la 0.16 y deploy/.env sin decir nada,
+    # Activo por defecto: con la 0.16 y deploy/.env sin decir nada,
     # la instalación lo activa y lo deja anotado.
-    assert 'Bulwark:             activo, el correo web principal' in salida, 'el resumen no dice que Bulwark está activo'
+    assert 'Bulwark:             activo;' in salida, 'el resumen no dice que Bulwark está activo'
     assert pila.leer_env().get('MAILWAY_BULWARK') == '1', 'la instalación no anota MAILWAY_BULWARK=1'
     pila.bulwark_sano()
-    registrar('OK: una instalación nueva con Stalwart 0.16 activa Bulwark, el correo web principal.')
+    registrar('OK: una instalación nueva con Stalwart 0.16 activa Bulwark.')
     pila.extractor_correcto(pila.primero)
     pila.crear_buzon()
     pila.comprobar_bulwark()

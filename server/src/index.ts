@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   // de suspender (buzones que devolvían su correo y alias sin sus destinos).
   // Si el motor aún no responde (arrancan a la vez), la reintenta el vigilante.
   iniciarReparacionSuspensiones({ info: (msg) => app.log.info(msg), warn: (msg) => app.log.warn(msg) });
-  // Traspasos de Roundcube al correo web nuevo que el arranque anterior dejó
+  // Traspasos de Roundcube a Bulwark que el arranque anterior dejó
   // pendientes: en segundo plano; si el motor aún no responde, se pausan solos.
   reanudarTraspasosRoundcube();
   // Un cambio de usuario del motor que una caída dejó a medias bloquea su
