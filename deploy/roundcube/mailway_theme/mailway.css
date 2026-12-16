@@ -2944,12 +2944,10 @@ html.mailway.dark-mode.layout-phone .popover-overlay {
    círculo de estado (rojo si es un error, ámbar si es una advertencia,
    verde si confirma, como el aviso «correcto» del panel, y petróleo en el
    resto) y el texto en el color normal. En el escritorio,
-   abajo a la derecha como en el panel. En el móvil y la tableta van arriba:
-   abajo quedaban sobre el teclado, encima del formulario de acceso. Van con
-   position: absolute porque el acceso es la única página que se desplaza
-   entera: así el aviso se queda sobre la cabecera y nunca tapa los campos.
-   Se conservan el clic para cerrar, los tiempos y el anuncio de Elastic
-   (role="alert" y div.voice, que sigue oculto). */
+   abajo a la derecha como en el panel. En el móvil y la tableta van arriba,
+   donde no los tapa el teclado. En el acceso van dentro de la tarjeta (más
+   abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
+   Elastic (role="alert" y div.voice, que sigue oculto). */
 html.mailway #messagestack {
   position: fixed;
   top: auto;
@@ -3105,6 +3103,111 @@ html.mailway.dark-mode #messagestack > div.loading > i.icon::before {
   html.mailway #messagestack > div:not(.voice),
   html.mailway.dark-mode #messagestack > div:not(.voice) {
     animation-name: mw-aviso-entra-arriba;
+  }
+}
+
+/* En el acceso, los avisos van dentro de la tarjeta, encima de «Acceder»
+   (mailway_theme.php mueve la pila): se leen junto a los campos y nunca
+   tapan nada. Banda en línea como el aviso de error del panel: fondo y borde
+   del estado, sin sombra, y el círculo relleno para que destaque sobre el
+   fondo teñido. No se cierran solos (acceso.js). */
+html.mailway #login-form #messagestack {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  pointer-events: auto;
+}
+
+html.mailway #login-form #messagestack > div:not(.voice),
+html.mailway.dark-mode #login-form #messagestack > div:not(.voice) {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-color: color-mix(in srgb, var(--mw-acento) 35%, transparent);
+  border-radius: var(--mw-radio-boton);
+  background-color: var(--mw-acento-tenue);
+  box-shadow: none;
+  animation: mw-aviso-aparece 160ms ease-out;
+}
+
+html.mailway #login-form #messagestack > div.alert-success,
+html.mailway.dark-mode #login-form #messagestack > div.alert-success {
+  border-color: color-mix(in srgb, var(--mw-normal) 35%, transparent);
+  background-color: var(--mw-normal-tenue);
+}
+
+html.mailway #login-form #messagestack > div.alert-warning,
+html.mailway.dark-mode #login-form #messagestack > div.alert-warning {
+  border-color: color-mix(in srgb, var(--mw-vigilar) 35%, transparent);
+  background-color: var(--mw-vigilar-tenue);
+}
+
+html.mailway #login-form #messagestack > div.alert-danger,
+html.mailway.dark-mode #login-form #messagestack > div.alert-danger {
+  border-color: color-mix(in srgb, var(--mw-fuera) 35%, transparent);
+  background-color: var(--mw-fuera-tenue);
+}
+
+html.mailway #login-form #messagestack > div > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div > i.icon {
+  background-color: var(--mw-acento);
+  color: var(--mw-hoja);
+}
+
+html.mailway #login-form #messagestack > div.alert-success > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-success > i.icon {
+  background-color: var(--mw-normal);
+}
+
+html.mailway #login-form #messagestack > div.alert-warning > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-warning > i.icon {
+  background-color: var(--mw-vigilar);
+}
+
+html.mailway #login-form #messagestack > div.alert-danger > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-danger > i.icon {
+  background-color: var(--mw-fuera);
+}
+
+/* «Cargando» lo dice el botón: en la tarjeta, el aviso empujaría el botón
+   justo al pulsarlo. Roundcube lo desactiva al enviar el formulario. */
+html.mailway #login-form #messagestack > div.loading {
+  display: none;
+}
+
+/* El giro va en ::after, delante del texto con order: Elastic oculta el
+   ::before de este botón con !important. */
+html.mailway #rcmloginsubmit:disabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 1;
+  cursor: progress;
+}
+
+html.mailway #rcmloginsubmit:disabled::after {
+  content: "";
+  order: -1;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mw-gira 700ms linear infinite;
+}
+
+@keyframes mw-aviso-aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mw-gira {
+  to {
+    transform: rotate(360deg);
   }
 }
 

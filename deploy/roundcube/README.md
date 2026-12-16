@@ -34,8 +34,13 @@ Qué cambia:
   (rojo en los errores, ámbar en las advertencias, verde en las
   confirmaciones, como el panel, y petróleo en el resto) y el
   texto en el color normal; se cierran con un clic, como en Elastic. Abajo a
-  la derecha en el escritorio; en el móvil y la tableta, arriba, sobre la
-  cabecera, para que no tapen el formulario de acceso con el teclado abierto.
+  la derecha en el escritorio; en el móvil y la tableta, arriba, donde no los
+  tapa el teclado.
+- En la pantalla de acceso, los avisos van dentro de la tarjeta, justo encima
+  de «Acceder», como una banda del color del estado: el error se lee junto a
+  los campos y no tapa nada. No se cierran solos (`acceso.js`): siguen hasta
+  que se vuelve a enviar el formulario o se pulsan. Al enviar, el giro va en
+  el botón y no en un aviso «Cargando» que lo movería.
 - Campos de texto con fondo propio y borde visible (también De,
   Destinatario y Asunto al redactar), para que se vean aunque estén vacíos;
   al enfocarlos pasan a blanco con borde petróleo.
@@ -58,7 +63,8 @@ Qué cambia:
 - La pantalla de acceso es una portada en dos columnas: panel de marca en
   petróleo (logotipo y nombre del servicio centrados y una bandeja de
   entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
-  «Dirección de correo» y el botón «Acceder»; en el móvil, el panel queda
+  «Dirección de correo» y el botón «Acceder» (también la que sale al cerrar
+  la sesión); en el móvil, el panel queda
   como franja de cabecera con la marca. Con la interfaz en español, sus
   avisos usan las mismas palabras y tratan de tú: «La dirección de correo o
   la contraseña no son correctas.», «Tu sesión ha caducado. Vuelve a

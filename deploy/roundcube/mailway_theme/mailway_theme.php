@@ -49,6 +49,12 @@ class mailway_theme extends rcube_plugin
     /** @var bool Si Roundcube se sirve dentro del correo web de Bulwark de un cliente. */
     private $dentro_de_bulwark = false;
 
+    /** @var bool Si la pila de avisos ya va dentro del formulario de acceso. */
+    private $avisos_en_formulario = false;
+
+    /** Id de la pila de avisos en Elastic (includes/footer.html). */
+    private const PILA_AVISOS = 'messagestack';
+
     /**
      * Ruta de la pasarela de Bulwark (deploy/bulwark/nginx) que olvida la
      * elección de Roundcube y abre Bulwark. Es de la raíz del dominio del
@@ -102,6 +108,11 @@ class mailway_theme extends rcube_plugin
         $this->add_hook('render_page', [$this, 'render_page']);
 
         $rcmail = rcmail::get_instance();
+        // Avisos del acceso, dentro de la tarjeta (ver avisos_en_formulario).
+        // En cualquier tarea: al cerrar la sesión, la pantalla de acceso sale
+        // de una petición que empezó en el correo.
+        $this->add_hook('template_object_loginform', [$this, 'avisos_en_formulario']);
+        $this->add_hook('template_object_message', [$this, 'sin_pila_al_pie']);
         // Dentro del correo web de Bulwark de un cliente (mailway.php pone el
         // valor con la cabecera de su pasarela): con «Usar Bulwark».
         $this->dentro_de_bulwark = (bool) $rcmail->config->get('mailway_diseno_anterior', false);
@@ -142,9 +153,12 @@ class mailway_theme extends rcube_plugin
         // dice en lugar de «Nombre de usuario», que hace dudar a la gente. El
         // botón dice «Acceder», como el panel y «Mi buzón» (guía de estilo).
         // Solo en español: en otro idioma se quedan los textos de Roundcube.
+        // Con el hook «unauthenticated», que llega antes de cada pantalla de
+        // acceso, también la que sale al cerrar la sesión (una petición que
+        // empieza en otra tarea).
         $espanol = $this->en_espanol($rcmail);
-        if ($espanol && $this->logo_propio && $rcmail->task === 'login') {
-            $rcmail->load_language(null, [], ['username' => 'Dirección de correo', 'login' => 'Acceder']);
+        if ($espanol && $this->logo_propio) {
+            $this->add_hook('unauthenticated', [$this, 'textos_de_acceso']);
         }
         // Los avisos, con las mismas palabras que el formulario y «Mi buzón»,
         // de tú y sin exclamaciones. En cualquier tarea: el cierre
@@ -486,6 +500,53 @@ class mailway_theme extends rcube_plugin
     {
         return '<a class="mw-ofrecido" href="' . self::NUBIMIO_WEB . '" target="_blank" rel="noopener noreferrer">'
             . '<span>Ofrecido por</span>' . $this->nubimio_svg() . '</a>';
+    }
+
+    /** Hook unauthenticated: «Dirección de correo» y «Acceder» (ver init). */
+    public function textos_de_acceso(array $args): array
+    {
+        rcmail::get_instance()->load_language(null, [], ['username' => 'Dirección de correo', 'login' => 'Acceder']);
+
+        return $args;
+    }
+
+    /**
+     * En el acceso, la pila de avisos (#messagestack, que Elastic pone al
+     * final de la página) va dentro de la tarjeta, justo encima de
+     * «Acceder»: el error se lee junto a los campos que hay que corregir y
+     * no tapa nada, tampoco con el teclado del móvil abierto. Va en el
+     * servidor para que no salte al cargar; Roundcube la encuentra por su id
+     * (acceso.js hace que el aviso no se cierre solo). Si el marcado no es el
+     * esperado, se queda donde estaba.
+     *
+     * Hook template_object_loginform: el formulario se pinta antes que el pie
+     * de la página, donde sin_pila_al_pie quita la pila original.
+     */
+    public function avisos_en_formulario(array $args): array
+    {
+        $contenido = (string) ($args['content'] ?? '');
+        $botones = '<p class="formbuttons">';
+        if (substr_count($contenido, $botones) === 1 && !str_contains($contenido, 'id="' . self::PILA_AVISOS . '"')) {
+            $args['content'] = str_replace($botones, '<div id="' . self::PILA_AVISOS . '"></div>' . $botones, $contenido);
+            $this->avisos_en_formulario = true;
+            $this->include_script('acceso.js');
+        }
+
+        return $args;
+    }
+
+    /**
+     * Hook template_object_message: sin la pila del pie cuando ya va en el
+     * formulario de acceso (dos elementos con el mismo id). Roundcube ya la ha
+     * registrado por su id, que es el de la del formulario.
+     */
+    public function sin_pila_al_pie(array $args): array
+    {
+        if ($this->avisos_en_formulario && ($args['id'] ?? '') === self::PILA_AVISOS) {
+            $args['content'] = '';
+        }
+
+        return $args;
     }
 
     /**

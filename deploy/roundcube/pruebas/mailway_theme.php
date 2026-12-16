@@ -16,7 +16,9 @@
  * buzón y nunca en marcos, ventana aparte, redacción ni otras tareas; la
  * acción que la anota (solo POST, con sesión y con el token en la cabecera
  * X-Roundcube-Request) y que no vuelva a salir; «Ver la guía» en Preferencias
- * y en «Acerca de», que la repite sin anotar; y Roundcube dentro del correo
+ * y en «Acerca de», que la repite sin anotar; los avisos del acceso dentro
+ * de la tarjeta, encima de «Acceder», también al cerrar la sesión (con
+ * «Dirección de correo» y «Acceder»); y Roundcube dentro del correo
  * web de Bulwark (la cabecera de su pasarela, con la ruta que da mailway.php,
  * sin escribirla aquí): «Usar Bulwark» en el acceso, al pie de las carpetas y
  * en Preferencias, sin aviso ni barra, y la guía también allí.
@@ -441,6 +443,20 @@ comprobar(
     'acceso: la etiqueta dice «Dirección de correo» y el botón, «Acceder»'
 );
 
+/** Si la pila de avisos va una sola vez, en el formulario y justo antes de «Acceder». */
+function avisosEnFormulario(string $pagina): bool
+{
+    return substr_count($pagina, 'id="messagestack"') === 1
+        && (bool) preg_match('#<form[^>]*id="login-form".*?<div id="messagestack"></div><p class="formbuttons"><button[^>]*id="rcmloginsubmit".*?</form>#s', $pagina)
+        && str_contains($pagina, 'rcmail.gui_object(\'message\', \'messagestack\')')
+        && (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/acceso\.js#', $pagina);
+}
+
+comprobar(
+    avisosEnFormulario($acceso),
+    'acceso: los avisos van en la tarjeta, justo encima de «Acceder» (una sola pila, con acceso.js)'
+);
+
 // Con la contraseña equivocada, el aviso dice lo mismo que el formulario y
 // «Mi buzón», sin «nombre de usuario».
 $fallido = navegador();
@@ -456,6 +472,20 @@ $aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) =
 comprobar(
     $aviso === 'Tu sesión ha caducado. Vuelve a acceder.',
     'sesión caducada: «Tu sesión ha caducado. Vuelve a acceder.» (de tú, como en «Mi buzón»)',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+
+// Cerrar la sesión: la pantalla de acceso sale de una petición de otra tarea
+// y lleva lo mismo (textos y avisos en la tarjeta).
+$saliente = navegador();
+acceder($saliente, '/', 'ana@a.test', 'Clave-de-ana-1');
+[$http, , $pagina] = pedir($saliente, '/?_task=logout&_token=' . urlencode((string) (sesion($saliente)['request_token'] ?? '')));
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $http === 200 && $aviso === 'Se ha cerrado la sesión.' && avisosEnFormulario($pagina)
+        && (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $pagina)
+        && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $pagina),
+    'cierre de sesión: «Se ha cerrado la sesión.» en la tarjeta, con «Dirección de correo» y «Acceder»',
     $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
 );
 
