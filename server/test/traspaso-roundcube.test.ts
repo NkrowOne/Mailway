@@ -13,8 +13,10 @@ import {
 } from '../src/modules/traspasoroundcube';
 import {
   firmasParaMotor,
+  fotoDeBlobComoDatos,
   identidadesParaMotor,
   MAX_BYTES_FIRMA,
+  parcheDeContacto,
   planIdentidades,
   sanearFirmaHtml,
   tarjetaDeContacto,
@@ -157,6 +159,23 @@ describe('contactos a JSContact', () => {
 
   test('un contacto sin nombre, correo ni teléfono no se copia', () => {
     assert.equal(tarjetaDeContacto({ id: 3, notas: 'solo notas' }, 'u', 'l'), null);
+  });
+
+  test('la foto que Stalwart 1.x devuelve como blob no se vuelve a escribir', () => {
+    const t = tarjetaDeContacto({ id: 4, nombre: 'Pepe', foto: { tipo: 'image/png', datos: PNG.toString('base64') } }, 'u', 'l')!;
+    const datos = t.datos as Record<string, any>;
+    // Lo que devuelve 1.x: la foto con su blobId y su tamaño, sin el data:.
+    const enMotor = { kind: 'photo', blobId: 'b123', mediaType: 'image/png', size: PNG.length };
+    const actual: Record<string, unknown> = { ...datos, media: { m1: fotoDeBlobComoDatos(enMotor, PNG) } };
+    assert.equal(parcheDeContacto(actual, datos), null);
+    // Con otra foto en Roundcube, sí.
+    const otra = Buffer.concat([PNG, Buffer.from([0])]);
+    const cambiada = { ...datos, media: { m1: { kind: 'photo', uri: `data:image/png;base64,${otra.toString('base64')}`, mediaType: 'image/png' } } };
+    assert.deepEqual(Object.keys(parcheDeContacto(actual, cambiada) ?? {}), ['media']);
+    // Un blob que no es una imagen (una foto que no puso el traspaso) se queda como estaba.
+    const ajena = fotoDeBlobComoDatos(enMotor, Buffer.from('<svg/>'));
+    assert.equal(ajena, enMotor);
+    assert.deepEqual(Object.keys(parcheDeContacto({ ...datos, media: { m1: ajena } }, datos) ?? {}), ['media']);
   });
 });
 

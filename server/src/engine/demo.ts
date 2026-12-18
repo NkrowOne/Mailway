@@ -13,6 +13,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineSerie,
   type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
@@ -285,13 +286,23 @@ export class DemoEngine implements MailEngine {
     return 'demo';
   }
 
+  async detectSerie(): Promise<EngineSerie> {
+    return 'demo';
+  }
+
   async ping(): Promise<EngineHealth> {
     try {
       this.fallo('ping');
     } catch (err) {
-      return { ok: false, api: 'demo', detail: (err as Error).message };
+      return { ok: false, api: 'demo', serie: 'demo', detail: (err as Error).message };
     }
-    return { ok: true, api: 'demo', version: 'demo', detail: 'Modo demostración: sin servidor de correo real.' };
+    return {
+      ok: true,
+      api: 'demo',
+      serie: 'demo',
+      version: 'demo',
+      detail: 'Modo demostración: sin servidor de correo real.',
+    };
   }
 
   async createDomain(domain: string): Promise<void> {
@@ -477,6 +488,7 @@ export class DemoEngine implements MailEngine {
     const aplicadas = new Set(this.recommended?.trustedNetworks ?? []);
     return {
       api: 'demo',
+      serie: 'demo',
       hostname: this.recommended ? normalizeHostname(this.recommended.hostname) || null : null,
       forwardedHeaders: this.recommended !== null,
       trustedNetworks: input.trustedNetworks.filter((n) => aplicadas.has(n)),

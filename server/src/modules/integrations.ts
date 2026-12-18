@@ -5,6 +5,7 @@ import { db, now } from '../core/db';
 import { randomId } from '../core/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../core/errors';
 import { apiDelMotor } from '../engine';
+import { ultimaSerieDelMotor } from '../engine/apiconocida';
 import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
 import { getClient, getClientUsage, getPlan } from './clients';
@@ -319,7 +320,13 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     // La API del motor (null si no hay motor o no responde a tiempo): cuando
     // cambia (Stalwart 0.15 → 0.16), las contraseñas de aplicación anteriores
     // dejan de funcionar y quien integra debe volver a conectar sus servicios.
+    // De 0.16 a 1.x no cambia (la migración copia las contraseñas): la serie
+    // solo informa, y es la última que ha leído el panel (el vigilante la lee
+    // cada minuto), sin esperar al motor.
     const api = await apiDelMotor();
+    const ultima = ultimaSerieDelMotor();
+    const serie =
+      api === 'rest015' ? '0.15' : api === 'demo' ? 'demo' : api === 'jmap016' && (ultima === '0.16' || ultima === '1') ? ultima : null;
     return {
       version: config.version,
       brandName: instance.brandName,
@@ -330,7 +337,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
       smtp: settings.smtp,
       submission: settings.smtpAlt,
       user,
-      engine: { api },
+      engine: { api, serie },
       features: {
         cloudflare: cloudflareAvailable(user),
         autoconfig: Boolean(config.traefik.panelBackend),

@@ -1,0 +1,125 @@
+{
+  "methodResponses": [
+    [
+      "x:QueuedMessage/query",
+      {
+        "accountId": "d333333",
+        "queryState": "n",
+        "canCalculateChanges": true,
+        "position": 0,
+        "ids": [
+          "jt1n9g9gaaaa",
+          "jt1n9g3oaaqa"
+        ],
+        "total": 2
+      },
+      "q"
+    ],
+    [
+      "x:QueuedMessage/get",
+      {
+        "accountId": "d333333",
+        "list": [
+          {
+            "createdAt": "2026-12-18T16:05:48Z",
+            "nextRetry": "2026-12-18T16:05:48Z",
+            "nextNotify": null,
+            "blobId": "gajerqybh7y3hm1n9tvmsntboy9d0cxxl9jju73qhqqmfucb3fm99aeaqczzxo3t22ca",
+            "returnPath": "remitente@externo-8293d4.invalid",
+            "recipients": {
+              "fuera@externo-8293d4.invalid": {
+                "retryCount": 0,
+                "retryDue": "2026-12-18T16:05:48Z",
+                "notifyCount": 0,
+                "notifyDue": "2026-12-19T16:05:48Z",
+                "expires": {
+                  "expiresAt": "2026-12-21T16:05:48Z",
+                  "@type": "Ttl"
+                },
+                "queueName": "remote",
+                "status": {
+                  "errorType": "dnsError",
+                  "errorMessage": "no MX record found.",
+                  "errorCommand": null,
+                  "responseHostname": "externo-8293d4.invalid",
+                  "responseCode": null,
+                  "responseEnhanced": null,
+                  "responseMessage": null,
+                  "@type": "PermanentFailure"
+                },
+                "flags": {},
+                "orcpt": "ventas@m016-8293d4.test"
+              },
+              "ana@m016-8293d4.test": {
+                "retryCount": 0,
+                "retryDue": "2026-12-18T16:05:48Z",
+                "notifyCount": 0,
+                "notifyDue": "2026-12-19T16:05:48Z",
+                "expires": {
+                  "expiresAt": "2026-12-21T16:05:48Z",
+                  "@type": "Ttl"
+                },
+                "queueName": "local",
+                "status": {
+                  "responseHostname": "localhost",
+                  "responseCode": 250,
+                  "responseEnhanced": "2.1.5",
+                  "responseMessage": "OK",
+                  "@type": "Completed"
+                },
+                "flags": {},
+                "orcpt": "ventas@m016-8293d4.test"
+              }
+            },
+            "receivedFromIp": "172.17.0.1",
+            "receivedViaPort": 25,
+            "flags": {
+              "unauthenticated": true
+            },
+            "envId": null,
+            "priority": 0,
+            "size": 1564,
+            "id": "jt1n9g9gaaaa"
+          },
+          {
+            "createdAt": "2026-12-18T16:05:48Z",
+            "nextRetry": "2026-12-18T17:05:48Z",
+            "nextNotify": "2026-12-19T17:05:48Z",
+            "blobId": "gdekuuvv7xrw0qlthalqawcpp9wj7p23pfyqu20zrlpd2wqlmz00daeeqd9zxo3t22ca",
+            "returnPath": "ana@m016-8293d4.test",
+            "recipients": {
+              "fuera@externo-8293d4.invalid": {
+                "retryCount": 0,
+                "retryDue": "2026-12-18T17:05:48Z",
+                "notifyCount": 0,
+                "notifyDue": "2026-12-19T17:05:48Z",
+                "expires": {
+                  "expiresAt": "2026-12-21T17:05:48Z",
+                  "@type": "Ttl"
+                },
+                "queueName": "remote",
+                "status": {
+                  "@type": "Scheduled"
+                },
+                "flags": {},
+                "orcpt": null
+              }
+            },
+            "receivedFromIp": "172.17.0.1",
+            "receivedViaPort": 465,
+            "flags": {
+              "authenticated": true
+            },
+            "envId": null,
+            "priority": 0,
+            "size": 254,
+            "id": "jt1n9g3oaaqa"
+          }
+        ],
+        "notFound": []
+      },
+      "g"
+    ]
+  ],
+  "sessionState": "9e622a99"
+}

@@ -7,7 +7,7 @@ import { db } from '../src/core/db';
 import { decryptSecret } from '../src/core/crypto';
 import { getEngine } from '../src/engine';
 import { DemoEngine } from '../src/engine/demo';
-import type { CreatedAppPassword, EngineApi, MailEngine } from '../src/engine/types';
+import type { CreatedAppPassword, EngineApi, EngineSerie, MailEngine } from '../src/engine/types';
 import { listAlerts } from '../src/modules/alerts';
 import { listAudit } from '../src/modules/audit';
 import { MAX_ACTIVE_APP_PASSWORDS, createAppPassword } from '../src/modules/apppasswords';
@@ -580,6 +580,52 @@ test('tras-migrar avisa por correo a cada titular una sola vez, sin las de Skywa
   } finally {
     config.demoMode = true;
     setTransportFactoryForTests(null);
+  }
+});
+
+test('de 0.16 a 1.x la API no cambia: tras-migrar no renueva ni invalida nada y el estado dice la serie', async () => {
+  const sim = simular016();
+  const crudo = getEngine({ saltarMantenimiento: true }) as DemoEngine & Record<string, unknown>;
+  let serie: EngineSerie = '0.16';
+  crudo.detectSerie = async (): Promise<EngineSerie> => serie;
+  try {
+    // Lo de migraciones anteriores ya está hecho (la 0.16 es el punto de partida).
+    assert.equal((await motor('tras-migrar')).codigo, 0);
+    const e = await escenario('De 0.16 a 1.x');
+    const movil = await como('POST', `/api/mailboxes/${e.mailboxId}/app-passwords`, { name: 'Móvil' });
+    assert.equal(movil.statusCode, 200, movil.body);
+    const movilId = (movil.json() as { appPassword: { id: string } }).appPassword.id;
+    const clave = await como('POST', '/api/apikeys', { clientId: e.clientId, name: 'Avisos', senderMailboxId: e.mailboxId });
+    assert.equal(clave.statusCode, 200, clave.body);
+    const claveId = (clave.json() as { info: { id: string } }).info.id;
+    const antes = db.prepare('SELECT smtp_password_enc FROM api_keys WHERE id = ?').get(claveId) as { smtp_password_enc: string };
+    assert.equal((await motor('estado')).json.serie, '0.16');
+
+    // stalwart-migrate copia las contraseñas de aplicación: siguen valiendo.
+    serie = '1';
+    const estado = await motor('estado');
+    assert.equal(estado.json.api, 'jmap016');
+    assert.equal(estado.json.serie, '1');
+    const tras = await motor('tras-migrar');
+    assert.equal(tras.codigo, 0, JSON.stringify(tras.json));
+    assert.equal(tras.json.api, 'jmap016');
+    assert.equal(tras.json.serie, '1');
+    assert.equal(tras.json.contrasenasInvalidadas, 0);
+    assert.equal(tras.json.credencialesInternas.renovadas, 0);
+    const fila = db.prepare('SELECT engine_api, invalidated_at FROM app_passwords WHERE id = ?').get(movilId) as {
+      engine_api: string;
+      invalidated_at: number | null;
+    };
+    assert.deepEqual(fila, { engine_api: 'jmap016', invalidated_at: null });
+    const despues = db.prepare('SELECT smtp_password_enc, smtp_invalidated_at FROM api_keys WHERE id = ?').get(claveId) as {
+      smtp_password_enc: string;
+      smtp_invalidated_at: number | null;
+    };
+    assert.equal(despues.smtp_password_enc, antes.smtp_password_enc, 'la credencial SMTP interna es la misma');
+    assert.equal(despues.smtp_invalidated_at, null);
+  } finally {
+    delete crudo.detectSerie;
+    sim.restaurar();
   }
 });
 

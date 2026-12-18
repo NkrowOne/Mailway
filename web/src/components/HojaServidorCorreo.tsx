@@ -242,7 +242,7 @@ function construirFilas(data: EngineStatus): Fila[] {
   // gestionar (el ACME propio, el límite de contraseñas de aplicación…).
   filas.push({
     concepto: 'Motor de correo',
-    valor: nombreMotor(data.api),
+    valor: nombreMotor(data.api, data.serie),
     veredicto: data.api ? 'normal' : 'sin-dato',
     nota: data.api ? undefined : 'No se ha podido averiguar la versión del motor: no responde o rechaza las credenciales.',
   });

@@ -514,6 +514,7 @@ test('applyRecommended escribe nombre, X-Forwarded-For y redes exentas, y recarg
   const estado = await motor.getSettingsStatus({ trustedNetworks: ['10.203.53.0/24', '10.9.9.0/24'] });
   assert.deepEqual(estado, {
     api: 'rest015',
+    serie: '0.15',
     hostname: 'mail.acme.test',
     forwardedHeaders: true,
     trustedNetworks: ['10.203.53.0/24'],

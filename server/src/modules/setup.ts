@@ -8,7 +8,7 @@ import { detectarIpPublica } from '../core/ippublica';
 import { badRequest, forbidden, tooMany } from '../core/errors';
 import { isValidHostname } from '../core/hostnames';
 import { buildEngine, engineConfigured, motorProtegidoPara } from '../engine';
-import type { EngineApi, EngineSettings } from '../engine/types';
+import type { EngineApi, EngineSerie, EngineSettings } from '../engine/types';
 import { audit } from './audit';
 import {
   type AuthedUser,
@@ -205,14 +205,17 @@ export function scrub(text: string, secret: string): string {
 
 /**
  * Prueba un motor sin guardarlo. Con Stalwart, el ping averigua además qué
- * API habla (0.15 o 0.16), que se devuelve para enseñarla.
+ * API habla (0.15, o 0.16 y 1.x) y su serie, que se devuelven para enseñarlas.
  */
-async function testEngine(settings: EngineSettings): Promise<{ ok: boolean; api?: EngineApi; detail?: string }> {
+async function testEngine(
+  settings: EngineSettings,
+): Promise<{ ok: boolean; api?: EngineApi; serie?: EngineSerie; detail?: string }> {
   const engine = buildEngine(settings);
   const health = await engine.ping();
   return {
     ok: health.ok,
     ...(health.api ? { api: health.api } : {}),
+    ...(health.serie ? { serie: health.serie } : {}),
     detail: health.detail ? scrub(health.detail, settings.adminPassword) : undefined,
   };
 }

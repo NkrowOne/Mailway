@@ -106,7 +106,7 @@ export default function PanelAdmin() {
       referencia: 'En marcha',
       veredicto: engine.ok ? 'normal' : 'fuera',
       // Con el motor en marcha, qué versión es (Stalwart 0.15 o 0.16).
-      nota: engine.ok ? (engine.api ? nombreMotor(engine.api) : undefined) : engine.detail,
+      nota: engine.ok ? (engine.api ? nombreMotor(engine.api, engine.serie) : undefined) : engine.detail,
     },
     {
       concepto: 'Cola de salida',

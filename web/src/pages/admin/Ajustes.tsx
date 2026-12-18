@@ -14,7 +14,7 @@ import {
   type UsoHost,
 } from '../../lib/rutas';
 import { HojaServidorCorreo } from '../../components/HojaServidorCorreo';
-import { nombreMotor, type EngineApi } from '../../lib/motor';
+import { nombreMotor, type EngineApi, type EngineSerie } from '../../lib/motor';
 import { HojaWebmailAutomaticoGeneral } from '../../components/WebmailAutomatico';
 import { HojaCorreoWebGeneral } from '../../components/CorreoWebGeneral';
 import { DialogoCambioNombre } from '../../components/CambioNombreServidor';
@@ -343,7 +343,7 @@ function HojaMotor({
   const [adminPassword, setAdminPassword] = useState('');
   const [smtpHost, setSmtpHost] = useState(engine?.smtpHost ?? 'mailway-mail');
   const [smtpPort, setSmtpPort] = useState(String(engine?.smtpPort ?? 587));
-  const [testResult, setTestResult] = useState<null | { ok: boolean; api?: EngineApi; detail?: string }>(null);
+  const [testResult, setTestResult] = useState<null | { ok: boolean; api?: EngineApi; serie?: EngineSerie; detail?: string }>(null);
   const [intentado, setIntentado] = useState(false);
 
   // Cambiar el destino (URL, usuario o servidor SMTP) sin volver a escribir
@@ -374,7 +374,7 @@ function HojaMotor({
   });
 
   const test = useMutation({
-    mutationFn: () => api.post<{ ok: boolean; api?: EngineApi; detail?: string }>('/api/settings/engine/test', payload()),
+    mutationFn: () => api.post<{ ok: boolean; api?: EngineApi; serie?: EngineSerie; detail?: string }>('/api/settings/engine/test', payload()),
     onSuccess: (result) => setTestResult(result),
     onError: (err) =>
       setTestResult({
@@ -491,7 +491,7 @@ function HojaMotor({
             }`}
           >
             {testResult.ok
-              ? `La conexión con el motor es correcta${testResult.api ? `: ${nombreMotor(testResult.api)}` : ''}.`
+              ? `La conexión con el motor es correcta${testResult.api ? `: ${nombreMotor(testResult.api, testResult.serie)}` : ''}.`
               : `No se ha podido conectar con el motor${testResult.detail ? `: ${testResult.detail}` : '.'}`}
           </p>
         )}

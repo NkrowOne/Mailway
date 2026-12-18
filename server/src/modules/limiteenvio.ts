@@ -3,7 +3,7 @@ import { db, now } from '../core/db';
 import { normalizeHostname } from '../core/hostnames';
 import { withLock } from '../core/locks';
 import { engineConfigured, getEngine } from '../engine';
-import { ultimaApiDelMotor } from '../engine/apiconocida';
+import { ultimaApiDelMotor, ultimaSerieDelMotor } from '../engine/apiconocida';
 import { MAX_TOPE_ENVIO, normalizarLimites, topeDeEnvio, type SendLimitsInput, type SendLimitsResult } from '../engine/limiteenvio';
 import type { MailEngine } from '../engine/types';
 import { fireAlert, resolveAlert } from './alerts';
@@ -112,10 +112,16 @@ export function limitesDeseados(): SendLimitsInput {
   return { defaultDaily: TOPE_DEL_RESTO, domains };
 }
 
-/** Lo deseado en una línea comparable: con el motor al que va (0.15 y 0.16 lo guardan distinto). */
+/**
+ * Lo deseado en una línea comparable: con el motor al que va (0.15 y 0.16 lo
+ * guardan distinto) y su serie. 1.x lo guarda como 0.16, pero tras pasar de
+ * una a otra el vigilante lo vuelve a comprobar en el motor nuevo: no
+ * depende de que la migración lo haya copiado.
+ */
 function huellaDe(deseado: SendLimitsInput): string {
   const limites = normalizarLimites(deseado);
-  return JSON.stringify([ultimaApiDelMotor(), limites.porDefecto, [...limites.dominios]]);
+  const motor = [ultimaApiDelMotor(), ultimaSerieDelMotor()];
+  return JSON.stringify([motor, limites.porDefecto, [...limites.dominios]]);
 }
 
 /** ¿Lo último que quedó aplicado en el motor es lo que hoy pide la base? */

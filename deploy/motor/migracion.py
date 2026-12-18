@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ayudante de «instalar.sh --migrar-motor» (Stalwart 0.15 → 0.16).
+"""Ayudante de «instalar.sh --migrar-motor» (Stalwart 0.15 → 0.16 y 0.16 → 1.x).
 
 Lo ejecuta el instalador dentro de un contenedor efímero con la imagen de
 Python de los compose, en la red interna (mailway-internal), con la carpeta de
@@ -20,10 +20,15 @@ trabajo de la migración en /trabajo y esta carpeta en /mailway (solo lectura):
   recuperacion --url URL     En modo recuperación, tras «apply»: registro de
                              eventos en la salida estándar (sin él, el primer
                              arranque normal crea uno en /var/log/stalwart).
-  comprobar --url URL --nombre HOST
-                             Compara el motor 0.16 con el volcado de la 0.15:
-                             dominios, buzones, alias, selectores DKIM,
-                             nombre del servidor y escuchas.
+  resumir --url URL          Anota lo que tiene el motor 0.16 (dominios,
+                             buzones, alias y selectores DKIM) antes de pasar
+                             a la 1.x, en /trabajo/resumen-016.json.
+  comprobar --url URL --nombre HOST [--resumen FICHERO]
+                             Compara el motor (0.16 o 1.x) con lo anotado
+                             antes de migrar (resumen-015.json, del volcado
+                             de la 0.15, o resumen-016.json): dominios,
+                             buzones, alias, selectores DKIM, nombre del
+                             servidor y escuchas.
   tls --host HOST --nombre HOST [--ca FICHERO]
                              Certificado servido en 993 y 465 (TLS implícito)
                              y 587 (STARTTLS): cadena, nombre y huella.
@@ -57,9 +62,9 @@ from pathlib import Path
 
 TRABAJO = Path(os.environ.get('MAILWAY_MIGRACION_TRABAJO', '/trabajo'))
 USING = ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap']
-# Escuchas que necesita Mailway en la 0.16: (protocolo, puerto, TLS implícito).
-# 587 con STARTTLS la crea el panel (motor.js provisionar); las demás son las
-# que la 0.16 crea en su primer arranque normal.
+# Escuchas que necesita Mailway en la 0.16 y la 1.x: (protocolo, puerto, TLS
+# implícito). 587 con STARTTLS la crea el panel (motor.js provisionar); las
+# demás son las que el motor crea en su primer arranque normal.
 ESCUCHAS = [
     ('smtp', 25, False),
     ('smtp', 465, True),
@@ -340,14 +345,14 @@ class Jmap:
                 datos = json.load(respuesta)
         except urllib.error.HTTPError as error:
             if error.code in (401, 403):
-                raise Problema(f'El motor 0.16 rechaza la credencial de administración (HTTP {error.code}).') from None
-            raise Problema(f'El motor 0.16 ha respondido HTTP {error.code} a la petición JMAP.') from None
+                raise Problema(f'El motor rechaza la credencial de administración (HTTP {error.code}).') from None
+            raise Problema(f'El motor ha respondido HTTP {error.code} a la petición JMAP.') from None
         except (urllib.error.URLError, OSError) as error:
-            raise Problema(f'No se puede conectar con el motor 0.16: {error}') from None
+            raise Problema(f'No se puede conectar con el motor: {error}') from None
         respuestas = datos.get('methodResponses') or []
         for nombre, cuerpo, _ in respuestas:
             if nombre == 'error':
-                raise Problema(f"El motor 0.16 ha rechazado la petición: {cuerpo.get('type')} {cuerpo.get('description', '')}".strip())
+                raise Problema(f"El motor ha rechazado la petición: {cuerpo.get('type')} {cuerpo.get('description', '')}".strip())
         return respuestas
 
     def todos(self, objeto: str, propiedades: list[str]) -> list[dict]:
@@ -381,7 +386,8 @@ def orden_recuperacion(args) -> int:
 
 
 def comparar(resumen: dict, estado: dict, nombre: str) -> tuple[list[str], list[str]]:
-    """Problemas (impiden seguir) y avisos de la 0.16 frente al volcado de la 0.15."""
+    """Problemas (impiden seguir) y avisos del motor nuevo frente a lo anotado
+    del anterior (el volcado de la 0.15 o el resumen de la 0.16)."""
     problemas: list[str] = []
     avisos: list[str] = []
     nombre = nombre.lower().rstrip('.')
@@ -415,12 +421,15 @@ def comparar(resumen: dict, estado: dict, nombre: str) -> tuple[list[str], list[
 
 
 def estado_016(motor: Jmap) -> dict:
+    """Lo que tiene un motor con JMAP (0.16 o 1.x). El TLS implícito de una
+    escucha es tlsImplicit en la 0.16 e implicitTls en la 1.x: se piden los
+    dos (/get omite sin error las propiedades que no conoce)."""
     dominios = motor.todos('Domain', ['name'])
     por_id = {d['id']: str(d.get('name', '')).lower() for d in dominios}
     cuentas = motor.todos('Account', ['@type', 'emailAddress'])
     listas = motor.todos('MailingList', ['emailAddress'])
     firmas = motor.todos('DkimSignature', ['domainId', 'selector'])
-    escuchas = motor.todos('NetworkListener', ['protocol', 'bind', 'tlsImplicit'])
+    escuchas = motor.todos('NetworkListener', ['protocol', 'bind', 'tlsImplicit', 'implicitTls'])
     ajustes = motor.llamar([['x:SystemSettings/get', {'ids': ['singleton'], 'properties': ['defaultHostname']}, 's']])
     lista = ajustes[0][1].get('list') or [{}]
     puertos = []
@@ -430,7 +439,8 @@ def estado_016(motor: Jmap) -> dict:
                 puerto = int(str(direccion).rsplit(':', 1)[1])
             except (IndexError, ValueError):
                 continue
-            puertos.append({'protocolo': e.get('protocol'), 'puerto': puerto, 'implicito': bool(e.get('tlsImplicit'))})
+            implicito = e.get('implicitTls', e.get('tlsImplicit'))
+            puertos.append({'protocolo': e.get('protocol'), 'puerto': puerto, 'implicito': bool(implicito)})
     return {
         'dominios': sorted(por_id.values()),
         'buzones': sorted(str(c.get('emailAddress', '')).lower() for c in cuentas if c.get('@type') == 'User'),
@@ -441,9 +451,22 @@ def estado_016(motor: Jmap) -> dict:
     }
 
 
+def orden_resumir(args) -> int:
+    """Lo que tiene la 0.16 antes de pasar a la 1.x: lo que «comprobar
+    --resumen resumen-016.json» exige después en la 1.x."""
+    estado = estado_016(Jmap(args.url, leer_clave()))
+    resumen = {clave: estado[clave] for clave in ('dominios', 'buzones', 'alias', 'dkim', 'nombre')}
+    escribir_json(TRABAJO / 'resumen-016.json', resumen)
+    return responder({'ok': True, 'dominios': len(resumen['dominios']), 'buzones': len(resumen['buzones']),
+                      'alias': len(resumen['alias']), 'dkim': len(resumen['dkim'])})
+
+
 def orden_comprobar(args) -> int:
     motor = Jmap(args.url, leer_clave())
-    resumen = json.loads((TRABAJO / 'resumen-015.json').read_text(encoding='utf-8'))
+    try:
+        resumen = json.loads((TRABAJO / args.resumen).read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        raise Problema(f'Falta {args.resumen}: lo que tenía el motor anterior no se ha anotado.') from None
     estado = estado_016(motor)
     problemas, avisos = comparar(resumen, estado, args.nombre)
     for aviso in avisos:
@@ -505,7 +528,7 @@ def orden_tls(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     os.umask(0o077)
-    analizador = argparse.ArgumentParser(description='Ayudante de la migración de Stalwart 0.15 a 0.16.')
+    analizador = argparse.ArgumentParser(description='Ayudante de las migraciones de Stalwart (0.15 → 0.16 y 0.16 → 1.x).')
     ordenes = analizador.add_subparsers(dest='orden', required=True)
     o = ordenes.add_parser('volcar')
     o.add_argument('--url', required=True)
@@ -513,9 +536,12 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument('--nombre', required=True)
     o = ordenes.add_parser('recuperacion')
     o.add_argument('--url', required=True)
+    o = ordenes.add_parser('resumir')
+    o.add_argument('--url', required=True)
     o = ordenes.add_parser('comprobar')
     o.add_argument('--url', required=True)
     o.add_argument('--nombre', required=True)
+    o.add_argument('--resumen', choices=['resumen-015.json', 'resumen-016.json'], default='resumen-015.json')
     o = ordenes.add_parser('tls')
     o.add_argument('--host', required=True)
     o.add_argument('--nombre', required=True)
@@ -526,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2 if salida.code else 0
     try:
         return {'volcar': orden_volcar, 'convertir': orden_convertir, 'recuperacion': orden_recuperacion,
-                'comprobar': orden_comprobar, 'tls': orden_tls}[args.orden](args)
+                'resumir': orden_resumir, 'comprobar': orden_comprobar, 'tls': orden_tls}[args.orden](args)
     except Problema as problema:
         return responder({'ok': False, 'error': str(problema)}, 1)
 

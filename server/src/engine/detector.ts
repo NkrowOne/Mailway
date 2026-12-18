@@ -16,6 +16,7 @@ import type {
   EngineIdentity,
   EnginePrincipal,
   EngineReloadResult,
+  EngineSerie,
   EngineSettings,
   EngineSettingsStatus,
   MailboxCredentials,
@@ -38,9 +39,15 @@ import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
  * desaparece (`RutaDeGestionAusente`: el motor se ha migrado, o ha vuelto
  * atrás, con el panel en marcha en Skyway), lo pregunta de nuevo y repite la
  * operación una vez con el driver que toque.
+ *
+ * Aquí solo se distingue la API: Stalwart 1.x anuncia la misma gestión por
+ * JMAP que 0.16 y lleva el mismo driver (`jmap016`). La serie (0.16 o 1.x)
+ * la averigua ese driver, que habla los dos dialectos y la vuelve a mirar en
+ * cada ping: un motor que pasa de 0.16 a 1.x con el panel en marcha no
+ * cambia de driver (detectSerie, engine/stalwart016.ts).
  */
 
-/** Capacidad JMAP con la que Stalwart 0.16 anuncia su API de gestión (objetos `x:`). */
+/** Capacidad JMAP con la que Stalwart 0.16 y 1.x anuncian su API de gestión (objetos `x:`). */
 export const CAPACIDAD_GESTION_016 = 'urn:stalwart:jmap';
 
 /** Espera máxima de cada petición de la detección. */
@@ -59,11 +66,12 @@ const FABRICA_POR_DEFECTO: FabricaDrivers = {
 };
 
 /**
- * ¿La sesión JMAP anuncia la API de gestión de 0.16? Stalwart 0.16.25 NO la
- * pone en las capacidades del servidor (`capabilities`): aparece en
- * `primaryAccounts` y en las `accountCapabilities` de la cuenta. Se acepta en
- * cualquiera de los tres sitios para no depender de en cuál la anuncie cada
- * versión; 0.15 no la anuncia en ninguno.
+ * ¿La sesión JMAP anuncia la API de gestión de 0.16 (o de 1.x, que es la
+ * misma)? Stalwart 0.16.25 y 1.3.1 NO la ponen en las capacidades del
+ * servidor (`capabilities`): aparece en `primaryAccounts` y en las
+ * `accountCapabilities` de la cuenta. Se acepta en cualquiera de los tres
+ * sitios para no depender de en cuál la anuncie cada versión; 0.15 no la
+ * anuncia en ninguno.
  */
 export function anunciaGestion016(sesion: unknown): boolean {
   if (!sesion || typeof sesion !== 'object') return false;
@@ -88,7 +96,8 @@ function pareceGestion015(cuerpo: unknown): boolean {
 
 /**
  * Pregunta al motor qué API de gestión habla:
- * - `GET /jmap/session` con la capacidad `urn:stalwart:jmap` → 0.16;
+ * - `GET /jmap/session` con la capacidad `urn:stalwart:jmap` → 0.16 o 1.x
+ *   (`jmap016`; la serie la distingue el driver);
  * - si no (un 404, o un 200 sin esa capacidad: Stalwart 0.15 también sirve
  *   la sesión JMAP del correo), se confirma 0.15 con una consulta barata de
  *   su API REST;
@@ -132,7 +141,7 @@ export async function detectarApiStalwart(settings: EngineSettings): Promise<Api
   if (rest.ok && pareceGestion015(cuerpoRest)) return 'rest015';
 
   throw upstream(
-    `En ${base} no responde la API de gestión de Stalwart 0.15 ni la de 0.16 (HTTP ${sesion.status} en /jmap/session y ${rest.status} en /api/principal). Revisa en Ajustes la URL de la API de gestión de Stalwart (p. ej. http://mailway-mail:8080).`,
+    `En ${base} no responde la API de gestión de Stalwart 0.15 ni la de 0.16 o 1.x (HTTP ${sesion.status} en /jmap/session y ${rest.status} en /api/principal). Revisa en Ajustes la URL de la API de gestión de Stalwart (p. ej. http://mailway-mail:8080).`,
     'engine_error',
   );
 }
@@ -209,6 +218,11 @@ export class MotorStalwart implements MailEngine {
 
   async detectApi(): Promise<EngineApi> {
     return (await this.elegir()).api;
+  }
+
+  /** La serie la sabe el driver (con `jmap016`, 0.16 o 1.x). */
+  detectSerie(): Promise<EngineSerie> {
+    return this.llamar((d) => d.detectSerie());
   }
 
   /**

@@ -3,7 +3,8 @@ import { generateMailboxPassword } from '../core/crypto';
 import { HttpError } from '../core/errors';
 import { normalizeHostname } from '../core/hostnames';
 import { getEngine } from '../engine';
-import type { EngineApi, MailEngine } from '../engine/types';
+import { nombreDelMotor } from '../engine/apiconocida';
+import type { EngineApi, EngineSerie, MailEngine } from '../engine/types';
 import { fireAlert, resolveAlert } from './alerts';
 import { auditSystem } from './audit';
 import { runLimited } from './clients';
@@ -36,10 +37,15 @@ import {
 import { corsPermisivoNecesario } from './webmailmotor';
 
 /**
- * Cambio de versión del motor de correo (Stalwart 0.15 → 0.16, o la vuelta
- * atrás): lo que hace el panel antes, durante y después. Lo usa la
+ * Cambio de versión del motor de correo (Stalwart 0.15 → 0.16 → 1.x, o la
+ * vuelta atrás): lo que hace el panel antes, durante y después. Lo usa la
  * herramienta de terminal tools/motor.ts, que el instalador ejecuta dentro
  * del contenedor del panel.
+ *
+ * De 0.16 a 1.x no cambia la API (las dos son `jmap016`): las contraseñas de
+ * aplicación y las credenciales SMTP internas siguen valiendo (la
+ * herramienta de migración de Stalwart las copia) y aquí no se invalida
+ * nada. La serie solo se informa (`serie`), para el instalador y los textos.
  *
  * Todo trabaja con el motor SIN el guardián del mantenimiento (la migración
  * ocurre precisamente durante él) y es idempotente: repetir una orden no
@@ -57,11 +63,17 @@ export function motorDeMigracion(): MailEngine {
   return getEngine({ saltarMantenimiento: true });
 }
 
-const NOMBRES_API: Record<EngineApi, string> = {
-  rest015: 'Stalwart 0.15 (API REST)',
-  jmap016: 'Stalwart 0.16 (JMAP)',
-  demo: 'el motor de demostración',
-};
+/** Las API que puede hablar el motor (las de EngineApi). */
+const APIS: readonly EngineApi[] = ['rest015', 'jmap016', 'demo'];
+
+/** Serie del motor, solo para informar: si no responde, null (no es un error de la orden). */
+async function serieDe(motor: MailEngine): Promise<EngineSerie | null> {
+  try {
+    return await motor.detectSerie();
+  } catch {
+    return null;
+  }
+}
 
 function mensaje(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -79,6 +91,8 @@ export interface EstadoCambioMotor {
   ok: boolean;
   error?: string;
   api: EngineApi | null;
+  /** Serie del motor (0.15, 0.16, 1 o demo): con `jmap016`, 0.16 o 1.x. */
+  serie: EngineSerie | null;
   mantenimiento: { activo: boolean; hasta: number | null };
   buzones: RecuentoCopias;
   /** Contraseñas de aplicación de dispositivos y Skyway sin revocar. */
@@ -134,18 +148,22 @@ export async function estadoCambioMotor(engine?: MailEngine): Promise<EstadoCamb
   const estado: EstadoCambioMotor = {
     ok: true,
     api: null,
+    serie: null,
     mantenimiento: { activo: mantenimiento.activo, hasta: mantenimiento.hasta },
     buzones: recuentoCopias(),
     contrasenasAplicacion: contarPorApi(aplicacion),
     credencialesInternas: contarPorApi(internas),
     bloqueo: bloqueoMigracionMotor(),
   };
+  const motor = engine ?? motorDeMigracion();
   try {
-    estado.api = await (engine ?? motorDeMigracion()).detectApi();
+    estado.api = await motor.detectApi();
   } catch (err) {
     estado.ok = false;
     estado.error = mensaje(err);
+    return estado;
   }
+  estado.serie = await serieDe(motor);
   return estado;
 }
 
@@ -178,7 +196,7 @@ export async function capturarParaMigrar(engine?: MailEngine): Promise<Resultado
     if (api !== 'rest015') {
       return {
         ok: false,
-        error: `El motor es ${NOMBRES_API[api]}: los hashes de las contraseñas solo se pueden copiar de Stalwart 0.15.`,
+        error: `El motor es ${nombreDelMotor(api, await serieDe(motor))}: los hashes de las contraseñas solo se pueden copiar de Stalwart 0.15.`,
         ...vacio,
       };
     }
@@ -211,6 +229,8 @@ export interface ResultadoProvision {
   ok: boolean;
   error?: string;
   api: EngineApi | null;
+  /** Serie del motor (0.15, 0.16, 1 o demo), solo informativa. */
+  serie: EngineSerie | null;
   /** Lo que se ha fijado en el motor (descripción legible). */
   aplicados: string[];
   /** Avisos de la recarga del motor: no son errores. */
@@ -238,6 +258,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
   const resultado: ResultadoProvision = {
     ok: false,
     api: null,
+    serie: null,
     aplicados: [],
     avisos: [],
     restartRequired: [],
@@ -253,6 +274,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
     resultado.errores.push(mensaje(err));
     return cerrarProvision(resultado);
   }
+  resultado.serie = await serieDe(motor);
   if (resultado.api === 'demo') {
     resultado.errores.push('El panel está en modo demostración: no hay ningún motor real que provisionar.');
     return cerrarProvision(resultado);
@@ -405,6 +427,7 @@ function cerrarProvision(resultado: ResultadoProvision): ResultadoProvision {
   }
   auditSystem('engine.provisioned', {
     api: resultado.api,
+    serie: resultado.serie,
     ok: resultado.ok,
     errores: resultado.errores.length,
     suspensiones: resultado.suspensiones.reaplicadas,
@@ -420,6 +443,8 @@ export interface ResultadoTrasMigrar {
   ok: boolean;
   error?: string;
   api: EngineApi | null;
+  /** Serie del motor (0.15, 0.16, 1 o demo), solo informativa: de 0.16 a 1.x no se renueva ni invalida nada. */
+  serie: EngineSerie | null;
   /** Credenciales SMTP internas (claves de API y formularios) renovadas en el motor nuevo. */
   credencialesInternas: { renovadas: number; fallidas: string[] };
   /** Contraseñas de aplicación de dispositivos y Skyway marcadas como invalidadas en esta ejecución. */
@@ -467,6 +492,7 @@ export async function trasMigrarMotor(
   const resultado: ResultadoTrasMigrar = {
     ok: false,
     api: null,
+    serie: null,
     credencialesInternas: { renovadas: 0, fallidas: [] },
     contrasenasInvalidadas: 0,
     contrasenasRecuperadas: 0,
@@ -484,6 +510,7 @@ export async function trasMigrarMotor(
     resultado.error = mensaje(err);
     return resultado;
   }
+  resultado.serie = await serieDe(motor);
   if (api === 'demo') {
     resultado.error = 'El panel está en modo demostración: no hay ningún motor real que haya cambiado de versión.';
     return resultado;
@@ -565,7 +592,7 @@ export async function trasMigrarMotor(
       type: 'engine_app_passwords_invalidated',
       dedupeKey: `engine_app_passwords_invalidated:${api}`,
       title: `${afectados.length === 1 ? 'Un buzón ha perdido' : `${afectados.length} buzones han perdido`} sus contraseñas de aplicación con la actualización del servidor de correo`,
-      message: `Con el cambio a ${NOMBRES_API[api]} dejaron de funcionar ${muertas.length} contraseña(s) de aplicación creadas antes. Buzones afectados: ${enumerar(afectados, 30)}.`,
+      message: `Con el cambio a ${nombreDelMotor(api, resultado.serie)} dejaron de funcionar ${muertas.length} contraseña(s) de aplicación creadas antes. Buzones afectados: ${enumerar(afectados, 30)}.`,
       remedy:
         'Cada titular puede crear una nueva en «Mi buzón», donde se le avisa; desde el panel, en la ficha de cada buzón. Las de los servicios de Skyway se vuelven a conectar desde el proyecto de Skyway («Conectar a un servicio»). Las claves de API y los formularios ya se han renovado automáticamente.',
     });
@@ -577,7 +604,7 @@ export async function trasMigrarMotor(
   //     contraseñas de aplicación; 0.16 no, y no se recupera ninguna).
   await recuperarInvalidadas(motor, api, resultado);
 
-  // Buzones sin copia del hash: con 0.16 no pueden entrar en «Mi buzón».
+  // Buzones sin copia del hash: desde 0.16 (también con 1.x) no pueden entrar en «Mi buzón».
   const sinCopia = api === 'jmap016' ? buzonesSinCopia() : [];
   resultado.sinCopia = sinCopia.length;
   if (sinCopia.length > 0) {
@@ -586,7 +613,7 @@ export async function trasMigrarMotor(
       type: 'engine_password_copy_missing',
       dedupeKey: 'engine_password_copy_missing',
       title: `${sinCopia.length === 1 ? 'Un buzón no tiene' : `${sinCopia.length} buzones no tienen`} copia de su contraseña en el panel`,
-      message: `El panel no pudo copiar su contraseña antes de migrar y Stalwart 0.16 ya no la da: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
+      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la da: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
       remedy: 'Restablece la contraseña de esos buzones desde el panel (ficha del buzón → Restablecer contraseña) o con un reinicio de su configuración.',
     });
   }
@@ -600,6 +627,7 @@ export async function trasMigrarMotor(
   }
   auditSystem('engine.post_migration', {
     api,
+    serie: resultado.serie,
     renovadas: resultado.credencialesInternas.renovadas,
     fallidas: resultado.credencialesInternas.fallidas.length,
     contrasenasInvalidadas: resultado.contrasenasInvalidadas,
@@ -679,7 +707,7 @@ async function recuperarInvalidadas(motor: MailEngine, api: EngineApi, resultado
   // otra ya no tiene nada pendiente (el de la migración a esta, si lo hay, es
   // de las de la otra y se queda).
   if (recuperadas.length === invalidadas.length) {
-    for (const otra of Object.keys(NOMBRES_API) as EngineApi[]) {
+    for (const otra of APIS) {
       if (otra !== api) resolveAlert(`engine_app_passwords_invalidated:${otra}`);
     }
   }

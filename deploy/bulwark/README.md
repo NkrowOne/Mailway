@@ -17,8 +17,10 @@ seguridad en [docs/SEGURIDAD.md](../../docs/SEGURIDAD.md) (sección 7).
 - Versión fijada: **1.22.2**
   (`ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83`).
   En Docker Hub no hay imagen oficial: solo copias de terceros.
-- Necesita **Stalwart 0.16.6 o posterior** (ensayado con 0.16.25). Con el motor
-  0.15.5 no funciona.
+- Necesita **Stalwart 0.16.6 o posterior** (ensayado con 0.16.25, 0.16.27 y
+  1.3.1). Con el motor 0.15.5 no funciona. La 1.22.2 es la última versión de
+  Bulwark que funciona con la 0.16 (la 1.23 exige Stalwart 1.0.3 o
+  posterior): se queda en ella mientras haya instalaciones con la 0.16.
 
 ## Activar y desactivar
 
@@ -28,9 +30,10 @@ sudo mailway bulwark status   # o: --estado-bulwark (no cambia nada)
 sudo mailway bulwark off      # o: --desactivar-bulwark
 ```
 
-- **Solo con Stalwart 0.16** (`MAILWAY_MOTOR=stalwart-0.16`). Con la 0.15,
+- **Solo con Stalwart 0.16 o 1.x** (`MAILWAY_MOTOR=stalwart-0.16` o
+  `stalwart-1`). Con la 0.15,
   `on` se niega sin cambiar nada y remite a `sudo mailway migrar-motor`.
-- **Activo por defecto**: con la 0.16 y `MAILWAY_BULWARK` sin valor en
+- **Activo por defecto**: con la 0.16 o la 1.x y `MAILWAY_BULWARK` sin valor en
   `deploy/.env`, la instalación o la primera actualización lo activa como
   `on`. Con la 0.15 se queda sin valor (y avisa): se activará en la primera
   actualización tras migrar el motor.
@@ -543,9 +546,10 @@ instancia, que no encaja con un servicio por clientes. Lo que harían los
 política. El directorio de extensiones (`extensions.bulwarkmail.org`) solo se
 consulta desde la administración de Bulwark, que la pasarela cierra.
 
-## Lo que necesita del motor (Stalwart 0.16)
+## Lo que necesita del motor (Stalwart 0.16 y 1.x)
 
-Todo comprobado en el ensayo con Stalwart 0.16.25. Los ajustes los aplica el
+Todo comprobado en el ensayo con Stalwart 0.16.25 (y en la pila de la CI con
+la 1.x, `prueba-stack.py --bulwark --motor stalwart-1`). Los ajustes los aplica el
 panel con sus ajustes recomendados; el despliegue pone el certificado, la
 pasarela del motor y la retirada de `Forwarded`:
 

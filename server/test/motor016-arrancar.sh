@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Arranca un Stalwart 0.16.25 desechable para la prueba real del driver JMAP
-# (server/test/motor016-real.test.ts) y escribe por la salida estándar las
-# variables que necesita la prueba, listas para `eval`:
+# Arranca un Stalwart desechable con gestión por JMAP (serie 0.16 o 1.x) para
+# la prueba real del driver JMAP (server/test/motor016-real.test.ts) y escribe
+# por la salida estándar las variables que necesita la prueba, listas para
+# `eval`:
 #
 #   eval "$(server/test/motor016-arrancar.sh)"
 #   cd server && node --test --import tsx --import ./test/env.ts test/motor016-real.test.ts
@@ -22,6 +23,10 @@
 #      usuario vale también después, fuera del modo de recuperación.
 #   2. x:Bootstrap/set escribe config.json, el dominio por defecto y los
 #      ajustes del sistema. NO reinicia solo: hace falta `docker restart`.
+#      El nombre del servidor es `serverHostname` en 0.16 y `defaultHostname`
+#      en 1.x: se pregunta antes cuál de los dos tiene el motor (un /get no
+#      falla con una propiedad que no existe, solo la omite), y eso dice la
+#      serie (MAILWAY_TEST_STALWART016_SERIE).
 #   3. Tras el reinicio escuchan los puertos por defecto (25, 465, 993, 995,
 #      4190, 443 y 8080). El 587 NO existe: lo crean los ajustes recomendados
 #      de Mailway y solo se abre al reiniciar otra vez (la prueba lo hace).
@@ -31,7 +36,8 @@
 #
 # Variables opcionales (con su valor por defecto):
 #   MOTOR016_CONTENEDOR=mailway-motor016-prueba
-#   MOTOR016_IMAGEN=stalwartlabs/stalwart:v0.16.25
+#   MOTOR016_IMAGEN=stalwartlabs/stalwart:v0.16.25 (o una 1.x, p. ej.
+#                   mirror.gcr.io/stalwartlabs/stalwart:v1.3.1)
 #   MOTOR016_IP=127.0.0.1                 (dónde se publican los puertos)
 #   MOTOR016_PUERTO_HTTP=18080            (8080 del contenedor)
 #   MOTOR016_PUERTO_SMTP=18025            (25)
@@ -40,6 +46,12 @@
 #   MOTOR016_PUERTO_IMAPS=18993           (993)
 #   MOTOR016_HOSTNAME=mail.mailway.test   (nombre del servidor)
 #   MOTOR016_DOMINIO=arranque.mailway.test (dominio por defecto del arranque)
+#   MOTOR016_HOSTS_EXTRA=                 (nombre:IP separados por espacios,
+#                   para `docker run --add-host`). Sin DNS en el contenedor,
+#                   la recarga de 0.16 falla al resolver el servidor de Pyzor
+#                   del filtro de correo no deseado: con
+#                   «public.pyzor.org:127.0.0.1» la prueba funciona igual sin
+#                   salida a Internet.
 set -euo pipefail
 
 CONTENEDOR="${MOTOR016_CONTENEDOR:-mailway-motor016-prueba}"
@@ -52,6 +64,8 @@ PUERTO_SUBMISSION="${MOTOR016_PUERTO_SUBMISSION:-18587}"
 PUERTO_IMAPS="${MOTOR016_PUERTO_IMAPS:-18993}"
 NOMBRE_SERVIDOR="${MOTOR016_HOSTNAME:-mail.mailway.test}"
 DOMINIO="${MOTOR016_DOMINIO:-arranque.mailway.test}"
+HOSTS_EXTRA=()
+for entrada in ${MOTOR016_HOSTS_EXTRA:-}; do HOSTS_EXTRA+=(--add-host "$entrada"); done
 URL="http://${IP}:${PUERTO_HTTP}"
 
 aviso() { printf '%s\n' "$*" >&2; }
@@ -94,15 +108,27 @@ docker run -d --name "$CONTENEDOR" \
   -p "${IP}:${PUERTO_SUBMISSION}:587" \
   -p "${IP}:${PUERTO_IMAPS}:993" \
   -e "STALWART_RECOVERY_ADMIN=admin:${CLAVE}" \
+  ${HOSTS_EXTRA[@]+"${HOSTS_EXTRA[@]}"} \
   "$IMAGEN" >/dev/null || fallo "no se pudo arrancar el contenedor"
 
 esperar /healthz/live || fallo "el motor no responde en ${URL}/healthz/live"
 
-aviso "Puesta en marcha (x:Bootstrap/set)…"
+aviso "Serie del motor (x:Bootstrap/get)…"
+SONDA='{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],
+ "methodCalls":[["x:Bootstrap/get",{"ids":["singleton"],"properties":["serverHostname","defaultHostname"]},"c1"]]}'
+RESPUESTA="$(curl -fsS --max-time 30 -u "admin:${CLAVE}" -H 'Content-Type: application/json' \
+  -d "$SONDA" "${URL}/jmap")" || fallo "el motor no respondió a x:Bootstrap/get"
+case "$RESPUESTA" in
+  *'"defaultHostname"'*) SERIE=1 NOMBRE_SERIE=1.x PROPIEDAD_NOMBRE=defaultHostname ;;
+  *'"serverHostname"'*) SERIE=0.16 NOMBRE_SERIE=0.16 PROPIEDAD_NOMBRE=serverHostname ;;
+  *) fallo "no se reconoce la serie del motor: ${RESPUESTA}" ;;
+esac
+
+aviso "Puesta en marcha de Stalwart ${NOMBRE_SERIE} (x:Bootstrap/set)…"
 CUERPO=$(cat <<JSON
 {"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],
  "methodCalls":[["x:Bootstrap/set",{"update":{"singleton":{
-   "serverHostname":"${NOMBRE_SERVIDOR}","defaultDomain":"${DOMINIO}",
+   "${PROPIEDAD_NOMBRE}":"${NOMBRE_SERVIDOR}","defaultDomain":"${DOMINIO}",
    "requestTlsCertificate":false,"generateDkimKeys":false}}},"c1"]]}
 JSON
 )
@@ -117,12 +143,12 @@ aviso "Reiniciando para salir del modo de puesta en marcha…"
 docker restart "$CONTENEDOR" >/dev/null || fallo "no se pudo reiniciar el contenedor"
 esperar /healthz/ready || fallo "el motor no queda listo tras el reinicio"
 
-# La sesión JMAP con la capacidad de gestión confirma que es 0.16 y que la
-# credencial de administración vale fuera del modo de recuperación.
+# La sesión JMAP con la capacidad de gestión confirma que es 0.16 o 1.x y que
+# la credencial de administración vale fuera del modo de recuperación.
 curl -fsS --max-time 10 -u "admin:${CLAVE}" "${URL}/jmap/session" | grep -q 'urn:stalwart:jmap' \
   || fallo "la sesión JMAP no ofrece urn:stalwart:jmap"
 
-aviso "Listo: Stalwart 0.16 en ${URL} (contenedor ${CONTENEDOR})."
+aviso "Listo: Stalwart ${NOMBRE_SERIE} en ${URL} (contenedor ${CONTENEDOR})."
 cat <<VARIABLES
 export MAILWAY_TEST_STALWART016_URL='${URL}'
 export MAILWAY_TEST_STALWART016_USER='admin'
@@ -134,6 +160,7 @@ export MAILWAY_TEST_STALWART016_SUBMISSION='${PUERTO_SUBMISSION}'
 export MAILWAY_TEST_STALWART016_IMAPS='${PUERTO_IMAPS}'
 export MAILWAY_TEST_STALWART016_HOSTNAME='${NOMBRE_SERVIDOR}'
 export MAILWAY_TEST_STALWART016_CONTENEDOR='${CONTENEDOR}'
+export MAILWAY_TEST_STALWART016_SERIE='${SERIE}'
 export MAILWAY_TEST_MOTOR_URL='${URL}'
 export MAILWAY_TEST_MOTOR_USER='admin'
 export MAILWAY_TEST_MOTOR_PASSWORD='${CLAVE}'
@@ -144,4 +171,5 @@ export MAILWAY_TEST_MOTOR_SMTPS='${PUERTO_SMTPS}'
 export MAILWAY_TEST_MOTOR_SUBMISSION='${PUERTO_SUBMISSION}'
 export MAILWAY_TEST_MOTOR_IMAPS='${PUERTO_IMAPS}'
 export MAILWAY_TEST_MOTOR_CONTENEDOR='${CONTENEDOR}'
+export MAILWAY_TEST_MOTOR_SERIE='${SERIE}'
 VARIABLES

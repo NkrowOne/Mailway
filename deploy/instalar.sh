@@ -14,8 +14,8 @@
 #   sudo bash deploy/instalar.sh --comprobar     # diagnóstico de solo lectura
 #   sudo bash deploy/instalar.sh --probar-acceso # abrir un buzón desde el webmail
 #   sudo bash deploy/instalar.sh --emparejar     # repetir solo el emparejado con Skyway
-#   sudo bash deploy/instalar.sh --migrar-motor  # pasar de Stalwart 0.15 a 0.16 (con vuelta atrás)
-#   sudo bash deploy/instalar.sh --activar-bulwark     # Bulwark (activo por defecto con Stalwart 0.16)
+#   sudo bash deploy/instalar.sh --migrar-motor  # Stalwart 0.16 → 1.x, o 0.15 → 0.16 (con vuelta atrás)
+#   sudo bash deploy/instalar.sh --activar-bulwark     # Bulwark (activo por defecto con Stalwart 0.16 y 1.x)
 #   sudo bash deploy/instalar.sh --desactivar-bulwark  # sin borrar sus datos
 #   sudo bash deploy/instalar.sh --estado-bulwark      # solo lectura
 #   sudo bash deploy/instalar.sh --retirar-roundcube  # sin Roundcube en /roundcube/ de los webmail con Bulwark
@@ -29,7 +29,7 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 
-VERSION_INSTALADOR="1.8.0"
+VERSION_INSTALADOR="1.9.0"
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="$RAIZ/deploy"
 ENV_FILE="${MAILWAY_ENV_FILE:-$DEPLOY_DIR/.env}"
@@ -60,8 +60,14 @@ IMAGEN_JQ="ghcr.io/jqlang/jq:1.7.1"
 # motor/<motor>/compose.yml que completa el servicio mailway-mail.
 MOTOR_015="stalwart-0.15"
 MOTOR_016="stalwart-0.16"
+MOTOR_1="stalwart-1"
 MOTOR=""
 COMPOSE_MOTOR_016="$DEPLOY_DIR/motor/stalwart-0.16/compose.yml"
+COMPOSE_MOTOR_1="$DEPLOY_DIR/motor/stalwart-1/compose.yml"
+# La única versión de la 0.16 que lee stalwart-migrate (la herramienta oficial
+# que pasa los datos a la 1.x; su imagen, en deploy/motor/stalwart-1/compose.yml):
+# con otra se niega. Cambia con la herramienta (lo dice su README).
+MIGRAR_1_DESDE="v0.16.27"
 # Último día con parches de seguridad de Stalwart 0.15 (SECURITY.md de la 0.16).
 FIN_SOPORTE_015="2026-12-01"
 FIN_SOPORTE_015_TEXTO="1 de diciembre de 2026"
@@ -208,7 +214,7 @@ Opciones:
                     Mantiene el modo de la instalación (junto a Skyway o autónoma).
                     Ejecuta antes «git pull» en la carpeta de Mailway.
   --comprobar       Diagnóstico de solo lectura: contenedores (también el del panel), ajustes
-                    y certificado del motor (993 y 465; con la 0.16, también el 587), conexión
+                    y certificado del motor (993 y 465; con la 0.16 y la 1.x, también el 587), conexión
                     IMAP y SMTP desde el webmail, enlace del webmail con el panel, extractor del
                     certificado, rutas de Traefik (junto a Skyway), DNS público de los tres
                     nombres, DNS inverso (PTR) y puerto 25 de salida. No cambia nada. Código de
@@ -219,19 +225,24 @@ Opciones:
   --emparejar       Repite solo el emparejado del panel con Skyway con la configuración de
                     deploy/.env: crea el administrador del panel si aún no existe, completa su
                     puesta en marcha y conecta Skyway con un token de gestión nuevo.
-  --migrar-motor    Pasa el motor de Stalwart 0.15 a 0.16 (las instalaciones nuevas ya usan
-                    la 0.16): comprueba antes, copia y convierte los datos con las
-                    herramientas oficiales, verifica antes de abrir los puertos y, si algo
-                    falla, vuelve sola a la 0.15, cuyo volumen no se toca. Pide confirmación.
-                    Unos minutos sin correo; las contraseñas de aplicación hay que crearlas de
-                    nuevo (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md).
-  --revertir-motor  Vuelve a Stalwart 0.15 tras una migración terminada. El correo recibido
+  --migrar-motor    Pasa el motor a la serie siguiente (las instalaciones nuevas ya usan la
+                    1.x): de Stalwart 0.16 a 1.x, o de 0.15 a 0.16 (después, la misma orden
+                    lleva a la 1.x). Comprueba antes, copia los datos con las herramientas
+                    oficiales a volúmenes nuevos, verifica antes de abrir los puertos y, si
+                    algo falla, vuelve sola al motor anterior, cuyos volúmenes no se tocan.
+                    Pide confirmación. Unos minutos sin correo. De 0.16 a 1.x todo sigue
+                    valiendo; de 0.15 a 0.16, las contraseñas de aplicación hay que crearlas
+                    de nuevo (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md).
+  --revertir-motor  Vuelve al motor anterior tras una migración terminada. De la 1.x a la
+                    0.16 se lleva lo recibido y cambiado desde entonces (stalwart-migrate
+                    rollback, a volúmenes nuevos); de la 0.16 a la 0.15, el correo recibido
                     desde entonces se queda en el volumen de la 0.16. Pide confirmación.
   --retirar-motor-anterior
-                    Borra el volumen de Stalwart 0.15 que la migración conserva como vuelta
-                    atrás. Pide escribir su nombre. Sin vuelta atrás.
+                    Borra los volúmenes del motor anterior que la migración conserva como
+                    vuelta atrás (los de la 0.16 y el estado de stalwart-migrate, o el de la
+                    0.15). Pide escribir el nombre del de sus datos. Sin vuelta atrás.
   --activar-bulwark Activa Bulwark, uno de los dos correos web de los clientes (el otro es
-                    Roundcube). Con Stalwart 0.16 ya está activo salvo que se haya
+                    Roundcube). Con Stalwart 0.16 o 1.x ya está activo salvo que se haya
                     desactivado: esta opción lo vuelve a activar. Con la 0.15 termina sin
                     cambiar nada. Genera una vez sus dos secretos, pone en marcha Bulwark y su
                     pasarela (perfil «bulwark») y da al panel sus variables; el resto, como
@@ -318,21 +329,24 @@ Variables de entorno (ejecución desatendida):
   MAILWAY_COMPOSE_EXTRA     Fichero de Compose adicional que se aplica sobre el del instalador
                             (ajustes locales; lo usa la prueba de la pila en la CI).
   MAILWAY_CLOUDFLARE_API    Base de la API de Cloudflare (solo para pruebas).
-  MAILWAY_MOTOR             Motor de una instalación NUEVA: stalwart-0.16 (por defecto) o
-                            stalwart-0.15. En una que ya existe manda deploy/.env: para cambiar
-                            de motor, --migrar-motor.
+  MAILWAY_MOTOR             Motor de una instalación NUEVA: stalwart-1 (por defecto),
+                            stalwart-0.16 o stalwart-0.15. En una que ya existe manda deploy/.env:
+                            para cambiar de motor, --migrar-motor.
   MAILWAY_MIGRACION_DIR     Carpeta de trabajo y registro de --migrar-motor (por defecto
                             deploy/.migracion-motor).
   MAILWAY_MIGRACION_COLA_MAX
                             Mensajes en la cola de salida a partir de los cuales --migrar-motor no
-                            empieza (por defecto 50): pasan a la 0.16, pero una cola grande suele
-                            ser un problema de entrega que conviene resolver antes.
+                            empieza (por defecto 50): pasan al motor nuevo, pero una cola grande
+                            suele ser un problema de entrega que conviene resolver antes. Al
+                            volver de la 1.x a la 0.16 (por defecto 0): esos mensajes no vuelven,
+                            se quedan sin enviar en el volumen de la 1.x.
   MAILWAY_MIGRACION_MINUTOS Duración máxima del mantenimiento del panel durante --migrar-motor
                             (por defecto 120; se quita al terminar, y caduca solo).
   MAILWAY_MIGRACION_CONSERVAR
                             1 = no borra de la carpeta de trabajo el volcado y el plan de la
                             migración (llevan contraseñas cifradas y claves DKIM): para revisarlos.
-  MAILWAY_RETIRAR_VOLUMEN   Con --retirar-motor-anterior -y: el nombre del volumen de la 0.15.
+  MAILWAY_RETIRAR_VOLUMEN   Con --retirar-motor-anterior -y: el nombre del volumen de la 0.15 o,
+                            con la 1.x, el de los datos de la 0.16.
   MAILWAY_TLS_CA_FILE       CA adicional para verificar el certificado del motor al migrar (solo
                             para pruebas con certificados de laboratorio).
   MAILWAY_COMPROBAR_SOLO_MOTOR
@@ -406,14 +420,25 @@ al_salir() {
   if [ -n "$ERR_TMP" ]; then rm -f "$ERR_TMP"; fi
   case "${MIG_FASE:-}" in
     parado | abierto)
-      if volver_a_015; then codigo=1; else codigo=2; fi
+      # El motor del que se migraba (MIG_ORIGEN): la 0.15 o la 0.16.
+      if [ "${MIG_ORIGEN:-}" = "$MOTOR_016" ]; then
+        if volver_a_016; then codigo=1; else codigo=2; fi
+      elif volver_a_015; then codigo=1; else codigo=2; fi
+      ;;
+    revirtiendo)
+      # --revertir-motor desde la 1.x que no ha llegado a dejar la 0.16 en
+      # marcha: de vuelta a la 1.x, cuyos volúmenes solo se han leído.
+      if volver_a_1; then codigo=1; else codigo=2; fi
       ;;
     preparada)
       MIG_FASE=""
       set +e
       desactivar_mantenimiento
       limpiar_trabajo_migracion
-      info "No se ha cambiado nada del motor: sigue Stalwart 0.15."
+      info "No se ha cambiado nada del motor: sigue $(nombre_motor "${MIG_ORIGEN:-$MOTOR_015}")."
+      if [ -n "${MIG_ETC:-}" ] && docker volume inspect "$MIG_ETC" >/dev/null 2>&1; then
+        info "Lo que este intento llegó a crear se conserva (volúmenes $MIG_ETC $MIG_DATOS${MIG_ESTADO:+ $MIG_ESTADO}) y nunca se reutiliza. Para borrarlo: docker volume rm $MIG_ETC $MIG_DATOS${MIG_ESTADO:+ $MIG_ESTADO}"
+      fi
       ;;
     '')
       # Otra orden del motor que no termina (o una comprobación previa que
@@ -1287,22 +1312,68 @@ elegir_resolutor() {
 
 # ------------------------------------------------------- motor de correo --
 
-nombre_motor() { if [ "$1" = "$MOTOR_016" ]; then printf 'Stalwart 0.16'; else printf 'Stalwart 0.15'; fi; }
+nombre_motor() {
+  case "$1" in
+    "$MOTOR_1") printf 'Stalwart 1.x' ;;
+    "$MOTOR_016") printf 'Stalwart 0.16' ;;
+    *) printf 'Stalwart 0.15' ;;
+  esac
+}
+
+# ¿Motor con la gestión por JMAP (0.16 o 1.x)? Los dos arrancan, se configuran
+# y se comprueban igual (el panel traduce lo que cambia de nombre) y los dos
+# admiten Bulwark. Sin argumento, el de la instalación (MOTOR).
+motor_jmap() {
+  case "${1-${MOTOR:-}}" in
+    "$MOTOR_016" | "$MOTOR_1") return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 # Volúmenes de cada motor: el de la 0.15 (MAILWAY_MAIL_VOLUME, que también fija
-# la detección de las instalaciones anteriores a la 1.0) y los dos de la 0.16
-# (los que fija la migración, o los de una instalación nueva).
+# la detección de las instalaciones anteriores a la 1.0), los dos de la 0.16 y
+# los dos de la 1.x (los que fija cada migración, o los de una instalación
+# nueva). La 1.x no lee los de la 0.16: tiene los suyos.
 volumen_015() { printf '%s' "${MAILWAY_MAIL_VOLUME:-mailway-mail-data}"; }
 volumen_016_etc() { printf '%s' "${MAILWAY_STALWART_ETC_VOLUME:-mailway-stalwart-etc}"; }
 volumen_016_datos() { printf '%s' "${MAILWAY_STALWART_DATA_VOLUME:-mailway-stalwart-data}"; }
+volumen_1_etc() { printf '%s' "${MAILWAY_STALWART1_ETC_VOLUME:-mailway-stalwart1-etc}"; }
+volumen_1_datos() { printf '%s' "${MAILWAY_STALWART1_DATA_VOLUME:-mailway-stalwart1-data}"; }
+# Los del motor de la instalación (0.16 o 1.x).
+volumen_etc_motor() { if [ "${MOTOR:-}" = "$MOTOR_1" ]; then volumen_1_etc; else volumen_016_etc; fi; }
+volumen_datos_jmap() { if [ "${MOTOR:-}" = "$MOTOR_1" ]; then volumen_1_datos; else volumen_016_datos; fi; }
+
+# Variables de deploy/.env de los motores con JMAP que solo cambian las
+# órdenes del motor (y que escribir_env conserva): volúmenes de cada serie,
+# fecha de cada migración, el estado de stalwart-migrate (la vuelta atrás de
+# la 1.x a la 0.16) y si la 1.x añade los permisos nuevos a sus roles.
+leer_env_motor() {
+  MAILWAY_STALWART_ETC_VOLUME=$(leer_env MAILWAY_STALWART_ETC_VOLUME)
+  MAILWAY_STALWART_DATA_VOLUME=$(leer_env MAILWAY_STALWART_DATA_VOLUME)
+  MAILWAY_STALWART1_ETC_VOLUME=$(leer_env MAILWAY_STALWART1_ETC_VOLUME)
+  MAILWAY_STALWART1_DATA_VOLUME=$(leer_env MAILWAY_STALWART1_DATA_VOLUME)
+  MAILWAY_MOTOR_MIGRADO=$(leer_env MAILWAY_MOTOR_MIGRADO)
+  MAILWAY_MOTOR_MIGRADO_1=$(leer_env MAILWAY_MOTOR_MIGRADO_1)
+  MAILWAY_MIGRACION_ESTADO_VOLUME=$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)
+  MAILWAY_STALWART_PERMISOS_ROLES=$(leer_env MAILWAY_STALWART_PERMISOS_ROLES)
+}
 
 # Las fechas ISO se comparan como texto.
 aviso_fin_soporte_015() {
   if [[ $(date -u +%F) < "$FIN_SOPORTE_015" ]]; then
-    aviso "Stalwart 0.15 deja de recibir parches de seguridad el $FIN_SOPORTE_015_TEXTO. Para pasar a la 0.16, con vuelta atrás si algo falla: sudo mailway migrar-motor (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md)."
+    aviso "Stalwart 0.15 deja de recibir parches de seguridad el $FIN_SOPORTE_015_TEXTO. Para pasar a la 0.16 (y después a la 1.x), con vuelta atrás si algo falla: sudo mailway migrar-motor (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md)."
   else
-    aviso "Stalwart 0.15 ya no recibe parches de seguridad (desde el $FIN_SOPORTE_015_TEXTO). Pasa a la 0.16 cuanto antes, con vuelta atrás si algo falla: sudo mailway migrar-motor (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md)."
+    aviso "Stalwart 0.15 ya no recibe parches de seguridad (desde el $FIN_SOPORTE_015_TEXTO). Pasa a la 0.16 (y después a la 1.x) cuanto antes, con vuelta atrás si algo falla: sudo mailway migrar-motor (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md)."
   fi
+}
+
+# Serie de una imagen de Stalwart (vacío si no es ninguna conocida).
+serie_de_imagen() {
+  case "$1" in
+    *stalwart:v0.15*) printf '%s' "$MOTOR_015" ;;
+    *stalwart:v0.16*) printf '%s' "$MOTOR_016" ;;
+    *stalwart:v1.*) printf '%s' "$MOTOR_1" ;;
+  esac
 }
 
 # Motor de la instalación según deploy/.env. Sin valor (instalaciones de antes
@@ -1312,12 +1383,10 @@ motor_configurado() {
   local m
   m=$(leer_env MAILWAY_MOTOR)
   case "$m" in
-    "$MOTOR_015" | "$MOTOR_016") printf '%s' "$m" ;;
+    "$MOTOR_015" | "$MOTOR_016" | "$MOTOR_1") printf '%s' "$m" ;;
     *)
-      case "$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)" in
-        *stalwart:v0.16*) printf '%s' "$MOTOR_016" ;;
-        *) printf '%s' "$MOTOR_015" ;;
-      esac
+      m=$(serie_de_imagen "$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)")
+      printf '%s' "${m:-$MOTOR_015}"
       ;;
   esac
 }
@@ -1325,46 +1394,53 @@ motor_configurado() {
 # Elige el motor al instalar o actualizar:
 #   1. El de deploy/.env, si lo dice (una actualización nunca lo cambia).
 #   2. Si no, el de los datos que ya hay: un motor 0.15 (su volumen o su
-#      contenedor) sigue en la 0.15; uno 0.16, en la 0.16.
-#   3. Sin datos de ningún motor, la instalación es nueva: la 0.16, salvo que
-#      MAILWAY_MOTOR pida la 0.15.
+#      contenedor) sigue en la 0.15; uno 0.16, en la 0.16, y uno 1.x, en la
+#      1.x.
+#   3. Sin datos de ningún motor, la instalación es nueva: la 1.x, salvo que
+#      MAILWAY_MOTOR pida otro.
 # MAILWAY_MOTOR solo elige en una instalación nueva: en una que ya existe,
-# pedir otro motor se rechaza (el cambio es --migrar-motor, que convierte los
+# pedir otro motor se rechaza (el cambio es --migrar-motor, que copia los
 # datos y vuelve atrás si falla).
 elegir_motor() {
-  local guardado entorno=${MAILWAY_MOTOR:-} hay015=0 hay016=0
-  MAILWAY_STALWART_ETC_VOLUME=$(leer_env MAILWAY_STALWART_ETC_VOLUME)
-  MAILWAY_STALWART_DATA_VOLUME=$(leer_env MAILWAY_STALWART_DATA_VOLUME)
-  MAILWAY_MOTOR_MIGRADO=$(leer_env MAILWAY_MOTOR_MIGRADO)
+  local guardado entorno=${MAILWAY_MOTOR:-} hay015=0 hay016=0 hay1=0 series
+  leer_env_motor
   case "$entorno" in
-    '' | "$MOTOR_015" | "$MOTOR_016") ;;
-    *) fallo "MAILWAY_MOTOR debe ser $MOTOR_016 o $MOTOR_015 (no «$entorno»)." ;;
+    '' | "$MOTOR_015" | "$MOTOR_016" | "$MOTOR_1") ;;
+    *) fallo "MAILWAY_MOTOR debe ser $MOTOR_1, $MOTOR_016 o $MOTOR_015 (no «$entorno»)." ;;
   esac
   guardado=$(leer_env MAILWAY_MOTOR)
   case "$guardado" in
     '') ;;
-    "$MOTOR_015" | "$MOTOR_016") MOTOR=$guardado ;;
-    *) fallo "MAILWAY_MOTOR no es válido en $ENV_FILE («$guardado»): debe ser $MOTOR_016 o $MOTOR_015." ;;
+    "$MOTOR_015" | "$MOTOR_016" | "$MOTOR_1") MOTOR=$guardado ;;
+    *) fallo "MAILWAY_MOTOR no es válido en $ENV_FILE («$guardado»): debe ser $MOTOR_1, $MOTOR_016 o $MOTOR_015." ;;
   esac
   if [ -z "$MOTOR" ]; then
-    case "$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)" in
-      *stalwart:v0.15*) hay015=1 ;;
-      *stalwart:v0.16*) hay016=1 ;;
+    case "$(serie_de_imagen "$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)")" in
+      "$MOTOR_015") hay015=1 ;;
+      "$MOTOR_016") hay016=1 ;;
+      "$MOTOR_1") hay1=1 ;;
     esac
     if docker volume inspect "$(volumen_015)" >/dev/null 2>&1; then hay015=1; fi
     if docker volume inspect "$(volumen_016_datos)" >/dev/null 2>&1; then hay016=1; fi
-    if [ "$hay015" = 1 ] && [ "$hay016" = 1 ]; then
-      fallo "Hay datos de Stalwart 0.15 y de 0.16 y $ENV_FILE no dice cuál usa esta instalación: indícalo con MAILWAY_MOTOR='$MOTOR_015' o MAILWAY_MOTOR='$MOTOR_016' en $ENV_FILE."
+    if docker volume inspect "$(volumen_1_datos)" >/dev/null 2>&1; then hay1=1; fi
+    if [ $((hay015 + hay016 + hay1)) -gt 1 ]; then
+      series=""
+      if [ "$hay015" = 1 ]; then series+=" MAILWAY_MOTOR='$MOTOR_015'"; fi
+      if [ "$hay016" = 1 ]; then series+=" MAILWAY_MOTOR='$MOTOR_016'"; fi
+      if [ "$hay1" = 1 ]; then series+=" MAILWAY_MOTOR='$MOTOR_1'"; fi
+      fallo "Hay datos de más de un motor (${series# }) y $ENV_FILE no dice cuál usa esta instalación: indícalo con una de esas líneas en $ENV_FILE."
     elif [ "$hay015" = 1 ]; then
       MOTOR=$MOTOR_015
     elif [ "$hay016" = 1 ]; then
       MOTOR=$MOTOR_016
+    elif [ "$hay1" = 1 ]; then
+      MOTOR=$MOTOR_1
     else
-      MOTOR=${entorno:-$MOTOR_016}
+      MOTOR=${entorno:-$MOTOR_1}
     fi
   fi
   if [ -n "$entorno" ] && [ "$entorno" != "$MOTOR" ]; then
-    fallo "Esta instalación usa $(nombre_motor "$MOTOR") y MAILWAY_MOTOR pide $(nombre_motor "$entorno"). Una actualización nunca cambia de motor: para pasar de la 0.15 a la 0.16, sudo bash deploy/instalar.sh --migrar-motor"
+    fallo "Esta instalación usa $(nombre_motor "$MOTOR") y MAILWAY_MOTOR pide $(nombre_motor "$entorno"). Una actualización nunca cambia de motor: para pasar a la serie siguiente (de la 0.15 a la 0.16, o de la 0.16 a la 1.x), sudo bash deploy/instalar.sh --migrar-motor"
   fi
   ok "Motor de correo: $(nombre_motor "$MOTOR")."
   if [ "$MOTOR" = "$MOTOR_015" ]; then aviso_fin_soporte_015; fi
@@ -1374,7 +1450,11 @@ elegir_motor() {
 # de instalaciones anteriores, que se ejecuta antes).
 volumen_datos_motor() {
   local v
-  if [ "$MOTOR" = "$MOTOR_016" ]; then v=$(volumen_016_datos); else v=$(volumen_015); fi
+  case "$MOTOR" in
+    "$MOTOR_1") v=$(volumen_1_datos) ;;
+    "$MOTOR_016") v=$(volumen_016_datos) ;;
+    *) v=$(volumen_015) ;;
+  esac
   if docker volume inspect "$v" >/dev/null 2>&1; then printf '%s' "$v"; fi
   return 0
 }
@@ -1421,7 +1501,7 @@ preparar_secretos() {
   if [ -z "$MAILWAY_WEBMAIL_TOKEN" ]; then MAILWAY_WEBMAIL_TOKEN=$(aleatorio_hex 24); fi
 
   # Con Stalwart 0.15 la contraseña del motor solo se aplica en su PRIMER
-  # arranque; con la 0.16 se aplica en cada uno, pero el panel guarda la que
+  # arranque; con la 0.16 y la 1.x se aplica en cada uno, pero el panel guarda la que
   # usa. En los dos casos, si ya hay datos del motor, generar otra dejaría al
   # panel sin acceso: se reutiliza la guardada o se pide. La del panel solo
   # sirve para un motor que ya existe (es la que el panel usa con él); un
@@ -1631,13 +1711,22 @@ escribir_env() {
     linea_env MAILWAY_BRAND "$MARCA"
     linea_env LETSENCRYPT_EMAIL "$LE_EMAIL"
     if [ -n "$ADMIN_EMAIL" ]; then linea_env MAILWAY_ADMIN_EMAIL "$ADMIN_EMAIL"; fi
-    printf '\n# Motor de correo (%s). Para pasar de la 0.15 a la 0.16: sudo mailway migrar-motor.\n' "$(nombre_motor "$MOTOR")"
+    printf '\n# Motor de correo (%s). Para pasar a la serie siguiente (de la 0.15 a la 0.16, o de la 0.16 a la 1.x):\n' "$(nombre_motor "$MOTOR")"
+    printf '# sudo mailway migrar-motor. Los volúmenes, las fechas y el estado de cada migración los escriben sus órdenes.\n'
     if [ -n "$MOTOR" ]; then linea_env MAILWAY_MOTOR "$MOTOR"; fi
     if [ -n "${MAILWAY_STALWART_ETC_VOLUME:-}" ]; then linea_env MAILWAY_STALWART_ETC_VOLUME "$MAILWAY_STALWART_ETC_VOLUME"; fi
     if [ -n "${MAILWAY_STALWART_DATA_VOLUME:-}" ]; then linea_env MAILWAY_STALWART_DATA_VOLUME "$MAILWAY_STALWART_DATA_VOLUME"; fi
+    if [ -n "${MAILWAY_STALWART1_ETC_VOLUME:-}" ]; then linea_env MAILWAY_STALWART1_ETC_VOLUME "$MAILWAY_STALWART1_ETC_VOLUME"; fi
+    if [ -n "${MAILWAY_STALWART1_DATA_VOLUME:-}" ]; then linea_env MAILWAY_STALWART1_DATA_VOLUME "$MAILWAY_STALWART1_DATA_VOLUME"; fi
     if [ -n "${MAILWAY_MOTOR_MIGRADO:-}" ]; then linea_env MAILWAY_MOTOR_MIGRADO "$MAILWAY_MOTOR_MIGRADO"; fi
+    if [ -n "${MAILWAY_MOTOR_MIGRADO_1:-}" ]; then linea_env MAILWAY_MOTOR_MIGRADO_1 "$MAILWAY_MOTOR_MIGRADO_1"; fi
+    if [ -n "${MAILWAY_MIGRACION_ESTADO_VOLUME:-}" ]; then linea_env MAILWAY_MIGRACION_ESTADO_VOLUME "$MAILWAY_MIGRACION_ESTADO_VOLUME"; fi
+    if [ -n "${MAILWAY_STALWART_PERMISOS_ROLES:-}" ]; then
+      printf '# false mientras se puede volver a la 0.16: la 1.x no añade a sus roles los permisos nuevos (ver motor/stalwart-1).\n'
+      linea_env MAILWAY_STALWART_PERMISOS_ROLES "$MAILWAY_STALWART_PERMISOS_ROLES"
+    fi
     printf '# Contraseña VIGENTE del administrador del motor (la usan el panel, el instalador y el\n'
-    printf '# extractor). Stalwart 0.16 la toma de aquí en cada arranque; la 0.15, solo en el primero:\n'
+    printf '# extractor). Stalwart 0.16 y 1.x la toman de aquí en cada arranque; la 0.15, solo en el primero:\n'
     printf '# si la cambias en el motor, cámbiala también aquí.\n'
     linea_env STALWART_ADMIN_PASSWORD "$STALWART_ADMIN_PASSWORD"
     printf '\n# Webmail\n'
@@ -1683,6 +1772,8 @@ escribir_env() {
   # Las claves añadidas a mano se conservan.
   claves=" MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
   claves+=" MAILWAY_ADMIN_EMAIL MAILWAY_MOTOR MAILWAY_STALWART_ETC_VOLUME MAILWAY_STALWART_DATA_VOLUME MAILWAY_MOTOR_MIGRADO"
+  claves+=" MAILWAY_STALWART1_ETC_VOLUME MAILWAY_STALWART1_DATA_VOLUME MAILWAY_MOTOR_MIGRADO_1 MAILWAY_MIGRACION_ESTADO_VOLUME"
+  claves+=" MAILWAY_STALWART_PERMISOS_ROLES"
   claves+=" STALWART_ADMIN_PASSWORD ROUNDCUBE_DES_KEY MAILWAY_PANEL_URL MAILWAY_WEBMAIL_URL MAILWAY_PANEL_INTERNAL_URL"
   claves+=" MAILWAY_SECRET MAILWAY_SETUP_TOKEN MAILWAY_TRAEFIK_TOKEN MAILWAY_WEBMAIL_TOKEN MAILWAY_INTERNAL_SUBNET"
   claves+=" MAILWAY_MAIL_INTERNAL_IP TRAEFIK_ACME_VOLUME MAILWAY_MAIL_VOLUME MAILWAY_WEBMAIL_DB_VOLUME MAILWAY_PANEL_VOLUME"
@@ -1726,7 +1817,7 @@ escribir_env_bulwark() {
   sesion=${BULWARK_SESSION_SECRET:-$(leer_env BULWARK_SESSION_SECRET)}
   admin=${BULWARK_ADMIN_PASSWORD:-$(leer_env BULWARK_ADMIN_PASSWORD)}
   [ -n "$pedido$sesion$admin$anterior" ] || return 0
-  printf '\n# Bulwark, uno de los dos correos web (necesita Stalwart 0.16). Activo salvo MAILWAY_BULWARK=0: sudo mailway bulwark on|off.\n'
+  printf '\n# Bulwark, uno de los dos correos web (necesita Stalwart 0.16 o 1.x). Activo salvo MAILWAY_BULWARK=0: sudo mailway bulwark on|off.\n'
   printf '# Desactivarlo conserva estos secretos y sus volúmenes. Cambiar BULWARK_SESSION_SECRET cierra las\n'
   printf '# sesiones y deja ilegibles los ajustes sincronizados; BULWARK_ADMIN_PASSWORD la comparte el panel.\n'
   if [ -n "$pedido" ]; then linea_env MAILWAY_BULWARK "$pedido"; fi
@@ -1736,7 +1827,7 @@ escribir_env_bulwark() {
   fi
   if [ -n "$sesion" ]; then linea_env BULWARK_SESSION_SECRET "$sesion"; fi
   if [ -n "$admin" ]; then linea_env BULWARK_ADMIN_PASSWORD "$admin"; fi
-  if [ "$pedido" = 1 ] && [ "${MOTOR:-}" = "$MOTOR_016" ]; then
+  if [ "$pedido" = 1 ] && motor_jmap; then
     printf '# Lo que recibe el panel mientras Bulwark está activo (las escribe el instalador).\n'
     linea_env MAILWAY_BULWARK_URL "$BULWARK_URL_PANEL"
     linea_env MAILWAY_BULWARK_BACKEND_URL "$BULWARK_DESTINO_TRAEFIK"
@@ -1995,18 +2086,18 @@ comprobar_ptr() {
 # Bulwark (deploy/bulwark/README.md) es, con Roundcube, uno de los dos correos
 # web de los clientes (cada cliente usa el que se elija). Lo decide MAILWAY_BULWARK en
 # deploy/.env: 1 activo, 0 desactivado y nada (nunca elegido) activo con
-# Stalwart 0.16, así que una instalación nueva o una actualización que nunca
-# lo eligió lo activa y lo deja escrito (1). Un 0 solo lo cambia
+# Stalwart 0.16 o 1.x, así que una instalación nueva o una actualización que
+# nunca lo eligió lo activa y lo deja escrito (1). Un 0 solo lo cambia
 # --activar-bulwark (sudo mailway bulwark on); --desactivar-bulwark (sudo
 # mailway bulwark off) lo deja en 0 para las actualizaciones siguientes.
-# Necesita Stalwart 0.16: con la 0.15, --activar-bulwark se niega, un 1 queda
+# Necesita Stalwart 0.16 o 1.x: con la 0.15, --activar-bulwark se niega, un 1 queda
 # en 0 y nada sigue sin elegir (se activa en la primera actualización tras
 # migrar el motor). Desactivarlo retira sus contenedores y las variables del
 # panel, pero conserva sus volúmenes y sus secretos.
 
 # ¿Activo y posible? Se lee deploy/.env en cada llamada: las órdenes del motor
 # cambian MOTOR y deploy/.env sobre la marcha.
-bulwark_activo() { [ "${MOTOR:-}" = "$MOTOR_016" ] && [ "$(leer_env MAILWAY_BULWARK)" = 1 ]; }
+bulwark_activo() { motor_jmap && [ "$(leer_env MAILWAY_BULWARK)" = 1 ]; }
 
 # Lo que pide deploy/.env, comprobado contra el motor, y sus dos secretos
 # (generados una sola vez; nunca se muestran). Con la 0.15, o sin secretos
@@ -2020,11 +2111,12 @@ preparar_bulwark() {
     1) ;;
     0) return 0 ;;
     '')
-      # Nunca elegido: activo con la 0.16 (se escribe 1 en deploy/.env). Con la
-      # 0.15 sigue sin elegir, para activarse cuando el motor pase a la 0.16.
-      if [ "$MOTOR" != "$MOTOR_016" ]; then
+      # Nunca elegido: activo con la 0.16 y la 1.x (se escribe 1 en
+      # deploy/.env). Con la 0.15 sigue sin elegir, para activarse cuando el
+      # motor pase a la 0.16.
+      if ! motor_jmap; then
         titulo "Bulwark"
-        aviso "Bulwark necesita Stalwart 0.16 y este servidor usa la 0.15: queda desactivado y los clientes siguen con Roundcube. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
+        aviso "Bulwark necesita Stalwart 0.16 o 1.x y este servidor usa la 0.15: queda desactivado y los clientes siguen con Roundcube. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
         return 0
       fi
       MAILWAY_BULWARK=1
@@ -2037,8 +2129,8 @@ preparar_bulwark() {
       ;;
   esac
   titulo "Bulwark"
-  if [ "$MOTOR" != "$MOTOR_016" ]; then
-    aviso "Bulwark necesita Stalwart 0.16 y este servidor usa la 0.15: queda desactivado (MAILWAY_BULWARK=0). Tras migrar el motor (sudo mailway migrar-motor), actívalo con sudo mailway bulwark on."
+  if ! motor_jmap; then
+    aviso "Bulwark necesita Stalwart 0.16 o 1.x y este servidor usa la 0.15: queda desactivado (MAILWAY_BULWARK=0). Tras migrar el motor (sudo mailway migrar-motor), actívalo con sudo mailway bulwark on."
     MAILWAY_BULWARK=0
     return 0
   fi
@@ -2069,7 +2161,7 @@ preparar_bulwark() {
   fi
   ok "Bulwark activo: lo pone en marcha el perfil «bulwark» y el panel recibe sus variables."
   if [ "$por_defecto" = 1 ]; then
-    info "Bulwark se activa por defecto con Stalwart 0.16 (MAILWAY_BULWARK=1 en $ENV_FILE). El correo web de los clientes nuevos se elige en el panel (Ajustes → Bulwark); los que ya existían siguen con Roundcube hasta que se cambian en el panel. Para desactivarlo: sudo mailway bulwark off"
+    info "Bulwark se activa por defecto con Stalwart 0.16 y 1.x (MAILWAY_BULWARK=1 en $ENV_FILE). El correo web de los clientes nuevos se elige en el panel (Ajustes → Bulwark); los que ya existían siguen con Roundcube hasta que se cambian en el panel. Para desactivarlo: sudo mailway bulwark off"
   fi
 }
 
@@ -2135,8 +2227,8 @@ cambiar_bulwark() {
     fijar_en_env MAILWAY_DISENO_ANTERIOR 0
     info "Quitando Roundcube de los webmail con Bulwark (MAILWAY_DISENO_ANTERIOR=0 en $ENV_FILE): quien lo usaba pasa a Bulwark; a continuación se aplica como --actualizar."
   elif [ "$1" = activar ]; then
-    if [ "$MOTOR" != "$MOTOR_016" ]; then
-      fallo "Bulwark necesita Stalwart 0.16 y este servidor usa la 0.15: no se ha cambiado nada. Pasa antes a la 0.16 (con vuelta atrás si algo falla) con sudo mailway migrar-motor y después activa Bulwark con sudo mailway bulwark on."
+    if ! motor_jmap; then
+      fallo "Bulwark necesita Stalwart 0.16 o 1.x y este servidor usa la 0.15: no se ha cambiado nada. Pasa antes a la 0.16 (con vuelta atrás si algo falla) con sudo mailway migrar-motor y después activa Bulwark con sudo mailway bulwark on."
     fi
     fijar_en_env MAILWAY_BULWARK 1
     info "Activando Bulwark (MAILWAY_BULWARK=1 en $ENV_FILE); a continuación se aplica como --actualizar."
@@ -2155,14 +2247,14 @@ estado_bulwark() {
   if bulwark_activo; then
     ok "Activo (MAILWAY_BULWARK=1, $(nombre_motor "$MOTOR"))."
   elif [ "$pedido" = 1 ]; then
-    aviso "MAILWAY_BULWARK=1, pero el motor es $(nombre_motor "$MOTOR"): Bulwark necesita la 0.16."
+    aviso "MAILWAY_BULWARK=1, pero el motor es $(nombre_motor "$MOTOR"): Bulwark necesita la 0.16 o la 1.x."
     fallos=$((fallos + 1))
-  elif [ -z "$pedido" ] && [ "${MOTOR:-}" = "$MOTOR_016" ]; then
+  elif [ -z "$pedido" ] && motor_jmap; then
     info "Aún sin activar: lo activa la próxima actualización, o ya con sudo mailway bulwark on"
   elif [ -z "$pedido" ]; then
-    info "Desactivado: necesita Stalwart 0.16. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
+    info "Desactivado: necesita Stalwart 0.16 o 1.x. Se activará en la primera actualización tras migrar el motor (sudo mailway migrar-motor)."
   else
-    info "Desactivado (MAILWAY_BULWARK=0). Para activarlo (con Stalwart 0.16): sudo mailway bulwark on"
+    info "Desactivado (MAILWAY_BULWARK=0). Para activarlo (con Stalwart 0.16 o 1.x): sudo mailway bulwark on"
   fi
   if [ "$(leer_env MAILWAY_DISENO_ANTERIOR)" = 0 ]; then
     info "Roundcube en los webmail con Bulwark: quitado (MAILWAY_DISENO_ANTERIOR=0). Para ofrecerlo de nuevo: sudo mailway bulwark roundcube on"
@@ -2227,7 +2319,7 @@ levantar_servicios() {
   compose_q ${perfiles[@]+"${perfiles[@]}"} up -d mailway-dns ||
     aviso "El resolutor DNS del motor (mailway-dns) no arranca: el motor usará los de respaldo. Revisa: docker logs mailway-dns"
   compose_q ${perfiles[@]+"${perfiles[@]}"} up -d --remove-orphans mailway-mail
-  if [ "$MOTOR" = "$MOTOR_016" ]; then
+  if motor_jmap; then
     preparar_motor_016
   elif ! esperar_sano mailway-mail 150; then
     # Núcleos sin IPv6: la configuración por defecto escucha en [::] y
@@ -2259,25 +2351,33 @@ levantar_servicios() {
   fi
 }
 
-# ------------------------------------------------------ Stalwart 0.16 --
+# ------------------------------------------------ Stalwart 0.16 y 1.x --
+#
+# Las dos series con la gestión por JMAP arrancan, se configuran y se
+# comprueban igual: estas funciones (con «016» en el nombre, la primera que
+# lo hizo) valen para las dos. Lo poco que cambia de nombre en la 1.x se
+# resuelve aquí (el arranque inicial, las comprobaciones) o en el panel.
 
-# ¿Responde el motor 0.16 en /healthz/<live|ready>? Desde dentro de su
-# contenedor (la imagen trae curl), sin credenciales.
+# ¿Responde el motor (0.16 o 1.x) en /healthz/<live|ready>? Desde dentro de su
+# contenedor (la imagen trae curl), sin credenciales. La cabecera evita que
+# la 0.16, que confía en X-Forwarded-For detrás de Traefik, anote cada
+# consulta como una petición sin ella; es la IP del propio motor en la red
+# interna porque la 1.x rechaza (400) una de bucle local.
 #   motor_responde <contenedor> [live|ready]
 motor_responde() {
-  docker exec "$1" curl -fsS -o /dev/null --max-time 5 -H 'X-Forwarded-For: 127.0.0.1' \
+  docker exec "$1" curl -fsS -o /dev/null --max-time 5 -H "X-Forwarded-For: ${MAIL_INTERNAL_IP:-10.203.53.10}" \
     "http://127.0.0.1:8080/healthz/${2:-live}" >/dev/null 2>&1
 }
 
 # ¿Acepta conexiones el motor en ese puerto? Dentro de su contenedor, sin
-# credenciales: una escucha nueva de la 0.16 (el 587) solo se abre al
+# credenciales: una escucha nueva de la 0.16 o la 1.x (el 587) solo se abre al
 # reiniciarlo, aunque ya figure en sus ajustes.
 #   puerto_abierto_motor <contenedor> <puerto>
 puerto_abierto_motor() {
   docker exec "$1" bash -c "exec 3<>/dev/tcp/127.0.0.1/$2" >/dev/null 2>&1
 }
 
-# Espera a que el motor 0.16 responda; se rinde antes si su contenedor se para
+# Espera a que el motor (0.16 o 1.x) responda; se rinde antes si su contenedor se para
 # (un arranque que aborta no se arregla esperando).
 #   esperar_motor_016 <contenedor> <segundos> [live|ready]
 esperar_motor_016() {
@@ -2291,7 +2391,7 @@ esperar_motor_016() {
   return 1
 }
 
-# Motor 0.16 recién levantado por Compose: si aún no tiene configuración
+# Motor 0.16 o 1.x recién levantado por Compose: si aún no tiene configuración
 # (/etc/stalwart/config.json), es su primer arranque y está en modo
 # «bootstrap» (solo el puerto 8080); se completa y se reinicia. Con ella, solo
 # se espera a que esté sano.
@@ -2306,7 +2406,7 @@ preparar_motor_016() {
   fi
 }
 
-# Primer arranque de una instalación nueva con Stalwart 0.16, sin asistente:
+# Primer arranque de una instalación nueva con Stalwart 0.16 o 1.x, sin asistente:
 # el objeto Bootstrap por JMAP, con el administrador de recuperación
 # (STALWART_RECOVERY_ADMIN, la contraseña de deploy/.env). Nombre del
 # servidor; como dominio por defecto, uno reservado con ese mismo nombre (así
@@ -2314,12 +2414,15 @@ preparar_motor_016() {
 # borrar); sin certificado ni DKIM propios del motor (el certificado lo lleva
 # el extractor desde Traefik; las claves DKIM de cada dominio, el panel) y el
 # registro de eventos en la salida estándar (docker logs). El motor escribe
-# config.json, pero no se reinicia solo.
+# config.json, pero no se reinicia solo. El nombre del servidor es
+# serverHostname en la 0.16 y defaultHostname en la 1.x (con el otro, el
+# motor responde invalidProperties).
 arranque_inicial_016() {
-  local cuerpo detalle
-  info "Primer arranque de Stalwart 0.16: nombre del servidor $MAIL_HOSTNAME y registro en «docker logs mailway-mail»…"
+  local cuerpo detalle nombre=serverHostname
+  if [ "$MOTOR" = "$MOTOR_1" ]; then nombre=defaultHostname; fi
+  info "Primer arranque de $(nombre_motor "$MOTOR"): nombre del servidor $MAIL_HOSTNAME y registro en «docker logs mailway-mail»…"
   docker image inspect "$IMAGEN_CURL" >/dev/null 2>&1 || docker pull -q "$IMAGEN_CURL" >/dev/null
-  cuerpo=$(jmap_cuerpo "[[\"x:Bootstrap/set\",{\"update\":{\"singleton\":{\"serverHostname\":\"$MAIL_HOSTNAME\",\"defaultDomain\":\"$MAIL_HOSTNAME\",\"requestTlsCertificate\":false,\"generateDkimKeys\":false,\"tracer\":{\"@type\":\"Stdout\",\"ansi\":false,\"buffered\":false}}}},\"b\"]]")
+  cuerpo=$(jmap_cuerpo "[[\"x:Bootstrap/set\",{\"update\":{\"singleton\":{\"$nombre\":\"$MAIL_HOSTNAME\",\"defaultDomain\":\"$MAIL_HOSTNAME\",\"requestTlsCertificate\":false,\"generateDkimKeys\":false,\"tracer\":{\"@type\":\"Stdout\",\"ansi\":false,\"buffered\":false}}}},\"b\"]]")
   jmap_motor "$cuerpo"
   # Si va bien, la respuesta trae la contraseña de una cuenta de
   # administración que crea el motor (admin@<nombre>): no se muestra ni se
@@ -2338,7 +2441,7 @@ arranque_inicial_016() {
   RESP_BODY=""
   docker restart mailway-mail >/dev/null
   esperar_motor_016 mailway-mail 150 ready || fallo "El motor no vuelve tras su primer arranque. Revisa: docker logs mailway-mail"
-  ok "Stalwart 0.16 configurado: $MAIL_HOSTNAME, sin certificado ni claves DKIM propios y registro en docker logs."
+  ok "$(nombre_motor "$MOTOR") configurado: $MAIL_HOSTNAME, sin certificado ni claves DKIM propios y registro en docker logs."
   retirar_admin_del_arranque
 }
 
@@ -2359,15 +2462,15 @@ retirar_admin_del_arranque() {
   fi
 }
 
-# Ajustes del motor 0.16 que dependen del instalador: el certificado. Lo demás
+# Ajustes del motor 0.16 o 1.x que dependen del instalador: el certificado. Lo demás
 # (nombre del servidor, X-Forwarded-For, exención de la red interna, envío por
 # 587…) lo aplica el panel con su herramienta en cuanto está en marcha
 # (aplicar_ajustes_mailway). El certificado de IMAP/SMTP es siempre el que
 # Traefik obtiene para el nombre del servidor de correo: el ACME propio de la
-# 0.16 obligaría a darle la gestión automática del DNS de un dominio.
+# 0.16 y la 1.x obligaría a darle la gestión automática del DNS de un dominio.
 configurar_motor_016() {
   if [ -n "$CF_TOKEN" ]; then
-    info "Con Stalwart 0.16 el certificado de IMAP/SMTP es el de Traefik: el token de Cloudflare sirve para el DNS y para el panel."
+    info "Con $(nombre_motor "$MOTOR") el certificado de IMAP/SMTP es el de Traefik: el token de Cloudflare sirve para el DNS y para el panel."
   fi
   if [ "$CON_SKYWAY" = 1 ] && [ -z "$TRAEFIK_ACME_VOLUME" ]; then
     RESUMEN_CERT="SIN CERTIFICADO: no se encuentra el volumen de certificados de Traefik (TRAEFIK_ACME_VOLUME en deploy/.env)"
@@ -2402,7 +2505,7 @@ descargar_imagenes() {
 
 configurar_motor() {
   titulo "Ajustes del motor"
-  if [ "$MOTOR" = "$MOTOR_016" ]; then
+  if motor_jmap; then
     configurar_motor_016
     return 0
   fi
@@ -2777,7 +2880,7 @@ extractor_con_acme() {
 # <orden>. Una línea JSON por la salida estándar y el texto para las personas
 # por la de errores; código 0 bien, 1 problema (JSON con ok:false y error) y
 # 2 uso incorrecto. El instalador la usa para lo que sabe el panel y no el
-# motor: los ajustes de Mailway en la 0.16 (provisionar) y, al migrar, el
+# motor: los ajustes de Mailway en la 0.16 y la 1.x (provisionar) y, al migrar, el
 # modo mantenimiento, las contraseñas guardadas y las tareas de después.
 
 HM_SALIDA=""
@@ -2846,7 +2949,7 @@ explicar_provisionar() {
   if [ -n "$fallidas" ]; then aviso "Suspensiones sin reaplicar: ${fallidas:0:600}."; fi
 }
 
-# Ajustes de Mailway en el motor 0.16 con «motor.js provisionar»: nombre del
+# Ajustes de Mailway en el motor 0.16 o 1.x con «motor.js provisionar»: nombre del
 # servidor, X-Forwarded-For, exención de la red interna, límite de contraseñas
 # de aplicación, envío por 587 con STARTTLS y sin autoservicio; además
 # reaplica las suspensiones y comprueba que existe en el motor todo lo que el
@@ -2887,7 +2990,7 @@ provisionar_motor() {
   done
 }
 
-# Paso de la instalación y de --actualizar con Stalwart 0.16: con el panel en
+# Paso de la instalación y de --actualizar con Stalwart 0.16 o 1.x: con el panel en
 # marcha, los ajustes de Mailway en el motor. Nunca interrumpe la instalación:
 # lo que quede pendiente va al resumen, --comprobar lo señala y repetir
 # --actualizar lo completa (es idempotente).
@@ -4230,10 +4333,10 @@ resumen_administrador() {
 resumen() {
   titulo "Resumen"
   local copia volumen paso=0
-  if [ "$MOTOR" = "$MOTOR_016" ]; then
+  if motor_jmap; then
     # La configuración (config.json) y los datos van en dos volúmenes: los dos
     # en la misma copia, con el motor parado.
-    copia="docker stop mailway-mail && docker run --rm -v $(volumen_016_etc):/origen/etc:ro -v $(volumen_016_datos):/origen/datos:ro -v /root/copias:/destino alpine tar czf /destino/mailway-correo-\$(date +%F).tar.gz -C /origen . ; docker start mailway-mail"
+    copia="docker stop mailway-mail && docker run --rm -v $(volumen_etc_motor):/origen/etc:ro -v $(volumen_datos_jmap):/origen/datos:ro -v /root/copias:/destino alpine tar czf /destino/mailway-correo-\$(date +%F).tar.gz -C /origen . ; docker start mailway-mail"
   else
     volumen=$(volumen_015)
     copia="docker stop mailway-mail && docker run --rm -v $volumen:/origen:ro -v /root/copias:/destino alpine tar czf /destino/mailway-correo-\$(date +%F).tar.gz -C /origen . ; docker start mailway-mail"
@@ -4247,10 +4350,10 @@ resumen() {
     info "Panel:               https://$PANEL_HOSTNAME/setup?token=$MAILWAY_SETUP_TOKEN"
   fi
   info "Webmail:             https://$WEBMAIL_HOSTNAME"
-  if [ "$MOTOR" = "$MOTOR_016" ]; then
+  if motor_jmap; then
     # En el nombre público, Traefik solo deja pasar lo que usan los programas
     # de correo: la administración y el autoservicio del motor no se publican.
-    info "Motor de correo:     Stalwart 0.16; se administra desde el panel (su web no se publica en $MAIL_HOSTNAME)"
+    info "Motor de correo:     $(nombre_motor "$MOTOR"); se administra desde el panel (su web no se publica en $MAIL_HOSTNAME)"
   else
     info "Web del motor:       https://$MAIL_HOSTNAME (usuario admin; contraseña en deploy/.env)"
   fi
@@ -4268,7 +4371,7 @@ resumen() {
   info "DNS inverso (PTR):   $RESUMEN_PTR"
   info "Puerto 25 de salida: $RESUMEN_P25"
   info "Certificado IMAP/SMTP: $RESUMEN_CERT"
-  if [ "$MOTOR" = "$MOTOR_016" ] && [ -n "$RESUMEN_AJUSTES" ]; then info "Ajustes de Mailway en el motor: $RESUMEN_AJUSTES"; fi
+  if motor_jmap && [ -n "$RESUMEN_AJUSTES" ]; then info "Ajustes de Mailway en el motor: $RESUMEN_AJUSTES"; fi
   if bulwark_activo; then
     info "Bulwark:             activo; el correo web de cada cliente (Bulwark o Roundcube) se elige en el panel (Ajustes → Bulwark)"
     if [ "$CON_SKYWAY" = 1 ] && [ -z "$PANEL_CONTENEDOR" ]; then
@@ -4276,7 +4379,7 @@ resumen() {
       info "                     el panel necesita sus tres variables (sin ellas no lo ofrece): MAILWAY_BULWARK_URL y"
       info "                     MAILWAY_BULWARK_BACKEND_URL de deploy/.env, y MAILWAY_BULWARK_ADMIN_PASSWORD = BULWARK_ADMIN_PASSWORD"
     fi
-  elif [ "$MOTOR" = "$MOTOR_016" ]; then
+  elif motor_jmap; then
     info "Bulwark:             desactivado; los clientes usan Roundcube (sudo mailway bulwark on para activar Bulwark)"
   fi
   if [ -n "$RESUMEN_IMAGENES" ]; then info "Imágenes:            $RESUMEN_IMAGENES"; fi
@@ -4285,6 +4388,14 @@ resumen() {
   if [ "$MOTOR" = "$MOTOR_015" ]; then
     info "Motor de correo: Stalwart 0.15, que deja de recibir parches de seguridad el $FIN_SOPORTE_015_TEXTO."
     info "  Para pasar a la 0.16 (unos minutos sin correo; vuelve atrás sola si algo falla): sudo mailway migrar-motor"
+    printf '\n'
+  elif [ "$MOTOR" = "$MOTOR_016" ]; then
+    info "Motor de correo: Stalwart 0.16. Las instalaciones nuevas usan ya la 1.x."
+    info "  Para pasar a la 1.x (unos minutos sin correo; vuelve atrás sola si algo falla): sudo mailway migrar-motor"
+    printf '\n'
+  elif [ -n "$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)" ]; then
+    info "Motor de correo: Stalwart 1.x, migrado desde la 0.16 ($(leer_env MAILWAY_MOTOR_MIGRADO_1)). Hasta que se"
+    info "  retire la 0.16 (sudo mailway retirar-motor-anterior), se puede volver a ella: sudo mailway revertir-motor"
     printf '\n'
   fi
   if [ "$CERT_CONFIGURADO" = 0 ]; then
@@ -4353,7 +4464,11 @@ resumen() {
   fi
 }
 
-# ---------------------------------------- cambio de motor (0.15 → 0.16) --
+# ------------------------------ cambio de motor (0.15 → 0.16 → 1.x) --
+#
+# --migrar-motor pasa el motor a la serie siguiente: de la 0.16 a la 1.x
+# (migrar_motor_1, más abajo) o, desde la 0.15, a la 0.16 (de ahí, la misma
+# orden lleva a la 1.x). Lo que sigue es el paso de la 0.15.
 #
 # --migrar-motor pasa un servidor de Stalwart 0.15 a la 0.16 con el
 # procedimiento oficial de Stalwart (UPGRADING/v0_16.md) adaptado a Mailway:
@@ -4414,26 +4529,36 @@ MIGRAR016_DEPENDENCIAS=(
 # siempre, pero no publican ningún puerto en el host.
 CONTENEDOR_RECUPERACION="mailway-mail-016-recuperacion"
 CONTENEDOR_PREVIO="mailway-mail-016-previo"
+CONTENEDOR_PREVIO_1="mailway-mail-1-previo"
 
 # Estado de la migración en curso, para la vuelta atrás (ver al_salir):
 #   ""         sin migración, o terminada;
 #   preparada  aún no se ha parado nada (basta con quitar el mantenimiento);
-#   parado     la 0.15 está parada: hay que volver a ella;
-#   abierto    la 0.16 ya tiene los puertos públicos: también hay que volver.
+#   parado     el motor anterior está parado: hay que volver a él;
+#   abierto    el nuevo ya tiene los puertos públicos: también hay que volver;
+#   revirtiendo --revertir-motor de la 1.x a la 0.16 con la 1.x parada y la
+#              0.16 aún sin arrancar: hay que volver a la 1.x.
+# MIG_ORIGEN es el motor del que se migra (la 0.15 o la 0.16).
 MIG_FASE=""
+MIG_ORIGEN=""
 MIG_SELLO=""
 MIG_DIR=""
 MIG_REGISTRO=""
 MIG_ETC=""
 MIG_DATOS=""
+# Estado de stalwart-migrate (migración de la 0.16 a la 1.x y su vuelta).
+MIG_ESTADO=""
 MIG_ENV_ANTES=""
 MIG_ENV_CONSERVAR=0
 MIG_EXTRACTOR=0
 MIG_MANTENIMIENTO=0
 MIG_CERT_015=0
+MIG_CERT_016=0
+# Montajes de stalwart-migrate (ver herramienta_migrar).
+MONTAJES_MIGRAR=()
 # Con 1, la comprobación final de la migración no cuenta como incidencia el
-# certificado de IMAP y SMTP: la 0.15 tampoco servía uno válido, y migrar no
-# lo empeora (lo dice igualmente).
+# certificado de IMAP y SMTP: el motor anterior tampoco servía uno válido, y
+# migrar no lo empeora (lo dice igualmente).
 TOLERAR_CERTIFICADO=0
 # Con 1, la comprobación final de la migración muestra los fallos del DNS
 # público, del PTR y del puerto 25 de salida como avisos, sin contarlos como
@@ -4449,6 +4574,8 @@ RED_BORDE=""
 IMAGEN_016=""
 IMAGEN_CLI=""
 IMAGEN_PYTHON=""
+IMAGEN_1=""
+IMAGEN_MIGRAR=""
 
 # Lo que necesitan las órdenes del motor, leído de deploy/.env sin preguntar:
 # lo común con el diagnóstico (cargar_datos_instalacion, que incluye todo lo
@@ -4462,9 +4589,7 @@ cargar_instalacion_motor() {
   MAIL_INTERNAL_IP=${MAIL_INTERNAL_IP:-10.203.53.10}
   TRAEFIK_ACME_VOLUME=$(leer_env TRAEFIK_ACME_VOLUME)
   MAILWAY_MAIL_VOLUME=$(leer_env MAILWAY_MAIL_VOLUME)
-  MAILWAY_STALWART_ETC_VOLUME=$(leer_env MAILWAY_STALWART_ETC_VOLUME)
-  MAILWAY_STALWART_DATA_VOLUME=$(leer_env MAILWAY_STALWART_DATA_VOLUME)
-  MAILWAY_MOTOR_MIGRADO=$(leer_env MAILWAY_MOTOR_MIGRADO)
+  leer_env_motor
   PANEL_MOTOR=$(contenedor_panel_conocido)
   if [ "$CON_SKYWAY" = 1 ]; then
     RED_BORDE=skyway-edge
@@ -4477,8 +4602,10 @@ cargar_instalacion_motor() {
   IMAGEN_016=$(imagen_compose "$COMPOSE_MOTOR_016" 'stalwartlabs/stalwart:')
   IMAGEN_CLI=$(imagen_compose "$COMPOSE_MOTOR_016" 'stalwartlabs/cli:')
   IMAGEN_PYTHON=$(imagen_compose "$COMPOSE_MAIL" 'python:')
-  if [ -z "$IMAGEN_016" ] || [ -z "$IMAGEN_CLI" ] || [ -z "$IMAGEN_PYTHON" ]; then
-    fallo "No se encuentran las imágenes del motor 0.16, de su CLI o de Python en los compose de deploy/."
+  IMAGEN_1=$(imagen_compose "$COMPOSE_MOTOR_1" 'stalwartlabs/stalwart:')
+  IMAGEN_MIGRAR=$(imagen_compose "$COMPOSE_MOTOR_1" 'stalwartlabs/stalwart-migrate:')
+  if [ -z "$IMAGEN_016" ] || [ -z "$IMAGEN_CLI" ] || [ -z "$IMAGEN_PYTHON" ] || [ -z "$IMAGEN_1" ] || [ -z "$IMAGEN_MIGRAR" ]; then
+    fallo "No se encuentran las imágenes de los motores 0.16 y 1.x, de sus herramientas o de Python en los compose de deploy/."
   fi
 }
 
@@ -4599,7 +4726,7 @@ CA_PRUEBAS=()
 # webmail llega a él, junto a Skyway su Traefik con las rutas de Mailway, y
 # que el panel haya adoptado la identidad del servidor. Si ya falla ahora,
 # fallaría también al final, y la migración pararía el correo para acabar
-# volviendo a la 0.15: se mira antes de cambiar nada, con las mismas
+# volviendo al motor anterior: se mira antes de cambiar nada, con las mismas
 # comprobaciones y avisos que --comprobar. En la instalación autónoma no hay
 # Traefik que mirar (la comprobación final tampoco lo revisa, y sin el proxy
 # propio comprobaciones_migracion ya se niega). --revertir-motor no lo
@@ -4880,24 +5007,27 @@ PY' >"$MIG_DIR/copia.txt" 2>&1 ||
   ok "Datos copiados y comprobados (ficheros: $(cut -d' ' -f2 "$MIG_DIR/copia.txt")); config.json propio en $MIG_ETC."
 }
 
-# Arranca un motor 0.16 temporal sobre los volúmenes nuevos, sin puertos
-# publicados, en la red interna con la IP y el alias del motor.
-#   arrancar_motor_temporal <nombre> <recuperacion|previo>
+# Arranca un motor temporal (la 0.16 o, con su imagen, la 1.x) sobre los
+# volúmenes nuevos, sin puertos publicados, en la red interna con la IP y el
+# alias del motor.
+#   arrancar_motor_temporal <nombre> <recuperacion|previo> [imagen]
 arrancar_motor_temporal() {
-  local nombre=$1 modo=$2
+  local nombre=$1 modo=$2 imagen=${3:-$IMAGEN_016}
   local -a extra=()
   docker rm -f "$nombre" >/dev/null 2>&1 || true
   if [ "$modo" = recuperacion ]; then
     extra=(-e STALWART_RECOVERY_MODE=1)
   else
-    extra=(-v mailway-mail-certs:/opt/stalwart/certs:ro)
+    # Con la 1.x, sin añadir los permisos nuevos a sus roles: con ellos,
+    # stalwart-migrate rollback ya no puede leer sus datos (la 0.16 lo ignora).
+    extra=(-v mailway-mail-certs:/opt/stalwart/certs:ro -e STALWART_UPDATE_ROLE_PERMISSIONS=false)
   fi
   STALWART_RECOVERY_ADMIN="admin:$STALWART_ADMIN_PASSWORD" docker run -d --name "$nombre" --hostname "$MAIL_HOSTNAME" \
     -e STALWART_RECOVERY_ADMIN "${extra[@]}" \
     -v "$MIG_ETC:/etc/stalwart" -v "$MIG_DATOS:/var/lib/stalwart" \
     --network mailway-internal --ip "$MAIL_INTERNAL_IP" --network-alias mailway-mail \
-    --label "mailway.migracion=$modo" "$IMAGEN_016" >/dev/null ||
-    fallo "No se ha podido arrancar el motor 0.16 temporal ($nombre)."
+    --label "mailway.migracion=$modo" "$imagen" >/dev/null ||
+    fallo "No se ha podido arrancar el motor temporal ($nombre, $imagen)."
   # El panel (junto a Skyway) llega al motor por la red de Traefik.
   docker network connect --alias mailway-mail "$RED_BORDE" "$nombre" >/dev/null 2>&1 ||
     fallo "No se ha podido conectar $nombre a la red $RED_BORDE."
@@ -5069,7 +5199,15 @@ volver_a_015() {
 
 migrar_motor() {
   cargar_instalacion_motor
-  [ "$MOTOR" = "$MOTOR_015" ] || fallo "Este servidor ya usa Stalwart 0.16: no hay nada que migrar."
+  case "$MOTOR" in
+    "$MOTOR_015") ;;
+    "$MOTOR_016")
+      migrar_motor_1
+      return 0
+      ;;
+    *) fallo "Este servidor ya usa Stalwart 1.x, la serie más reciente: no hay nada que migrar." ;;
+  esac
+  MIG_ORIGEN=$MOTOR_015
   tomar_cerrojo_motor
   preparar_registro_motor migracion-motor
   titulo "Cambio de motor: Stalwart 0.15 → 0.16"
@@ -5108,6 +5246,7 @@ migrar_motor() {
   if [ -z "$(leer_env MAILWAY_BULWARK)" ]; then
     info "Bulwark ya se puede activar: lo activa la próxima actualización, o ya con sudo mailway bulwark on"
   fi
+  info "El paso siguiente, a Stalwart 1.x, es la misma orden (sudo mailway migrar-motor), mejor cuando la 0.16 lleve unos días sin problemas."
   info "Registro: $MIG_REGISTRO"
 }
 
@@ -5121,6 +5260,10 @@ migrar_motor() {
 revertir_motor() {
   local vol panel_listo=0
   cargar_instalacion_motor
+  if [ "$MOTOR" = "$MOTOR_1" ]; then
+    revertir_motor_1
+    return 0
+  fi
   [ "$MOTOR" = "$MOTOR_016" ] || fallo "Este servidor usa Stalwart 0.15: no hay nada que revertir."
   [ -n "$MAILWAY_MOTOR_MIGRADO" ] ||
     fallo "Esta instalación no viene de una migración (empezó con Stalwart 0.16): no hay una 0.15 a la que volver."
@@ -5158,13 +5301,13 @@ revertir_motor() {
   fijar_en_env MAILWAY_MOTOR_MIGRADO ""
   MAILWAY_MOTOR_MIGRADO=""
   ok "Stalwart 0.15 en marcha sobre su volumen ($vol)."
-  # Bulwark necesita la 0.16: queda desactivado, con sus volúmenes y secretos.
-  # El panel lo deja de ofrecer solo (el motor ya no es la 0.16); en la
+  # Bulwark necesita la 0.16 o la 1.x: queda desactivado, con sus volúmenes y
+  # secretos. El panel lo deja de ofrecer solo (el motor ya no es la 0.16); en la
   # instalación autónoma, el «up» de abajo lo recrea sin sus variables.
   if [ "$(leer_env MAILWAY_BULWARK)" = 1 ] || docker inspect --type container mailway-bulwark >/dev/null 2>&1; then
     fijar_en_env MAILWAY_BULWARK 0 MAILWAY_BULWARK_URL "" MAILWAY_BULWARK_BACKEND_URL ""
     retirar_bulwark
-    aviso "Bulwark necesita Stalwart 0.16: queda desactivado (sus volúmenes y sus secretos se conservan). Tras migrar de nuevo, sudo mailway bulwark on."
+    aviso "Bulwark necesita Stalwart 0.16 o 1.x: queda desactivado (sus volúmenes y sus secretos se conservan). Tras migrar de nuevo, sudo mailway bulwark on."
   fi
   compose_q up -d --remove-orphans || aviso "Compose no ha podido arrancar el webmail."
   if [ "$CON_SKYWAY" = 0 ] && [ "$USAR_PROXY_PROPIO" = 0 ]; then
@@ -5198,13 +5341,20 @@ revertir_motor() {
   info "Registro: $MIG_REGISTRO"
 }
 
-# --retirar-motor-anterior: borra el volumen de la 0.15, que la migración
-# conserva como vuelta atrás. Exige escribir su nombre (o, sin terminal, -y y
-# MAILWAY_RETIRAR_VOLUMEN con ese nombre).
+# --retirar-motor-anterior: borra los volúmenes del motor anterior, que la
+# migración conserva como vuelta atrás: con la 1.x, los de la 0.16 y el estado
+# de stalwart-migrate (retirar_016_anterior); con la 0.16, o con la 1.x una
+# vez retirados esos, el de la 0.15. Exige escribir el nombre del de los
+# datos (o, sin terminal, -y y MAILWAY_RETIRAR_VOLUMEN con ese nombre).
 retirar_motor_anterior() {
   local vol usado tamano respuesta="" restos
   cargar_instalacion_motor
-  [ "$MOTOR" = "$MOTOR_016" ] || fallo "Este servidor sigue con Stalwart 0.15: su volumen es el que usa el motor."
+  [ "$MOTOR" != "$MOTOR_015" ] || fallo "Este servidor sigue con Stalwart 0.15: su volumen es el que usa el motor."
+  if [ "$MOTOR" = "$MOTOR_1" ] && quedan_volumenes_016; then
+    retirar_016_anterior
+    listar_restos_migraciones
+    return 0
+  fi
   vol=$(volumen_015)
   if ! docker volume inspect "$vol" >/dev/null 2>&1; then
     info "No queda ningún volumen de la 0.15 ($vol)."
@@ -5229,13 +5379,788 @@ retirar_motor_anterior() {
     fijar_en_env MAILWAY_MAIL_VOLUME ""
     ok "Volumen de Stalwart 0.15 retirado ($vol)."
   fi
-  # Intentos de migración que volvieron atrás: se dicen, no se borran.
-  restos=$(docker volume ls -q --filter label=com.docker.compose.project=mailway |
-    grep -E '^mailway-stalwart-(etc|data)-[0-9]{8}-[0-9]{6}$' |
-    grep -vx -e "$(volumen_016_etc)" -e "$(volumen_016_datos)" | paste -sd ' ' - || true)
+  listar_restos_migraciones
+}
+
+# Intentos de migración que volvieron atrás (y, tras --revertir-motor, lo de
+# la serie que se dejó): se dicen, no se borran. Los que usa la instalación
+# no cuentan.
+listar_restos_migraciones() {
+  local restos
+  restos=$(docker volume ls -q |
+    grep -E '^mailway-stalwart1?-(etc|data)-[0-9]{8}-[0-9]{6}$|^mailway-stalwart-(migrate|rollback)-[0-9]{8}-[0-9]{6}$' |
+    grep -vx -e "$(volumen_016_etc)" -e "$(volumen_016_datos)" -e "$(volumen_1_etc)" -e "$(volumen_1_datos)" \
+      -e "${MAILWAY_MIGRACION_ESTADO_VOLUME:-ninguno}" | paste -sd ' ' - || true)
   if [ -n "$restos" ]; then
-    info "Quedan volúmenes de intentos de migración que volvieron atrás: $restos"
+    info "Quedan volúmenes de intentos de migración que volvieron atrás o de un motor que se dejó: $restos"
     info "  Cuando ya no hagan falta: docker volume rm $restos"
+  fi
+}
+
+# ------------------------------------------- de Stalwart 0.16 a la 1.x --
+#
+# La 1.x guarda los datos de otra forma: los pasa stalwart-migrate, la
+# herramienta oficial (imagen fijada en deploy/motor/stalwart-1/compose.yml,
+# perfil «herramientas»), de los volúmenes de la 0.16, que solo lee, a unos
+# nuevos con fecha. En dos pasadas: la larga con la 0.16 en marcha y la
+# definitiva con ella parada, que solo copia lo que ha cambiado y verifica cada
+# cuenta. Los volúmenes de la 0.16 quedan intactos: son la vuelta atrás
+# automática si algo falla antes de terminar. Después, --revertir-motor usa el
+# estado de stalwart-migrate (su volumen, MAILWAY_MIGRACION_ESTADO_VOLUME) para
+# devolver a la 0.16, en unos volúmenes nuevos, lo que tenga entonces la 1.x.
+# Las contraseñas, las contraseñas de aplicación y las claves de API siguen
+# valiendo (stalwart-migrate copia las credenciales), y la API de gestión es
+# la misma: el panel no tiene nada que renovar.
+
+# Respuestas de Mailway a las preguntas de «stalwart-migrate prepare»
+# (answers.toml en su estado), para que no pregunte nada:
+# - todas las categorías de datos, también la cola de salida;
+# - la IP del cliente, de X-Forwarded-For con un salto: delante del motor solo
+#   está la pasarela o Traefik, como con useXForwarded en la 0.16 (la 1.x
+#   cuenta los saltos desde la derecha y el cliente ya no elige su IP);
+# - los permisos nuevos de la 1.x, para los roles que tenían los equivalentes
+#   (como en una instalación nueva);
+# - los valores por defecto que cambian, los que recomienda Stalwart;
+# - el registro de clientes OAuth de la 1.x: Mailway no usa OAuth con el
+#   motor (Bulwark tampoco: OAUTH_ENABLED=false).
+respuestas_migracion_1() {
+  cat <<'TOML'
+version = 1
+
+[global.categories]
+include = ["settings", "principals", "mail", "calendars", "contacts", "files", "sieve", "identities", "push_subscriptions", "spam_samples", "reports", "archive", "spam_model", "queue", "tasks", "telemetry"]
+
+[global.new_permissions]
+action = "grant"
+
+[global.changed_defaults]
+policy = "recommended"
+
+[instance.http_forwarded."x:Http"]
+source = "xForwardedFor"
+hops = 1
+
+[instance.oauth_registration."x:OidcProvider"]
+action = "accept"
+TOML
+}
+
+# Montajes de stalwart-migrate en la ida: los volúmenes de la 0.16 en solo
+# lectura, los nuevos de la 1.x y su estado.
+montajes_ida_1() {
+  MONTAJES_MIGRAR=(
+    -v "$(volumen_016_etc):/etc/stalwart:ro" -v "$(volumen_016_datos):/var/lib/stalwart:ro"
+    -v "$MIG_ETC:/etc/stalwart-v1:ro" -v "$MIG_DATOS:/var/lib/stalwart-v1"
+    -v "$MIG_ESTADO:/var/lib/stalwart-migrate"
+  )
+}
+
+# stalwart-migrate en un contenedor efímero sin red ni capacidades, con los
+# montajes de MONTAJES_MIGRAR (corre con el usuario 2000, el del motor, dueño
+# de los volúmenes). No necesita la contraseña del motor: lee y escribe los
+# almacenes directamente. Su salida va a la carpeta de trabajo; se muestran
+# sus líneas de resumen y, si falla, las últimas.
+#   herramienta_migrar <nombre del registro> <orden> [opciones]
+herramienta_migrar() {
+  local nombre=$1 codigo=0 linea registro
+  shift
+  registro="$MIG_DIR/stalwart-migrate-$nombre.log"
+  docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+    "${MONTAJES_MIGRAR[@]}" "$IMAGEN_MIGRAR" --log-format text "$@" >"$registro" 2>&1 || codigo=$?
+  while IFS= read -r linea; do
+    info "  $linea"
+  done < <(grep -E '^(run [0-9]+:|verify:|rollback[^ ]*:|Summary:|Every question)' "$registro" | cut -c1-240 || true)
+  if [ "$codigo" != 0 ]; then
+    aviso "stalwart-migrate ha terminado con el código $codigo. Sus últimas líneas:"
+    while IFS= read -r linea; do
+      info "  $linea"
+    done < <(grep -v -e hickory -e '^[[:space:]]*$' "$registro" | tail -n 25 | cut -c1-300 || true)
+    info "Su salida completa: $registro"
+  fi
+  return "$codigo"
+}
+
+comprobaciones_migracion_1() {
+  titulo "Comprobaciones previas (no cambian nada)"
+  if [ -n "${MAILWAY_TLS_CA_FILE:-}" ]; then CA_PRUEBAS=(--ca /prueba/ca.pem); fi
+  local actual version cola datos libre necesario linea imagen vol bloqueo serie error
+  local maximo=${MAILWAY_MIGRACION_COLA_MAX:-50}
+  tiene timeout || fallo "Falta timeout en el servidor."
+  case "$maximo" in '' | *[!0-9]*) fallo "MAILWAY_MIGRACION_COLA_MAX debe ser un número de mensajes." ;; esac
+
+  # La 0.16 en marcha, sana y en la versión que lee stalwart-migrate.
+  actual=$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)
+  [ "$(serie_de_imagen "$actual")" = "$MOTOR_016" ] ||
+    fallo "El contenedor mailway-mail no ejecuta Stalwart 0.16: no hay nada que migrar (o la migración está incompleta; revisa sudo mailway comprobar)."
+  version=${actual%@*}
+  version=${version##*:}
+  if [ "$version" != "$MIGRAR_1_DESDE" ]; then
+    if [ "${IMAGEN_016##*:}" = "$MIGRAR_1_DESDE" ]; then
+      fallo "La 0.16 en marcha es la $version y stalwart-migrate ${IMAGEN_MIGRAR##*:} solo migra la $MIGRAR_1_DESDE, la que fija deploy/motor/stalwart-0.16/compose.yml: ponla al día (sudo mailway update -y --reaplicar) y vuelve a intentarlo. No se ha cambiado nada."
+    fi
+    fallo "La 0.16 en marcha es la $version y stalwart-migrate ${IMAGEN_MIGRAR##*:} solo migra la $MIGRAR_1_DESDE: esta versión de Mailway aún no sabe pasarla a la 1.x. Actualiza Mailway (sudo mailway update -y) y vuelve a intentarlo. No se ha cambiado nada."
+  fi
+  [ "$(estado_contenedor mailway-mail)" = healthy ] ||
+    fallo "El motor 0.16 no está en marcha y sano: corrígelo antes de migrar (sudo mailway comprobar)."
+  # UNA sola petición autenticada (cada contraseña incorrecta cuenta para el
+  # bloqueo automático), la de la cola de salida, que hace falta igualmente.
+  docker image inspect "$IMAGEN_CURL" >/dev/null 2>&1 || docker pull -q "$IMAGEN_CURL" >/dev/null ||
+    fallo "No se ha podido descargar la imagen $IMAGEN_CURL."
+  jmap_motor "$(jmap_cuerpo '[["x:QueuedMessage/query",{"calculateTotal":true,"limit":1},"q"]]')"
+  case "$RESP_CODE" in
+    401 | 403) fallo "El motor 0.16 rechaza la contraseña de $ENV_FILE (STALWART_ADMIN_PASSWORD). No se reintenta: cada intento cuenta para su bloqueo automático." ;;
+  esac
+  error=$(jmap_error)
+  cola=$(campo_json '.methodResponses[0][1].total // empty')
+  RESP_BODY=""
+  case "$error$cola" in
+    '' | *[!0-9]*) fallo "La gestión del motor 0.16 no responde como se esperaba por la red interna (${error:-sin el total de la cola}). Revisa: docker logs mailway-mail" ;;
+  esac
+  ok "Stalwart 0.16 ($version) en marcha y sano; la contraseña de $ENV_FILE es la vigente."
+  if [ "$cola" -gt "$maximo" ]; then
+    fallo "Hay $cola mensajes en la cola de salida: suele ser un problema de entrega que conviene resolver antes (Resumen → Tu servicio en el panel). Pasan a la 1.x, pero para migrar igualmente: MAILWAY_MIGRACION_COLA_MAX=$cola."
+  elif [ "$cola" -gt 0 ]; then
+    info "Hay $cola mensajes en la cola de salida: pasan a la 1.x, que los sigue reintentando."
+  else
+    ok "Cola de salida vacía."
+  fi
+
+  # El panel y su herramienta del motor, en una versión que distingue la 0.16
+  # de la 1.x (las dos tienen la misma API, jmap016).
+  en_marcha "$PANEL_MOTOR" || fallo "El panel ($PANEL_MOTOR) no está en marcha: la migración lo necesita (mantenimiento y ajustes de la 1.x)."
+  panel_tiene_herramienta_motor "$PANEL_MOTOR" ||
+    fallo "El panel desplegado ($PANEL_MOTOR) no tiene la herramienta del motor (server/dist/tools/motor.js): despliega antes la versión actual de Mailway (sudo mailway update -y)."
+  herramienta_motor "$PANEL_MOTOR" 120 estado || fallo "La herramienta del motor del panel ha fallado: $(hm_campo '.error // "sin detalle"')."
+  [ "$(hm_campo '.ok')" = true ] || fallo "La herramienta del motor del panel ha respondido algo inesperado."
+  [ "$(hm_campo '.api // empty')" = jmap016 ] ||
+    fallo "El panel no ve un Stalwart 0.16 en el motor (ve «$(hm_campo '.api // "nada"')»): no se puede migrar así."
+  # Sin el campo, un panel anterior a la 1.x; con él vacío (null), el panel no
+  # ha podido preguntar al motor en este momento.
+  serie=$(hm_campo 'if has("serie") then (.serie // "?") else "" end')
+  case "$serie" in
+    0.16) ;;
+    '') fallo "El panel desplegado ($PANEL_MOTOR) no distingue Stalwart 0.16 de la 1.x: despliega antes la versión actual de Mailway (sudo mailway update -y)." ;;
+    '?') fallo "El panel no ha podido averiguar la serie del motor: revisa docker logs mailway-mail y vuelve a intentarlo. No se ha cambiado nada." ;;
+    *) fallo "El panel ve en el motor la serie «$serie», no la 0.16: no se puede migrar así." ;;
+  esac
+  ok "Buzones en el panel: $(hm_campo '.buzones.total // "?"')."
+  # Como de la 0.15 a la 0.16: con un cambio de dominio a medias (o buzones
+  # con el usuario del dominio anterior) el panel no sabría con qué usuario
+  # queda cada buzón. Lo explica el panel.
+  bloqueo=$(hm_campo '.bloqueo // empty')
+  [ -z "$bloqueo" ] || fallo "$bloqueo No se ha cambiado nada."
+  if [ "$(hm_campo '.mantenimiento.activo')" = true ]; then
+    aviso "El panel ya estaba en mantenimiento (posiblemente por una migración interrumpida): se renueva y se quita al terminar."
+  fi
+  comprobar_previas_ajenas_al_motor ||
+    fallo "Antes de migrar, corrige lo indicado arriba: la comprobación final lo exige y no depende del motor, así que la migración pararía el correo para acabar volviendo a la 0.16. No se ha cambiado nada (sudo mailway comprobar lo revisa)."
+
+  # Certificado: con la 1.x, como con la 0.16, sale del Traefik (con el extractor).
+  if [ "$CON_SKYWAY" = 1 ] && { [ -z "$TRAEFIK_ACME_VOLUME" ] || ! docker volume inspect "$TRAEFIK_ACME_VOLUME" >/dev/null 2>&1; }; then
+    fallo "Con Stalwart 1.x el certificado de IMAP y SMTP sale del Traefik de Skyway y no se encuentra su volumen (TRAEFIK_ACME_VOLUME en $ENV_FILE). Corrígelo con sudo mailway update -y --reaplicar y vuelve a intentarlo."
+  fi
+  if [ "$CON_SKYWAY" = 0 ] && [ "$USAR_PROXY_PROPIO" = 0 ]; then
+    fallo "Con Stalwart 1.x el certificado de IMAP y SMTP sale del Traefik propio (perfil proxy), y esta instalación no lo tiene: la 1.x serviría un certificado autofirmado. Sección 7 de docs/DESPLIEGUE-SKYWAY.md."
+  fi
+  if en_marcha mailway-certs-dumper; then MIG_EXTRACTOR=1; fi
+
+  # Espacio: una copia de los datos de la 0.16 y margen.
+  for imagen in "$IMAGEN_PYTHON" "$IMAGEN_1" "$IMAGEN_MIGRAR"; do
+    docker image inspect "$imagen" >/dev/null 2>&1 || docker pull -q "$imagen" >/dev/null ||
+      fallo "No se ha podido descargar la imagen $imagen."
+  done
+  ok "Imágenes descargadas: $IMAGEN_1, $IMAGEN_MIGRAR y $IMAGEN_PYTHON."
+  linea=$(docker run --rm --network none -v "$(volumen_016_datos):/v:ro" "$IMAGEN_PYTHON" \
+    sh -c 'du -sk /v | cut -f1; df -Pk /v | awk "NR == 2 {print \$4}"' 2>/dev/null | tr '\n' ' ' || true)
+  read -r datos libre <<<"$linea"
+  case "$datos$libre" in '' | *[!0-9]*) fallo "No se ha podido medir el volumen de datos de la 0.16 ($(volumen_016_datos))." ;; esac
+  necesario=$((datos * 12 / 10 + 1048576))
+  if [ "$libre" -lt "$necesario" ]; then
+    fallo "No hay espacio suficiente: los datos de la 0.16 ocupan $((datos / 1024)) MiB y la copia necesita unos $((necesario / 1024)) MiB libres; hay $((libre / 1024)) MiB."
+  fi
+  ok "Espacio: datos de $((datos / 1024)) MiB y $((libre / 1024)) MiB libres."
+
+  # Volúmenes nuevos de la 1.x y del estado de stalwart-migrate (con fecha:
+  # nunca se reutiliza uno anterior) y el compose de la 1.x con ellos.
+  MIG_ETC="mailway-stalwart1-etc-$MIG_SELLO"
+  MIG_DATOS="mailway-stalwart1-data-$MIG_SELLO"
+  MIG_ESTADO="mailway-stalwart-migrate-$MIG_SELLO"
+  for vol in "$MIG_ETC" "$MIG_DATOS" "$MIG_ESTADO"; do
+    if docker volume inspect "$vol" >/dev/null 2>&1; then
+      fallo "Ya existe el volumen $vol: espera un segundo y vuelve a intentarlo."
+    fi
+  done
+  MOTOR=$MOTOR_1 MAILWAY_STALWART1_ETC_VOLUME=$MIG_ETC MAILWAY_STALWART1_DATA_VOLUME=$MIG_DATOS compose config -q ||
+    fallo "El compose con Stalwart 1.x no es válido (arriba el motivo): no se ha cambiado nada."
+
+  # El certificado que sirve ahora la 0.16: si es válido, la 1.x tendrá que
+  # servir uno igual de válido antes de abrir los puertos.
+  if ayudante tls --host mailway-mail --nombre "$MAIL_HOSTNAME" ${CA_PRUEBAS[@]+"${CA_PRUEBAS[@]}"}; then
+    MIG_CERT_016=1
+    ok "La 0.16 sirve un certificado válido para $MAIL_HOSTNAME en 993, 465 y 587: la 1.x tendrá que servirlo igual."
+  else
+    aviso "La 0.16 no sirve ahora un certificado válido para $MAIL_HOSTNAME en 993, 465 y 587 ($(hm_campo '[.puertos // {} | to_entries[] | select(.value.ok | not) | "\(.key): \(.value.error)"] | join("; ")')): no se le exigirá a la 1.x."
+  fi
+}
+
+confirmar_migracion_1() {
+  local web="el webmail"
+  if bulwark_activo; then web="el webmail, Bulwark"; fi
+  titulo "Qué va a pasar"
+  info "1. El panel pasa a modo mantenimiento."
+  info "2. stalwart-migrate, la herramienta oficial de Stalwart, revisa los ajustes de la 0.16 con las respuestas"
+  info "   de Mailway y copia los datos a unos volúmenes nuevos de la 1.x (la 0.16 sigue en marcha)."
+  info "3. Ventana sin correo (unos minutos): se paran $web y la 0.16; stalwart-migrate copia lo que ha cambiado"
+  info "   desde la primera pasada y verifica cada cuenta. Los volúmenes de la 0.16 ($(volumen_016_etc), $(volumen_016_datos))"
+  info "   no se tocan: son la vuelta atrás. El correo que llegue mientras tanto no se pierde: los servidores remitentes lo reintentan."
+  info "4. La 1.x arranca primero sin puertos públicos; se aplican los ajustes de Mailway y el certificado y se comprueba"
+  info "   todo. Solo entonces se abren los puertos y se repite la comprobación."
+  info "5. Si algo falla antes de terminar, vuelve sola a la 0.16."
+  info "Después: las contraseñas, las contraseñas de aplicación y las claves de API siguen valiendo. Hasta que se retire"
+  info "la 0.16 (sudo mailway retirar-motor-anterior) se puede volver a ella, con lo recibido entretanto: sudo mailway revertir-motor."
+  if [ "$SIN_CONFIRMAR" = 1 ]; then return 0; fi
+  [ "$INTERACTIVO" = 1 ] || fallo "Sin terminal no se puede confirmar: añade -y (sudo mailway migrar-motor -y)."
+  confirmar "¿Migrar ahora a Stalwart 1.x?" n || fallo "Migración cancelada: no se ha cambiado nada."
+}
+
+# Lo que tiene la 0.16 (para exigirlo después en la 1.x), los volúmenes nuevos
+# con config.json y las respuestas, «prepare» y la primera pasada de la copia,
+# todo con la 0.16 en marcha.
+preparar_copia_1() {
+  local par
+  titulo "Primera copia (la 0.16 sigue en marcha)"
+  ayudante resumir --url http://mailway-mail:8080 ||
+    fallo "No se ha podido anotar lo que tiene la 0.16: $(hm_campo '.error // "sin detalle"'). No se ha cambiado nada del motor."
+  ok "En la 0.16: dominios: $(hm_campo '.dominios'); buzones: $(hm_campo '.buzones'); alias: $(hm_campo '.alias'); firmas DKIM: $(hm_campo '.dkim'). La 1.x tendrá que tenerlo todo."
+  # Los de la 1.x, con las etiquetas de Compose del proyecto y del volumen que
+  # sustituyen: así Compose los usa como suyos, sin avisar de que ya existían.
+  for par in "mailway-stalwart1-etc $MIG_ETC" "mailway-stalwart1-data $MIG_DATOS"; do
+    docker volume create --label com.docker.compose.project=mailway \
+      --label "com.docker.compose.volume=${par% *}" "${par#* }" >/dev/null ||
+      fallo "No se ha podido crear el volumen ${par#* }."
+  done
+  docker volume create --label mailway.migracion=estado "$MIG_ESTADO" >/dev/null ||
+    fallo "No se ha podido crear el volumen $MIG_ESTADO."
+  # config.json de la 1.x: RocksDB en /var/lib/stalwart, como una instalación
+  # nueva (stalwart-migrate la ve en /var/lib/stalwart-v1 con --target-path-map).
+  respuestas_migracion_1 | docker run --rm -i --network none \
+    -v "$MIG_ETC:/etc-1" -v "$MIG_DATOS:/datos-1" -v "$MIG_ESTADO:/estado" "$IMAGEN_PYTHON" sh -euc '
+      cat >/estado/answers.toml
+      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart/\"}" >/etc-1/config.json
+      chown 2000:2000 /etc-1 /etc-1/config.json /datos-1 /estado /estado/answers.toml
+      chmod 0640 /etc-1/config.json
+      chmod 0600 /estado/answers.toml' ||
+    fallo "No se han podido preparar los volúmenes nuevos de la 1.x."
+  montajes_ida_1
+  herramienta_migrar prepare prepare --non-interactive --source /etc/stalwart/config.json --state /var/lib/stalwart-migrate ||
+    fallo "stalwart-migrate no acepta las respuestas de Mailway para los ajustes de esta 0.16 (detalle arriba; su informe, prepare-report.txt, está en el volumen $MIG_ESTADO). No se ha cambiado nada del motor."
+  ok "stalwart-migrate ha revisado los ajustes de la 0.16 y tiene todas las respuestas."
+  info "Primera pasada de la copia, con la 0.16 en marcha (la más larga)…"
+  herramienta_migrar run run --source /etc/stalwart/config.json --target /etc/stalwart-v1/config.json \
+    --target-path-map /var/lib/stalwart=/var/lib/stalwart-v1 --state /var/lib/stalwart-migrate --progress-interval 0 ||
+    fallo "La primera pasada de stalwart-migrate ha fallado (detalle arriba). No se ha cambiado nada del motor."
+  ok "Primera pasada hecha: la definitiva, con la 0.16 parada, solo copia lo que cambie desde ahora."
+}
+
+parar_016() {
+  local c parados=""
+  titulo "Ventana sin correo: parada de la 0.16"
+  # Desde aquí, cualquier fallo vuelve a la 0.16 (al_salir).
+  MIG_FASE=parado
+  MIG_HORA_PARADA=$(date '+%H:%M')
+  # Bulwark habla con el motor por JMAP y la pasarela del motor lo busca por
+  # su nombre, que lleva el motor temporal: parados, ningún visitante llega a
+  # él. Los recuperan el motor definitivo o la vuelta atrás.
+  for c in mailway-webmail mailway-bulwark-gw mailway-bulwark mailway-certs-dumper mailway-mail-gw; do
+    if en_marcha "$c"; then
+      docker stop -t 30 "$c" >/dev/null
+      parados+="$c, "
+    fi
+  done
+  # Con tiempo: RocksDB debe quedar cerrada limpia antes de la copia final.
+  docker stop -t 120 mailway-mail >/dev/null
+  ok "Parados ($MIG_HORA_PARADA): ${parados}mailway-mail (la 0.16)."
+}
+
+copia_final_1() {
+  titulo "Copia definitiva para la 1.x"
+  info "stalwart-migrate vigila 30 segundos que la 0.16 no cambia, copia lo que ha cambiado desde la primera pasada y verifica cada cuenta…"
+  montajes_ida_1
+  herramienta_migrar final run --final --yes --source /etc/stalwart/config.json --target /etc/stalwart-v1/config.json \
+    --target-path-map /var/lib/stalwart=/var/lib/stalwart-v1 --state /var/lib/stalwart-migrate --progress-interval 0 ||
+    fallo "La copia definitiva de stalwart-migrate no ha terminado bien (detalle arriba)."
+  grep -Eq '^verify: .*\(ok\)$' "$MIG_DIR/stalwart-migrate-final.log" ||
+    fallo "stalwart-migrate no confirma la verificación de las cuentas (detalle en $MIG_DIR/stalwart-migrate-final.log)."
+  ok "Copia definitiva hecha y verificada por stalwart-migrate."
+}
+
+# Primer arranque de la 1.x sin puertos publicados: el panel aplica los ajustes
+# de Mailway (suspensiones incluidas), el extractor lleva el certificado y se
+# comprueba que está todo lo de la 0.16 antes de abrir.
+previo_1() {
+  titulo "Primer arranque de la 1.x, aún sin puertos públicos"
+  arrancar_motor_temporal "$CONTENEDOR_PREVIO_1" previo "$IMAGEN_1"
+  if ! esperar_motor_016 "$CONTENEDOR_PREVIO_1" 600 ready; then
+    mostrar_registro_motor "$CONTENEDOR_PREVIO_1" 30
+    fallo "La 1.x no arranca con los datos migrados (registro arriba)."
+  fi
+  ok "Stalwart 1.x en marcha con los datos migrados."
+  titulo "Ajustes de Mailway en la 1.x"
+  provisionar_motor "$PANEL_MOTOR" "$CONTENEDOR_PREVIO_1" ||
+    fallo "El panel no ha dejado la 1.x con los ajustes de Mailway (detalle arriba)."
+
+  titulo "Certificado de IMAP y SMTP en la 1.x"
+  info "Llevando a la 1.x, con el extractor, el certificado de Traefik para $MAIL_HOSTNAME…"
+  compose_q --profile tls up -d --no-deps --force-recreate certs-dumper ||
+    fallo "No se ha podido arrancar el extractor del certificado."
+  if esperar_extractor 240; then
+    ok "El extractor confirma el certificado servido por la 1.x."
+  elif [ "$MIG_CERT_016" = 1 ]; then
+    fallo "El extractor no ha conseguido que la 1.x sirva el certificado. Estado: $(docker exec mailway-certs-dumper python /app/extractor.py estado 2>&1 | head -n 3 | tr '\n' ' ')"
+  else
+    aviso "El extractor aún no confirma el certificado (la 0.16 tampoco servía uno válido)."
+  fi
+  if ayudante tls --host mailway-mail --nombre "$MAIL_HOSTNAME" ${CA_PRUEBAS[@]+"${CA_PRUEBAS[@]}"}; then
+    ok "La 1.x sirve en 993, 465 y 587 (STARTTLS) el mismo certificado válido para $MAIL_HOSTNAME."
+  elif [ "$MIG_CERT_016" = 1 ]; then
+    fallo "La 1.x no sirve un certificado válido para $MAIL_HOSTNAME en 993, 465 y 587: $(hm_campo '[.puertos // {} | to_entries[] | select(.value.ok | not) | "\(.key): \(.value.error)"] | join("; ")') $(hm_campo '.error // empty')"
+  else
+    aviso "La 1.x no sirve un certificado válido en 993, 465 y 587 (tampoco la 0.16): revísalo después con sudo mailway comprobar."
+  fi
+
+  titulo "Comprobación de los datos migrados"
+  ayudante comprobar --url http://mailway-mail:8080 --nombre "$MAIL_HOSTNAME" --resumen resumen-016.json ||
+    fallo "La 1.x no tiene todo lo de la 0.16: $(hm_campo '((.problemas // []) | join(" ")) + (.error // "")' | cut -c1-600)"
+  ok "En la 1.x está todo lo de la 0.16 (dominios: $(hm_campo '.recuento.dominios'); buzones: $(hm_campo '.recuento.buzones'); alias: $(hm_campo '.recuento.alias'); firmas DKIM: $(hm_campo '.recuento.dkim')), con sus escuchas y el nombre del servidor."
+  docker stop -t 60 "$CONTENEDOR_PREVIO_1" >/dev/null || true
+  docker rm -f "$CONTENEDOR_PREVIO_1" >/dev/null 2>&1 || true
+}
+
+definitivo_1() {
+  titulo "Stalwart 1.x con los puertos públicos"
+  MIG_ENV_ANTES="$MIG_DIR/env-antes"
+  cp -p "$ENV_FILE" "$MIG_ENV_ANTES"
+  MAILWAY_STALWART1_ETC_VOLUME=$MIG_ETC
+  MAILWAY_STALWART1_DATA_VOLUME=$MIG_DATOS
+  MAILWAY_MOTOR_MIGRADO_1=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+  MAILWAY_MIGRACION_ESTADO_VOLUME=$MIG_ESTADO
+  # Hasta que se retire la 0.16, sin los permisos nuevos de los roles: la
+  # vuelta atrás de stalwart-migrate no entiende los roles que los llevan
+  # (ver deploy/motor/stalwart-1/compose.yml).
+  MAILWAY_STALWART_PERMISOS_ROLES=false
+  fijar_en_env MAILWAY_MOTOR "$MOTOR_1" MAILWAY_STALWART1_ETC_VOLUME "$MIG_ETC" \
+    MAILWAY_STALWART1_DATA_VOLUME "$MIG_DATOS" MAILWAY_MOTOR_MIGRADO_1 "$MAILWAY_MOTOR_MIGRADO_1" \
+    MAILWAY_MIGRACION_ESTADO_VOLUME "$MIG_ESTADO" MAILWAY_STALWART_PERMISOS_ROLES false
+  MOTOR=$MOTOR_1
+  MIG_FASE=abierto
+  MIG_HORA_APERTURA=$(date '+%H:%M')
+  compose_q up -d mailway-mail || fallo "Compose no ha podido arrancar el motor 1.x."
+  if ! { esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 180; }; then
+    fallo "El motor 1.x definitivo no arranca. Revisa: docker logs mailway-mail"
+  fi
+  ok "Stalwart 1.x en marcha con los puertos de correo ($MIG_HORA_APERTURA)."
+  provisionar_motor "$PANEL_MOTOR" mailway-mail || fallo "El panel no confirma los ajustes de Mailway en el motor definitivo."
+  compose_q up -d --remove-orphans || fallo "Compose no ha podido arrancar el webmail."
+  compose_q --profile tls up -d certs-dumper || fallo "No se ha podido arrancar el extractor del certificado."
+  esperar_sano mailway-webmail 180 || fallo "El webmail no vuelve a estar sano. Revisa: docker logs mailway-webmail"
+  # Las pasarelas arrancan con el «up» de arriba: hasta que su comprobación de
+  # salud pasa, la comprobación final las daría por caídas y volvería atrás.
+  esperar_sano mailway-mail-gw 60 || fallo "La pasarela del motor no arranca. Revisa: docker logs mailway-mail-gw"
+  if bulwark_activo; then
+    { esperar_sano mailway-bulwark 180 && esperar_sano mailway-bulwark-gw 60; } ||
+      fallo "Bulwark no vuelve a estar sano. Revisa: docker logs mailway-bulwark"
+  fi
+  titulo "Comprobación final (la de sudo mailway comprobar)"
+  if [ "$MIG_CERT_016" = 0 ]; then TOLERAR_CERTIFICADO=1; fi
+  INTERNET_SOLO_AVISOS=1
+  comprobar_instalacion || fallo "La comprobación final no pasa (detalle arriba)."
+  TOLERAR_CERTIFICADO=0
+  INTERNET_SOLO_AVISOS=0
+}
+
+# Vuelta atrás automática (desde al_salir, ante cualquier fallo con la 0.16
+# parada): fuera el motor temporal y la 1.x, deploy/.env como estaba, la 0.16
+# sobre sus volúmenes (stalwart-migrate solo los ha leído), lo demás como
+# estaba y el panel con sus ajustes y fuera de mantenimiento. No se
+# interrumpe con Ctrl+C. Devuelve 1 si no lo consigue todo (lo explica).
+volver_a_016() {
+  local fallos=0 abierto=0
+  trap '' INT TERM
+  set +e
+  if [ "$MIG_FASE" = abierto ]; then abierto=1; fi
+  MIG_FASE=""
+  printf '\n'
+  titulo "Vuelta atrás: Stalwart 0.16"
+  docker rm -f "$CONTENEDOR_PREVIO_1" >/dev/null 2>&1
+  if [ -n "$MIG_ENV_ANTES" ] && [ -f "$MIG_ENV_ANTES" ]; then
+    if cp -p "$MIG_ENV_ANTES" "$ENV_FILE.vuelta" && mv "$ENV_FILE.vuelta" "$ENV_FILE"; then
+      ok "deploy/.env como estaba antes de migrar."
+    else
+      aviso "No se ha podido devolver deploy/.env a como estaba: su copia está en $MIG_ENV_ANTES (cópiala a $ENV_FILE)."
+      MIG_ENV_CONSERVAR=1
+      fallos=$((fallos + 1))
+    fi
+  fi
+  MOTOR=$MOTOR_016
+  leer_env_motor
+  if [ "$abierto" = 1 ]; then docker stop -t 60 mailway-mail >/dev/null 2>&1; fi
+  if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
+    [ "$(estado_contenedor mailway-mail)" = healthy ]; then
+    ok "Stalwart 0.16 en marcha sobre sus volúmenes de siempre ($(volumen_016_etc), $(volumen_016_datos))."
+  else
+    aviso "La 0.16 no vuelve a estar sana. Revisa: docker logs mailway-mail"
+    fallos=$((fallos + 1))
+  fi
+  compose_q up -d --remove-orphans || fallos=$((fallos + 1))
+  if [ "$MIG_EXTRACTOR" = 1 ]; then
+    compose_q --profile tls up -d --force-recreate certs-dumper || fallos=$((fallos + 1))
+  else
+    # Antes de migrar no estaba en marcha: como estaba.
+    docker rm -f mailway-certs-dumper >/dev/null 2>&1
+  fi
+  if esperar_sano mailway-webmail 180; then ok "Webmail en marcha."; else aviso "El webmail aún no está sano. Revisa: docker logs mailway-webmail"; fi
+  esperar_sano mailway-mail-gw 60 || aviso "La pasarela del motor aún no está sana. Revisa: docker logs mailway-mail-gw"
+  if bulwark_activo; then
+    esperar_sano mailway-bulwark-gw 120 || aviso "Bulwark aún no está sano. Revisa: docker logs mailway-bulwark"
+  fi
+  # El panel ha visto la 1.x (el motor temporal): que vuelva a ver la 0.16 y
+  # confirme sus ajustes en ella. Es idempotente; si no puede, lo dice.
+  if [ "$(estado_contenedor mailway-mail)" = healthy ] && en_marcha "$PANEL_MOTOR"; then
+    provisionar_motor "$PANEL_MOTOR" mailway-mail ||
+      aviso "Repite los ajustes de Mailway en la 0.16 cuando puedas: sudo mailway update -y --reaplicar"
+  fi
+  desactivar_mantenimiento || fallos=$((fallos + 1))
+  limpiar_trabajo_migracion
+  printf '\n'
+  if [ "$abierto" = 1 ]; then
+    aviso "La 1.x ha llegado a abrir los puertos a las $MIG_HORA_APERTURA: el correo que haya llegado desde entonces está en su volumen ($MIG_DATOS), no en la 0.16."
+  fi
+  info "Lo creado por este intento se conserva para revisarlo (volúmenes $MIG_ETC, $MIG_DATOS y $MIG_ESTADO) y nunca se reutiliza."
+  info "Para borrarlo cuando ya no haga falta: docker volume rm $MIG_ETC $MIG_DATOS $MIG_ESTADO"
+  info "Registro completo: $MIG_REGISTRO"
+  if [ "$fallos" = 0 ]; then
+    aviso "La migración no se ha completado y el servidor ha vuelto a Stalwart 0.16, con sus datos de siempre (motivo arriba)."
+    return 0
+  fi
+  aviso "La migración no se ha completado y la vuelta a la 0.16 tampoco del todo ($fallos incidencias arriba)."
+  aviso "Los volúmenes de la 0.16 están intactos. Completa la vuelta atrás manualmente: sudo bash deploy/instalar.sh --actualizar (con MAILWAY_MOTOR=$MOTOR_016 en deploy/.env) y sudo mailway comprobar."
+  return 1
+}
+
+migrar_motor_1() {
+  MIG_ORIGEN=$MOTOR_016
+  tomar_cerrojo_motor
+  preparar_registro_motor migracion-motor
+  titulo "Cambio de motor: Stalwart 0.16 → 1.x"
+  comprobaciones_migracion_1
+  confirmar_migracion_1
+  # Confirmada, una sesión SSH que se corta ya no la interrumpe: sigue (o
+  # vuelve atrás) sola, con todo en el registro.
+  trap '' HUP
+  MIG_FASE=preparada
+  titulo "Panel"
+  activar_mantenimiento
+  preparar_copia_1
+  renovar_mantenimiento
+  parar_016
+  copia_final_1
+  renovar_mantenimiento
+  previo_1
+  renovar_mantenimiento
+  definitivo_1
+  MIG_FASE=""
+  # Con la misma API, el panel no tiene nada que renovar: solo se confirma
+  # que ve la 1.x.
+  if herramienta_motor "$PANEL_MOTOR" 600 tras-migrar && [ "$(hm_campo '.ok')" = true ] && [ "$(hm_campo '.serie // empty')" = 1 ]; then
+    ok "El panel trabaja ya con Stalwart 1.x."
+  else
+    aviso "El panel no confirma que vea la 1.x: el motor ya está migrado y funciona. Repite (es idempotente): docker exec -u node $PANEL_MOTOR node server/dist/tools/motor.js tras-migrar"
+  fi
+  desactivar_mantenimiento || true
+  limpiar_trabajo_migracion
+  titulo "Migración terminada"
+  ok "Stalwart 1.x en marcha desde las $MIG_HORA_APERTURA (sin correo desde las $MIG_HORA_PARADA)."
+  info "Las contraseñas, las contraseñas de aplicación y las claves de API siguen valiendo."
+  info "Los volúmenes de la 0.16 ($(volumen_016_etc), $(volumen_016_datos)) siguen intactos y el estado de stalwart-migrate ($MIG_ESTADO)"
+  info "permite volver a ella con lo recibido desde ahora: sudo mailway revertir-motor"
+  info "Mientras tanto, la 1.x no añade a sus roles los permisos de sus últimas versiones (la vuelta atrás no los entiende)."
+  info "Cuando lleves unos días sin problemas, retira la 0.16 para liberar espacio (también añade esos permisos): sudo mailway retirar-motor-anterior"
+  info "Registro: $MIG_REGISTRO"
+}
+
+# --revertir-motor con la 1.x: stalwart-migrate rollback copia lo que tiene la
+# 1.x (también lo recibido desde la migración) a unos volúmenes nuevos de la
+# 0.16, con los ajustes de la 0.16 que guarda el estado de la migración. Los
+# volúmenes de la 1.x y los de la 0.16 de antes de migrar no se tocan. No
+# vuelven la cola de salida de la 1.x (se comprueba que esté vacía) ni lo que
+# solo existe en la 1.x.
+revertir_motor_1() {
+  local panel_listo=0 cola datos libre necesario linea imagen v c error estado_ida etc_antes datos_antes etc_1 datos_1
+  local maximo=${MAILWAY_MIGRACION_COLA_MAX:-0}
+  [ -n "$MAILWAY_MOTOR_MIGRADO_1" ] && [ -n "$MAILWAY_MIGRACION_ESTADO_VOLUME" ] ||
+    fallo "Esta instalación no viene de una migración desde la 0.16 (empezó con Stalwart 1.x), o ya se retiró la 0.16: no hay una 0.16 a la que volver."
+  estado_ida=$MAILWAY_MIGRACION_ESTADO_VOLUME
+  docker volume inspect "$estado_ida" >/dev/null 2>&1 ||
+    fallo "Ya no existe el estado de la migración a la 1.x ($estado_ida): sin él no se puede volver a la 0.16."
+  case "$maximo" in '' | *[!0-9]*) fallo "MAILWAY_MIGRACION_COLA_MAX debe ser un número de mensajes." ;; esac
+  etc_antes=$(volumen_016_etc)
+  datos_antes=$(volumen_016_datos)
+  etc_1=$(volumen_1_etc)
+  datos_1=$(volumen_1_datos)
+  MIG_ORIGEN=$MOTOR_1
+  tomar_cerrojo_motor
+  preparar_registro_motor revertir-motor
+  titulo "Vuelta a Stalwart 0.16"
+
+  # La cola de salida se queda en la 1.x: con mensajes, se perderían.
+  if [ "$(estado_contenedor mailway-mail)" = healthy ]; then
+    docker image inspect "$IMAGEN_CURL" >/dev/null 2>&1 || docker pull -q "$IMAGEN_CURL" >/dev/null ||
+      fallo "No se ha podido descargar la imagen $IMAGEN_CURL."
+    jmap_motor "$(jmap_cuerpo '[["x:QueuedMessage/query",{"calculateTotal":true,"limit":1},"q"]]')"
+    case "$RESP_CODE" in
+      401 | 403) fallo "La 1.x rechaza la contraseña de $ENV_FILE (STALWART_ADMIN_PASSWORD). No se reintenta: cada intento cuenta para su bloqueo automático." ;;
+    esac
+    error=$(jmap_error)
+    cola=$(campo_json '.methodResponses[0][1].total // empty')
+    RESP_BODY=""
+    case "$error$cola" in
+      '' | *[!0-9]*) fallo "La gestión de la 1.x no responde como se esperaba (${error:-sin el total de la cola}): no se puede saber si su cola de salida está vacía. Revisa: docker logs mailway-mail" ;;
+    esac
+    if [ "$cola" -gt "$maximo" ]; then
+      fallo "Hay $cola mensajes en la cola de salida de la 1.x y la vuelta a la 0.16 no se los lleva. Espera a que salgan (Resumen → Tu servicio en el panel) o, para volver igualmente sin ellos: MAILWAY_MIGRACION_COLA_MAX=$cola."
+    fi
+    ok "Cola de salida de la 1.x: $cola mensajes."
+  else
+    aviso "La 1.x no está en marcha y sana: no se puede mirar su cola de salida, que no vuelve a la 0.16."
+  fi
+  for imagen in "$IMAGEN_PYTHON" "$IMAGEN_016" "$IMAGEN_MIGRAR"; do
+    docker image inspect "$imagen" >/dev/null 2>&1 || docker pull -q "$imagen" >/dev/null ||
+      fallo "No se ha podido descargar la imagen $imagen."
+  done
+  linea=$(docker run --rm --network none -v "$datos_1:/v:ro" "$IMAGEN_PYTHON" \
+    sh -c 'du -sk /v | cut -f1; df -Pk /v | awk "NR == 2 {print \$4}"' 2>/dev/null | tr '\n' ' ' || true)
+  read -r datos libre <<<"$linea"
+  case "$datos$libre" in '' | *[!0-9]*) fallo "No se ha podido medir el volumen de datos de la 1.x ($datos_1)." ;; esac
+  necesario=$((datos * 12 / 10 + 1048576))
+  if [ "$libre" -lt "$necesario" ]; then
+    fallo "No hay espacio suficiente: los datos de la 1.x ocupan $((datos / 1024)) MiB y la copia necesita unos $((necesario / 1024)) MiB libres; hay $((libre / 1024)) MiB."
+  fi
+  MIG_ETC="mailway-stalwart-etc-$MIG_SELLO"
+  MIG_DATOS="mailway-stalwart-data-$MIG_SELLO"
+  MIG_ESTADO="mailway-stalwart-rollback-$MIG_SELLO"
+  for v in "$MIG_ETC" "$MIG_DATOS" "$MIG_ESTADO"; do
+    if docker volume inspect "$v" >/dev/null 2>&1; then
+      fallo "Ya existe el volumen $v: espera un segundo y vuelve a intentarlo."
+    fi
+  done
+  MOTOR=$MOTOR_016 MAILWAY_STALWART_ETC_VOLUME=$MIG_ETC MAILWAY_STALWART_DATA_VOLUME=$MIG_DATOS compose config -q ||
+    fallo "El compose con Stalwart 0.16 no es válido (arriba el motivo): no se ha cambiado nada."
+
+  info "stalwart-migrate copia a unos volúmenes nuevos de la 0.16 lo que tiene ahora la 1.x, también el correo recibido desde la migración ($MAILWAY_MOTOR_MIGRADO_1), con los ajustes que tenía la 0.16."
+  aviso "No vuelven: la cola de salida de la 1.x ni lo que solo existe en ella (ajustes nuevos de la 1.x). Los clientes de calendario y contactos vuelven a descargar sus datos."
+  info "Ventana sin correo mientras dura la copia. Los volúmenes de la 1.x ($etc_1, $datos_1) solo se leen."
+  if [ "$SIN_CONFIRMAR" = 0 ]; then
+    [ "$INTERACTIVO" = 1 ] || fallo "Sin terminal no se puede confirmar: añade -y (sudo mailway revertir-motor -y)."
+    confirmar "¿Volver a Stalwart 0.16?" n || fallo "Cancelado: no se ha cambiado nada."
+  fi
+  trap '' HUP
+  if en_marcha "$PANEL_MOTOR" && panel_tiene_herramienta_motor "$PANEL_MOTOR"; then
+    panel_listo=1
+    if herramienta_motor "$PANEL_MOTOR" 120 mantenimiento on --minutos "${MAILWAY_MIGRACION_MINUTOS:-120}" && [ "$(hm_campo '.activo')" = true ]; then
+      MIG_MANTENIMIENTO=1
+    else
+      aviso "El panel no ha pasado a modo mantenimiento: se sigue igualmente."
+    fi
+  else
+    aviso "El panel ($PANEL_MOTOR) no está en marcha o no tiene la herramienta del motor: al terminar, repite con él en marcha sudo mailway update -y --reaplicar."
+  fi
+
+  titulo "Ventana sin correo: copia de la 1.x a la 0.16"
+  # Desde aquí, cualquier fallo vuelve a la 1.x (al_salir).
+  MIG_ENV_ANTES="$MIG_DIR/env-antes"
+  cp -p "$ENV_FILE" "$MIG_ENV_ANTES"
+  MIG_FASE=revirtiendo
+  if en_marcha mailway-certs-dumper; then MIG_EXTRACTOR=1; fi
+  for c in mailway-webmail mailway-bulwark-gw mailway-bulwark mailway-certs-dumper mailway-mail-gw; do
+    if en_marcha "$c"; then docker stop -t 30 "$c" >/dev/null; fi
+  done
+  docker stop -t 120 mailway-mail >/dev/null 2>&1 || true
+  ok "Webmail, pasarelas y motor 1.x parados ($(date '+%H:%M'))."
+  for v in "mailway-stalwart-etc $MIG_ETC" "mailway-stalwart-data $MIG_DATOS"; do
+    docker volume create --label com.docker.compose.project=mailway \
+      --label "com.docker.compose.volume=${v% *}" "${v#* }" >/dev/null ||
+      fallo "No se ha podido crear el volumen ${v#* }."
+  done
+  docker volume create --label mailway.migracion=estado "$MIG_ESTADO" >/dev/null ||
+    fallo "No se ha podido crear el volumen $MIG_ESTADO."
+  # Destino nuevo y vacío, fuera de /var/lib/stalwart (donde la ida dejó la
+  # 0.16, que el estado recuerda); config.json, después, con la ruta de siempre.
+  docker run --rm --network none -v "$MIG_ETC:/etc-016" -v "$MIG_DATOS:/datos-016" -v "$MIG_ESTADO:/estado" \
+    "$IMAGEN_PYTHON" sh -euc '
+      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart-rollback/\"}" >/etc-016/config-rollback.json
+      chown 2000:2000 /etc-016 /etc-016/config-rollback.json /datos-016 /estado' ||
+    fallo "No se han podido preparar los volúmenes nuevos de la 0.16."
+  MONTAJES_MIGRAR=(
+    -v "$etc_1:/etc/stalwart-v1:ro" -v "$datos_1:/var/lib/stalwart-v1:ro"
+    -v "$MIG_ETC:/etc/stalwart-rollback:ro" -v "$MIG_DATOS:/var/lib/stalwart-rollback"
+    -v "$MIG_ESTADO:/var/lib/stalwart-migrate" -v "$estado_ida:/var/lib/stalwart-migrate-ida:ro"
+  )
+  info "stalwart-migrate vigila 30 segundos que la 1.x no cambia, copia sus datos y verifica una muestra de cuentas…"
+  herramienta_migrar rollback rollback --yes --source /etc/stalwart-v1/config.json --path-map /var/lib/stalwart=/var/lib/stalwart-v1 \
+    --target /etc/stalwart-rollback/config-rollback.json --state /var/lib/stalwart-migrate \
+    --forward-state /var/lib/stalwart-migrate-ida --progress-interval 0 ||
+    fallo "stalwart-migrate no ha podido devolver los datos a la 0.16 (detalle arriba)."
+  docker run --rm --network none -v "$MIG_ETC:/etc-016" "$IMAGEN_PYTHON" sh -euc '
+      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart/\"}" >/etc-016/config.json
+      chown 2000:2000 /etc-016/config.json
+      chmod 0640 /etc-016/config.json' ||
+    fallo "No se ha podido escribir la configuración de la 0.16."
+  ok "Datos de la 1.x copiados a la 0.16 ($MIG_DATOS)."
+
+  fijar_en_env MAILWAY_MOTOR "$MOTOR_016" MAILWAY_STALWART_ETC_VOLUME "$MIG_ETC" MAILWAY_STALWART_DATA_VOLUME "$MIG_DATOS" \
+    MAILWAY_STALWART1_ETC_VOLUME "" MAILWAY_STALWART1_DATA_VOLUME "" MAILWAY_MOTOR_MIGRADO_1 "" \
+    MAILWAY_MIGRACION_ESTADO_VOLUME "" MAILWAY_STALWART_PERMISOS_ROLES ""
+  MOTOR=$MOTOR_016
+  leer_env_motor
+  if ! { compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
+    [ "$(estado_contenedor mailway-mail)" = healthy ]; }; then
+    mostrar_registro_motor mailway-mail 30
+    fallo "La 0.16 no arranca con los datos devueltos (registro arriba)."
+  fi
+  MIG_FASE=""
+  ok "Stalwart 0.16 en marcha sobre los volúmenes nuevos ($MIG_ETC, $MIG_DATOS)."
+  compose_q up -d --remove-orphans || aviso "Compose no ha podido arrancar el webmail."
+  if [ "$MIG_EXTRACTOR" = 1 ]; then arrancar_extractor || aviso "No se ha podido arrancar el extractor del certificado."; fi
+  esperar_sano mailway-webmail 180 || aviso "El webmail aún no está sano. Revisa: docker logs mailway-webmail"
+  esperar_sano mailway-mail-gw 60 || aviso "La pasarela del motor aún no está sana. Revisa: docker logs mailway-mail-gw"
+  if bulwark_activo; then
+    esperar_sano mailway-bulwark-gw 120 || aviso "Bulwark aún no está sano. Revisa: docker logs mailway-bulwark"
+  fi
+  if [ "$panel_listo" = 1 ]; then
+    titulo "Panel"
+    provisionar_motor "$PANEL_MOTOR" mailway-mail ||
+      aviso "Repite los ajustes de Mailway en la 0.16 cuando puedas: sudo mailway update -y --reaplicar"
+  fi
+  desactivar_mantenimiento || true
+  limpiar_trabajo_migracion
+  titulo "Comprobación"
+  comprobar_instalacion || aviso "La comprobación tiene incidencias (arriba)."
+  info "Se conservan, sin tocarlos: los volúmenes de la 1.x ($etc_1, $datos_1) y el estado de su migración ($estado_ida),"
+  info "los de la 0.16 de antes de migrar ($etc_antes, $datos_antes) y el estado de esta vuelta ($MIG_ESTADO)."
+  info "Para pasar otra vez a la 1.x, migra de nuevo (a unos volúmenes nuevos): sudo mailway migrar-motor"
+  info "Cuando ya no hagan falta: docker volume rm $etc_1 $datos_1 $estado_ida $etc_antes $datos_antes $MIG_ESTADO"
+  info "Registro: $MIG_REGISTRO"
+}
+
+# Vuelta atrás de --revertir-motor (desde al_salir, ante cualquier fallo con
+# la 1.x parada y la 0.16 aún sin confirmar): deploy/.env como estaba y la 1.x
+# sobre sus volúmenes, que solo se han leído. No se interrumpe con Ctrl+C.
+# Devuelve 1 si no lo consigue todo (lo explica).
+volver_a_1() {
+  local fallos=0
+  trap '' INT TERM
+  set +e
+  MIG_FASE=""
+  printf '\n'
+  titulo "Vuelta atrás: Stalwart 1.x"
+  if [ -n "$MIG_ENV_ANTES" ] && [ -f "$MIG_ENV_ANTES" ]; then
+    if cp -p "$MIG_ENV_ANTES" "$ENV_FILE.vuelta" && mv "$ENV_FILE.vuelta" "$ENV_FILE"; then
+      ok "deploy/.env como estaba antes de revertir."
+    else
+      aviso "No se ha podido devolver deploy/.env a como estaba: su copia está en $MIG_ENV_ANTES (cópiala a $ENV_FILE)."
+      MIG_ENV_CONSERVAR=1
+      fallos=$((fallos + 1))
+    fi
+  fi
+  MOTOR=$MOTOR_1
+  leer_env_motor
+  if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
+    [ "$(estado_contenedor mailway-mail)" = healthy ]; then
+    ok "Stalwart 1.x en marcha sobre sus volúmenes ($(volumen_1_etc), $(volumen_1_datos))."
+  else
+    aviso "La 1.x no vuelve a estar sana. Revisa: docker logs mailway-mail"
+    fallos=$((fallos + 1))
+  fi
+  compose_q up -d --remove-orphans || fallos=$((fallos + 1))
+  if [ "$MIG_EXTRACTOR" = 1 ]; then
+    compose_q --profile tls up -d --force-recreate certs-dumper || fallos=$((fallos + 1))
+  fi
+  if esperar_sano mailway-webmail 180; then ok "Webmail en marcha."; else aviso "El webmail aún no está sano. Revisa: docker logs mailway-webmail"; fi
+  esperar_sano mailway-mail-gw 60 || aviso "La pasarela del motor aún no está sana. Revisa: docker logs mailway-mail-gw"
+  if bulwark_activo; then
+    esperar_sano mailway-bulwark-gw 120 || aviso "Bulwark aún no está sano. Revisa: docker logs mailway-bulwark"
+  fi
+  desactivar_mantenimiento || fallos=$((fallos + 1))
+  limpiar_trabajo_migracion
+  printf '\n'
+  info "Lo creado por este intento se conserva para revisarlo (volúmenes $MIG_ETC, $MIG_DATOS y $MIG_ESTADO) y nunca se reutiliza."
+  info "Para borrarlo cuando ya no haga falta: docker volume rm $MIG_ETC $MIG_DATOS $MIG_ESTADO"
+  info "Registro completo: $MIG_REGISTRO"
+  if [ "$fallos" = 0 ]; then
+    aviso "La vuelta a la 0.16 no se ha completado y el servidor sigue con Stalwart 1.x, con sus datos (motivo arriba)."
+    return 0
+  fi
+  aviso "La vuelta a la 0.16 no se ha completado y la 1.x tampoco ha vuelto del todo ($fallos incidencias arriba)."
+  aviso "Los volúmenes de la 1.x están intactos. Complétalo manualmente: sudo bash deploy/instalar.sh --actualizar (con MAILWAY_MOTOR=$MOTOR_1 en deploy/.env) y sudo mailway comprobar."
+  return 1
+}
+
+# ¿Quedan, con la 1.x, los volúmenes de la 0.16 o el estado de la migración?
+quedan_volumenes_016() {
+  local v
+  for v in "$(volumen_016_etc)" "$(volumen_016_datos)" ${MAILWAY_MIGRACION_ESTADO_VOLUME:+"$MAILWAY_MIGRACION_ESTADO_VOLUME"}; do
+    if docker volume inspect "$v" >/dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+
+# --retirar-motor-anterior con la 1.x: borra los volúmenes de la 0.16 y el
+# estado de stalwart-migrate (sin ellos ya no se puede volver a la 0.16) y
+# reinicia la 1.x para que sus roles reciban los permisos nuevos, que no
+# llevaban mientras se podía volver atrás.
+retirar_016_anterior() {
+  local v usado tamano respuesta="" datos
+  local -a lista=()
+  datos=$(volumen_016_datos)
+  for v in "$(volumen_016_etc)" "$datos" ${MAILWAY_MIGRACION_ESTADO_VOLUME:+"$MAILWAY_MIGRACION_ESTADO_VOLUME"}; do
+    if docker volume inspect "$v" >/dev/null 2>&1; then lista+=("$v"); fi
+  done
+  if [ "${#lista[@]}" = 0 ]; then
+    info "No queda ningún volumen de la 0.16."
+    return 0
+  fi
+  for v in "${lista[@]}"; do
+    usado=$(docker ps -a --filter "volume=$v" --format '{{.Names}}') ||
+      fallo "No se puede preguntar a Docker qué contenedores usan $v: no se borra nada."
+    [ -z "$usado" ] || fallo "El volumen $v lo usa el contenedor $(printf '%s' "$usado" | tr '\n' ' '): no se borra nada."
+  done
+  tomar_cerrojo_motor
+  tamano=$(docker run --rm --network none -v "$datos:/v:ro" "$IMAGEN_PYTHON" du -sh /v 2>/dev/null | cut -f1 || true)
+  titulo "Retirar Stalwart 0.16"
+  info "Volúmenes: ${lista[*]} (datos: ${tamano:-tamaño desconocido}). Migración a la 1.x: ${MAILWAY_MOTOR_MIGRADO_1:-sin fecha registrada}."
+  info "Sin ellos ya no se puede volver a la 0.16. Si quieres guardar antes una copia de los datos:"
+  info "  docker run --rm -v $datos:/origen:ro -v /root/copias:/destino alpine tar czf /destino/mailway-0.16-\$(date +%F).tar.gz -C /origen ."
+  if [ "$SIN_CONFIRMAR" = 1 ]; then
+    [ "${MAILWAY_RETIRAR_VOLUMEN:-}" = "$datos" ] ||
+      fallo "Con -y hay que indicar también el volumen de datos: MAILWAY_RETIRAR_VOLUMEN=$datos"
+  else
+    [ "$INTERACTIVO" = 1 ] || fallo "Sin terminal no se puede confirmar: añade -y y MAILWAY_RETIRAR_VOLUMEN=$datos."
+    read -r -p "   Escribe el nombre del volumen de datos para borrarlos ($datos): " respuesta || true
+    [ "$respuesta" = "$datos" ] || fallo "No coincide: no se ha borrado nada."
+  fi
+  docker volume rm "${lista[@]}" >/dev/null || fallo "Docker no ha podido borrar todos los volúmenes (${lista[*]})."
+  fijar_en_env MAILWAY_STALWART_ETC_VOLUME "" MAILWAY_STALWART_DATA_VOLUME "" MAILWAY_MIGRACION_ESTADO_VOLUME "" \
+    MAILWAY_STALWART_PERMISOS_ROLES ""
+  leer_env_motor
+  ok "Stalwart 0.16 retirado (${lista[*]})."
+  info "Se reinicia la 1.x para que sus roles reciban los permisos nuevos…"
+  if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 180; then
+    ok "Stalwart 1.x en marcha, con los permisos nuevos en sus roles."
+  else
+    aviso "La 1.x no vuelve a estar sana tras reiniciarla. Revisa: docker logs mailway-mail y sudo mailway comprobar"
+  fi
+  if docker volume inspect "$(volumen_015)" >/dev/null 2>&1; then
+    info "Queda también el volumen de la 0.15 ($(volumen_015)): la misma orden lo retira."
   fi
 }
 
@@ -5470,14 +6395,17 @@ ejecutar_comprobacion() {
   return "$codigo"
 }
 
-# Ajustes del motor 0.16 que necesita Mailway, con UNA sola petición JMAP
+# Ajustes del motor 0.16 o 1.x que necesita Mailway, con UNA sola petición JMAP
 # autenticada (cada contraseña incorrecta cuenta para el bloqueo automático):
 # nombre del servidor, X-Forwarded-For, exención de la red interna, la escucha
 # del 587 con STARTTLS y el certificado; con Bulwark, además, el HTTPS
 # interno (443) y la caducidad del bloqueo. Devuelve el número de incidencias.
+# Lo que cambia de nombre en la 1.x se pide con los dos nombres (una
+# propiedad que no conoce, el motor la omite sin error): useXForwarded es
+# clientIpSource (xForwardedFor) con forwardedHops, y tlsImplicit, implicitTls.
 comprobar_motor_016() {
   local incidencias=0 nombre certificado
-  jmap_motor "$(jmap_cuerpo '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultCertificateId"]},"s"],["x:Http/get",{"ids":["singleton"],"properties":["useXForwarded"]},"h"],["x:AllowedIp/query",{},"aq"],["x:AllowedIp/get",{"#ids":{"resultOf":"aq","name":"x:AllowedIp/query","path":"/ids"},"properties":["address"]},"a"],["x:NetworkListener/query",{},"lq"],["x:NetworkListener/get",{"#ids":{"resultOf":"lq","name":"x:NetworkListener/query","path":"/ids"},"properties":["protocol","bind","tlsImplicit"]},"l"],["x:Certificate/query",{},"cq"],["x:Certificate/get",{"#ids":{"resultOf":"cq","name":"x:Certificate/query","path":"/ids"},"properties":["subjectAlternativeNames","notValidAfter"]},"c"],["x:Security/get",{"ids":["singleton"],"properties":["authBanPeriod"]},"g"]]')"
+  jmap_motor "$(jmap_cuerpo '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultCertificateId"]},"s"],["x:Http/get",{"ids":["singleton"],"properties":["useXForwarded","clientIpSource","forwardedHops"]},"h"],["x:AllowedIp/query",{},"aq"],["x:AllowedIp/get",{"#ids":{"resultOf":"aq","name":"x:AllowedIp/query","path":"/ids"},"properties":["address"]},"a"],["x:NetworkListener/query",{},"lq"],["x:NetworkListener/get",{"#ids":{"resultOf":"lq","name":"x:NetworkListener/query","path":"/ids"},"properties":["protocol","bind","tlsImplicit","implicitTls"]},"l"],["x:Certificate/query",{},"cq"],["x:Certificate/get",{"#ids":{"resultOf":"cq","name":"x:Certificate/query","path":"/ids"},"properties":["subjectAlternativeNames","notValidAfter"]},"c"],["x:Security/get",{"ids":["singleton"],"properties":["authBanPeriod"]},"g"]]')"
   case "$RESP_CODE" in
     200) ;;
     401 | 403)
@@ -5506,13 +6434,13 @@ comprobar_motor_016() {
     aviso "Falta la exención de $INTERNAL_SUBNET: los fallos de contraseña del webmail acabarían bloqueándolo. Aplica los ajustes de Mailway (sudo mailway update -y --reaplicar)."
     incidencias=$((incidencias + 1))
   fi
-  if [ "$(campo_json '.methodResponses[1][1].list[0].useXForwarded // false')" = true ]; then
+  if [ "$(campo_json '.methodResponses[1][1].list[0] | .useXForwarded == true or (.clientIpSource == "xForwardedFor" and ((.forwardedHops // 1) == 1))')" = true ]; then
     ok "El motor toma la IP real de X-Forwarded-For (detrás de Traefik)."
   else
     aviso "El motor no usa X-Forwarded-For: un escáner que pase por Traefik bloquearía la IP de Traefik. Aplica los ajustes de Mailway (sudo mailway update -y --reaplicar)."
     incidencias=$((incidencias + 1))
   fi
-  if [ -n "$(campo_json '(.methodResponses[5][1].list // [])[] | select(.protocol == "smtp" and (.tlsImplicit | not) and ((.bind // {}) | keys | any(endswith(":587")))) | .protocol')" ]; then
+  if [ -n "$(campo_json '(.methodResponses[5][1].list // [])[] | select(.protocol == "smtp" and ((.implicitTls // .tlsImplicit) | not) and ((.bind // {}) | keys | any(endswith(":587")))) | .protocol')" ]; then
     if puerto_abierto_motor mailway-mail 587; then
       ok "Envío por 587 con STARTTLS disponible."
     else
@@ -5530,7 +6458,7 @@ comprobar_motor_016() {
   else
     aviso "El motor no tiene certificado por defecto y sirve uno autofirmado: lo pone el extractor del certificado (perfil tls; sección 5.2 de docs/DESPLIEGUE-SKYWAY.md)."
     if [ "$TOLERAR_CERTIFICADO" = 1 ]; then
-      info "No impide la migración: la 0.15 tampoco servía un certificado válido."
+      info "No impide la migración: el motor anterior tampoco servía un certificado válido."
     else
       incidencias=$((incidencias + 1))
     fi
@@ -5538,7 +6466,7 @@ comprobar_motor_016() {
   if bulwark_activo; then
     # Bulwark comprueba las contraseñas en https://MAIL_HOSTNAME por la red
     # interna: el 443 del motor (con su certificado; lo mira comprobar_instalacion).
-    if [ -n "$(campo_json '(.methodResponses[5][1].list // [])[] | select(.protocol == "http" and .tlsImplicit == true and ((.bind // {}) | keys | any(endswith(":443")))) | .protocol')" ]; then
+    if [ -n "$(campo_json '(.methodResponses[5][1].list // [])[] | select(.protocol == "http" and (.implicitTls // .tlsImplicit) == true and ((.bind // {}) | keys | any(endswith(":443")))) | .protocol')" ]; then
       ok "El motor sirve HTTPS en su 443 interno, el que usa Bulwark para comprobar contraseñas."
     else
       aviso "El motor no escucha HTTPS en su 443 interno: Bulwark no puede comprobar las contraseñas por la red exenta (sus comprobaciones dan «inconclusive»)."
@@ -5560,7 +6488,7 @@ comprobar_motor_016() {
 # autenticada a la API del motor: cada contraseña incorrecta cuenta para su
 # bloqueo automático.
 comprobar_instalacion() {
-  local fallos=0 c extractor respuesta nombre contenedores=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail) panel="" solo_motor=0 avisos
+  local fallos=0 c extractor respuesta nombre serie contenedores=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail) panel="" solo_motor=0 avisos
   if [ "${MAILWAY_COMPROBAR_SOLO_MOTOR:-0}" = 1 ]; then solo_motor=1; fi
   if [ "$solo_motor" = 0 ]; then
     panel=$(panel_de_la_comprobacion)
@@ -5582,14 +6510,13 @@ comprobar_instalacion() {
   fi
 
   titulo "Motor de correo ($(nombre_motor "$MOTOR"))"
-  case "$MOTOR:$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)" in
-    "$MOTOR_016":*stalwart:v0.15* | "$MOTOR_015":*stalwart:v0.16*)
-      aviso "deploy/.env dice $(nombre_motor "$MOTOR"), pero el contenedor mailway-mail ejecuta otra versión: repite sudo mailway update -y --reaplicar."
-      fallos=$((fallos + 1))
-      ;;
-  esac
+  serie=$(serie_de_imagen "$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)")
+  if [ -n "$serie" ] && [ "$serie" != "$MOTOR" ]; then
+    aviso "deploy/.env dice $(nombre_motor "$MOTOR"), pero el contenedor mailway-mail ejecuta $(nombre_motor "$serie"): repite sudo mailway update -y --reaplicar."
+    fallos=$((fallos + 1))
+  fi
   if [ "$MOTOR" = "$MOTOR_015" ]; then aviso_fin_soporte_015; fi
-  if [ "$MOTOR" = "$MOTOR_016" ]; then
+  if motor_jmap; then
     if [ "$(estado_contenedor mailway-mail)" = healthy ]; then
       comprobar_motor_016 || fallos=$((fallos + $?))
     else
@@ -5642,7 +6569,7 @@ comprobar_instalacion() {
     # (SNI): es el mismo certificado que ven los programas de correo.
     if ! ejecutar_comprobacion docker exec -u www-data mailway-webmail php "$COMPROBAR_PHP" certificado "$MAIL_HOSTNAME"; then
       if [ "$TOLERAR_CERTIFICADO" = 1 ]; then
-        info "No impide la migración: la 0.15 tampoco servía un certificado válido."
+        info "No impide la migración: el motor anterior tampoco servía un certificado válido."
       else
         fallos=$((fallos + 1))
       fi
@@ -5663,7 +6590,7 @@ comprobar_instalacion() {
     titulo "Extractor del certificado (perfil tls)"
     if ! ejecutar_comprobacion docker exec mailway-certs-dumper python /app/extractor.py estado; then
       if [ "$TOLERAR_CERTIFICADO" = 1 ]; then
-        info "No impide la migración: la 0.15 tampoco servía un certificado válido."
+        info "No impide la migración: el motor anterior tampoco servía un certificado válido."
       else
         fallos=$((fallos + 1))
       fi
@@ -5880,7 +6807,7 @@ main() {
     # El panel adopta antes los nombres o la IP nuevos de deploy/.env: los
     # ajustes del motor se aplican con el nombre que tenga el panel.
     adoptar_identidad_en_panel mailway-panel
-    if [ "$MOTOR" = "$MOTOR_016" ]; then aplicar_ajustes_mailway mailway-panel; fi
+    if motor_jmap; then aplicar_ajustes_mailway mailway-panel; fi
     conectar_cloudflare_autonoma
   fi
 
@@ -5903,7 +6830,7 @@ main() {
     # Con Stalwart 0.16, los ajustes de Mailway en el motor los aplica el
     # panel con su herramienta del motor, que necesita la puesta en marcha
     # del panel: la hace el emparejado. Nunca interrumpe la instalación.
-    if [ "$MOTOR" = "$MOTOR_016" ]; then aplicar_ajustes_mailway "${PANEL_CONTENEDOR:-$(contenedor_panel_conocido)}"; fi
+    if motor_jmap; then aplicar_ajustes_mailway "${PANEL_CONTENEDOR:-$(contenedor_panel_conocido)}"; fi
     conectar_cloudflare_junto_a_skyway
     conectar_cloudflare_en_skyway
     revocar_token_temporal_skyway

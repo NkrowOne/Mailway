@@ -773,7 +773,9 @@ preferencias, mensajes, direcciones recogidas ni contraseñas. Nunca escribe.
 
 **Qué hace el panel con ello** (`server/src/modules/traspasoroundcube.ts`):
 escribe en la cuenta del buzón con la administración del motor (Stalwart 0.16
-deja a su administrador actuar sobre cualquier cuenta), sin contraseñas del
+y 1.x dejan a su administrador actuar sobre cualquier cuenta; con 1.x, las
+fotos de los contactos se comparan por su contenido, que el motor guarda
+aparte), sin contraseñas del
 titular. Cada contacto y grupo lleva un identificador fijo, así que repetirlo
 no duplica nada; tampoco se copia un contacto igual a otro que ya tenga
 (mismo nombre, correos y teléfonos). Las firmas HTML se rehacen con las
