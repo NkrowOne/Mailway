@@ -771,15 +771,19 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
       const bloque = anfitrion.shadowRoot.querySelector('.bloque');
       const enlace = bloque.querySelector('a');
       const carpetas = anfitrion.previousElementSibling.getBoundingClientRect();
+      const bandeja = anfitrion.previousElementSibling.querySelector('svg.tabler-icon-inbox');
       return {
         texto: bloque.innerText.replace(/\s+/g, ' ').trim(),
         href: enlace && enlace.getAttribute('href'),
         logo: Boolean(bloque.querySelector('svg.nubimio')),
         debajo: anfitrion.getBoundingClientRect().top >= carpetas.bottom - 1,
+        // Empieza donde los iconos de las carpetas.
+        sangria: bandeja ? Math.round(enlace.getBoundingClientRect().left - bandeja.getBoundingClientRect().left) : null,
       };
     }), () => null);
   comprobar('al pie de las carpetas, «Ofrecido por» y el logotipo de Nubimio (enlace a nubimio.com)',
     Boolean(pie && pie.texto === 'Ofrecido por' && pie.logo && pie.href === 'https://www.nubimio.com' && pie.debajo), JSON.stringify(pie));
+  comprobar('y alineado con los iconos de las carpetas', Boolean(pie && pie.sangria === 0), JSON.stringify(pie && pie.sangria));
   await captura(pagina, 'bulwark-bandeja-escritorio');
   // Desde el calendario, «Correo» regresa a la bandeja sin cargar la página
   // (la sesión sin «Recordarme» vive en la pestaña).
@@ -801,6 +805,20 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const insertar = pagina.locator('[data-composer-footer] .mailway-imagen button').first();
   const hayInsertar = await insertar.waitFor({ timeout: 15000 }).then(() => true, () => false);
   comprobar('al redactar, «Insertar imagen» junto a adjuntar', hayInsertar && (await insertar.getAttribute('title')) === 'Insertar imagen');
+  const iconosPie = hayInsertar ? await pagina.evaluate(() => {
+    const pie = document.querySelector('[data-composer-footer]');
+    const medir = (svg, boton) => svg && boton && {
+      icono: Math.round(svg.getBoundingClientRect().width),
+      boton: `${Math.round(boton.getBoundingClientRect().width)}×${Math.round(boton.getBoundingClientRect().height)}`,
+      centro: Math.round(boton.getBoundingClientRect().top + boton.getBoundingClientRect().height / 2),
+    };
+    const clip = pie.querySelector('svg.tabler-icon-paperclip');
+    const sombra = pie.querySelector('.mailway-imagen').shadowRoot;
+    return { clip: medir(clip, clip && clip.closest('button')), imagen: medir(sombra.querySelector('svg'), sombra.querySelector('button')) };
+  }) : null;
+  comprobar('con el icono, el botón y la altura del de adjuntar',
+    Boolean(iconosPie && iconosPie.clip && iconosPie.imagen && JSON.stringify(iconosPie.clip) === JSON.stringify(iconosPie.imagen)),
+    JSON.stringify(iconosPie));
   if (hayInsertar) {
     const eleccion = pagina.waitForEvent('filechooser');
     await insertar.click();

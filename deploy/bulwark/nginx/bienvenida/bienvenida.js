@@ -847,7 +847,8 @@
     '.acceso a:hover{opacity:1;text-decoration:none}',
     '.acceso a.roundcube:hover{text-decoration:underline}',
     '.acceso .nubimio{height:11px}',
-    '.carpetas{padding:10px 16px 12px}',
+    // Alineado con los iconos de las carpetas (--mw-sangria, que mide el script).
+    '.carpetas{padding:10px 16px 12px var(--mw-sangria,28px)}',
     '.carpetas a{display:inline-flex;align-items:center;gap:6px;opacity:.8}',
     '.carpetas a:hover{opacity:1;text-decoration:none}',
     '.carpetas .nubimio{height:11px}',
@@ -1597,17 +1598,20 @@
    */
 
   /** Iconos de línea (Tabler, como los de Bulwark; licencia MIT), en línea. */
-  function icono(trazos) {
-    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  // Los iconos junto a los de Bulwark (Tabler, 16 px en botones y formularios)
+  // van a su mismo tamaño y grosor; el de «Correo», en la barra superior, a 18.
+  function icono(trazos, tam) {
+    tam = tam || 18;
+    return '<svg width="' + tam + '" height="' + tam + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + trazos + '</svg>';
   }
   var ICONO_CORREO = icono('<path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="m3 7 9 6 9-6"/>');
   var ICONO_IMAGEN = icono('<path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6z"/>' +
-    '<path d="m3 16 5-5c.928-.893 2.072-.893 3 0l5 5"/><path d="m14 14 1-1c.928-.893 2.072-.893 3 0l3 3"/>');
+    '<path d="m3 16 5-5c.928-.893 2.072-.893 3 0l5 5"/><path d="m14 14 1-1c.928-.893 2.072-.893 3 0l3 3"/>', 16);
   var ICONO_LLAVE = icono('<path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1-4.069 0' +
     'l-.301-.301-6.558 6.558a2 2 0 0 1-1.239.578L5.172 21H4a1 1 0 0 1-.993-.883L3 20v-1.172a2 2 0 0 1 .467-1.284' +
     'l.119-.13L4 17h2v-2h2v-2l2.144-2.144-.301-.301a2.877 2.877 0 0 1 0-4.069l2.643-2.643a2.877 2.877 0 0 1 4.069 0z"/>' +
-    '<path d="M15 9h.01"/>');
+    '<path d="M15 9h.01"/>', 16);
 
   var CSS_EXTRA = [
     ':host{all:initial;display:block}',
@@ -1745,16 +1749,32 @@
     var listas = document.querySelectorAll('nav[data-folder-nav]');
     for (var i = 0; i < listas.length; i++) {
       var lista = listas[i];
-      var siguiente = lista.nextElementSibling;
-      if (siguiente && siguiente.classList.contains('mailway-nubimio-carpetas')) continue;
-      if (!hidratado(lista.parentElement)) continue;
-      var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Ofrecido por', logoNubimio()]);
-      var bloque = bloqueNubimio('', 'carpetas', [enlace]);
-      bloque.removeAttribute('id');
-      bloque.className = 'mailway-nubimio-carpetas';
-      bloque.style.flex = 'none';
-      lista.insertAdjacentElement('afterend', bloque);
+      var bloque = lista.nextElementSibling;
+      if (!bloque || !bloque.classList.contains('mailway-nubimio-carpetas')) {
+        if (!hidratado(lista.parentElement)) continue;
+        var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Ofrecido por', logoNubimio()]);
+        bloque = bloqueNubimio('', 'carpetas', [enlace]);
+        bloque.removeAttribute('id');
+        bloque.className = 'mailway-nubimio-carpetas';
+        bloque.style.flex = 'none';
+        lista.insertAdjacentElement('afterend', bloque);
+      }
+      sangriaDeCarpetas(lista, bloque);
     }
+  }
+
+  /*
+   * La línea empieza donde los iconos de las carpetas (28 px en la 1.22, en
+   * la barra lateral y en el cajón): se mide el de la bandeja de entrada, o
+   * el primero, por si Bulwark cambia su margen.
+   */
+  function sangriaDeCarpetas(lista, bloque) {
+    if (!visible(lista)) return;
+    var icono = lista.querySelector('svg.tabler-icon-inbox') || lista.querySelector('button svg');
+    if (!icono) return;
+    var sangria = Math.round(icono.getBoundingClientRect().left - lista.getBoundingClientRect().left);
+    if (sangria < 8 || sangria > 64) return;
+    if (bloque.style.getPropertyValue('--mw-sangria') !== sangria + 'px') bloque.style.setProperty('--mw-sangria', sangria + 'px');
   }
 
   /* ------------------------------ Insertar imagen --------------------------- */
