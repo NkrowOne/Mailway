@@ -728,28 +728,28 @@ border:1px solid rgb(23 31 30/.14);border-radius:16px;overflow:hidden;box-shadow
 <section class="band alt" id="ruta">
   <div class="wrap">
     <h2>Cuatro fases: primero lo que no necesita cambiar el motor</h2>
-    <p class="sub">Las dos primeras caben con Stalwart 0.16 tal como está. La tercera es la migración a Stalwart 1.x, que también abre Outlook nativo y las versiones nuevas de Bulwark. La cuarta solo tiene sentido si algún cliente la pide.</p>
+    <p class="sub">La primera cabe con Stalwart 0.16 tal como está y ya está en marcha. La segunda es la migración a Stalwart 1.x, que abre Outlook nativo y las versiones nuevas de Bulwark; empieza cuando termine el trabajo de seguridad que toca la misma capa del motor. La tercera son funciones propias y la cuarta solo tiene sentido si algún cliente la pide.</p>
     <div class="fases" id="fases"></div>
   </div>
 </section>
 
 <section class="band" id="decisiones">
   <div class="wrap">
-    <h2>Dos decisiones antes de empezar</h2>
+    <h2>Dos decisiones, tomadas el 18 de diciembre</h2>
     <div class="decision">
       <h3>¿Dónde ponemos el esfuerzo del diseño a lo Gmail?</h3>
       <p class="sub" style="margin-top:4px">Hoy los clientes nuevos nacen con Roundcube. Mantener las dos experiencias al mismo nivel duplica el trabajo.</p>
       <div class="ops">
-        <div class="op elegida"><b>A. Bulwark como el correo completo</b><p>Se actualiza a 1.22.2, se viste con el tema de Mailway y «Mountain View» pasa a ser su diseño de partida. Roundcube recibe solo el esqueleto nuevo (barra superior, menús separados, filas de una línea) y sigue disponible, sin calendario.</p><span class="yo">Mi elección: casi toda la potencia ya está hecha y mantenida por otros.</span></div>
+        <div class="op elegida"><b>A. Bulwark como el correo completo</b><p>Se actualiza a 1.22.2, se viste con el tema de Mailway y «Mountain View» pasa a ser su diseño de partida. Roundcube recibe solo el esqueleto nuevo (barra superior, menús separados, filas de una línea) y sigue disponible, sin calendario.</p><span class="yo">Elegida: casi toda la potencia ya está hecha y mantenida por otros.</span></div>
         <div class="op"><b>B. Roundcube como el correo completo</b><p>Se construye en Roundcube lo que falta: esqueleto, acciones al pasar, programar y deshacer envío, calendario con complementos de terceros poco probados. Más control del diseño, mucho más trabajo propio y más riesgo en cada actualización de Elastic.</p></div>
       </div>
     </div>
     <div class="decision">
-      <h3>¿Planificamos ya la migración a Stalwart 1.x?</h3>
+      <h3>¿Pasamos a Stalwart 1.x?</h3>
       <p class="sub" style="margin-top:4px">La serie 0.16 está cerrada (0.16.27 es la última). Bulwark 1.23 ya no la admite y Outlook nativo (Exchange) solo existe desde Stalwart 1.2. La 1.0 no se actualiza en el sitio: cambia la base de datos y hay herramienta de migración.</p>
       <div class="ops">
-        <div class="op elegida"><b>A. Sí, como fase 3</b><p>Un driver nuevo junto a <code>stalwart016</code>, la orden <code>mailway migrar-motor</code> para 0.16 → 1.x con vuelta atrás, como se hizo de 0.15 a 0.16, y Exchange activado por cliente.</p><span class="yo">Mi elección: es el único camino a Outlook y a las versiones nuevas de Bulwark.</span></div>
-        <div class="op"><b>B. No por ahora</b><p>Nos quedamos en 0.16 con Bulwark 1.22.2. Todo lo de las fases 1 y 2 funciona; Outlook seguiría por suscripción de solo lectura o con complementos de terceros.</p></div>
+        <div class="op elegida"><b>A. Sí, como fase 2</b><p>Un driver nuevo junto a <code>stalwart016</code>, la orden <code>mailway migrar-motor</code> para 0.16 → 1.x con vuelta atrás, como se hizo de 0.15 a 0.16, y Exchange activado por cliente.</p><span class="yo">Elegida: es el único camino a Outlook y a las versiones nuevas de Bulwark.</span></div>
+        <div class="op"><b>B. No por ahora</b><p>Nos quedamos en 0.16 con Bulwark 1.22.2. Todo lo de las fases 1 y 3 funciona; Outlook seguiría por suscripción de solo lectura o con complementos de terceros.</p></div>
       </div>
     </div>
   </div>
@@ -805,7 +805,7 @@ window.CAPTURAS = [
       ['Darse de baja en un clic', ['no', 'Sin botón'], ['si', 'Sí'], ['si', 'Sí'], 'Lee la cabecera List-Unsubscribe del boletín.'],
     ]],
     ['Organizar y encontrar', [
-      ['Posponer', ['no', 'No'], ['no', 'No'], ['no', 'No'], 'No lo tiene nadie: candidato a función propia de Mailway (fase 2).'],
+      ['Posponer', ['no', 'No'], ['no', 'No'], ['no', 'No'], 'No lo tiene nadie: candidato a función propia de Mailway (fase 3).'],
       ['Etiquetas', ['no', 'Solo con complementos'], ['si', 'Sí'], ['si', 'Sí'], 'En Bulwark, el nombre y el color se guardan en el navegador hasta Stalwart 1.0.'],
       ['Búsqueda con filtros', ['pa', 'Menú de opciones'], ['si', 'Panel de filtros'], ['si', 'Y búsquedas guardadas'], ''],
       ['Carpetas favoritas', ['no', 'No'], ['no', 'No'], ['si', 'Sí'], ''],
@@ -844,9 +844,9 @@ window.CAPTURAS = [
 
   // Hoja de ruta
   const fases = [
-    ['Fase 1 · sin tocar el motor', 'Bulwark al día y con la cara de Mailway', ['Bulwark 1.17.2 → 1.22.2, la última para Stalwart 0.16.', 'Tema de Mailway (tokens de color, letra, logotipo) y «Mountain View» como diseño de partida.', 'Roundcube: barra superior con búsqueda, menú de la cuenta, ajustes rápidos y filas de una línea en mailway_theme.', 'Perfil de iPhone con CalDAV y CardDAV; guía de DAVx⁵.'], 'Stalwart 0.16 · trabajo de interfaz y despliegue'],
-    ['Fase 2 · funciones propias', 'Lo que no tiene nadie', ['Enlace de suscripción por calendario (Mailway → Google y Outlook), revocable desde Mi buzón.', 'Tarjeta de invitación en Roundcube con Sí, Quizá y No.', 'Posponer: carpeta «Pospuestos» y el vigilante devuelve el mensaje a su hora.', 'Registros SRV de CalDAV y CardDAV en el DNS guiado.'], 'Stalwart 0.16 · panel, vigilante y complementos'],
-    ['Fase 3 · motor 1.x', 'Outlook nativo y Bulwark al día', ['Driver de Stalwart 1.x y «mailway migrar-motor» 0.16 → 1.x con vuelta atrás.', 'Exchange (EWS, MAPI y ActiveSync) por cliente, con su autoconfiguración.', 'Bulwark 1.23 o posterior: etiquetas y plantillas compartidas, reservas y encuestas de reunión.'], 'Migración de datos · la más larga'],
+    ['Fase 1 · en marcha', 'Bulwark al día y con la cara de Mailway', ['Bulwark 1.17.2 → 1.22.2, la última para Stalwart 0.16.', 'Tema de Mailway (tokens de color, letra, logotipo) y «Mountain View» como diseño de partida.', 'Roundcube: barra superior con búsqueda, menú de la cuenta, ajustes rápidos y filas de una línea en mailway_theme.', 'Perfil de iPhone y Mac con calendario y contactos; guía de DAVx⁵ para Android.'], 'Stalwart 0.16 · trabajo de interfaz y despliegue'],
+    ['Fase 2 · motor 1.x', 'Outlook nativo y Bulwark al día', ['Driver de Stalwart 1.x y «mailway migrar-motor» 0.16 → 1.x con vuelta atrás; las instalaciones nuevas, directamente en 1.x.', 'Bulwark 1.23 o posterior: etiquetas y plantillas compartidas, reservas y encuestas de reunión.', 'Exchange (EWS, MAPI y ActiveSync) por cliente, con su autoconfiguración.'], 'Tras el trabajo de seguridad del motor · migración de datos'],
+    ['Fase 3 · funciones propias', 'Lo que no tiene nadie', ['Enlace de suscripción por calendario (Mailway → Google y Outlook), revocable desde Mi buzón.', 'Tarjeta de invitación en Roundcube con Sí, Quizá y No.', 'Posponer: carpeta «Pospuestos» y el vigilante devuelve el mensaje a su hora.', 'Registros SRV de CalDAV y CardDAV en el DNS guiado.'], 'Panel, vigilante y complementos'],
     ['Fase 4 · si se pide', 'Sincronización por API', ['Conectar Google Calendar o Microsoft 365 desde Mi buzón con OAuth.', 'Motor de sincronización en dos sentidos en el vigilante.', 'Requiere que cada operador registre y verifique sus apps.'], 'Solo con demanda real de clientes'],
   ];
   $('#fases').innerHTML = fases.map(f => `<div class="fase"><div class="cuando">${f[0]}</div><h3>${f[1]}</h3><ul>${f[2].map(x => `<li>${x}</li>`).join('')}</ul><div class="req">${f[3]}</div></div>`).join('');

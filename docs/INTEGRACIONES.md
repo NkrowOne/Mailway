@@ -1311,7 +1311,8 @@ el titular solo escribe su dirección y su contraseña.
 | Programa | Cómo se configura |
 |---|---|
 | Thunderbird (escritorio) y Thunderbird para Android | Solos. Buscan `autoconfig.<dominio>` y, si no existe, `autoconfig.<dominio del MX>`: basta con que la plataforma tenga `autoconfig.<dominio base>` para cubrir a todos los clientes cuyo MX sea este servidor. |
-| iPhone, iPad y Mac | Perfil de configuración (`.mobileconfig`) desde el enlace de configuración o desde «Mi buzón». |
+| iPhone, iPad y Mac | Perfil de configuración (`.mobileconfig`) desde el enlace de configuración o desde «Mi buzón», con el correo, el calendario (CalDAV) y los contactos (CardDAV) del buzón en el nombre del servidor de correo (principal en `/dav/pal/<usuario>/`). |
+| Calendario y contactos en Android y otros programas | DAVx⁵ u otro programa CalDAV/CardDAV con `https://<nombre del servidor de correo>/`, que los descubren por `/.well-known/caldav` y `/.well-known/carddav`. La guía de «Mi buzón» da los datos. |
 | Outlook | Autodiscover (`autodiscover.<dominio>`). Las versiones recientes de Outlook apenas autodetectan IMAP, así que el enlace muestra también los datos manuales. |
 | Gmail, Samsung Email y otros | Datos manuales (servidor, puertos, cifrado) con botones de copiar. |
 

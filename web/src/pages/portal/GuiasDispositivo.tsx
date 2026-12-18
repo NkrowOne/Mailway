@@ -19,6 +19,9 @@ import { BotonCopiarTactil, Nota, Paso, Pasos, Ui, claseEnlaceBoton } from './co
   - Outlook: ya no detecta cuentas IMAP de forma fiable, así que se dan los
     datos para la configuración manual.
   - Gmail y Samsung Email en Android: solo configuración manual IMAP.
+  - Calendario y contactos: el perfil de Apple los incluye (CalDAV y CardDAV);
+    en Android, DAVx⁵; en el resto, la dirección del servidor de correo por
+    HTTPS, que los programas descubren por /.well-known.
 */
 
 const NOMBRES: Record<Dispositivo, string> = {
@@ -147,7 +150,8 @@ function GuiaIphone(props: GuiasDispositivoProps & { enEsteDispositivo: boolean 
   return (
     <>
       <p className="max-w-[70ch] text-base text-tinta-2">
-        Un perfil de configuración añade la cuenta a la app Mail sin tener que escribir servidores ni puertos.
+        Un perfil de configuración añade el correo, el calendario y los contactos del buzón sin tener que escribir
+        servidores ni puertos.
       </p>
       {!props.enEsteDispositivo && props.perfilPublico && (
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
@@ -181,10 +185,11 @@ function GuiaIphone(props: GuiasDispositivoProps & { enEsteDispositivo: boolean 
         <Paso n={4}>
           {props.perfilIncluyeContrasena
             ? 'La contraseña del buzón ya va incluida en el perfil: no es necesario escribirla.'
-            : 'Cuando se solicite, introduce la contraseña del buzón.'}
+            : 'Cuando se solicite, introduce la contraseña del buzón. Se pide una vez por cuenta: correo, calendario y contactos.'}
         </Paso>
         <Paso n={5}>
-          Abre la app <Ui>Mail</Ui>. El buzón aparecerá en unos segundos.
+          Abre la app <Ui>Mail</Ui>. El buzón aparecerá en unos segundos; el calendario y los contactos, en las apps{' '}
+          <Ui>Calendario</Ui> y <Ui>Contactos</Ui>.
         </Paso>
       </Pasos>
       <Nota>
@@ -218,10 +223,11 @@ function GuiaMac(props: GuiasDispositivoProps) {
         <Paso n={4}>
           {props.perfilIncluyeContrasena
             ? 'La contraseña del buzón ya va incluida en el perfil.'
-            : 'Cuando se solicite, introduce la contraseña del buzón.'}
+            : 'Cuando se solicite, introduce la contraseña del buzón. Se pide una vez por cuenta: correo, calendario y contactos.'}
         </Paso>
         <Paso n={5}>
-          Abre la app <Ui>Mail</Ui>: el buzón aparecerá en la barra lateral.
+          Abre la app <Ui>Mail</Ui>: el buzón aparecerá en la barra lateral. El calendario y los contactos aparecen en
+          las apps <Ui>Calendario</Ui> y <Ui>Contactos</Ui>.
         </Paso>
       </Pasos>
     </>
@@ -273,6 +279,29 @@ function GuiaAndroid(props: GuiasDispositivoProps) {
         conexion={props.conexion}
         notaContrasena={props.notaContrasena}
       />
+
+      <div className="regla-cabecera" aria-hidden />
+
+      <Subtitulo>Calendario y contactos</Subtitulo>
+      <p className="max-w-[70ch] text-base text-tinta-2">
+        Las aplicaciones de correo de Android no sincronizan el calendario ni los contactos del buzón. La aplicación{' '}
+        <Ui>DAVx⁵</Ui> los lleva al calendario y a los contactos del teléfono (también a Google Calendar en ese
+        teléfono). Es de pago en Google Play y gratuita en F-Droid.
+      </p>
+      <Pasos>
+        <Paso n={1}>
+          Instala <Ui>DAVx⁵</Ui>, ábrela y pulsa el botón <Ui>+</Ui> para añadir una cuenta.
+        </Paso>
+        <Paso n={2}>
+          Elige <Ui>Acceder con URL y nombre de usuario</Ui> y escribe la dirección del servidor, el usuario y la
+          contraseña que aparecen debajo.
+        </Paso>
+        <Paso n={3}>
+          Pulsa <Ui>Acceder</Ui> y, en la pestaña de cada tipo, marca los calendarios y las libretas de direcciones que
+          quieras sincronizar.
+        </Paso>
+      </Pasos>
+      <DatosDav email={props.email} usuario={props.usuario} conexion={props.conexion} notaContrasena={props.notaContrasena} />
     </>
   );
 }
@@ -354,6 +383,12 @@ function GuiaOtros(props: GuiasDispositivoProps) {
         conexion={props.conexion}
         notaContrasena={props.notaContrasena}
       />
+      <Subtitulo>Calendario y contactos (CalDAV y CardDAV)</Subtitulo>
+      <p className="max-w-[70ch] text-base text-tinta-2">
+        Para los programas de calendario y de contactos, con el mismo usuario y la misma contraseña. La mayoría
+        encuentra el calendario y la libreta de direcciones con solo la dirección del servidor.
+      </p>
+      <DatosDav email={props.email} usuario={props.usuario} conexion={props.conexion} notaContrasena={props.notaContrasena} />
     </>
   );
 }
@@ -430,6 +465,53 @@ export function DatosManuales({
         rotulo="Autenticación"
         nota="Contraseña normal. No actives la autenticación de contraseña segura (SPA)."
       />
+    </div>
+  );
+}
+
+/**
+ * Ficha para el calendario y los contactos (CalDAV y CardDAV): el motor los
+ * sirve en el nombre del servidor de correo, por HTTPS, y los programas los
+ * descubren por /.well-known/caldav y /.well-known/carddav.
+ */
+function DatosDav({
+  email,
+  usuario,
+  conexion,
+  notaContrasena,
+}: {
+  email: string;
+  usuario?: string;
+  conexion: DatosConexion;
+  notaContrasena?: ReactNode;
+}) {
+  const url = conexion.imap.host ? `https://${conexion.imap.host}/` : undefined;
+  const login = usuarioDistinto(email, usuario) ? usuario! : email;
+  return (
+    <div className="overflow-hidden rounded-lg border border-regla bg-hoja-2">
+      <FilaDato
+        compacto={false}
+        rotulo="Dirección del servidor"
+        valor={url}
+        copiar={url}
+        nota={
+          url
+            ? 'La misma para el calendario y los contactos.'
+            : 'Sin configurar: falta el nombre del servidor de correo en Ajustes → Identidad del servidor.'
+        }
+      />
+      <FilaDato
+        compacto={false}
+        rotulo="Usuario"
+        valor={login}
+        copiar={login}
+        nota={
+          usuarioDistinto(email, usuario)
+            ? `El usuario anterior al cambio de dirección: se usa hasta actualizar los dispositivos. La dirección es ${email}.`
+            : 'La dirección de correo completa.'
+        }
+      />
+      <FilaDato compacto={false} rotulo="Contraseña" nota={notaContrasena ?? 'La contraseña del buzón.'} />
     </div>
   );
 }

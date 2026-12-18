@@ -1,7 +1,8 @@
 # Exploración: correo web a lo Gmail, herramientas y calendario
 
-Estado: **exploración** (18 de diciembre de 2026). No cambia nada del código;
-recoge el diagnóstico, la propuesta y la hoja de ruta. Las maquetas están en
+Estado: **decidido** (18 de diciembre de 2026): Bulwark es el correo web
+completo y Mailway pasa a Stalwart 1.x. La fase 1 está en marcha; el resto
+del documento recoge el diagnóstico, la propuesta y la hoja de ruta. Las maquetas están en
 [`exploracion-correo/maquetas.html`](exploracion-correo/maquetas.html) (se
 abren en el navegador; cargan Figtree y los iconos de Lucide de sus CDN).
 
@@ -145,7 +146,11 @@ Posponer no lo tiene nadie: candidato a función propia (fase 2).
 
 ## Hoja de ruta
 
-1. **Fase 1, sin tocar el motor**
+El orden sigue las dos decisiones: primero lo que no toca el motor, después
+Stalwart 1.x (que abre Bulwark 1.23 y Exchange) y luego las funciones
+propias.
+
+1. **Fase 1, sin tocar el motor** (en marcha)
    - Bulwark 1.17.2 → 1.22.2 (la última para Stalwart 0.16): favoritos,
      búsquedas guardadas, conversación entera al leer, deshacer acciones,
      sin conexión, buzones de equipo.
@@ -156,33 +161,40 @@ Posponer no lo tiene nadie: candidato a función propia (fase 2).
    - Perfil de iPhone y Mac con CalDAV y CardDAV
      (`mobileconfigPlist` en `server/src/modules/connection.ts`) y guía de
      DAVx⁵ en Mi buzón.
-2. **Fase 2, funciones propias**
+2. **Fase 2, Stalwart 1.x** (después del trabajo de seguridad en curso, que
+   toca la misma capa del motor)
+   - Driver nuevo junto a `engine/stalwart016.ts` y `mailway migrar-motor`
+     0.16 → 1.x con vuelta atrás. La 1.0 cambia la base de datos y no se
+     actualiza en el sitio; Stalwart da una herramienta de migración
+     (`stalwart-migrate`) y cambia nombres de objetos y campos de los ajustes
+     (su `SCHEMA_CHANGES.md`). Las instalaciones nuevas, directamente en 1.x.
+   - El driver 1.x hereda lo que la capa del motor tenga entonces, también
+     el límite de envío por buzón que prepara el trabajo de seguridad.
+   - Bulwark 1.23 o posterior (exige Stalwart 1.0.3): etiquetas y plantillas
+     compartidas, páginas de reservas y encuestas de reunión (Stalwart 1.3).
+     Las instalaciones que sigan en 0.16 se quedan en Bulwark 1.22.2.
+   - Exchange por cliente (Stalwart 1.2: EWS, MAPI y ActiveSync), con su
+     autoconfiguración en el panel.
+3. **Fase 3, funciones propias**
    - Enlace de suscripción por calendario (Mailway → Google y Outlook).
    - Tarjeta de invitación en Roundcube con Sí, Quizá y No.
    - Posponer: carpeta «Pospuestos» y el vigilante devuelve el mensaje a su
      hora.
    - Registros SRV de CalDAV y CardDAV en el DNS guiado
      (`server/src/modules/zonefile.ts`).
-3. **Fase 3, Stalwart 1.x**
-   - Driver nuevo junto a `engine/stalwart016.ts` y `mailway migrar-motor`
-     0.16 → 1.x con vuelta atrás. La 1.0 cambia la base de datos y no se
-     actualiza en el sitio; Stalwart da una herramienta de migración.
-   - Exchange por cliente, con su autoconfiguración en el panel.
-   - Bulwark 1.23 o posterior (exige Stalwart 1.0.3): etiquetas y plantillas
-     compartidas, páginas de reservas y encuestas de reunión (Stalwart 1.3).
 4. **Fase 4, solo con demanda**: conectar Google Calendar o Microsoft 365
    desde Mi buzón con OAuth y sincronizar en los dos sentidos.
 
-## Decisiones abiertas
+## Decisiones (18 de diciembre de 2026)
 
-1. **Dónde va el esfuerzo del diseño a lo Gmail.** Recomendación: Bulwark
-   como el correo completo (1.22.2, tema de Mailway, «Mountain View» de
-   partida) y Roundcube solo con el esqueleto nuevo. La otra opción es
-   construir en Roundcube lo que falta, con calendario de complementos de
-   terceros poco probados y más riesgo en cada actualización de Elastic.
-2. **Migración a Stalwart 1.x.** Recomendación: planificarla como fase 3. La
-   serie 0.16 está cerrada (0.16.27 es la última), Bulwark 1.23 ya no la
-   admite y Outlook nativo solo existe desde Stalwart 1.2.
+1. **Bulwark es el correo web completo**: 1.22.2, aspecto de Mailway y
+   «Mountain View» de partida; Roundcube recibe solo el esqueleto nuevo. Se
+   descartó construir en Roundcube lo que falta, con calendario de
+   complementos de terceros poco probados y más riesgo en cada actualización
+   de Elastic.
+2. **Mailway pasa a Stalwart 1.x**, como fase 2. La serie 0.16 está cerrada
+   (0.16.27 es la última), Bulwark 1.23 ya no la admite y Outlook nativo solo
+   existe desde Stalwart 1.2.
 
 ## Por comprobar antes de implementar
 
@@ -192,8 +204,15 @@ Posponer no lo tiene nadie: candidato a función propia (fase 2).
   (`pluginsEnabled: false` en `politicaBulwark`).
 - Cambios de la API de administración de Bulwark entre 1.17.2 y 1.22.2 que
   afecten a `server/src/modules/bulwark.ts`.
-- El descubrimiento de CalDAV en iOS con el dominio del cliente (SRV y
-  `.well-known` en `MAIL_HOSTNAME`, que Traefik ya publica junto a `/dav/`).
+- ~~El descubrimiento de CalDAV en iOS~~: comprobado con un Stalwart 0.16.25
+  real. `/.well-known/caldav` y `/.well-known/carddav` redirigen a `/dav/cal`
+  y `/dav/card`, y el principal de cada buzón es `/dav/pal/<usuario>/`, con
+  el calendario y la libreta debajo. El perfil va al nombre del servidor de
+  correo (`MAIL_HOSTNAME`, donde Traefik publica `/dav/` y `/.well-known/`)
+  con esa URL de principal, que el Mac exige cuando el perfil no lleva la
+  contraseña. Los SRV con el dominio del cliente quedan para la fase 3.
+- El calendario que crea el motor se llama «Stalwart Calendar (dirección)»:
+  buscar el ajuste para darle un nombre propio.
 - Con Exchange: el autodiscover que sirve hoy el panel y el nuevo Outlook
   para Windows.
 - Parche de la serie: Stalwart 0.16.25 → 0.16.27.
