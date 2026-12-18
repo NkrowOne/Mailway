@@ -58,7 +58,7 @@ test('sin contraseña genera una aleatoria, la muestra una vez y cierra las sesi
   assert.equal(filas.length, 1);
   assert.equal(filas[0]!.user_id, null);
   assert.ok(!filas[0]!.detail.includes(generada!));
-  assert.deepEqual(JSON.parse(filas[0]!.detail), { email: ADMIN, generated: true, origen: 'terminal' });
+  assert.deepEqual(JSON.parse(filas[0]!.detail), { email: ADMIN, generated: true, origen: 'terminal', llavesRetiradas: 0 });
 });
 
 test('con «-» lee la contraseña de la entrada estándar y no la repite', async () => {

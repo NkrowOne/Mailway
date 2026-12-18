@@ -401,7 +401,7 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
             value={campos.apiDailyLimit}
             onChange={set('apiDailyLimit')}
             error={errorCampo('apiDailyLimit')}
-            help="Por cliente y día. 0 = sin límite diario."
+            help="Por cliente y día, contando cada destinatario (to, cc y bcc) de cada envío. 0 = sin límite diario."
           />
           <Input
             label="Envíos por API por minuto"

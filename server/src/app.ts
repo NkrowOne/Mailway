@@ -30,6 +30,8 @@ import { registerAppPasswordRoutes } from './modules/apppasswords';
 import { registerProfileRoutes } from './modules/perfil';
 import { registerInviteRoutes } from './modules/invitaciones';
 import { registerPasswordResetRoutes } from './modules/restablecimientos';
+import { registerSsoRoutes } from './modules/sso';
+import { opcionesRegistro } from './core/registro';
 import { registerEngineOpsRoutes } from './modules/engineops';
 import { registerAntispamRoutes } from './modules/antispam';
 import { registerFormRoutes } from './modules/forms';
@@ -129,7 +131,7 @@ export interface BuildAppOptions {
  */
 export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: options.logger === false ? false : { level: process.env.LOG_LEVEL || 'info' },
+    logger: options.logger === false ? false : opcionesRegistro(process.env.LOG_LEVEL || 'info'),
     trustProxy: config.trustProxy,
     bodyLimit: 5 * 1024 * 1024,
   });
@@ -209,6 +211,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerProfileRoutes(app);
   registerInviteRoutes(app);
   registerPasswordResetRoutes(app);
+  registerSsoRoutes(app);
   registerEngineOpsRoutes(app);
   registerAntispamRoutes(app);
   registerFormRoutes(app);

@@ -9,6 +9,7 @@ import { getClient } from './clients';
 import { cambiarContrasenaBuzon } from './credenciales';
 import { publicBaseUrl } from './connection';
 import { assertDomainOwnership } from './domains';
+import { retirarLlaves } from './llaves';
 import {
   alCambiarContrasenaBuzon,
   buzonDelPanel,
@@ -169,6 +170,9 @@ async function enlaceNuevo(
   const password = generateMailboxPassword();
   await cambiarContrasenaBuzon(titular, password);
   alCambiarContrasenaBuzon(titular.id);
+  // Como cualquier restablecimiento hecho por otra persona: fuera también las
+  // llaves de acceso registradas con la contraseña anterior.
+  retirarLlaves('buzon', titular.id);
   olvidarBuzonConfigurado(titular.id);
   return { ...insertarEnlace(req, titular, encryptSecret(password), ttlHours), reused: false };
 }

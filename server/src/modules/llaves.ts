@@ -530,6 +530,26 @@ export function borrarLlave(tipo: Propietario, ownerId: string, id: string): Lla
   return aLlave(fila);
 }
 
+/**
+ * Retira todas las llaves de un usuario del panel o de un buzón. Lo llaman
+ * los restablecimientos que hace otra persona o un enlace (la administración,
+ * el cliente, el enlace para restablecer, la invitación aceptada por un
+ * usuario que ya existía, el reinicio de un buzón): quien robó la contraseña
+ * pudo registrarse una llave, y la llave sobrevivía al cambio de contraseña.
+ * El titular que cambia su propia contraseña con sesión decide si las cierra.
+ *
+ * Con un buzón, también se cierran las sesiones del webmail abiertas con
+ * llave y los enlaces para añadir una desde el webmail. Devuelve cuántas
+ * llaves se han retirado.
+ */
+export function retirarLlaves(tipo: Propietario, ownerId: string): number {
+  if (tipo === 'buzon') {
+    retirarSesionesWebmail(ownerId);
+    anularAltasWebmail(ownerId);
+  }
+  return db.prepare(`DELETE FROM ${TABLA[tipo]} WHERE ${COLUMNA[tipo]} = ?`).run(ownerId).changes;
+}
+
 /* ----------------------------- Webmail con llave --------------------------- */
 
 interface BuzonWebmail {

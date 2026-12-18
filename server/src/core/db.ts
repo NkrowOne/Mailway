@@ -1014,6 +1014,33 @@ const migrations: Migracion[] = [
       ALTER TABLE webmail_passkey_sessions ADD COLUMN secret_hash TEXT;
     `,
   },
+  {
+    // Accesos de un solo uso al panel de un cliente (modules/sso.ts): Skyway
+    // los pide para el «Abrir mi correo» del Área de clientes. Solo el hash
+    // del token; la fila queda una hora para contar el tope por usuario.
+    id: '028-accesos-de-un-solo-uso',
+    sql: `
+      CREATE TABLE sso_accesos (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX idx_sso_accesos_user ON sso_accesos(user_id, created_at);
+    `,
+  },
+  {
+    // El cupo diario de /v1/send cuenta destinatarios (to + cc + bcc), no
+    // peticiones: cada envío anota cuántos llevaba. Los anteriores cuentan 1.
+    id: '029-destinatarios-de-los-envios',
+    sql: `
+      ALTER TABLE messages ADD COLUMN recipients INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
 ];
 
 /**
