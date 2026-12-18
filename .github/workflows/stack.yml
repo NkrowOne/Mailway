@@ -4,16 +4,18 @@ name: Pila de correo
 # laboratorio y credenciales desechables. Complementa a ci.yml; no lo
 # sustituye:
 #   - el panel (driver y rutas) contra Stalwart 0.16 y 0.15 de verdad;
-#   - la pila montada por deploy/instalar.sh con cada motor: Stalwart 0.16
-#     (instalaciones nuevas) y 0.15 (las anteriores), Roundcube y el extractor
-#     del certificado (perfil «tls») con la topología de
+#   - la pila montada por deploy/instalar.sh con cada motor: Stalwart 1.x
+#     (instalaciones nuevas), 0.16 y 0.15 (las anteriores), Roundcube y el
+#     extractor del certificado (perfil «tls») con la topología de
 #     deploy/docker-compose.mail.yml;
-#   - la migración de la 0.15 a la 0.16 (instalar.sh --migrar-motor) con
+#   - la migración de la 0.15 a la 0.16 y la de la 0.16 a la 1.x
+#     (instalar.sh --migrar-motor, con stalwart-migrate en la segunda) con
 #     datos de verdad, su vuelta atrás automática, --revertir-motor y
 #     --retirar-motor-anterior;
-#   - la pasarela HTTP del motor (mailway-mail-gw) con los dos motores y un
+#   - la pasarela HTTP del motor (mailway-mail-gw) con cada motor y un
 #     Traefik que confía en Cloudflare: la IP real y el bloqueo automático;
-#   - Bulwark: activado y desactivado por el instalador en la pila, y su
+#   - Bulwark: activado y desactivado por el instalador en la pila (con la
+#     1.x y con la 0.16), y su
 #     ensayo (deploy/bulwark/prueba.sh) en los PR que lo tocan;
 #   - el cambio de dominio: con las mismas peticiones que el driver contra
 #     Stalwart 0.15 (deploy/prueba-cambio-dominio.py), con el driver y el
@@ -127,6 +129,7 @@ jobs:
           node --check deploy/roundcube/mailway_theme/acceso.js
           node --check deploy/roundcube/mailway_theme/avisos.js
           node --check deploy/roundcube/mailway_theme/menu.js
+          node --check deploy/roundcube/mailway_theme/esqueleto.js
           node --check deploy/roundcube/mailway_theme/tinymce/es.js
           php -l deploy/roundcube/mailway_adjuntos/mailway_adjuntos.php
           php -l deploy/roundcube/mailway_adjuntos/localization/es_ES.inc
@@ -193,7 +196,7 @@ jobs:
       - name: Actualización automática y vuelta atrás de mailway (git real; docker y systemd simulados)
         run: bash deploy/prueba-actualizacion.sh
 
-      - name: Motor de correo en el instalador (0.15 y 0.16; migración y vuelta atrás simuladas)
+      - name: Motor de correo en el instalador (0.15, 0.16 y 1.x; migraciones y vueltas atrás simuladas)
         run: bash deploy/prueba-motor016.sh
 
       - name: Compose con un entorno ficticio (cada motor, con y sin los perfiles tls y bulwark)
@@ -207,7 +210,7 @@ jobs:
           ROUNDCUBE_DES_KEY='0123456789abcdef01234567'
           TRAEFIK_ACME_VOLUME='skyway_traefik-letsencrypt'
           EOF
-          for motor in '' stalwart-0.15 stalwart-0.16; do
+          for motor in '' stalwart-0.15 stalwart-0.16 stalwart-1; do
             for f in deploy/docker-compose.mail.yml deploy/docker-compose.standalone.yml; do
               MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" config -q
               MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" --profile tls config -q
@@ -242,6 +245,23 @@ jobs:
           # siguen exactamente igual.
           docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f deploy/docker-compose.mail.yml config --images |
             grep -qx 'stalwartlabs/stalwart:v0.15.5'
+          # stalwart-migrate (de la 0.16 a la 1.x): con versión exacta y solo
+          # con su perfil en el compose de la 1.x, que la pila solo extiende
+          # en mailway-mail (nunca arranca; el instalador la usa con docker run).
+          # Lee una sola versión de la 0.16: la que fija su compose.
+          migrate=$(sed -n '/^  stalwart-migrate:/,/^  [a-z]/p' deploy/motor/stalwart-1/compose.yml)
+          grep -qE '^    image: stalwartlabs/stalwart-migrate:[0-9]+\.[0-9]+\.[0-9]+$' <<<"$migrate"
+          grep -qF "profiles: ['herramientas']" <<<"$migrate"
+          [ "$(sed -n -E 's/^MIGRAR_1_DESDE="([^"]+)"$/\1/p' deploy/instalar.sh)" = \
+            "$(sed -n -E 's#^[[:space:]]*image:[[:space:]]*stalwartlabs/stalwart:(v[0-9.]+)[[:space:]]*$#\1#p' deploy/motor/stalwart-0.16/compose.yml)" ]
+          # La 1.x añade a sus roles los permisos nuevos salvo mientras se
+          # puede volver a la 0.16 (MAILWAY_STALWART_PERMISOS_ROLES=false).
+          for f in deploy/docker-compose.mail.yml deploy/docker-compose.standalone.yml; do
+            permisos() { MAILWAY_MOTOR=stalwart-1 docker compose --env-file "$1" -f "$f" config --format json | jq -r '.services["mailway-mail"].environment.STALWART_UPDATE_ROLE_PERMISSIONS'; }
+            [ "$(permisos "$RUNNER_TEMP/ficticio.env")" = true ]
+            { cat "$RUNNER_TEMP/ficticio.env"; echo "MAILWAY_STALWART_PERMISOS_ROLES='false'"; } >"$RUNNER_TEMP/revertible.env"
+            [ "$(permisos "$RUNNER_TEMP/revertible.env")" = false ]
+          done
           # Bulwark y las pasarelas, con versión exacta y digest.
           for f in deploy/docker-compose.mail.yml deploy/docker-compose.standalone.yml; do
             imagenes=$(docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" --profile bulwark config --images)
@@ -321,6 +341,53 @@ jobs:
             exit 1
           }
 
+      # Stalwart 1.x: la misma API de gestión que 0.16 (jmap016) con cuatro
+      # nombres distintos que traduce el mismo driver. La versión, la de
+      # deploy/motor/stalwart-1/compose.yml; sin ese compose, la 1.3.1 con la
+      # que se probó el driver. El script de arranque dice la serie que ve y
+      # la prueba comprueba que el driver averigua la misma.
+      - name: Driver JMAP contra Stalwart 1.x
+        run: |
+          MOTOR016_IMAGEN=stalwartlabs/stalwart:v1.3.1
+          if [ -f deploy/motor/stalwart-1/compose.yml ]; then
+            MOTOR016_IMAGEN=$(sed -n -E 's#^[[:space:]]*image:[[:space:]]*(stalwartlabs/stalwart:[^[:space:]]+).*#\1#p' deploy/motor/stalwart-1/compose.yml)
+          fi
+          export MOTOR016_IMAGEN MOTOR016_CONTENEDOR=mailway-contrato-1
+          : "${MOTOR016_IMAGEN:?sin la imagen de Stalwart en deploy/motor/stalwart-1/compose.yml}"
+          trap 'docker rm -f "$MOTOR016_CONTENEDOR" >/dev/null 2>&1 || true' EXIT
+          variables=$(server/test/motor016-arrancar.sh)
+          eval "$variables"
+          if [ "$MAILWAY_TEST_STALWART016_SERIE" != 1 ]; then
+            echo "$MOTOR016_IMAGEN no es un Stalwart 1.x (serie $MAILWAY_TEST_STALWART016_SERIE)" >&2
+            exit 1
+          fi
+          cd server
+          node --test --import tsx --import ./test/env.ts test/motor016-real.test.ts || {
+            echo "::group::Registro del motor"; docker logs --tail 300 "$MOTOR016_CONTENEDOR" 2>&1; echo "::endgroup::"
+            exit 1
+          }
+
+      - name: Panel contra Stalwart 1.x
+        run: |
+          MOTOR016_IMAGEN=stalwartlabs/stalwart:v1.3.1
+          if [ -f deploy/motor/stalwart-1/compose.yml ]; then
+            MOTOR016_IMAGEN=$(sed -n -E 's#^[[:space:]]*image:[[:space:]]*(stalwartlabs/stalwart:[^[:space:]]+).*#\1#p' deploy/motor/stalwart-1/compose.yml)
+          fi
+          export MOTOR016_IMAGEN MOTOR016_CONTENEDOR=mailway-panel-1
+          : "${MOTOR016_IMAGEN:?sin la imagen de Stalwart en deploy/motor/stalwart-1/compose.yml}"
+          trap 'docker rm -f "$MOTOR016_CONTENEDOR" >/dev/null 2>&1 || true' EXIT
+          variables=$(server/test/motor016-arrancar.sh)
+          eval "$variables"
+          if [ "$MAILWAY_TEST_MOTOR_SERIE" != 1 ]; then
+            echo "$MOTOR016_IMAGEN no es un Stalwart 1.x (serie $MAILWAY_TEST_MOTOR_SERIE)" >&2
+            exit 1
+          fi
+          cd server
+          node --test --import tsx --import ./test/env.ts --import ./test/env-real.ts test/panel-motor-real.test.ts || {
+            echo "::group::Registro del motor"; docker logs --tail 300 "$MOTOR016_CONTENEDOR" 2>&1; echo "::endgroup::"
+            exit 1
+          }
+
   # Monta la pila con deploy/instalar.sh --actualizar y un Skyway simulado,
   # comprueba TLS en 993/465 (y 587 con STARTTLS en la 0.16), IMAP (webmail y
   # directo), SMTP AUTH en 465/587, la renovación con el extractor,
@@ -335,7 +402,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        motor: ['0.16', '0.15']
+        motor: ['1', '0.16', '0.15']
     steps:
       - uses: actions/checkout@v7
       - name: Pila completa montada por el instalador
@@ -393,24 +460,29 @@ jobs:
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_spam.php || estado=1
           exit "$estado"
 
-  # La pila de la 0.16 con Bulwark: la instalación lo activa sola (activo
-  # por defecto con la 0.16) y «instalar.sh --activar-bulwark» lo deja igual
+  # La pila de la 1.x y de la 0.16 con Bulwark: la instalación lo activa sola
+  # (activo por defecto con las dos) y «instalar.sh --activar-bulwark» lo deja igual
   # (Bulwark y su pasarela sanos, solo en las redes internas, la API de
   # administración solo por dentro, el acceso con un buzón por la red exenta
   # y el 443 interno del motor, secretos generados una vez y nunca a la
   # vista); --comprobar y --estado-bulwark; una actualización no lo recrea;
   # desactivarlo conserva volúmenes y secretos. Ver deploy/prueba-stack.py.
   pila-bulwark:
-    name: Pila con Stalwart 0.16 y Bulwark (activar y desactivar)
+    name: Pila con Stalwart ${{ matrix.motor }} y Bulwark (activar y desactivar)
     needs: estatica
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        motor: ['1', '0.16']
     steps:
       - uses: actions/checkout@v7
       - name: Pila con Bulwark montada por el instalador
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
-        run: python3 deploy/prueba-stack.py --bulwark
+          MOTOR: stalwart-${{ matrix.motor }}
+        run: python3 deploy/prueba-stack.py --bulwark --motor "$MOTOR"
 
   # La pasarela HTTP del motor (deploy/motor/pasarela) con cada motor:
   # Traefik que confía en Cloudflare y otro que no, un nodo de Cloudflare
@@ -425,7 +497,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        motor: ['0.16', '0.15']
+        motor: ['1', '0.16', '0.15']
     steps:
       - uses: actions/checkout@v7
       - name: Prueba con contenedores reales
@@ -497,3 +569,24 @@ jobs:
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
         run: python3 deploy/prueba-stack.py --migracion
+
+  # Un servidor con la 0.16 y datos de verdad (DKIM automático y una
+  # contraseña de aplicación) pasa a la 1.x con stalwart-migrate: uno que no
+  # empieza, un intento que falla a propósito (vuelve solo a la 0.16), otro
+  # que falla con la 1.x ya abierta (lo que tiene vuelve a la 0.16 con
+  # stalwart-migrate rollback, comprobado antes de abrirla), la migración (el
+  # mismo correo con la misma contraseña y la de aplicación; alias, DKIM y
+  # suspensiones; los roles sin los permisos nuevos mientras se puede volver),
+  # --revertir-motor (con el correo recibido en la 1.x), otra migración y
+  # --retirar-motor-anterior.
+  migracion-1:
+    name: Migración de Stalwart 0.16 a 1.x y vuelta atrás
+    needs: estatica
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - name: Migración con contenedores reales
+        env:
+          MAILWAY_PRUEBA_DESECHABLE: '1'
+        run: python3 deploy/prueba-stack.py --migracion-1

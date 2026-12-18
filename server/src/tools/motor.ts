@@ -4,9 +4,11 @@
  *   docker exec -u node <panel> node server/dist/tools/motor.js <orden> [opciones]
  *
  * La ejecuta el instalador dentro del contenedor del panel para migrar
- * Stalwart 0.15 a 0.16 (o volver atrás) con el panel en marcha:
+ * Stalwart 0.15 a 0.16, o 0.16 a 1.x (o volver atrás), con el panel en marcha:
  *
- *   estado                      API detectada, copia de los hashes de las
+ *   estado                      API detectada (`api`) y serie (`serie`: 0.15,
+ *                               0.16, 1 o demo; 0.16 y 1.x tienen la misma
+ *                               API, jmap016), copia de los hashes de las
  *                               contraseñas, contraseñas de aplicación por API
  *                               y modo mantenimiento.
  *   capturar                    copia en el panel el hash de TODOS los buzones
@@ -22,7 +24,10 @@
  *                               avisa a la administración y a los titulares.
  *
  * `capturar`, `provisionar` y `tras-migrar` trabajan con el motor sin el
- * guardián del mantenimiento: son la migración.
+ * guardián del mantenimiento: son la migración. `provisionar` y
+ * `tras-migrar` también devuelven `api` y `serie`. De 0.16 a 1.x,
+ * `tras-migrar` no renueva ni invalida nada (la API no cambia) y
+ * `capturar` no hace falta (la copia de los hashes ya está desde 0.15).
  *
  * Imprime por la salida estándar UNA línea JSON con `ok`; el texto para
  * personas va a la salida de errores. Código de salida: 0 si todo ha ido bien,

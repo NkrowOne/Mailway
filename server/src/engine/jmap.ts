@@ -2,7 +2,8 @@ import { HttpError, upstream } from '../core/errors';
 import { RutaDeGestionAusente } from './errores';
 
 /**
- * Cliente JMAP mínimo para la API de gestión de Stalwart 0.16 (objetos `x:`).
+ * Cliente JMAP mínimo para la API de gestión de Stalwart 0.16 y 1.x (objetos
+ * `x:`; la misma capacidad y el mismo transporte en las dos series).
  *
  * Solo lo que necesita el driver: la sesión (`GET /jmap/session`) y las
  * peticiones (`POST /jmap`) con las capacidades de gestión. Comprobado contra
@@ -199,7 +200,7 @@ export function errorDeMetodo(metodo: string, error: Argumentos): HttpError {
     // Un motor sin la API de gestión de 0.16 (0.15 tras volver atrás) no
     // conoce los métodos `x:`: no es un fallo de la operación sino de versión.
     return new RutaDeGestionAusente(
-      `El servidor de correo no reconoce el método de gestión ${metodo}: no parece Stalwart 0.16. Revisa su versión y su URL en Ajustes.`,
+      `El servidor de correo no reconoce el método de gestión ${metodo}: no parece Stalwart 0.16 ni 1.x. Revisa su versión y su URL en Ajustes.`,
     );
   }
   if (tipo === 'forbidden') {
@@ -315,13 +316,13 @@ export class ClienteJmap {
     if (res.status === 401) {
       throw new HttpError(
         502,
-        'El servidor de correo ha rechazado las credenciales de administración (HTTP 401). Revisa el usuario y la contraseña de administración en Ajustes: en Stalwart 0.16 son los de STALWART_RECOVERY_ADMIN.',
+        'El servidor de correo ha rechazado las credenciales de administración (HTTP 401). Revisa el usuario y la contraseña de administración en Ajustes: desde Stalwart 0.16 son los de STALWART_RECOVERY_ADMIN.',
         'engine_auth_failed',
       );
     }
     if (res.status === 404) {
       throw new RutaDeGestionAusente(
-        `El servidor de correo no reconoce la ruta de gestión ${ruta} (HTTP 404). Revisa la URL en Ajustes: debe ser la del puerto HTTP de Stalwart 0.16.`,
+        `El servidor de correo no reconoce la ruta de gestión ${ruta} (HTTP 404). Revisa la URL en Ajustes: debe ser la del puerto HTTP de Stalwart (0.16 o 1.x).`,
       );
     }
     if (res.status === 429) {
@@ -338,7 +339,7 @@ export class ClienteJmap {
       (tipo.endsWith(':notRequest') && /unknown capability/i.test(detalle) && detalle.includes(CAPACIDAD_STALWART))
     ) {
       throw new RutaDeGestionAusente(
-        `El servidor de correo no admite la API de gestión de Stalwart 0.16 (${CAPACIDAD_STALWART}). Revisa su versión y su URL en Ajustes.`,
+        `El servidor de correo no admite la API de gestión de Stalwart 0.16 o 1.x (${CAPACIDAD_STALWART}). Revisa su versión y su URL en Ajustes.`,
       );
     }
     throw upstream(`El servidor de correo ha respondido ${res.status}: ${detalle}`, 'engine_error');

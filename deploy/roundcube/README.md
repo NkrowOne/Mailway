@@ -15,9 +15,20 @@ complemento en solo lectura y lo incluyen en `ROUNDCUBEMAIL_PLUGINS`.
 
 Qué cambia:
 
-- Carril de tareas claro, con «Redactar» como botón relleno y redondeado y la
-  sección activa en una pastilla petróleo tenue; en el móvil, el mismo menú
-  en un cajón blanco y un botón flotante «Redactar».
+- Menús separados, cada uno con un trabajo (`esqueleto.js`): el carril
+  lleva solo las apps (Correo y Contactos), con la activa en una pastilla
+  petróleo tenue; una barra superior, «Redactar» (botón relleno y
+  redondeado, del ancho de las carpetas), la búsqueda de la lista, ancha y
+  con «Filtros», los ajustes rápidos (engranaje: «Ver todos los ajustes» y
+  Modo oscuro) y la cuenta (avatar: foto o iniciales, nombre, dirección,
+  «Acerca de» y «Cerrar sesión»). Los menús se abren con el ratón o el
+  teclado y se cierran con Escape, con un clic fuera o al salir con el
+  tabulador. No sale en las ventanas aparte. En el móvil, el mismo menú en un
+  cajón blanco (carpetas, Contactos y, al final, Configuración, Modo oscuro,
+  Acerca de y Cerrar sesión) y «Redactar» solo en el botón flotante.
+- En pantallas anchas, con la lista de 560 px o más (se puede ensanchar con
+  el separador hasta el 40 %), cada mensaje ocupa una sola línea: remitente,
+  asunto y fecha.
 - Carpetas y secciones de ajustes en pastillas sobre el fondo gris verdoso;
   lista y lectura en paneles blancos de esquinas suaves.
 - Iconos de línea (Lucide, los mismos del panel) en barras de botones de
@@ -63,8 +74,7 @@ Qué cambia:
   `apple-touch-icon.png`, los mismos del panel), salvo que el operador haya
   configurado el suyo (`skin_logo` con `[favicon]` o `favicon`).
 - El logotipo es la tesela de Mailway (`logo.svg`) en el acceso y en el
-  menú, sola y sin recuadro; en el carril del menú, con una regla debajo
-  que la separa de «Redactar». En el cajón del teléfono, a su lado, el
+  menú, sola y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
   nombre del titular (el de su identidad principal) y su dirección; sin
   nombre, solo la dirección. Si el operador puso su logotipo en `skin_logo`, se
   respeta tal cual (y el acceso queda en su versión sencilla).
@@ -763,7 +773,9 @@ preferencias, mensajes, direcciones recogidas ni contraseñas. Nunca escribe.
 
 **Qué hace el panel con ello** (`server/src/modules/traspasoroundcube.ts`):
 escribe en la cuenta del buzón con la administración del motor (Stalwart 0.16
-deja a su administrador actuar sobre cualquier cuenta), sin contraseñas del
+y 1.x dejan a su administrador actuar sobre cualquier cuenta; con 1.x, las
+fotos de los contactos se comparan por su contenido, que el motor guarda
+aparte), sin contraseñas del
 titular. Cada contacto y grupo lleva un identificador fijo, así que repetirlo
 no duplica nada; tampoco se copia un contacto igual a otro que ya tenga
 (mismo nombre, correos y teléfonos). Las firmas HTML se rehacen con las

@@ -13,7 +13,7 @@ import { adminContext, createClient, createDomain, createMailbox, crearCambioDeD
 
 /*
  * Ajustes y plantillas de Bulwark tras un cambio de dominio, contra
- * Stalwart 0.16 y Bulwark 1.17.2 DE VERDAD: el cambio por las rutas reales
+ * Stalwart 0.16 y Bulwark 1.22.2 DE VERDAD: el cambio por las rutas reales
  * («Pasar», «Actualizar dispositivos» y la baja), y los ajustes escritos y
  * leídos en Bulwark como lo hace el navegador del titular.
  *

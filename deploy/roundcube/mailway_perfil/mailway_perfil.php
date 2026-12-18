@@ -344,7 +344,9 @@ class mailway_perfil extends rcube_plugin
     {
         $version = (int) ($_SESSION['mailway_perfil_foto'] ?? 0);
 
-        if (!$version || $rcmail->task !== 'mail' || empty($_SESSION['username'])
+        // En todas las tareas, no solo en el correo: el avatar de la barra
+        // superior (mailway_theme) está también en Contactos y Configuración.
+        if (!$version || empty($_SESSION['username'])
             || !($rcmail->output instanceof rcmail_output_html)
         ) {
             return;

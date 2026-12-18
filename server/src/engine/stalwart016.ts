@@ -49,6 +49,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineSerie,
   type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
@@ -64,10 +65,17 @@ import {
 } from './types';
 
 /**
- * Driver para Stalwart 0.16 (gestión por JMAP en `/jmap`, objetos `x:`).
+ * Driver para Stalwart 0.16 y 1.x (gestión por JMAP en `/jmap`, objetos `x:`).
  *
- * Todo lo que asume está comprobado contra Stalwart v0.16.25 en ejecución
- * (server/test/motor016-real.test.ts) y en su código fuente:
+ * Las dos series hablan la misma API (la capacidad `urn:stalwart:jmap` y los
+ * mismos objetos) salvo cuatro nombres que 1.x cambió; el driver averigua la
+ * serie (`SerieJmap`) y usa los de cada una (ver DIALECTOS). Un mismo driver
+ * y no dos: el 99 % es común y así el panel no distingue entre ellas (la API
+ * sigue siendo `jmap016`, ver EngineApi en types.ts).
+ *
+ * Todo lo que asume está comprobado contra Stalwart v0.16.25, v0.16.27 y
+ * v1.3.1 en ejecución (server/test/motor016-real.test.ts) y en su código
+ * fuente:
  * - Autenticación Basic con el administrador de recuperación
  *   (`STALWART_RECOVERY_ADMIN=admin:<clave>`), que vale también fuera del modo
  *   de recuperación y tiene todos los permisos, incluido `impersonate`.
@@ -153,6 +161,80 @@ function bloqueoConCaducidad(periodo: number | null | undefined): boolean {
   return typeof periodo === 'number' && periodo > 0 && periodo <= CADUCIDAD_BLOQUEO_MS;
 }
 
+/* ------------------------------ Series (dialectos) ------------------------------ */
+
+/** Serie del motor con gestión por JMAP. */
+export type SerieJmap = '0.16' | '1';
+
+/**
+ * Lo que cambió de nombre de 0.16 a 1.x en los objetos que usa Mailway
+ * (comprobado con 1.3.1; en el otro nombre, un /set responde `invalidPatch` y
+ * un /get lo omite sin error):
+ * - `NetworkListener.tlsImplicit` → `implicitTls`;
+ * - el interruptor de cada alias de una cuenta o lista, `enabled` → `enable`;
+ * - `Http.useXForwarded` (booleano) → `Http.clientIpSource` (`peer`,
+ *   `xForwardedFor` o `forwarded`) más `Http.forwardedHops`.
+ * El cuarto, `Bootstrap.serverHostname` → `defaultHostname`, solo lo usa el
+ * arranque inicial del instalador: el panel nunca habla con un motor en modo
+ * de puesta en marcha.
+ */
+export const DIALECTOS: Record<SerieJmap, { tlsImplicito: 'tlsImplicit' | 'implicitTls'; aliasActivo: 'enabled' | 'enable' }> = {
+  '0.16': { tlsImplicito: 'tlsImplicit', aliasActivo: 'enabled' },
+  '1': { tlsImplicito: 'implicitTls', aliasActivo: 'enable' },
+};
+
+/**
+ * Lo que pide Mailway para la IP real en 1.x: la de X-Forwarded-For contando
+ * un salto desde la derecha. La pasarela del motor (deploy/motor/pasarela)
+ * deja en la cabecera SOLO la IP real y quita `Forwarded`, así que el único
+ * salto es el que vale. Con `forwarded` el motor buscaría la cabecera que la
+ * pasarela quita y tomaría la IP de la pasarela: el bloqueo automático
+ * acabaría con la de Traefik.
+ */
+const IP_REAL_1 = { clientIpSource: 'xForwardedFor', forwardedHops: 1 } as const;
+
+/** Propiedades de `x:Http` que distinguen la serie (un /get omite la que no existe). */
+const PROPIEDADES_SERIE_HTTP = ['useXForwarded', 'clientIpSource'];
+
+/**
+ * Serie según lo leído de `x:Http`: 1.x devuelve siempre `clientIpSource` (y
+ * nunca `useXForwarded`); 0.16, `useXForwarded`. null si no trae ninguna
+ * (entonces se pregunta por un objeto que solo existe en 1.x).
+ */
+export function serieDeHttp(http: { useXForwarded?: unknown; clientIpSource?: unknown } | undefined): SerieJmap | null {
+  if (!http) return null;
+  if ('clientIpSource' in http) return '1';
+  if ('useXForwarded' in http) return '0.16';
+  return null;
+}
+
+/** ¿El motor toma la IP real de X-Forwarded-For como la necesita Mailway? */
+function ipRealPorCabecera(http: AjustesHttp, serie: SerieJmap): boolean {
+  if (serie === '0.16') return http.useXForwarded === true;
+  return http.clientIpSource === IP_REAL_1.clientIpSource && (http.forwardedHops ?? 1) === IP_REAL_1.forwardedHops;
+}
+
+/** ¿Está activo un alias de una cuenta o lista? Se lee con los nombres de las dos series. */
+function aliasActivo(alias: AliasJmap): boolean {
+  return (alias.enable ?? alias.enabled) !== false;
+}
+
+/**
+ * Avisos de una recarga. 1.x los devuelve en el objeto creado (`warnings`,
+ * texto → true); 0.16 no da ninguno.
+ */
+function avisosDeRecarga(creado: Record<string, unknown> | null | undefined): string[] {
+  const avisos = creado?.warnings;
+  if (!avisos) return [];
+  if (Array.isArray(avisos)) return avisos.map((a) => (typeof a === 'string' ? a : JSON.stringify(a)));
+  if (typeof avisos === 'object') {
+    return Object.entries(avisos as Record<string, unknown>).map(([texto, valor]) =>
+      valor === true || valor === null ? texto : `${texto}: ${typeof valor === 'string' ? valor : JSON.stringify(valor)}`,
+    );
+  }
+  return [String(avisos)];
+}
+
 const DESCRIPCION_DOMINIO = 'Dominio gestionado por Mailway';
 const DESCRIPCION_RESERVADO = 'Dominio reservado del servidor de correo (Mailway)';
 const DESCRIPCION_ALIAS = 'Alias gestionado por Mailway';
@@ -180,13 +262,17 @@ const PERMISOS_AUTOSERVICIO = [
 ];
 
 /** Escucha de envío en el 587 con STARTTLS (no TLS implícito), como en 0.15. */
-const ESCUCHA_587 = {
-  name: 'submission',
-  protocol: 'smtp',
-  bind: { '[::]:587': true },
-  useTls: true,
-  tlsImplicit: false,
-};
+const NOMBRE_ESCUCHA_587 = 'submission';
+
+function escucha587(serie: SerieJmap, nombre: string): Argumentos {
+  return {
+    name: nombre,
+    protocol: 'smtp',
+    bind: { '[::]:587': true },
+    useTls: true,
+    [DIALECTOS[serie].tlsImplicito]: false,
+  };
+}
 
 /**
  * Cambios guardados que solo se aplican al reiniciar el contenedor del motor:
@@ -249,7 +335,10 @@ interface Credencial {
   credentialId?: string;
 }
 interface AliasJmap {
+  /** 0.16 (en 1.x, `enable`). */
   enabled?: boolean;
+  /** 1.x (en 0.16, `enabled`). */
+  enable?: boolean;
   name?: string;
   domainId?: string;
   description?: string | null;
@@ -304,7 +393,12 @@ interface AjustesSistema {
   services?: Record<string, { hostname?: string | null; cleartext?: boolean }>;
 }
 interface AjustesHttp {
+  /** 0.16. */
   useXForwarded?: boolean;
+  /** 1.x: `peer`, `xForwardedFor` o `forwarded`. */
+  clientIpSource?: string;
+  /** 1.x: saltos de la cabecera, contando desde la derecha. */
+  forwardedHops?: number;
   redirectRoot?: string | null;
   usePermissiveCors?: boolean;
 }
@@ -322,7 +416,10 @@ interface Escucha {
   protocol?: string;
   bind?: Record<string, boolean>;
   useTls?: boolean;
+  /** 0.16 (en 1.x, `implicitTls`). */
   tlsImplicit?: boolean;
+  /** 1.x. */
+  implicitTls?: boolean;
 }
 interface Trazador {
   id: string;
@@ -538,6 +635,14 @@ export class Stalwart016Engine implements MailEngine {
   private maxAppPasswordsPedido: number | null = null;
   /** Lo último que pidió el panel para el CORS (el estado lo compara si no se le dice otra cosa). */
   private corsPedido: boolean | null = null;
+  /**
+   * Serie del motor (0.16 o 1.x), la última vez que se vio. Se vuelve a mirar
+   * en cada ping (el vigilante, cada minuto) y cada vez que se leen los
+   * ajustes: un motor migrado de 0.16 a 1.x con el panel en marcha sigue
+   * siendo `jmap016`, así que el detector no cambia de driver y es este el
+   * que tiene que notarlo.
+   */
+  private serieConocida: SerieJmap | null = null;
 
   private readonly tiempos: TiemposDriver;
 
@@ -734,10 +839,50 @@ export class Stalwart016Engine implements MailEngine {
     return encontrada.id;
   }
 
+  /* ------------------------------- Series ---------------------------------- */
+
+  /**
+   * Anota la serie de lo leído de `x:Http` (con PROPIEDADES_SERIE_HTTP).
+   * Si no la dice, pregunta por `x:Exchange`, que solo existe en 1.x (en 0.16
+   * es un método desconocido).
+   */
+  private async anotarSerie(http: AjustesHttp | undefined): Promise<SerieJmap> {
+    let serie = serieDeHttp(http);
+    if (!serie) {
+      try {
+        const res = await this.peticion([['x:Exchange/get', { ids: ['singleton'], properties: ['enable'] }, 'e']]);
+        res.de('e');
+        serie = '1';
+      } catch (err) {
+        // Sin conexión o sin credenciales no se sabe nada: que lo diga quien llamó.
+        if (!(err instanceof RutaDeGestionAusente)) throw err;
+        serie = '0.16';
+      }
+    }
+    this.serieConocida = serie;
+    return serie;
+  }
+
+  /**
+   * Serie del motor: la conocida o, si aún no se sabe (o `releer`),
+   * preguntándola. Lo que escribe nombres que cambian entre series la relee:
+   * un motor migrado de 0.16 a 1.x con el panel en marcha rechazaría los
+   * nombres de antes hasta el siguiente ping.
+   */
+  private async serie(releer = false): Promise<SerieJmap> {
+    if (this.serieConocida && !releer) return this.serieConocida;
+    const [http] = await this.lista<AjustesHttp>('Http', { ids: ['singleton'], properties: PROPIEDADES_SERIE_HTTP });
+    return this.anotarSerie(http);
+  }
+
   /* ------------------------------- Contrato -------------------------------- */
 
   async detectApi(): Promise<EngineApi> {
     return 'jmap016';
+  }
+
+  async detectSerie(): Promise<EngineSerie> {
+    return this.serie();
   }
 
   async ping(): Promise<EngineHealth> {
@@ -746,16 +891,27 @@ export class Stalwart016Engine implements MailEngine {
       if (!ofreceGestion(sesion)) {
         // Stalwart 0.15 también sirve /jmap/session, pero sin la gestión.
         throw new RutaDeGestionAusente(
-          `El servidor de correo responde en ${this.jmap.base}, pero sin la API de gestión de Stalwart 0.16 (${CAPACIDAD_STALWART}).`,
+          `El servidor de correo responde en ${this.jmap.base}, pero sin la API de gestión de Stalwart 0.16 o 1.x (${CAPACIDAD_STALWART}).`,
         );
       }
       // La sesión la da cualquier cuenta; los ajustes, solo la administración.
-      await this.uno('x:SystemSettings/get', { ids: ['singleton'], properties: ['defaultHostname'] });
-      return { ok: true, api: 'jmap016' };
+      // De paso, la serie: el motor puede haberse migrado de 0.16 a 1.x.
+      const res = await this.peticion([
+        ['x:SystemSettings/get', { ids: ['singleton'], properties: ['defaultHostname'] }, 's'],
+        ['x:Http/get', { ids: ['singleton'], properties: PROPIEDADES_SERIE_HTTP }, 'h'],
+      ]);
+      res.de('s');
+      const serie = await this.anotarSerie(res.de<ConLista<AjustesHttp>>('h').list?.[0]);
+      return { ok: true, api: 'jmap016', serie };
     } catch (err) {
       // Otra versión del motor no es «caído»: el detector debe enterarse.
       if (err instanceof RutaDeGestionAusente) throw err;
-      return { ok: false, api: 'jmap016', detail: (err as Error).message };
+      return {
+        ok: false,
+        api: 'jmap016',
+        ...(this.serieConocida ? { serie: this.serieConocida } : {}),
+        detail: (err as Error).message,
+      };
     }
   }
 
@@ -1173,6 +1329,7 @@ export class Stalwart016Engine implements MailEngine {
 
   /** Lo que mira Mailway del motor, en una sola petición (más las redes). */
   private async leerAjustes(): Promise<{
+    serie: SerieJmap;
     sistema: AjustesSistema;
     http: AjustesHttp;
     autenticacion: AjustesAutenticacion;
@@ -1184,17 +1341,32 @@ export class Stalwart016Engine implements MailEngine {
   }> {
     const res = await this.peticion([
       ['x:SystemSettings/get', { ids: ['singleton'] }, 's'],
-      ['x:Http/get', { ids: ['singleton'], properties: ['useXForwarded', 'redirectRoot', 'usePermissiveCors'] }, 'h'],
+      [
+        'x:Http/get',
+        {
+          ids: ['singleton'],
+          properties: [...PROPIEDADES_SERIE_HTTP, 'forwardedHops', 'redirectRoot', 'usePermissiveCors'],
+        },
+        'h',
+      ],
       ['x:Authentication/get', { ids: ['singleton'], properties: ['defaultUserRoleIds', 'maxAppPasswords'] }, 'a'],
       ['x:Security/get', { ids: ['singleton'], properties: ['authBanPeriod'] }, 'g'],
-      ['x:NetworkListener/get', { ids: null, properties: ['name', 'protocol', 'bind', 'useTls', 'tlsImplicit'] }, 'l'],
+      // Con el nombre de cada serie: el que no existe se omite.
+      [
+        'x:NetworkListener/get',
+        { ids: null, properties: ['name', 'protocol', 'bind', 'useTls', 'tlsImplicit', 'implicitTls'] },
+        'l',
+      ],
       ['x:Tracer/get', { ids: null, properties: ['@type', 'enable'] }, 't'],
       ['x:Role/get', { ids: null, properties: ['disabledPermissions'] }, 'r'],
     ]);
+    const http = res.de<ConLista<AjustesHttp>>('h').list?.[0] ?? {};
+    const serie = await this.anotarSerie(http);
     const redes = await this.listarTodos<{ address?: string }>('AllowedIp', ['address']);
     return {
+      serie,
       sistema: res.de<ConLista<AjustesSistema>>('s').list?.[0] ?? {},
-      http: res.de<ConLista<AjustesHttp>>('h').list?.[0] ?? {},
+      http,
       autenticacion: res.de<ConLista<AjustesAutenticacion>>('a').list?.[0] ?? {},
       seguridad: res.de<ConLista<AjustesSeguridad>>('g').list?.[0] ?? {},
       escuchas: res.de<ConLista<Escucha>>('l').list ?? [],
@@ -1209,7 +1381,7 @@ export class Stalwart016Engine implements MailEngine {
     return escuchas.some(
       (e) =>
         e.protocol === 'smtp' &&
-        e.tlsImplicit !== true &&
+        (e.implicitTls ?? e.tlsImplicit) !== true &&
         Object.entries(e.bind ?? {}).some(([direccion, si]) => si && /:587$/.test(direccion)),
     );
   }
@@ -1356,7 +1528,10 @@ export class Stalwart016Engine implements MailEngine {
     //    origen). Es global (Access-Control-Allow-Origin: *, sin credenciales
     //    de cookie): no se deja abierto sin necesidad.
     const http: Argumentos = {};
-    if (ajustes.http.useXForwarded !== true) http.useXForwarded = true;
+    if (!ipRealPorCabecera(ajustes.http, ajustes.serie)) {
+      if (ajustes.serie === '0.16') http.useXForwarded = true;
+      else Object.assign(http, IP_REAL_1);
+    }
     if (ajustes.http.redirectRoot !== null) http.redirectRoot = null;
     if ((ajustes.http.usePermissiveCors === true) !== input.permissiveCors) {
       http.usePermissiveCors = input.permissiveCors;
@@ -1409,15 +1584,16 @@ export class Stalwart016Engine implements MailEngine {
       llamadas.push([['x:AllowedIp/set', { create: nuevas }, 'i'], 'las redes de confianza']);
     }
 
-    // 7. Envío por el 587 con STARTTLS: el motor 0.16 ya no lo crea por
-    //    defecto y lo usan los programas de correo, Skyway y la API de envío.
+    // 7. Envío por el 587 con STARTTLS: el motor (desde 0.16) ya no lo crea
+    //    por defecto y lo usan los programas de correo, Skyway y la API de
+    //    envío.
     const crear587 = !Stalwart016Engine.tiene587(ajustes.escuchas);
     if (crear587) {
-      const nombreLibre = ajustes.escuchas.some((e) => e.name === ESCUCHA_587.name)
+      const nombreLibre = ajustes.escuchas.some((e) => e.name === NOMBRE_ESCUCHA_587)
         ? 'mailway-submission'
-        : ESCUCHA_587.name;
+        : NOMBRE_ESCUCHA_587;
       llamadas.push([
-        ['x:NetworkListener/set', { create: { e: { ...ESCUCHA_587, name: nombreLibre } } }, 'e'],
+        ['x:NetworkListener/set', { create: { e: escucha587(ajustes.serie, nombreLibre) } }, 'e'],
         'la escucha del puerto 587',
       ]);
     }
@@ -1476,25 +1652,33 @@ export class Stalwart016Engine implements MailEngine {
       this.anotarReinicio('submission587', marca);
     }
 
-    errors.push(...(await this.recargar()));
+    const recarga = await this.recargar();
+    errors.push(...recarga.errors);
+    warnings.push(...recarga.warnings);
     return { errors, warnings, restartRequired: await this.pendientesActuales() };
   }
 
   /**
-   * `ReloadSettings`: aplica lo guardado. Devuelve los errores de la recarga.
+   * `ReloadSettings`: aplica lo guardado. Devuelve los errores y los avisos
+   * de la recarga (los avisos solo los da 1.x: un resolutor sin DNSSEC, IPv6
+   * no disponible en una escucha…; no impiden aplicar nada).
    * Rehace toda la configuración, incluida la comprobación de DNSSEC del
    * resolutor (una consulta DNSKEY a la raíz por TCP): con un DNS lento o sin
    * salida a Internet tarda lo que tarde en agotarse esa consulta (unos 15 s
    * medidos), así que tiene un límite propio más largo.
    */
-  private async recargar(): Promise<string[]> {
+  private async recargar(): Promise<{ errors: string[]; warnings: string[] }> {
     const respuestas = await this.jmap.peticion(
       [['x:Action/set', { create: { r: { '@type': 'ReloadSettings' } } }, 'c']],
       { timeoutMs: this.tiempos.esperaRecarga },
     );
     const res = respuestas.de<ResultadoSet>('c');
-    if (res.created?.r) return [];
-    return [errorDeObjeto(res.notCreated?.r ?? { type: 'desconocido' }, 'la recarga de la configuración').message];
+    const creada = res.created?.r;
+    if (creada) return { errors: [], warnings: avisosDeRecarga(creada) };
+    return {
+      errors: [errorDeObjeto(res.notCreated?.r ?? { type: 'desconocido' }, 'la recarga de la configuración').message],
+      warnings: [],
+    };
   }
 
   async getSettingsStatus(input: SettingsStatusInput): Promise<EngineSettingsStatus> {
@@ -1545,8 +1729,9 @@ export class Stalwart016Engine implements MailEngine {
 
     return {
       api: 'jmap016',
+      serie: ajustes.serie,
       hostname,
-      forwardedHeaders: ajustes.http.useXForwarded === true,
+      forwardedHeaders: ipRealPorCabecera(ajustes.http, ajustes.serie),
       trustedNetworks,
       acme: proveedores[0] ? await this.describirAcme(proveedores[0]) : null,
       certificateFiles: certificado?.certificate?.['@type'] === 'File',
@@ -1589,11 +1774,11 @@ export class Stalwart016Engine implements MailEngine {
 
   async configureAcme(_input: AcmeInput): Promise<EngineReloadResult> {
     throw motorNoAdmite(
-      'Con Stalwart 0.16 el certificado del servidor de correo lo obtiene Traefik y lo entrega al motor el extractor de certificados: Mailway ya no configura el ACME propio del motor. Revisa que el nombre del servidor apunte a esta máquina y que Traefik tenga el certificado.',
+      'Desde Stalwart 0.16 el certificado del servidor de correo lo obtiene Traefik y lo entrega al motor el extractor de certificados: Mailway ya no configura el ACME propio del motor. Revisa que el nombre del servidor apunte a esta máquina y que Traefik tenga el certificado.',
     );
   }
 
-  /** En 0.16 el certificado lo pone el extractor de Traefik: no hay ACME propio. */
+  /** Desde 0.16 el certificado lo pone el extractor de Traefik: no hay ACME propio. */
   async getAcmeToken(): Promise<string | null> {
     return null;
   }
@@ -1858,7 +2043,11 @@ export class Stalwart016Engine implements MailEngine {
       }
     }
     if (await this.aplicarRemitente(leido, errors)) changed = true;
-    if (changed) errors.push(...(await this.recargar()));
+    if (changed) {
+      const recarga = await this.recargar();
+      errors.push(...recarga.errors);
+      warnings.push(...recarga.warnings);
+    }
 
     let rulesRequested = false;
     if (opts.updateRules || leido.reglasDeSerie === 0) {
@@ -1962,8 +2151,13 @@ export class Stalwart016Engine implements MailEngine {
         errors.push(errorDeObjeto(res.notCreated?.r ?? { type: 'desconocido' }, 'la recarga de las búsquedas').message);
       }
     }
-    if (changed || opts.reload) errors.push(...(await this.recargar()));
-    return { changed, errors, warnings: [] };
+    const warnings: string[] = [];
+    if (changed || opts.reload) {
+      const recarga = await this.recargar();
+      errors.push(...recarga.errors);
+      warnings.push(...recarga.warnings);
+    }
+    return { changed, errors, warnings };
   }
 
   /**
@@ -2107,7 +2301,8 @@ export class Stalwart016Engine implements MailEngine {
     // Las listas de JMAP llegan como objeto con índices («0», «1»…): en orden.
     const entradas = Object.entries(aliases ?? {}).sort(([a], [b]) => Number(a) - Number(b));
     for (const [, alias] of entradas) {
-      if (alias.enabled === false) {
+      if (!aliasActivo(alias)) {
+        // Tal cual llegó: con el nombre de su serie vuelve a escribirse.
         desactivados.push(alias);
         continue;
       }
@@ -2187,11 +2382,13 @@ export class Stalwart016Engine implements MailEngine {
    */
   private async aliasPara(direcciones: string[], desactivados: AliasJmap[]): Promise<Record<string, AliasJmap>> {
     const aliases: Record<string, AliasJmap> = {};
+    // Solo en los cambios de dominio: se relee la serie (una lectura más).
+    const activo = DIALECTOS[await this.serie(true)].aliasActivo;
     let n = 0;
     for (const direccion of direcciones) {
       const { local, dominio } = partirDireccion(direccion);
       const domainId = await this.dominioObligatorio(dominio);
-      aliases[String(n++)] = { enabled: true, name: local, domainId };
+      aliases[String(n++)] = { [activo]: true, name: local, domainId };
     }
     for (const alias of desactivados) aliases[String(n++)] = alias;
     return aliases;

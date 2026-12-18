@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.8.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.9.0. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -43,18 +43,18 @@ multi-cliente**:
 │   └─SMTP 587 (API de envío) ─► mailway-mail              red skyway-edge        │
 │ webmail ─IMAP 993 / SMTP 465 / Sieve 4190─► mailway-mail red mailway-internal   │
 │                                                          (10.203.53.0/24)       │
-│ mailway-mail: Stalwart 0.16 (0.15 hasta migrar) — :25 :465 :587 :993 :4190      │
+│ mailway-mail: Stalwart 1.x (0.16/0.15 hasta migrar) — :25 :465 :587 :993 :4190  │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Pieza | Qué es | Cómo se despliega | Por qué separada |
 |---|---|---|---|
 | Panel (`server/` + `web/`) | Fastify + React; toda la lógica multi-cliente | Skyway desde GitHub (o `docker-compose.standalone.yml`) | Es una web normal: un puerto, TLS de Traefik, despliegue por cambio de rama |
-| Motor (Stalwart 0.16; 0.15 en las instalaciones sin migrar) | SMTP, IMAP, ManageSieve, antispam, DKIM | `deploy/docker-compose.mail.yml` con `deploy/motor/<motor>/compose.yml` | Necesita cinco puertos del host; Skyway publica uno por servicio |
+| Motor (Stalwart 1.x; 0.16 o 0.15 en las instalaciones sin migrar) | SMTP, IMAP, ManageSieve, antispam, DKIM | `deploy/docker-compose.mail.yml` con `deploy/motor/<motor>/compose.yml` | Necesita cinco puertos del host; Skyway publica uno por servicio |
 | Webmail (Roundcube 1.7) | Cliente web IMAP en español | Mismo compose | Imagen oficial con parches de seguridad activos |
 | Pasarela HTTP del motor (nginx) | Calcula la IP real (redes de Docker y rangos de Cloudflare) y se la pasa al motor como única dirección | Mismo compose (`deploy/motor/pasarela`), con los dos motores | Traefik puede confiar en Cloudflare sin que el cliente elija la IP que ve el motor |
 | Resolutor DNS del motor (unbound) | Resolutor recursivo, solo en la red interna, para las listas de bloqueo del filtro de correo no deseado | Mismo compose (`deploy/dns`), con los dos motores | Spamhaus, URIBL y SURBL no responden a los resolutores públicos; si se cae, el motor pregunta a los de respaldo |
-| Bulwark 1.17, una de las dos opciones de correo web (junto a Roundcube) | Webmail JMAP con calendario, contactos y la marca de cada cliente; se elige por cliente, y los clientes nuevos empiezan con Roundcube salvo que Ajustes diga Bulwark | Perfil `bulwark` del mismo compose con su pasarela nginx, activo por defecto con Stalwart 0.16 (`sudo mailway bulwark off` lo desactiva; `deploy/bulwark/README.md`) | Solo funciona con Stalwart 0.16; el panel lo configura por su API de administración |
+| Bulwark 1.22, una de las dos opciones de correo web (junto a Roundcube) | Webmail JMAP con calendario, contactos y la marca de cada cliente, con el diseño «Mountain View» de partida y el acento petróleo de Mailway; se elige por cliente, y los clientes nuevos empiezan con Roundcube salvo que Ajustes diga Bulwark | Perfil `bulwark` del mismo compose con su pasarela nginx, activo por defecto con Stalwart 0.16 y 1.x (`sudo mailway bulwark off` lo desactiva; `deploy/bulwark/README.md`) | Solo funciona con Stalwart 0.16 y 1.x (la 1.22 es la última que funciona con la 0.16); el panel lo configura por su API de administración |
 
 El servidor se organiza en `server/src/modules/` (un módulo por área),
 `server/src/engine/` (drivers del motor) y `server/src/core/` (base de datos,
@@ -68,11 +68,13 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
 
 1. **Stalwart como motor, con la versión exacta de cada serie.** Un solo
    contenedor con SMTP, IMAP, antispam, DKIM y API de gestión, sin pegamento
-   Postfix + Dovecot + Rspamd. Las instalaciones nuevas usan la **0.16**
-   (gestión por JMAP); las anteriores siguen en la **0.15** (API REST) hasta
-   que se migran (decisión 31). Cada serie vive en su fichero
-   (`deploy/motor/stalwart-0.15/compose.yml` y `stalwart-0.16/compose.yml`:
-   imagen, volúmenes, credenciales, rutas de Traefik y salud) y
+   Postfix + Dovecot + Rspamd. Las instalaciones nuevas usan la **1.x**
+   (gestión por JMAP, como la 0.16); las anteriores siguen en la **0.16** o
+   en la **0.15** (API REST) hasta que se migran, una serie cada vez
+   (decisiones 31 y 44). Cada serie vive en su fichero
+   (`deploy/motor/stalwart-0.15/compose.yml`, `stalwart-0.16/compose.yml` y
+   `stalwart-1/compose.yml`: imagen, volúmenes, credenciales, rutas de
+   Traefik y salud) y
    `MAILWAY_MOTOR` de `deploy/.env` elige cuál incorpora el servicio
    `mailway-mail` con `extends`. Sin ese valor, la 0.15: una instalación
    anterior resuelve exactamente la misma configuración que antes.
@@ -573,6 +575,42 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     recomendados: depende de los planes y de los dominios, no de la
     instalación. Detalle en [SEGURIDAD.md](SEGURIDAD.md#límite-de-envío-por-buzón).
 
+### 3.13 Stalwart 1.x
+
+44. **La 1.x se migra con `stalwart-migrate`, como la 0.16.**
+    `sudo mailway migrar-motor` en un servidor con la 0.16 la lleva a la 1.x
+    con la herramienta oficial (`stalwart-migrate`, imagen con versión
+    exacta), que solo admite una 0.16 concreta (`MIGRAR_1_DESDE`): un parche
+    de la 0.16 va con un `stalwart-migrate` que lo lea, y la CI falla si no
+    coinciden. Misma forma que la decisión 31: comprobaciones sin cambiar
+    nada, mantenimiento, copia en caliente y copia final con la 0.16 parada
+    a volúmenes nuevos con fecha, un primer arranque sin puertos públicos
+    para los ajustes del panel y las comprobaciones, y vuelta atrás sola si
+    algo falla. `stalwart-migrate` corre sin red, sin privilegios y con los
+    volúmenes de la 0.16 en solo lectura. La copia conserva contraseñas,
+    contraseñas de aplicación, suspensiones, DKIM y roles: no se invalida
+    nada. `--revertir-motor` usa su `rollback --forward-state`, que se lleva
+    a la 0.16 lo recibido con la 1.x.
+45. **Permisos nuevos de los roles, solo al retirar la 0.16.** Cada versión
+    de la 1.x añade permisos a sus roles por defecto con
+    `STALWART_UPDATE_ROLE_PERMISSIONS=true`, pero con ellos el `rollback` de
+    `stalwart-migrate` ya no puede leer los datos. Mientras se puede volver
+    a la 0.16 la variable queda en `false`; `--retirar-motor-anterior` la
+    pone en `true` y recrea el motor.
+46. **Un driver, dos dialectos.** 0.16 y 1.x se gestionan igual por JMAP: la
+    API sigue siendo `jmap016` (así una migración no invalida credenciales
+    que `stalwart-migrate` copia) y `stalwart016.ts` traduce los ajustes que
+    cambian de nombre (`useXForwarded` → `clientIpSource` y
+    `forwardedHops`, `tlsImplicit` → `implicitTls`, `enabled` → `enable`
+    en los alias). La serie se lee del propio motor en cada comprobación
+    (`x:Http/get`, y si no basta, `x:Exchange/get`) y solo cambia lo que se
+    escribe y lo que se enseña («Stalwart 1.x (JMAP)»). La pasarela del
+    motor sigue haciendo falta: la 1.x también toma el último salto de
+    `X-Forwarded-For`.
+47. **Bulwark 1.22 mientras quede alguna 0.16.** La imagen de Bulwark es la
+    misma para todas las instalaciones y la 1.23 exige Stalwart 1.0.3 o
+    posterior; la 1.22.2 funciona con las dos series.
+
 ## 4. Modelo de datos
 
 SQLite en `/data/mailway.db`. Migraciones incrementales en
@@ -832,6 +870,20 @@ controles táctiles de 44 px y un paso a la vez.
   Bulwark y el webmail automático; las migraciones de la rama renumeradas
   como 016 y 017, idempotentes.
 
+### Hecho en la 1.9
+
+- **Stalwart 1.x** (1.3.1) en las instalaciones nuevas y `mailway
+  migrar-motor` de la 0.16 a la 1.x con vuelta atrás (decisiones 44 a 47).
+  El panel funciona igual con las dos series; Ajustes y Skyway (`engine.serie`)
+  dicen cuál es.
+- **Calendario y contactos en los dispositivos**: el perfil de Apple lleva
+  también CalDAV y CardDAV, y las guías de «Mi buzón» explican Android
+  (DAVx⁵) y otros programas.
+- **Roundcube** con una barra superior (redactar, buscar, ajustes y cuenta)
+  y las carpetas primero en el menú del móvil.
+- **Bulwark 1.22.2** con «Mountain View» de partida, el acento petróleo de
+  Mailway y más rutas cerradas en su pasarela.
+
 ### Límites conocidos
 
 - La cola del motor se muestra agregada (pendientes), sin detalle por mensaje.
@@ -856,14 +908,14 @@ controles táctiles de 44 px y un paso a la vez.
   servidor al dominio sale por MX y vuelve: se entrega en local si el servidor
   llega a su propia IP pública; si no, espera en la cola hasta la siguiente
   medición, que lo entrega en local.
-- Con Stalwart 0.16 las reglas de la recepción en otro proveedor todavía no
+- Con Stalwart 0.16 y 1.x las reglas de la recepción en otro proveedor todavía no
   se escriben en el motor (son expresiones de la 0.15): lo que se envía desde
   este servidor a un dominio cuyo MX apunta a otro proveedor se entrega en
   sus buzones de aquí, y el panel lo avisa mientras haya dominios afectados.
 - Un dominio dado de alta existe en el motor aunque su propiedad no esté
   comprobada (decisión de la 1.4, necesaria con Stalwart 0.16): hasta que
   se mide su MX, lo que este servidor envíe a ese dominio se entrega aquí (o
-  se rechaza si la dirección no existe), y con Stalwart 0.16 también después,
+  se rechaza si la dirección no existe), y con Stalwart 0.16 y 1.x también después,
   porque la recepción en otro proveedor aún no se escribe en el motor.
   Retrasar su creación hasta comprobar la propiedad exige que el panel
   calcule los registros sin el motor.

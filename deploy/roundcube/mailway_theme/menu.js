@@ -5,8 +5,10 @@
  * («Carpetas») y el menú (☰) solo lleva Correo, Contactos y Configuración.
  * Lo que más se usa queda a dos toques. Aquí el menú lleva primero las
  * carpetas (Entrada, Borradores, Enviados…, con los mensajes sin leer y la
- * carpeta abierta marcada) y después el resto, como en las aplicaciones de
- * correo del móvil. «Correo» se quita: las carpetas ya son el correo.
+ * carpeta abierta marcada) y después el resto (Contactos y, al final,
+ * Configuración, el modo oscuro, «Acerca de» y «Cerrar sesión»), como en las
+ * aplicaciones de correo del móvil. «Correo» se quita: las carpetas ya son
+ * el correo. «Redactar» no está en el menú: es el botón flotante.
  *
  * La lista se copia de la de la barra lateral (#mailboxlist) cada vez que se
  * abre el menú: mismos nombres, mismo orden, subcarpetas visibles y los
@@ -156,7 +158,9 @@
     } else if (acciones && acciones.nextSibling) {
       menu.insertBefore(nav, acciones.nextSibling);
     } else {
-      menu.appendChild(nav);
+      // Con la barra superior, «Redactar» ya no está en el menú (es el botón
+      // flotante): las carpetas van las primeras.
+      menu.insertBefore(nav, menu.firstChild);
     }
     menu.classList.add('mw-con-carpetas');
   }

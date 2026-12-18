@@ -1,8 +1,8 @@
-"""Pruebas del ayudante de la migración a Stalwart 0.16 (deploy/motor/migracion.py).
+"""Pruebas del ayudante de las migraciones de Stalwart (deploy/motor/migracion.py).
 
 Sin Docker ni red: un servidor JMAP de laboratorio en 127.0.0.1 que responde
-como Stalwart 0.16 a lo que pregunta el ayudante, y un «script oficial»
-simulado en la carpeta de trabajo para el volcado y la conversión.
+como Stalwart 0.16 (o 1.x) a lo que pregunta el ayudante, y un «script
+oficial» simulado en la carpeta de trabajo para el volcado y la conversión.
 
     python3 -m unittest discover -s deploy/motor -v
 """
@@ -323,6 +323,79 @@ def main(argv):
         self.assertEqual(codigo, 1)
         self.assertIn('PostgreSql', datos['error'])
 
+    def test_de_016_a_1_resumir_y_comprobar_con_las_propiedades_de_la_1(self):
+        # Lo que tiene la 0.16 antes de migrar…
+        codigo, datos = self.ejecutar('resumir', '--url', self.url)
+        self.assertEqual((codigo, datos), (0, {'ok': True, 'dominios': 3, 'buzones': 2, 'alias': 1, 'dkim': 2}))
+        resumen = json.loads((self.trabajo / 'resumen-016.json').read_text())
+        self.assertEqual(resumen['buzones'], ['ana@a.ejemplo.test', 'eva@b.ejemplo.test'])
+        self.assertEqual(oct((self.trabajo / 'resumen-016.json').stat().st_mode & 0o777), '0o600')
+        # …y la 1.x, que llama implicitTls al TLS implícito de las escuchas.
+        JmapDeLaboratorio.objetos['NetworkListener'] = [
+            {'id': str(n), 'protocol': p, 'bind': {f'[::]:{n}': True}, 'implicitTls': i}
+            for p, n, i in migracion.ESCUCHAS]
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-016.json')
+        self.assertEqual(codigo, 0, datos)
+        pedidas = [c[1].get('properties') for p in JmapDeLaboratorio.peticiones for c in p['methodCalls']
+                   if c[0] == 'x:NetworkListener/get']
+        self.assertTrue(all('implicitTls' in q and 'tlsImplicit' in q for q in pedidas))
+        # Una escucha de la 1.x con otro TLS no vale.
+        JmapDeLaboratorio.objetos['NetworkListener'][3]['implicitTls'] = False
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-016.json')
+        self.assertEqual(codigo, 1)
+        self.assertEqual(datos['problemas'], ['Falta la escucha imap en 993 (TLS implícito).'])
+
+    def test_de_016_a_1_lo_que_falta_en_la_1_impide_seguir(self):
+        self.ejecutar('resumir', '--url', self.url)
+        JmapDeLaboratorio.objetos['MailingList'] = []
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-016.json')
+        self.assertEqual(codigo, 1)
+        self.assertEqual(datos['problemas'], ['Falta el alias ventas@a.ejemplo.test.'])
+
+    def test_de_1_a_016_resumir_la_1_y_comprobar_la_016_devuelta(self):
+        # Lo que tiene la 1.x antes de volver (otro fichero: el de la ida sigue)…
+        (self.trabajo / 'resumen-016.json').write_text('{}')
+        codigo, datos = self.ejecutar('resumir', '--url', self.url, '--salida', 'resumen-1.json')
+        self.assertEqual((codigo, datos['ok'], datos['buzones']), (0, True, 2))
+        self.assertEqual((self.trabajo / 'resumen-016.json').read_text(), '{}')
+        self.assertEqual(oct((self.trabajo / 'resumen-1.json').stat().st_mode & 0o777), '0o600')
+        # …y la 0.16 devuelta, con tlsImplicit, tiene que tenerlo todo.
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual(codigo, 0, datos)
+        JmapDeLaboratorio.objetos['Account'] = [c for c in JmapDeLaboratorio.objetos['Account']
+                                               if c.get('emailAddress') != 'eva@b.ejemplo.test']
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual(codigo, 1)
+        self.assertEqual(datos['problemas'], ['Falta el buzón eva@b.ejemplo.test.'])
+        # Solo los nombres conocidos: nada fuera de /trabajo.
+        with mock.patch('sys.stderr', io.StringIO()):
+            self.assertEqual(migracion.main(['resumir', '--url', self.url, '--salida', '../fuera.json']), 2)
+
+    def test_resumen_parcial_sin_avisos_de_firmas_nuevas(self):
+        # Sin una 1.x sana que resumir: solo las escuchas y el nombre. Sus
+        # firmas DKIM ya estaban publicadas: no se avisa de ellas como nuevas.
+        vacio = {'dominios': [], 'buzones': [], 'alias': [], 'dkim': [], 'nombre': NOMBRE}
+        (self.trabajo / 'resumen-1.json').write_text(json.dumps(vacio))
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual(codigo, 0, datos)
+        self.assertTrue(datos['avisos'])
+        (self.trabajo / 'resumen-1.json').write_text(json.dumps({'parcial': True, **vacio}))
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual((codigo, datos['problemas'], datos['avisos']), (0, [], []))
+
+    def test_comprobar_sin_resumen_anotado(self):
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-016.json')
+        self.assertEqual(codigo, 1)
+        self.assertIn('Falta resumen-016.json', datos['error'])
+
 
 class AvisosDelScript(unittest.TestCase):
     def filtrar(self, *escrituras: str) -> str:
@@ -358,6 +431,11 @@ class Uso(unittest.TestCase):
     def test_orden_desconocida(self):
         with redirect_stdout(io.StringIO()), mock.patch('sys.stderr', io.StringIO()):
             self.assertEqual(migracion.main(['otra']), 2)
+
+    def test_resumen_solo_de_la_carpeta_de_trabajo(self):
+        with redirect_stdout(io.StringIO()), mock.patch('sys.stderr', io.StringIO()):
+            self.assertEqual(migracion.main(['comprobar', '--url', 'http://x', '--nombre', NOMBRE,
+                                             '--resumen', '../etc/passwd']), 2)
 
 
 if __name__ == '__main__':

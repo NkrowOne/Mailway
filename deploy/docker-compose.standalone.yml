@@ -17,16 +17,17 @@
 # HTTP hacia Internet: por ellos viajan contraseñas.
 #
 # Pasarela del motor (mailway-mail-gw) y perfil `bulwark` (Bulwark, uno de los
-# dos correos web, que se asigna por cliente, solo con Stalwart 0.16 y solo si
+# dos correos web, que se asigna por cliente, solo con Stalwart 0.16 o 1.x y solo si
 # se activa con «sudo mailway bulwark on»): como en docker-compose.mail.yml.
 #
 # Los puertos de correo (25, 465, 587, 993, 4190) van directos al host.
 #
 # Motor (MAILWAY_MOTOR en deploy/.env): igual que en docker-compose.mail.yml,
 # lo propio de cada versión de Stalwart vive en motor/<motor>/compose.yml.
-# Las instalaciones nuevas usan stalwart-0.16; las anteriores siguen en
-# stalwart-0.15 hasta que se migran con «sudo mailway migrar-motor». Con la
-# 0.16, el certificado de IMAP/SMTP sale del Traefik del perfil `proxy` (con
+# Las instalaciones nuevas usan stalwart-1; las anteriores siguen en
+# stalwart-0.16 o stalwart-0.15 hasta que se migran con «sudo mailway
+# migrar-motor» (la 0.15 pasa a la 0.16; la 0.16, a la 1.x). Con la 0.16 y la
+# 1.x, el certificado de IMAP/SMTP sale del Traefik del perfil `proxy` (con
 # el extractor, perfil `tls`): sin ese Traefik, el motor no tiene de dónde
 # sacarlo.
 #
@@ -321,7 +322,7 @@ services:
 
   # --------------------------------------------------------------------------
   # Perfil `tls`: extractor del certificado de MAIL_HOSTNAME que obtuvo el
-  # Traefik del perfil `proxy`, para IMAP y SMTP. Con Stalwart 0.16 es la
+  # Traefik del perfil `proxy`, para IMAP y SMTP. Con Stalwart 0.16 y 1.x es la
   # única vía; con la 0.15, solo si no se usa el ACME del propio motor
   # (Ajustes → Servidor de correo). Escribe en el volumen del motor
   # únicamente ese par, lo recarga, comprueba 993 y 465 y vuelve al anterior
@@ -374,7 +375,7 @@ services:
   # «sudo mailway bulwark on|off»; desactivarlo conserva volúmenes y secretos.
   # --------------------------------------------------------------------------
   mailway-bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.17.2@sha256:395232a8b62c371619c3692f63c42ee26bd0258faa5d60d4c9132948c8418729
+    image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
     container_name: mailway-bulwark
     restart: unless-stopped
     profiles: ['bulwark']
@@ -468,14 +469,19 @@ networks:
 volumes:
   mailway-panel-data:
     name: ${MAILWAY_PANEL_VOLUME:-mailway-panel-data}
-  # Stalwart 0.15 (se conserva intacto tras migrar a la 0.16) y Stalwart 0.16
-  # (configuración y datos). Ver docker-compose.mail.yml.
+  # Stalwart 0.15 (se conserva intacto tras migrar a la 0.16), Stalwart 0.16
+  # (configuración y datos; se conservan tras migrar a la 1.x) y Stalwart 1.x.
+  # Ver docker-compose.mail.yml.
   mailway-mail-data:
     name: ${MAILWAY_MAIL_VOLUME:-mailway-mail-data}
   mailway-stalwart-etc:
     name: ${MAILWAY_STALWART_ETC_VOLUME:-mailway-stalwart-etc}
   mailway-stalwart-data:
     name: ${MAILWAY_STALWART_DATA_VOLUME:-mailway-stalwart-data}
+  mailway-stalwart1-etc:
+    name: ${MAILWAY_STALWART1_ETC_VOLUME:-mailway-stalwart1-etc}
+  mailway-stalwart1-data:
+    name: ${MAILWAY_STALWART1_DATA_VOLUME:-mailway-stalwart1-data}
   mailway-webmail-db:
     name: ${MAILWAY_WEBMAIL_DB_VOLUME:-mailway-webmail-db}
   mailway-mail-certs:

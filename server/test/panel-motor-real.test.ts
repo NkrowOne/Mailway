@@ -35,14 +35,16 @@ import { ClienteCorreo } from './protocolos-correo';
 
 /*
  * El panel de extremo a extremo contra un motor de correo DE VERDAD: las
- * rutas reales (app.inject) con Stalwart 0.16 (JMAP) o 0.15 (API REST)
+ * rutas reales (app.inject) con Stalwart 0.16 o 1.x (JMAP) o 0.15 (API REST)
  * detrás, y el resultado comprobado por IMAP y SMTP, como lo vería un
- * programa de correo. El mismo código para las dos versiones; solo se separa
- * donde el motor se comporta distinto de verdad.
+ * programa de correo. El mismo código para todas las versiones; solo se
+ * separa donde el motor se comporta distinto de verdad (0.16 y 1.x, nunca:
+ * las diferencias de nombres las traduce el driver).
  *
  * Solo se ejecuta con un motor arrancado; si no, se omite entera:
  *
  *   eval "$(server/test/motor016-arrancar.sh)"    # o motor015-arrancar.sh
+ *   (con 1.x: MOTOR016_IMAGEN=stalwartlabs/stalwart:v1.3.1 al arrancarlo)
  *   cd server && node --test --import tsx --import ./test/env.ts \
  *     --import ./test/env-real.ts test/panel-motor-real.test.ts
  *   docker rm -f "$MAILWAY_TEST_MOTOR_CONTENEDOR"
@@ -67,6 +69,16 @@ const PUERTOS = {
   imaps: Number(process.env.MAILWAY_TEST_MOTOR_IMAPS || 993),
 };
 const CONTENEDOR = process.env.MAILWAY_TEST_MOTOR_CONTENEDOR || '';
+/**
+ * Serie que debe ver el panel (0.15, 0.16 o 1): la exporta
+ * motor016-arrancar.sh; 0.15 se deduce de la API. Vacía, no se comprueba.
+ */
+const SERIE = process.env.MAILWAY_TEST_MOTOR_SERIE || (API === 'rest015' ? '0.15' : '');
+const NOMBRE_ESPERADO: Record<string, string> = {
+  '0.15': 'Stalwart 0.15 (API REST)',
+  '0.16': 'Stalwart 0.16 (JMAP)',
+  '1': 'Stalwart 1.x (JMAP)',
+};
 
 function motivoParaOmitir(): string | false {
   if (!URL_MOTOR || !CLAVE_MOTOR) {
@@ -76,10 +88,10 @@ function motivoParaOmitir(): string | false {
     return 'El panel sigue en modo demostración: ejecuta la prueba con --import ./test/env-real.ts después de env.ts';
   }
   if (API !== 'jmap016' && API !== 'rest015') {
-    return 'MAILWAY_TEST_MOTOR_API debe ser jmap016 (Stalwart 0.16) o rest015 (Stalwart 0.15)';
+    return 'MAILWAY_TEST_MOTOR_API debe ser jmap016 (Stalwart 0.16 o 1.x) o rest015 (Stalwart 0.15)';
   }
   if (API === 'jmap016' && !CONTENEDOR) {
-    return 'Con Stalwart 0.16 hace falta MAILWAY_TEST_MOTOR_CONTENEDOR: el puerto 587 solo se abre al reiniciar el motor';
+    return 'Con Stalwart 0.16 o 1.x hace falta MAILWAY_TEST_MOTOR_CONTENEDOR: el puerto 587 solo se abre al reiniciar el motor';
   }
   return false;
 }
@@ -210,7 +222,7 @@ async function sesionJmap(usuario: string, clave: string) {
 
 /* --------------------------------- Prueba ---------------------------------- */
 
-describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir }, () => {
+describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${SERIE}` : ''})`, { skip: omitir }, () => {
   let ctx: TestContext;
   let clientId = '';
   let domainId = '';
@@ -266,6 +278,12 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
     );
     const estado = esperarOk(await admin('GET', '/api/engine/status'), 'estado');
     assert.equal(estado.api, API);
+    if (SERIE) {
+      // Lo que Ajustes enseña de la versión: con jmap016, 0.16 o 1.x.
+      assert.equal(estado.serie, SERIE);
+      assert.equal(estado.engineName, NOMBRE_ESPERADO[SERIE]);
+      assert.equal(await getEngine().detectSerie(), SERIE);
+    }
     assert.deepEqual(estado.engine, { kind: 'stalwart', error: null });
     assert.equal(estado.hostname.expected, NOMBRE_SERVIDOR);
     // Aún sin los ajustes recomendados: el motor se anuncia con otro nombre.

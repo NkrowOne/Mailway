@@ -5,13 +5,13 @@ Monta con el instalador (deploy/instalar.sh --actualizar) el motor, Roundcube
 y el extractor del certificado (perfil «tls») con la topología de
 deploy/docker-compose.mail.yml: red interna con subred fija, red skyway-edge y
 un Traefik de Skyway simulado del que solo se usa su volumen de certificados
-(acme.json con certificados de laboratorio). Tres modos:
+(acme.json con certificados de laboratorio). Modos:
 
   --motor stalwart-0.15   la pila con Stalwart 0.15 (las instalaciones de
                           antes de la 0.16): además, el extractor sustituye al
                           volcado antiguo (migra su carpeta, retira las claves
                           de otros dominios y deja solo el par del servidor).
-  --motor stalwart-0.16   una instalación nueva con Stalwart 0.16: primer
+  --motor stalwart-0.16   una instalación con Stalwart 0.16: primer
                           arranque («bootstrap»), ajustes de Mailway con la
                           herramienta del motor del panel (simulada:
                           deploy/prueba-panel-motor.js), sin la cuenta admin@
@@ -20,8 +20,13 @@ un Traefik de Skyway simulado del que solo se usa su volumen de certificados
                           nombre del servidor de correo (solo lo que necesitan
                           los programas de correo; la administración y el
                           autoservicio del motor, 403).
-  --bulwark               la de --motor stalwart-0.16 con Bulwark, que la
-                          instalación activa sola (activo por defecto con la 0.16)
+  --motor stalwart-1      lo mismo con Stalwart 1.x, el motor de las
+                          instalaciones nuevas (sus ajustes con los nombres de
+                          la 1.x: la IP real por X-Forwarded-For con un salto y
+                          el TLS implícito de cada escucha).
+  --bulwark               la de --motor (stalwart-1 si no se indica, o
+                          stalwart-0.16) con Bulwark, que la instalación activa
+                          sola (activo por defecto con la 0.16 y la 1.x)
                           y «instalar.sh --activar-bulwark» deja igual: sus dos contenedores
                           sanos, solo en las redes internas y sin puertos
                           publicados; la API de administración solo por dentro
@@ -46,8 +51,23 @@ un Traefik de Skyway simulado del que solo se usa su volumen de certificados
                           migración y --revertir-motor terminan con la
                           comprobación completa de --comprobar (el panel y el
                           Traefik simulados responden como los de verdad).
+  --migracion-1           un servidor con Stalwart 0.16 y datos (los mismos,
+                          con firmas DKIM automáticas y una contraseña de
+                          aplicación) pasa a la 1.x con stalwart-migrate
+                          («instalar.sh --migrar-motor -y»): uno que no empieza,
+                          uno que falla a propósito y vuelve solo a la 0.16,
+                          otro que falla con la 1.x ya abierta (lo que tiene
+                          vuelve a la 0.16 con stalwart-migrate rollback, a
+                          volúmenes nuevos comprobados antes de abrirlos), la
+                          migración (el mismo correo con la misma contraseña y
+                          la contraseña de aplicación; alias, DKIM y suspensión
+                          intactos; los roles sin los permisos nuevos mientras
+                          se puede volver), --revertir-motor (con el correo
+                          recibido en la 1.x), otra migración y
+                          --retirar-motor-anterior (los roles reciben entonces
+                          los permisos nuevos).
 
-Con los dos motores, además, Traefik (proveedor Docker, con las etiquetas de
+Con todos los motores, además, Traefik (proveedor Docker, con las etiquetas de
 verdad) llega al motor por su pasarela (mailway-mail-gw): el servicio de
 Traefik apunta a ella, las respuestas salen de ella y un X-Forwarded-For o un
 Forwarded falsos no le llegan al motor (la pasarela anota la IP real).
@@ -103,6 +123,12 @@ from laboratorio import Laboratorio, acme_json  # noqa: E402
 
 MOTOR_015 = 'stalwart-0.15'
 MOTOR_016 = 'stalwart-0.16'
+MOTOR_1 = 'stalwart-1'
+# Los que se gestionan por JMAP (la misma API con algunos nombres distintos).
+MOTORES_JMAP = (MOTOR_016, MOTOR_1)
+# Serie de cada uno, como la informa el panel (`serie` de su herramienta del motor).
+SERIE = {MOTOR_016: '0.16', MOTOR_1: '1'}
+NOMBRE_SERIE = {MOTOR_015: 'Stalwart 0.15', MOTOR_016: 'Stalwart 0.16', MOTOR_1: 'Stalwart 1.x'}
 DOMINIO = 'mailway.test'
 MAIL = f'mail.{DOMINIO}'
 BUZON = f'prueba@{DOMINIO}'
@@ -111,7 +137,7 @@ VOLUMEN_ACME = 'mailway-prueba-acme'
 SUBRED = '10.203.53.0/24'
 PANEL = 'skyway-mailway-panel'
 TRAEFIK_RUTAS = 'mailway-prueba-traefik'
-TEMPORALES = ('mailway-mail-016-recuperacion', 'mailway-mail-016-previo')
+TEMPORALES = ('mailway-mail-016-recuperacion', 'mailway-mail-016-previo', 'mailway-mail-1-previo')
 # Datos de la migración: un segundo dominio, un buzón suspendido y un alias
 # con un destino externo.
 DOMINIO_2 = 'segundo.test'
@@ -279,6 +305,8 @@ class Pila:
         self.clave_buzon = 'Prueba ' + secrets.token_urlsafe(18)
         self.clave_segundo = 'Segundo ' + secrets.token_urlsafe(18)
         self.clave_suspendido = 'Suspendido ' + secrets.token_urlsafe(18)
+        # La contraseña de aplicación la genera el motor (0.16 y 1.x).
+        self.clave_aplicacion = ''
         self.asunto = ''
         self.dkim_antes: set = set()
         valores = {
@@ -302,8 +330,9 @@ class Pila:
             'MAILWAY_INTERNAL_SUBNET': SUBRED,
             'MAILWAY_MAIL_INTERNAL_IP': '10.203.53.10',
         }
-        # Con la 0.16, Bulwark se activa solo si deploy/.env no dice nada: las
-        # pilas que no lo prueban lo desactivan a mano, como quien no lo quiere.
+        # Con la 0.16 y la 1.x, Bulwark se activa solo si deploy/.env no dice
+        # nada: las pilas que no lo prueban lo desactivan a mano, como quien no
+        # lo quiere.
         if not con_bulwark:
             valores['MAILWAY_BULWARK'] = '0'
         ocultar(self.clave_admin, self.clave_buzon, self.clave_segundo, self.clave_suspendido, *(valores[k] for k in (
@@ -492,7 +521,7 @@ class Pila:
         return datos['data']
 
     def jmap(self, llamadas: list) -> dict:
-        """Gestión de Stalwart 0.16 (JMAP): las respuestas por su identificador."""
+        """Gestión de Stalwart 0.16 y 1.x (JMAP): las respuestas por su identificador."""
         datos = self.peticion('POST', '/jmap', {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
                                                 'methodCalls': llamadas}, espera=60)
         resultado = {}
@@ -577,21 +606,35 @@ class Pila:
                   'par antiguo).')
 
     def crear_buzon(self) -> None:
-        if self.motor == MOTOR_016:
-            r = self.jmap([['x:Domain/set', {'create': {'d': {'name': DOMINIO}}}, 'd']])
-            dominio = ((r['d'].get('created') or {}).get('d') or {}).get('id')
-            assert dominio, f'el motor no creó el dominio: {r["d"]}'
-            # Como lo crea el panel (driver de la 0.16).
-            r = self.jmap([['x:Account/set', {'create': {'a': {
-                '@type': 'User', 'name': BUZON.split('@')[0], 'domainId': dominio, 'description': 'Buzón de prueba',
-                'credentials': {'0': {'@type': 'Password', 'secret': cifrar(self.clave_buzon)}},
-                'quotas': {}, 'roles': {'@type': 'User'}, 'permissions': {'@type': 'Inherit'}, 'aliases': {},
-                'encryptionAtRest': {'@type': 'Disabled'}, 'memberGroupIds': {}}}}, 'a']])
-            assert 'a' in (r['a'].get('created') or {}), f'el motor no creó el buzón: {r["a"]}'
+        if self.motor in MOTORES_JMAP:
+            self.crear_buzon_jmap(BUZON, self.clave_buzon, self.crear_dominio_jmap(DOMINIO))
         else:
             self.crear_dominio_015(DOMINIO)
             self.crear_buzon_015(BUZON, self.clave_buzon)
         registrar(f'OK: buzón de prueba {BUZON} creado en el motor.')
+
+    def crear_dominio_jmap(self, dominio: str) -> str:
+        """Como lo crea el panel (driver de la 0.16 y la 1.x): DKIM automático, el resto a mano."""
+        r = self.jmap([['x:Domain/set', {'create': {'d': {
+            'name': dominio, 'description': 'Prueba', 'dkimManagement': {'@type': 'Automatic'},
+            'dnsManagement': {'@type': 'Manual'}, 'certificateManagement': {'@type': 'Manual'},
+            'subAddressing': {'@type': 'Enabled'}}}}, 'd']])
+        ident = ((r['d'].get('created') or {}).get('d') or {}).get('id')
+        assert ident, f'el motor no creó el dominio {dominio}: {r["d"]}'
+        return ident
+
+    def crear_buzon_jmap(self, email: str, clave: str, dominio: str, suspendido: bool = False) -> str:
+        """Como lo crea el panel; suspendido, sin el permiso de autenticarse (recibe correo, no entra)."""
+        permisos = ({'@type': 'Merge', 'enabledPermissions': {}, 'disabledPermissions': {'authenticate': True}}
+                    if suspendido else {'@type': 'Inherit'})
+        r = self.jmap([['x:Account/set', {'create': {'a': {
+            '@type': 'User', 'name': email.split('@')[0], 'domainId': dominio, 'description': f'Buzón {email}',
+            'credentials': {'0': {'@type': 'Password', 'secret': cifrar(clave)}},
+            'quotas': {}, 'roles': {'@type': 'User'}, 'permissions': permisos, 'aliases': {},
+            'encryptionAtRest': {'@type': 'Disabled'}, 'memberGroupIds': {}}}}, 'a']])
+        ident = ((r['a'].get('created') or {}).get('a') or {}).get('id')
+        assert ident, f'el motor no creó el buzón {email}: {r["a"]}'
+        return ident
 
     def crear_dominio_015(self, dominio: str) -> None:
         self.api('POST', '/api/principal', {'type': 'domain', 'name': dominio, 'description': 'Prueba',
@@ -677,25 +720,40 @@ class Pila:
         assert resultado.returncode == 0, 'instalar.sh --probar-acceso falló'
         assert self.clave_buzon not in resultado.stdout + resultado.stderr
 
-    # -- Stalwart 0.16
+    # -- Stalwart 0.16 y 1.x
 
-    def comprobar_ajustes_016(self) -> None:
-        """Lo que dejan el primer arranque (o la migración), el instalador y la herramienta del panel."""
+    def comprobar_ajustes_jmap(self, motor: str) -> None:
+        """Lo que dejan el primer arranque (o la migración), el instalador y la herramienta del panel.
+
+        Con los nombres de cada serie: la IP real por X-Forwarded-For
+        (useXForwarded en la 0.16; clientIpSource y forwardedHops en la 1.x)
+        y el TLS implícito de las escuchas (tlsImplicit o implicitTls). Un
+        /get omite la propiedad que la serie no conoce: se piden las dos y la
+        que llega dice la serie.
+        """
+        implicito = 'implicitTls' if motor == MOTOR_1 else 'tlsImplicit'
         r = self.jmap([
             ['x:SystemSettings/get', {'ids': ['singleton'], 'properties': ['defaultHostname', 'defaultCertificateId']},
              's'],
-            ['x:Http/get', {'ids': ['singleton'], 'properties': ['useXForwarded']}, 'h'],
+            ['x:Http/get', {'ids': ['singleton'], 'properties': ['useXForwarded', 'clientIpSource', 'forwardedHops']},
+             'h'],
             ['x:AllowedIp/get', {'ids': None, 'properties': ['address']}, 'a'],
-            ['x:NetworkListener/get', {'ids': None, 'properties': ['protocol', 'bind', 'tlsImplicit']}, 'l'],
+            ['x:NetworkListener/get', {'ids': None, 'properties': ['protocol', 'bind', implicito]}, 'l'],
             ['x:Tracer/get', {'ids': None}, 't'],
             ['x:Account/get', {'ids': None, 'properties': ['emailAddress']}, 'c'],
         ])
         sistema = r['s']['list'][0]
         assert sistema.get('defaultHostname') == MAIL, sistema
         assert sistema.get('defaultCertificateId'), 'el motor no tiene certificado por defecto'
-        assert r['h']['list'][0].get('useXForwarded') is True, r['h']
+        http = r['h']['list'][0]
+        if motor == MOTOR_1:
+            assert 'useXForwarded' not in http, f'el motor no es la 1.x: {http}'
+            assert http.get('clientIpSource') == 'xForwardedFor' and http.get('forwardedHops', 1) == 1, http
+        else:
+            assert 'clientIpSource' not in http, f'el motor no es la 0.16: {http}'
+            assert http.get('useXForwarded') is True, http
         assert any(ip.get('address') == SUBRED for ip in r['a']['list']), r['a']
-        escuchas = {(e.get('protocol'), int(b.rsplit(':', 1)[1]), bool(e.get('tlsImplicit')))
+        escuchas = {(e.get('protocol'), int(b.rsplit(':', 1)[1]), bool(e.get(implicito)))
                     for e in r['l']['list'] for b in (e.get('bind') or {})}
         for esperada in (('smtp', 25, False), ('smtp', 465, True), ('smtp', 587, False), ('imap', 993, True),
                          ('http', 8080, False)):
@@ -705,14 +763,14 @@ class Pila:
         assert f'admin@{MAIL}' not in cuentas, f'sigue la cuenta del primer arranque: {cuentas}'
         registros = docker('logs', '--tail', '300', 'mailway-mail', comprobar=False)
         assert 'auth.success' in registros.stdout + registros.stderr, 'el motor no deja su registro en docker logs'
-        registrar('OK: Stalwart 0.16 con su nombre, el certificado, X-Forwarded-For, la red interna exenta, el 587 '
-                  'con STARTTLS, el registro en docker logs y sin la cuenta admin@ del primer arranque.')
+        registrar(f'OK: {NOMBRE_SERIE[motor]} con su nombre, el certificado, X-Forwarded-For, la red interna '
+                  'exenta, el 587 con STARTTLS, el registro en docker logs y sin la cuenta admin@ del primer arranque.')
 
     def comprobar_rutas(self) -> None:
         """Con un Traefik real (proveedor Docker y las etiquetas de verdad): el motor, por su pasarela.
 
-        Con la 0.16, además, en el nombre del servidor de correo solo lo de los
-        programas. Traefik conserva aquí el X-Forwarded-For que le llega
+        Con la 0.16 y la 1.x, además, en el nombre del servidor de correo solo
+        lo de los programas. Traefik conserva aquí el X-Forwarded-For que le llega
         (forwardedHeaders.insecure), como cuando confía en Cloudflare: la
         primera dirección la escribe el cliente y la pasarela no debe creerla.
         """
@@ -766,7 +824,7 @@ class Pila:
         registrar('OK: el servicio del motor en Traefik (etiquetas de verdad) es su pasarela, mailway-mail-gw, y '
                   'las respuestas salen de ella.')
 
-        if self.motor == MOTOR_016:
+        if self.motor in MOTORES_JMAP:
             for ruta in ('/', '/admin', '/admin/', '/account', '/login', '/api/principal'):
                 assert codigo(ruta) == 403, f'{ruta} no está bloqueada (HTTP {codigo(ruta)})'
             # JMAP pasa, pero sin credenciales el motor no hace nada.
@@ -801,7 +859,7 @@ class Pila:
         registrar(f'OK: con un X-Forwarded-For y un Forwarded falsos, la pasarela entrega al motor la IP real '
                   f'({linea["ip"]}), no la de la red exenta.')
 
-        if self.motor == MOTOR_016:
+        if self.motor in MOTORES_JMAP:
             # El motor anota el acceso correcto con la IP de quien conecta: la
             # pasarela, nunca Traefik (la IP reenviada solo aparece en sus
             # bloqueos; la de cada caso la prueba deploy/prueba-pasarela.sh).
@@ -1109,6 +1167,12 @@ print(json.dumps({
         assert self.correo_entregado(), f'{que}: el correo no está en el buzón'
         with self.imap(SEGUNDO, self.clave_segundo):
             pass
+        if self.clave_aplicacion:
+            # La contraseña de aplicación creada en la 0.16 sigue valiendo
+            # (stalwart-migrate copia las credenciales).
+            with self.imap(BUZON, self.clave_aplicacion):
+                pass
+            registrar(f'OK: {que}: la contraseña de aplicación del buzón sigue valiendo.')
         if PANEL_REAL:
             # El panel de verdad no conoce los buzones de la prueba: no puede
             # volver a suspender el que el script oficial no conserva.
@@ -1133,28 +1197,36 @@ print(json.dumps({
 
     def comprobar_trabajo(self, carpeta: Path) -> None:
         """El registro no lleva secretos y lo que los lleva ya no está."""
-        registro = (carpeta / 'registro.log').read_text()
-        for secreto in SECRETOS:
-            assert secreto not in registro, f'un secreto aparece en {carpeta}/registro.log'
+        for fichero in sorted(carpeta.glob('*.log')):
+            registro = fichero.read_text(errors='replace')
+            for secreto in SECRETOS:
+                assert secreto not in registro, f'un secreto aparece en {fichero}'
         for fichero in ('settings.json', 'principals.json', 'export.json', 'env-antes', 'migrate_v016.py'):
             assert not (carpeta / fichero).exists(), f'queda {fichero} en {carpeta}'
         assert not (carpeta / 'dependencias').exists(), f'quedan las dependencias en {carpeta}'
 
-    def sin_mantenimiento(self) -> None:
-        """Lo que dice la herramienta del motor del panel (la simulada o la de verdad)."""
+    def sin_mantenimiento(self, motor: str | None = None) -> None:
+        """Lo que dice la herramienta del motor del panel (la simulada o la de verdad); con motor, también su serie."""
         r = docker('exec', '-u', 'node', PANEL, 'node', 'server/dist/tools/motor.js', 'estado', comprobar=False)
         estado = json.loads(r.stdout.strip().splitlines()[-1])
         assert estado['mantenimiento']['activo'] is False, f'el panel sigue en mantenimiento: {estado}'
+        if motor in SERIE:
+            assert estado.get('serie') == SERIE[motor], f'el panel no ve {NOMBRE_SERIE[motor]}: {estado}'
 
-    def migrar_sin_requisitos(self) -> None:
+    def migrar_sin_requisitos(self, imagen: str = 'stalwart:v0.15') -> None:
         """Lo que la comprobación final exige sin depender del motor se mira antes: si falla, no empieza."""
+        # El paso anterior puede haber reiniciado el motor: con él aún
+        # arrancando, la migración se negaría por eso y no por lo que se prueba.
+        self.motor_sano()
         antes = self.env.read_bytes()
+        volumenes = set(docker('volume', 'ls', '-q').stdout.split())
         self.env.write_bytes(antes + b"MAILWAY_ADOPCION_PENDIENTE='servidor'\n")
         salida = self.instalador('--migrar-motor', '-y', codigo=1)
         for texto in ('MAILWAY_ADOPCION_PENDIENTE', 'Antes de migrar, corrige lo indicado arriba', 'No se ha cambiado nada'):
             assert texto in salida, f'la migración que no empieza no dice «{texto}»'
         assert 'Vuelta atrás' not in salida, 'ha llegado a cambiar algo'
-        assert 'stalwart:v0.15' in self.motor_sano(), 'el motor ya no es la 0.15'
+        assert imagen in self.motor_sano(), f'el motor ya no es {imagen}'
+        assert set(docker('volume', 'ls', '-q').stdout.split()) == volumenes, 'ha creado o borrado volúmenes'
         self.sin_mantenimiento()
         self.env.write_bytes(antes)
         # La carpeta de trabajo lleva la hora al segundo (migracion-motor-AAAAMMDD-HHMMSS) y esta orden
@@ -1204,7 +1276,7 @@ print(json.dumps({
         despues = {f for f in self.dkim_016() if f[0] != MAIL}
         assert despues == self.dkim_antes, f'firmas DKIM: antes {sorted(self.dkim_antes)}, después {sorted(despues)}'
         self.sirve(self.primero, 'el certificado de Traefik con la 0.16', con_587=True)
-        self.comprobar_ajustes_016()
+        self.comprobar_ajustes_jmap(MOTOR_016)
         registrar(f'OK: migración a la 0.16, con el alias y su destino externo y las {len(despues)} firmas DKIM '
                   'de antes.')
 
@@ -1238,6 +1310,190 @@ print(json.dumps({
         registrar('OK: --retirar-motor-anterior borra solo el volumen de la 0.15, y solo con su nombre; la '
                   'actualización siguiente no lo vuelve a crear.')
 
+    # -- migración de la 0.16 a la 1.x
+
+    def sembrar_016(self) -> None:
+        """Como sembrar_015, en la 0.16 y como lo hace el panel: DKIM automático y una contraseña de aplicación."""
+        dominio_2 = self.crear_dominio_jmap(DOMINIO_2)
+        self.crear_buzon_jmap(SEGUNDO, self.clave_segundo, dominio_2)
+        self.crear_buzon_jmap(SUSPENDIDO, self.clave_suspendido, self.id_dominio_jmap(DOMINIO), suspendido=True)
+        r = self.jmap([['x:MailingList/set', {'create': {'l': {
+            'name': ALIAS.split('@')[0], 'domainId': self.id_dominio_jmap(DOMINIO), 'description': 'Alias',
+            'recipients': {BUZON: True, EXTERNO: True}}}}, 'l']])
+        assert 'l' in (r['l'].get('created') or {}), f'el motor no creó el alias: {r["l"]}'
+        # La contraseña de aplicación la genera el motor y solo la da aquí.
+        cuenta = next(c['id'] for c in self.lista_016('Account', ['emailAddress']) if c.get('emailAddress') == BUZON)
+        r = self.jmap([['x:AppPassword/set', {'accountId': cuenta, 'create': {'k': {
+            'description': 'Prueba de la migración', 'permissions': {'@type': 'Inherit'}, 'allowedIps': {}}}}, 'k']])
+        creada = (r['k'].get('created') or {}).get('k') or {}
+        assert creada.get('secret'), f'el motor no creó la contraseña de aplicación: {r["k"]}'
+        self.clave_aplicacion = creada['secret']
+        ocultar(self.clave_aplicacion)
+        with self.imap(BUZON, self.clave_aplicacion):
+            pass
+        self.guardar_estado_panel({**self.leer_estado_panel(), 'dominios': [DOMINIO, DOMINIO_2],
+                                   'buzones': [BUZON, SEGUNDO, SUSPENDIDO], 'alias': [ALIAS],
+                                   'suspendidos': [SUSPENDIDO]})
+        # Las claves DKIM las crea el motor en una tarea (Ed25519 y RSA por dominio).
+        self.dkim_antes = esperar(lambda: (lambda f: f if len(f) >= 4 else None)(
+            {f for f in self.dkim_016() if f[0] in (DOMINIO, DOMINIO_2)}), 'las firmas DKIM automáticas', segundos=120)
+        registrar(f'OK: 0.16 con {DOMINIO} y {DOMINIO_2} ({len(self.dkim_antes)} firmas DKIM), 3 buzones (uno '
+                  f'suspendido), una contraseña de aplicación y el alias {ALIAS} con un destino externo.')
+
+    def id_dominio_jmap(self, dominio: str) -> str:
+        return next(d['id'] for d in self.lista_016('Domain', ['name']) if d.get('name') == dominio)
+
+    def permisos_de_roles(self) -> str:
+        """STALWART_UPDATE_ROLE_PERMISSIONS del motor en marcha (el compose la toma de MAILWAY_STALWART_PERMISOS_ROLES)."""
+        entorno = docker('inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', 'mailway-mail').stdout
+        return next((linea.split('=', 1)[1] for linea in entorno.splitlines()
+                     if linea.startswith('STALWART_UPDATE_ROLE_PERMISSIONS=')), '')
+
+    def migrar_1_con_fallo(self) -> None:
+        antes = self.env.read_bytes()
+        volumenes = set(docker('volume', 'ls', '-q').stdout.split())
+        self.guardar_estado_panel({**self.leer_estado_panel(), 'fallar': {'provisionar': True}})
+        salida = self.instalador('--migrar-motor', '-y', codigo=1)
+        assert 'Vuelta atrás: Stalwart 0.16' in salida, 'no se ve la vuelta atrás'
+        assert 'stalwart:v0.16' in self.motor_sano(), 'el motor no ha vuelto a la 0.16'
+        assert self.env.read_bytes() == antes, 'deploy/.env ha cambiado tras la vuelta atrás'
+        # Los volúmenes del intento se conservan (nunca se borra uno) y los de la 0.16 siguen.
+        nuevos = set(docker('volume', 'ls', '-q').stdout.split()) - volumenes
+        assert volumenes <= set(docker('volume', 'ls', '-q').stdout.split()), 'falta un volumen de antes'
+        assert any(re.fullmatch(r'mailway-stalwart1-data-\d{8}-\d{6}', v) for v in nuevos), nuevos
+        self.sin_mantenimiento(MOTOR_016)
+        self.comprobar_trabajo(self.carpetas('migracion-motor')[-1])
+        self.comprobar_datos('tras la vuelta atrás automática a la 0.16')
+        self.sirve(self.primero, 'el certificado de Traefik (de nuevo con la 0.16)', con_587=True)
+        estado = self.leer_estado_panel()
+        estado.pop('fallar')
+        self.guardar_estado_panel(estado)
+        registrar('OK: la migración a la 1.x que falla vuelve sola a la 0.16 sin cambiar deploy/.env ni perder datos, '
+                  'y conserva los volúmenes del intento.')
+
+    def migrar_1_con_fallo_abierto(self) -> None:
+        """Falla con la 1.x definitiva ya abierta: lo que tiene vuelve a la 0.16 con stalwart-migrate rollback,
+        a unos volúmenes nuevos, comprobados antes de abrirlos."""
+        antes = self.leer_env()
+        volumenes = set(docker('volume', 'ls', '-q').stdout.split())
+        self.guardar_estado_panel({**self.leer_estado_panel(), 'fallar': {'provisionar': 2}, 'provisionados': 0})
+        salida = self.instalador('--migrar-motor', '-y', codigo=1)
+        for texto in ('Stalwart 1.x en marcha con los puertos de correo', 'Vuelta atrás: Stalwart 0.16',
+                      'verificados por stalwart-migrate', 'En la 0.16 devuelta está todo', 'con lo que recibió la 1.x'):
+            assert texto in salida, f'la vuelta atrás con la 1.x abierta no dice «{texto}»'
+        assert 'stalwart:v0.16' in self.motor_sano(), 'el motor no ha vuelto a la 0.16'
+        env = self.leer_env()
+        assert env.get('MAILWAY_MOTOR') == MOTOR_016, env.get('MAILWAY_MOTOR')
+        for clave, patron in (('MAILWAY_STALWART_DATA_VOLUME', r'mailway-stalwart-data-\d{8}-\d{6}'),
+                              ('MAILWAY_STALWART_ETC_VOLUME', r'mailway-stalwart-etc-\d{8}-\d{6}')):
+            assert re.fullmatch(patron, env.get(clave, '')) and env[clave] != antes.get(clave), f'{clave}={env.get(clave)}'
+        # Lo demás, como estaba (sin nada de la 1.x).
+        quitar = ('MAILWAY_STALWART_DATA_VOLUME', 'MAILWAY_STALWART_ETC_VOLUME')
+        assert {k: v for k, v in env.items() if k not in quitar} == {k: v for k, v in antes.items() if k not in quitar}, \
+            'deploy/.env ha cambiado algo más que los volúmenes de la 0.16'
+        # Nunca se borra un volumen: siguen los de antes y los de la 1.x del intento.
+        despues = set(docker('volume', 'ls', '-q').stdout.split())
+        assert volumenes <= despues, f'falta un volumen de antes: {volumenes - despues}'
+        assert any(re.fullmatch(r'mailway-stalwart1-data-\d{8}-\d{6}', v) for v in despues - volumenes), despues - volumenes
+        self.sin_mantenimiento(MOTOR_016)
+        self.comprobar_trabajo(self.carpetas('migracion-motor')[-1])
+        self.comprobar_datos('tras la vuelta atrás con la 1.x ya abierta')
+        self.sirve(self.primero, 'el certificado de Traefik (de nuevo con la 0.16)', con_587=True)
+        self.comprobar_ajustes_jmap(MOTOR_016)
+        estado = self.leer_estado_panel()
+        for clave in ('fallar', 'provisionados'):
+            estado.pop(clave)
+        self.guardar_estado_panel(estado)
+        registrar('OK: la migración a la 1.x que falla con la 1.x ya abierta devuelve lo que tiene a unos volúmenes '
+                  'nuevos de la 0.16, comprobados antes de abrirlos, sin perder datos.')
+
+    def migrar_1(self) -> None:
+        salida = self.instalador('--migrar-motor', '-y')
+        self.comprobacion_completa(salida, 'la comprobación final de la migración a la 1.x')
+        for texto in ('Every question has an answer', 'verify: ', 'El panel trabaja ya con Stalwart 1.x'):
+            assert texto in salida, f'la migración a la 1.x no dice «{texto}»'
+        assert 'stalwart:v1.' in self.motor_sano(), 'el motor no es la 1.x'
+        env = self.leer_env()
+        assert env.get('MAILWAY_MOTOR') == MOTOR_1, env.get('MAILWAY_MOTOR')
+        for clave, patron in (('MAILWAY_STALWART1_DATA_VOLUME', r'mailway-stalwart1-data-\d{8}-\d{6}'),
+                              ('MAILWAY_STALWART1_ETC_VOLUME', r'mailway-stalwart1-etc-\d{8}-\d{6}'),
+                              ('MAILWAY_MIGRACION_ESTADO_VOLUME', r'mailway-stalwart-migrate-\d{8}-\d{6}')):
+            assert re.fullmatch(patron, env.get(clave, '')), f'{clave}={env.get(clave)}'
+            assert docker('volume', 'inspect', env[clave], comprobar=False).returncode == 0, f'no existe {env[clave]}'
+        assert env.get('MAILWAY_MOTOR_MIGRADO_1'), 'falta MAILWAY_MOTOR_MIGRADO_1'
+        # Mientras se puede volver a la 0.16, los roles sin los permisos nuevos
+        # de la 1.x (con ellos, stalwart-migrate rollback no lee sus datos).
+        assert env.get('MAILWAY_STALWART_PERMISOS_ROLES') == 'false', env.get('MAILWAY_STALWART_PERMISOS_ROLES')
+        assert self.permisos_de_roles() == 'false', self.permisos_de_roles()
+        self.sin_mantenimiento(MOTOR_1)
+        self.comprobar_trabajo(self.carpetas('migracion-motor')[-1])
+        self.comprobar_datos('tras migrar a la 1.x')
+        listas = [lista for lista in self.lista_016('MailingList', ['emailAddress', 'recipients'])
+                  if lista.get('emailAddress') == ALIAS]
+        assert listas and EXTERNO in json.dumps(listas), f'el alias {ALIAS} no está con su destino externo: {listas}'
+        despues = {f for f in self.dkim_016() if f[0] in (DOMINIO, DOMINIO_2)}
+        assert despues == self.dkim_antes, f'firmas DKIM: antes {sorted(self.dkim_antes)}, después {sorted(despues)}'
+        self.sirve(self.primero, 'el certificado de Traefik con la 1.x', con_587=True)
+        self.comprobar_ajustes_jmap(MOTOR_1)
+        registrar(f'OK: migración a la 1.x, con el alias y su destino externo, las {len(despues)} firmas DKIM de '
+                  'antes y los roles sin los permisos nuevos mientras se puede volver.')
+
+    def revertir_1(self) -> None:
+        env_antes = self.leer_env()
+        salida = self.instalador('--revertir-motor', '-y')
+        self.comprobacion_completa(salida, 'la comprobación de --revertir-motor a la 0.16')
+        # Lo que tiene la 1.x, anotado antes de pararla y exigido a la 0.16 devuelta antes de abrirla.
+        for texto in ('En la 1.x: dominios:', 'verificados por stalwart-migrate', 'En la 0.16 devuelta está todo'):
+            assert texto in salida, f'--revertir-motor no dice «{texto}»'
+        assert 'stalwart:v0.16' in self.motor_sano(), 'el motor no ha vuelto a la 0.16'
+        env = self.leer_env()
+        assert env.get('MAILWAY_MOTOR') == MOTOR_016, env
+        for clave in ('MAILWAY_MOTOR_MIGRADO_1', 'MAILWAY_MIGRACION_ESTADO_VOLUME', 'MAILWAY_STALWART1_DATA_VOLUME',
+                      'MAILWAY_STALWART_PERMISOS_ROLES'):
+            assert not env.get(clave), f'{clave} sigue en deploy/.env: {env.get(clave)}'
+        assert re.fullmatch(r'mailway-stalwart-data-\d{8}-\d{6}', env.get('MAILWAY_STALWART_DATA_VOLUME', '')), \
+            env.get('MAILWAY_STALWART_DATA_VOLUME')
+        # Lo de la 1.x se conserva (nunca se borra un volumen).
+        for clave in ('MAILWAY_STALWART1_ETC_VOLUME', 'MAILWAY_STALWART1_DATA_VOLUME', 'MAILWAY_MIGRACION_ESTADO_VOLUME'):
+            assert docker('volume', 'inspect', env_antes[clave], comprobar=False).returncode == 0, \
+                f'se ha borrado {env_antes[clave]}'
+        self.sin_mantenimiento(MOTOR_016)
+        self.comprobar_trabajo(self.carpetas('revertir-motor')[-1])
+        # self.asunto es el correo entregado con la 1.x: vuelve con lo demás.
+        self.comprobar_datos('tras revertir a la 0.16 (con el correo recibido en la 1.x)')
+        self.sirve(self.primero, 'el certificado de Traefik (de nuevo con la 0.16)', con_587=True)
+        self.comprobar_ajustes_jmap(MOTOR_016)
+        registrar('OK: --revertir-motor vuelve a la 0.16 con sus datos y lo recibido en la 1.x, en volúmenes nuevos.')
+
+    def retirar_1(self) -> None:
+        env = self.leer_env()
+        datos_016, etc_016 = env['MAILWAY_STALWART_DATA_VOLUME'], env['MAILWAY_STALWART_ETC_VOLUME']
+        estado = env['MAILWAY_MIGRACION_ESTADO_VOLUME']
+        self.instalador('--retirar-motor-anterior', '-y', entorno={'MAILWAY_RETIRAR_VOLUMEN': 'otro-volumen'},
+                        codigo=1)
+        for volumen in (datos_016, etc_016, estado):
+            assert docker('volume', 'inspect', volumen, comprobar=False).returncode == 0, \
+                f'se ha borrado {volumen} con un nombre que no coincide'
+        salida = self.instalador('--retirar-motor-anterior', '-y', entorno={'MAILWAY_RETIRAR_VOLUMEN': datos_016})
+        for volumen in (datos_016, etc_016, estado):
+            assert docker('volume', 'inspect', volumen, comprobar=False).returncode != 0, f'{volumen} sigue ahí'
+        assert 'permisos nuevos' in salida, 'no dice que los roles reciben los permisos nuevos'
+        env = self.leer_env()
+        for clave in ('MAILWAY_STALWART_PERMISOS_ROLES', 'MAILWAY_MIGRACION_ESTADO_VOLUME'):
+            assert not env.get(clave), f'{clave} sigue en deploy/.env: {env.get(clave)}'
+        assert 'stalwart:v1.' in self.motor_sano(), 'el motor no es la 1.x'
+        assert self.permisos_de_roles() == 'true', f'los roles sin los permisos nuevos: {self.permisos_de_roles()}'
+        # La actualización siguiente no vuelve a crear los volúmenes retirados.
+        self.instalar()
+        for volumen in (datos_016, etc_016):
+            assert docker('volume', 'inspect', volumen, comprobar=False).returncode != 0, \
+                f'la actualización ha vuelto a crear {volumen}'
+        assert 'stalwart:v1.' in self.motor_sano()
+        self.comprobar_datos('tras retirar la 0.16 y actualizar')
+        registrar('OK: --retirar-motor-anterior con la 1.x borra los volúmenes de la 0.16 y el estado de la migración, '
+                  'solo con su nombre, y los roles reciben los permisos nuevos; la actualización siguiente no los '
+                  'vuelve a crear.')
+
     # -- diagnóstico y limpieza
 
     def diagnostico(self) -> None:
@@ -1247,13 +1503,16 @@ print(json.dumps({
                            'mailway-bulwark', 'mailway-bulwark-gw', *TEMPORALES, TRAEFIK_RUTAS):
             r = docker('logs', '--tail', '80', contenedor, comprobar=False)
             registrar(f'--- docker logs {contenedor}\n{r.stdout}{r.stderr}')
+        for registro in sorted(self.migraciones.glob('*/stalwart-migrate-*.log')) if self.migraciones.exists() else []:
+            lineas = [linea for linea in registro.read_text(errors='replace').splitlines() if 'hickory' not in linea]
+            registrar(f'--- {registro}\n' + '\n'.join(lineas[-40:]))
         if 'v0.15' in docker('inspect', '-f', '{{.Config.Image}}', 'mailway-mail', comprobar=False).stdout:
             r = docker('exec', 'mailway-mail', 'sh', '-c', 'tail -n 80 /opt/stalwart/logs/stalwart.log.*',
                        comprobar=False)
             registrar(f'--- registro de Stalwart 0.15\n{r.stdout}{r.stderr}')
 
     def limpiar(self) -> None:
-        for motor in (MOTOR_016, MOTOR_015):
+        for motor in (MOTOR_1, MOTOR_016, MOTOR_015):
             subprocess.run(['docker', 'compose', '--env-file', str(self.env), '-f',
                             str(DEPLOY / 'docker-compose.mail.yml'), '-f', str(self.extra), '--profile', 'tls',
                             '--profile', 'bulwark', 'down', '-v', '--remove-orphans', '--timeout', '5'],
@@ -1308,7 +1567,8 @@ def prueba_015(pila: Pila) -> None:
     registrar('OK: con Stalwart 0.15, --activar-bulwark se niega sin cambiar nada.')
 
 
-def prueba_016(pila: Pila) -> None:
+def prueba_jmap(pila: Pila) -> None:
+    """Una instalación nueva con Stalwart 0.16 o 1.x."""
     pila.preparar(volcado_antiguo=False)
     pila.instalar()
     if PANEL_REAL:
@@ -1320,7 +1580,11 @@ def prueba_016(pila: Pila) -> None:
     pila.extractor_correcto(pila.primero)
     pila.comprobar_volumen()
     pila.sirve(pila.primero, 'el certificado de Traefik', con_587=True)
-    pila.comprobar_ajustes_016()
+    pila.comprobar_ajustes_jmap(pila.motor)
+    if pila.motor == MOTOR_1:
+        # Sin nada que volver a la 0.16, los roles llevan los permisos nuevos de la 1.x.
+        assert not pila.leer_env().get('MAILWAY_STALWART_PERMISOS_ROLES'), 'una instalación nueva sin los permisos nuevos'
+        assert pila.permisos_de_roles() == 'true', f'STALWART_UPDATE_ROLE_PERMISSIONS={pila.permisos_de_roles()}'
     pila.crear_buzon()
     pila.comprobar_imap_webmail()
     pila.comprobar_tema_webmail()
@@ -1331,21 +1595,22 @@ def prueba_016(pila: Pila) -> None:
     pila.comprobar_instalador()
     # Una actualización sobre lo instalado: sin primer arranque ni reinicio.
     salida = pila.instalar()
-    assert 'Primer arranque de Stalwart 0.16' not in salida, 'la actualización repite el primer arranque'
+    assert 'Primer arranque de Stalwart' not in salida, 'la actualización repite el primer arranque'
     assert 'necesita reiniciarse' not in salida, 'la actualización vuelve a pedir un reinicio del motor'
     pila.comprobar_imap_y_smtp_directos()
-    registrar('OK: una actualización sobre la 0.16 instalada no repite el primer arranque ni reinicia el motor.')
+    registrar(f'OK: una actualización sobre {NOMBRE_SERIE[pila.motor]} instalada no repite el primer arranque ni '
+              'reinicia el motor.')
 
 
 def prueba_bulwark(pila: Pila) -> None:
     pila.preparar(volcado_antiguo=False)
     salida = pila.instalar()
-    # Activo por defecto: con la 0.16 y deploy/.env sin decir nada,
+    # Activo por defecto: con la 0.16 o la 1.x y deploy/.env sin decir nada,
     # la instalación lo activa y lo deja anotado.
     assert 'Bulwark:             activo;' in salida, 'el resumen no dice que Bulwark está activo'
     assert pila.leer_env().get('MAILWAY_BULWARK') == '1', 'la instalación no anota MAILWAY_BULWARK=1'
     pila.bulwark_sano()
-    registrar('OK: una instalación nueva con Stalwart 0.16 activa Bulwark.')
+    registrar(f'OK: una instalación nueva con {NOMBRE_SERIE[pila.motor]} activa Bulwark.')
     pila.extractor_correcto(pila.primero)
     pila.crear_buzon()
     pila.comprobar_bulwark()
@@ -1380,30 +1645,82 @@ def prueba_migracion(pila: Pila) -> None:
     pila.retirar()
 
 
+def prueba_migracion_1(pila: Pila) -> None:
+    """Un servidor con la 0.16 y datos pasa a la 1.x con stalwart-migrate, con sus vueltas atrás."""
+    pila.preparar(volcado_antiguo=False)
+    pila.instalar()
+    if PANEL_REAL:
+        pila.poner_en_marcha_panel()
+        pila.instalar()
+    pila.extractor_correcto(pila.primero)
+    pila.sirve(pila.primero, 'el certificado de Traefik', con_587=True)
+    pila.crear_buzon()
+    pila.sembrar_016()
+    pila.entregar()
+    pila.comprobar_datos('con la 0.16')
+    pila.migrar_sin_requisitos('stalwart:v0.16')
+    if PANEL_REAL:
+        registrar('(Con el panel de verdad no se provoca el fallo: la vuelta atrás se prueba con el simulado.)')
+    else:
+        pila.migrar_1_con_fallo()
+        # Los volúmenes llevan la hora al segundo: el intento siguiente, en otro.
+        time.sleep(1)
+        pila.migrar_1_con_fallo_abierto()
+        time.sleep(1)
+    pila.migrar_1()
+    pila.motor = MOTOR_1
+    pila.comprobar_imap_webmail()
+    pila.comprobar_imap_y_smtp_directos()
+    pila.comprobar_instalador()
+    # Un correo recibido ya con la 1.x: --revertir-motor se lo lleva a la 0.16.
+    pila.entregar()
+    pila.revertir_1()
+    pila.motor = MOTOR_016
+    time.sleep(1)
+    pila.migrar_1()
+    pila.motor = MOTOR_1
+    pila.retirar_1()
+
+
 def main() -> int:
     argumentos = argparse.ArgumentParser(description='Prueba de la pila de correo con contenedores reales.')
+    argumentos.add_argument('--motor', choices=(MOTOR_015, MOTOR_016, MOTOR_1),
+                            help='motor de la instalación (por defecto, stalwart-0.15; con --bulwark, stalwart-1)')
     modo = argumentos.add_mutually_exclusive_group()
-    modo.add_argument('--motor', choices=(MOTOR_015, MOTOR_016), default=MOTOR_015,
-                      help='motor de la instalación (por defecto, stalwart-0.15)')
     modo.add_argument('--migracion', action='store_true', help='de Stalwart 0.15 a 0.16, con sus vueltas atrás')
-    modo.add_argument('--bulwark', action='store_true', help='Stalwart 0.16 con Bulwark activado y desactivado')
+    modo.add_argument('--migracion-1', action='store_true', help='de Stalwart 0.16 a 1.x, con sus vueltas atrás')
+    modo.add_argument('--bulwark', action='store_true', help='Bulwark activado y desactivado (con la 0.16 o la 1.x)')
     opciones = argumentos.parse_args()
+    if opciones.migracion or opciones.migracion_1:
+        if opciones.motor:
+            argumentos.error('--motor no se combina con --migracion ni con --migracion-1: el motor de partida es fijo')
+        motor = MOTOR_015 if opciones.migracion else MOTOR_016
+    elif opciones.bulwark:
+        motor = opciones.motor or MOTOR_1
+        if motor not in MOTORES_JMAP:
+            argumentos.error('Bulwark necesita Stalwart 0.16 o 1.x: --motor stalwart-0.16 o stalwart-1')
+    else:
+        motor = opciones.motor or MOTOR_015
     comprobar_entorno()
-    motor = MOTOR_016 if opciones.bulwark else (MOTOR_015 if opciones.migracion else opciones.motor)
     with tempfile.TemporaryDirectory(prefix='mailway-pila-') as temporal:
         carpeta = Path(temporal)
         carpeta.chmod(0o755)
-        pila = Pila(carpeta, motor, con_panel=opciones.migracion or motor == MOTOR_016, con_bulwark=opciones.bulwark)
+        pila = Pila(carpeta, motor, con_panel=opciones.migracion or motor in MOTORES_JMAP,
+                    con_bulwark=opciones.bulwark)
         try:
             if opciones.migracion:
                 prueba_migracion(pila)
                 registrar('OK: migración de Stalwart 0.15 a 0.16 comprobada con contenedores reales.')
+            elif opciones.migracion_1:
+                prueba_migracion_1(pila)
+                registrar('OK: migración de Stalwart 0.16 a 1.x comprobada con contenedores reales.')
             elif opciones.bulwark:
                 prueba_bulwark(pila)
-                registrar('OK: Bulwark activado y desactivado por el instalador, comprobado con contenedores reales.')
-            elif motor == MOTOR_016:
-                prueba_016(pila)
-                registrar('OK: pila de correo con Stalwart 0.16 comprobada con contenedores reales.')
+                registrar(f'OK: Bulwark activado y desactivado por el instalador con {NOMBRE_SERIE[motor]}, '
+                          'comprobado con contenedores reales.')
+            elif motor in MOTORES_JMAP:
+                prueba_jmap(pila)
+                registrar(f'OK: pila de correo con {NOMBRE_SERIE[motor]} comprobada con contenedores reales.')
             else:
                 prueba_015(pila)
                 registrar('OK: pila de correo con Stalwart 0.15 comprobada con contenedores reales.')

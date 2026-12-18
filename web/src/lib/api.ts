@@ -382,7 +382,7 @@ export interface AdminDashboard {
   };
   messages: { last24h: number; failed24h: number; last30d: number };
   /** Salud del motor y API de gestión detectada (rest015, jmap016 o demo). */
-  engine: { ok: boolean; api?: 'rest015' | 'jmap016' | 'demo'; detail?: string };
+  engine: { ok: boolean; api?: 'rest015' | 'jmap016' | 'demo'; serie?: '0.15' | '0.16' | '1' | 'demo'; detail?: string };
   queue: { pending: number; oldestSeconds: number | null };
   instance: InstanceSettings;
   /** Bulwark, si está configurado; null o ausente si no. */

@@ -269,7 +269,7 @@ function evaluarAvisosDeEntorno(discrepancias: Discrepancia[]): void {
       remedy:
         `Si el correcto es ${d.entorno}, cámbialo en Ajustes → Identidad del servidor${
           d.campo === 'mailHostname' ? ' y pulsa «Aplicar ajustes recomendados» en Ajustes → Servidor de correo' : ''
-        }. Si es ${d.guardado}, vuelve a ejecutar el instalador con ese valor (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md) para que también lo use todo lo demás.`,
+        }. Si es ${d.guardado}, vuelve a ejecutar el instalador con ese valor (sección 8.4 de docs/DESPLIEGUE-SKYWAY.md) para que también lo use todo lo demás.`,
     });
   }
   const abiertas = db

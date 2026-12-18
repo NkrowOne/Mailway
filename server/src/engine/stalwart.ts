@@ -31,6 +31,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineSerie,
   type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
@@ -251,12 +252,16 @@ export class Stalwart015Engine implements MailEngine {
     return 'rest015';
   }
 
+  async detectSerie(): Promise<EngineSerie> {
+    return '0.15';
+  }
+
   async ping(): Promise<EngineHealth> {
     try {
       await this.request('GET', '/api/principal?types=domain&page=1&limit=1');
-      return { ok: true, api: 'rest015' };
+      return { ok: true, api: 'rest015', serie: '0.15' };
     } catch (err) {
-      return { ok: false, api: 'rest015', detail: (err as Error).message };
+      return { ok: false, api: 'rest015', serie: '0.15', detail: (err as Error).message };
     }
   }
 
@@ -598,6 +603,7 @@ export class Stalwart015Engine implements MailEngine {
       : null;
     return {
       api: 'rest015',
+      serie: '0.15',
       hostname: hostname || null,
       forwardedHeaders: values['http.use-x-forwarded'] === 'true',
       // Una red exenta se guarda con valor vacío: lo que cuenta es que la clave exista.

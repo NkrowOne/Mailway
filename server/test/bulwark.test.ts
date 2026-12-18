@@ -10,16 +10,20 @@ import {
   analizarNombreRecursoBulwark,
   asegurarRecursosBulwark,
   ClienteAdminBulwark,
+  CUENTAS_OCULTAS_BULWARK,
   ErrorBulwark,
   ID_APP_MI_BUZON,
   huellaBulwark,
   marcaPorHostBulwark,
   necesitaSincronizarBulwark,
   normalizarMarcaBulwark,
+  PALETA_MAILWAY,
   politicaBulwark,
   politicaCoincide,
   recursoMarcaBulwark,
+  rutaSubidaCoincide,
   sincronizarBulwark,
+  TOKENS_PALETA_BULWARK,
   type WebmailConMarca,
 } from '../src/modules/bulwark';
 import { analizarComoBulwark, bulwarkFalso, CONTRASENA } from './bulwark-falso';
@@ -135,6 +139,81 @@ test('marcaPorHostBulwark: rechaza lo que Bulwark descartaría o no debe publica
   );
 });
 
+test('marcaPorHostBulwark: la paleta de Mailway pasa tal cual y Bulwark la conserva', () => {
+  const marca = marcaPorHostBulwark([{ ...CLIENTE_B, paleta: PALETA_MAILWAY }]);
+  assert.deepEqual(marca, [{ host: 'webmail.b-cliente.test', appName: 'Correo B', palette: PALETA_MAILWAY }]);
+  // El acento petróleo de DESIGN.md en claro, con su tinta y su fondo tenue.
+  assert.equal(PALETA_MAILWAY.light.primary, '#0d5c5e');
+  assert.equal(PALETA_MAILWAY.light.accent, '#e2f0ed');
+  // Los cuatro colores en los dos modos.
+  for (const modo of ['light', 'dark'] as const) {
+    assert.deepEqual(Object.keys(PALETA_MAILWAY[modo]), [...TOKENS_PALETA_BULWARK], modo);
+  }
+  assert.deepEqual(analizarComoBulwark(marca), marca, 'Bulwark no descarta ningún color');
+  assert.deepEqual(normalizarMarcaBulwark(marca), marca);
+
+  // En mayúsculas o en otro orden, el mismo JSON (la huella no cambia sola).
+  const desordenada = marcaPorHostBulwark([
+    {
+      ...CLIENTE_B,
+      paleta: {
+        dark: { 'accent-foreground': '#A3D9D1', primary: '#86CBC1', accent: '#2a3f3c', 'primary-foreground': '#171f1e' },
+        light: { accent: '#E2F0ED', primary: '#0D5C5E', 'accent-foreground': '#0d5c5e', 'primary-foreground': '#FFF' },
+      },
+    },
+  ]);
+  assert.equal(
+    JSON.stringify(desordenada),
+    JSON.stringify([
+      {
+        host: 'webmail.b-cliente.test',
+        appName: 'Correo B',
+        palette: {
+          light: { primary: '#0d5c5e', 'primary-foreground': '#fff', accent: '#e2f0ed', 'accent-foreground': '#0d5c5e' },
+          dark: PALETA_MAILWAY.dark,
+        },
+      },
+    ]),
+  );
+  // Un modo sin colores no se envía; una paleta vacía, tampoco.
+  assert.deepEqual(marcaPorHostBulwark([{ ...CLIENTE_B, paleta: { light: { primary: '#0d5c5e' }, dark: {} } }])[0]!.palette, {
+    light: { primary: '#0d5c5e' },
+  });
+  assert.equal('palette' in marcaPorHostBulwark([{ ...CLIENTE_B, paleta: {} }])[0]!, false);
+
+  // Bulwark escribe los colores dentro de un <style>: solo hexadecimales.
+  for (const color of ['red', '#0d5c5e; }', 'rgb(13,92,94)', '#12345', 'var(--x)', '#0d5c5e80']) {
+    assert.throws(
+      () => marcaPorHostBulwark([{ ...CLIENTE_B, paleta: { light: { primary: color } } }]),
+      (err: unknown) => err instanceof HttpError && err.code === 'bulwark_marca_invalida',
+      color,
+    );
+  }
+  assert.throws(
+    () => marcaPorHostBulwark([{ ...CLIENTE_B, paleta: { dark: { secondary: '#000' } as never } }]),
+    (err: unknown) => err instanceof HttpError && err.code === 'bulwark_marca_invalida',
+  );
+});
+
+test('normalizarMarcaBulwark: lee la paleta como Bulwark', () => {
+  assert.deepEqual(
+    normalizarMarcaBulwark([
+      {
+        host: 'a.test',
+        palette: {
+          light: { primary: ' #0D5C5E ', accent: '#e2f0ed80', 'accent-foreground': 'red', otro: '#000' },
+          dark: { primary: 'no' },
+        },
+      },
+      { host: 'b.test', appName: 'B', palette: { light: {}, dark: [] } },
+    ]),
+    [
+      { host: 'a.test', palette: { light: { primary: '#0d5c5e', accent: '#e2f0ed80' } } },
+      { host: 'b.test', appName: 'B' },
+    ],
+  );
+});
+
 test('normalizarMarcaBulwark: lee lo guardado como Bulwark', () => {
   assert.deepEqual(normalizarMarcaBulwark(null), []);
   assert.deepEqual(normalizarMarcaBulwark('no es json'), []);
@@ -167,8 +246,10 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.equal(politica.features.filesEnabled, false);
   assert.equal(politica.features.calendarEnabled, true);
   assert.equal(politica.features.contactsEnabled, true);
-  // Interruptor de la 1.17.2, explícito como los demás.
+  // Interruptores de la 1.17.2 y de las siguientes hasta la 1.22.2, explícitos como los demás.
   assert.equal(politica.features.tagsAboveSharedEnabled, false);
+  assert.equal(politica.features.structuredMailEnabled, true);
+  assert.equal(politica.features.remoteContentProxyEnabled, false);
   assert.equal(politica.features.smimeEnabled, false);
   // Correo seguro: contenido remoto a petición, respuestas solo con las
   // identidades propias y sin favicons, con candado.
@@ -177,7 +258,17 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
     replyIdentityMatch: { locked: true, value: 'exact' },
     senderFavicons: { locked: true, value: false },
   });
-  assert.deepEqual(politica.defaults, { senderFavicons: false, signaturePosition: 'above_quote', sendDelaySeconds: 10 });
+  // «Mountain View» de partida, sin candado: cada titular puede cambiarlo.
+  assert.deepEqual(politica.defaults, {
+    senderFavicons: false,
+    signaturePosition: 'above_quote',
+    sendDelaySeconds: 10,
+    interfaceLayout: 'mountain-view',
+  });
+  assert.equal('interfaceLayout' in politica.restrictions, false);
+  // Un Bulwark para todos los clientes: el directorio, solo con los dominios propios.
+  assert.equal(politica.directorySameDomainOnly, true);
+  assert.deepEqual(politica.directoryHiddenLocalparts, ['configuration']);
   assert.deepEqual(politica.defaultSidebarApps, [
     {
       id: ID_APP_MI_BUZON,
@@ -204,6 +295,13 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.throws(() => politicaBulwark({ relePush: 'javascript:alert(1)' }), /https/);
 });
 
+test('politicaBulwark: la cuenta oculta es la del remitente de las configuraciones', () => {
+  // remitente.ts abre la base de datos al cargarse: se compara su código.
+  const m = /export const REMITENTE_CONFIGURACION = '([^']+)'/.exec(leer('server/src/modules/remitente.ts'));
+  assert.ok(m, 'REMITENTE_CONFIGURACION en remitente.ts');
+  assert.deepEqual([...CUENTAS_OCULTAS_BULWARK], [m[1]]);
+});
+
 test('politicaCoincide: compara lo que fija Mailway e ignora los interruptores que no conoce', () => {
   const deseada = politicaBulwark({ miBuzonUrl: 'https://panel.mailway.test/mi-buzon' });
   const guardada = JSON.parse(JSON.stringify(deseada)) as Record<string, Record<string, unknown>>;
@@ -212,6 +310,9 @@ test('politicaCoincide: compara lo que fija Mailway e ignora los interruptores q
   assert.equal(politicaCoincide({ ...guardada, defaultSidebarApps: [] }, deseada), false);
   assert.equal(politicaCoincide({ ...guardada, features: { ...guardada.features, filesEnabled: true } }, deseada), false);
   assert.equal(politicaCoincide({ ...guardada, defaults: {} }, deseada), false);
+  assert.equal(politicaCoincide({ ...guardada, directorySameDomainOnly: false }, deseada), false);
+  // Lo que Bulwark añade al leerla con la sesión de administración (1.21+) no es un cambio.
+  assert.equal(politicaCoincide({ ...guardada, scopes: [], organisation: {} }, deseada), true);
   // Bulwark completa la política de temas al guardarla: una clave nueva no es un cambio.
   assert.equal(politicaCoincide({ ...guardada, themePolicy: { ...guardada.themePolicy, temaDeLa118: 'x' } }, deseada), true);
   assert.equal(politicaCoincide({ ...guardada, themePolicy: { ...guardada.themePolicy, lockColorMode: true } }, deseada), false);
@@ -363,14 +464,45 @@ test('cliente: varias peticiones a la vez comparten un único inicio de sesión'
   assert.equal(falso.inicios, 1);
 });
 
+test('cliente: guarda la cookie de dispositivo y la presenta al volver a iniciar sesión', async () => {
+  const falso = await bulwarkFalso();
+  const cliente = new ClienteAdminBulwark({ url: falso.url, contrasena: CONTRASENA });
+  await cliente.leerMarca();
+  const primera = falso.llamadas.find((l) => l.ruta === '/api/admin/auth')!;
+  assert.equal(primera.cookie, undefined);
+  // Ninguna otra petición lleva la cookie de dispositivo: solo sirve para iniciar sesión.
+  assert.ok(falso.llamadas.filter((l) => l.ruta !== '/api/admin/auth').every((l) => !l.cookie?.includes('admin_device')));
+
+  falso.caducarSesiones();
+  await cliente.leerMarca();
+  const segunda = falso.llamadas.filter((l) => l.ruta === '/api/admin/auth')[1]!;
+  assert.match(segunda.cookie ?? '', /^admin_device=[A-Za-z0-9_-]+$/);
+  assert.equal(falso.iniciosConDispositivo, 1);
+
+  // Con el cupo compartido agotado (alguien prueba contraseñas desde fuera),
+  // el panel sigue entrando con su dispositivo.
+  falso.limite = 0;
+  falso.caducarSesiones();
+  assert.deepEqual(await cliente.leerMarca(), []);
+  assert.equal(falso.iniciosConDispositivo, 2);
+
+  // Si Bulwark ya no la reconoce (SESSION_SECRET nuevo), cuenta como un inicio más.
+  falso.cambiarSecreto();
+  const limitada = await error(cliente.leerMarca());
+  assert.equal(limitada.code, 'bulwark_limite');
+});
+
 test('cliente: la política se escribe solo si cambia y se lee completa', async () => {
   const falso = await bulwarkFalso();
   const cliente = new ClienteAdminBulwark({ url: falso.url, contrasena: CONTRASENA });
   const politica = politicaBulwark({ miBuzonUrl: 'https://panel.mailway.test/mi-buzon' });
   assert.deepEqual(await cliente.aplicarPolitica(politica), { cambiada: true });
   assert.equal(falso.politica.defaultSidebarApps && (falso.politica.defaultSidebarApps as unknown[]).length, 1);
-  // El interruptor que Mailway no conoce sigue en Bulwark y no cuenta como diferencia.
-  assert.equal((falso.politica.features as Record<string, unknown>).nuevaFuncion2027, true);
+  // Bulwark completa lo que no se envía con sus valores por defecto: no cuenta como diferencia.
+  assert.equal((falso.politica.features as Record<string, unknown>).structuredMailEnabled, true);
+  assert.deepEqual(falso.politica.scopes, []);
+  assert.deepEqual((falso.politica.defaults as Record<string, unknown>).interfaceLayout, 'mountain-view');
+  assert.deepEqual(falso.politica.directoryHiddenLocalparts, ['configuration']);
   assert.deepEqual(await cliente.aplicarPolitica(politica), { cambiada: false });
   assert.equal(falso.llamadas.filter((l) => l.metodo === 'PUT').length, 1);
   // La lectura lleva la sesión: la parte pública omitiría la app de «Mi buzón».
@@ -471,6 +603,34 @@ test('retirarRecurso: borra el fichero con su host y nunca llama sin host', asyn
   await cliente.retirarRecurso('appLogoDarkUrl.png');
   await cliente.retirarRecurso('domain__webmail.cliente.test__appLogoDarkUrl.png');
   assert.equal(falso.llamadas.filter((l) => l.metodo === 'DELETE').length, borrados);
+});
+
+test('subirRecurso: admite la dirección con la versión de los bytes (Bulwark 1.20+) y sin ella', async () => {
+  const ruta = '/api/admin/branding/domain__mw-0123456789abcdef0123456789abcdef__faviconUrl.png';
+  assert.equal(rutaSubidaCoincide(ruta, ruta), true);
+  assert.equal(rutaSubidaCoincide(`${ruta}?v=AbC_-0123456789abcdefg`, ruta), true);
+  for (const otra of [
+    `${ruta}?v=`,
+    `${ruta}?v=a b`,
+    `${ruta}?w=1`,
+    `${ruta}&v=1`,
+    `${ruta}x?v=1`,
+    `${ruta}?v=1#x`,
+    `${ruta}?v=1&v=2`,
+    ruta.replace('faviconUrl', 'pwaIconUrl'),
+    undefined,
+    7,
+  ]) {
+    assert.equal(rutaSubidaCoincide(otra, ruta), false, String(otra));
+  }
+
+  // Contra el falso, que responde como la 1.22.2: la marca sigue apuntando a la dirección sin versión.
+  const falso = await bulwarkFalso();
+  const cliente = new ClienteAdminBulwark({ url: falso.url, contrasena: CONTRASENA });
+  const icono = recursoMarcaBulwark(png(5), 'image/png', 'faviconUrl');
+  await cliente.subirRecurso(icono);
+  const subida = analizarComoBulwark(falso.marca).find((e) => e.host === icono.host)!;
+  assert.match(String(subida.faviconUrl), new RegExp(`^${icono.ruta.replace(/[.]/g, '\\.')}\\?v=[A-Za-z0-9_-]{22}$`));
 });
 
 test('subirRecurso: si Bulwark guarda la imagen con otro nombre, es un error claro', async () => {
@@ -716,16 +876,39 @@ test('script de la pasarela: la sesión se cierra como en Roundcube', () => {
   assert.equal(sintaxis.status, 0, sintaxis.stderr);
 });
 
+test('pasarela: cierra los accesos de las aplicaciones y las peticiones a terceros de Bulwark 1.22', () => {
+  const conf = leer('deploy/bulwark/nginx/nginx.conf');
+  const sinUso = /location ~\* \^\/api\/auth\/\(\?:([^)]+)\)\(\?:\/\|\$\) \{\s*default_type application\/json;\s*return 404/.exec(conf);
+  assert.ok(sinUso, 'regla de los accesos que Mailway no usa');
+  assert.deepEqual(sinUso[1]!.split('|').sort(), [
+    'desktop-handoff',
+    'desktop-oauth',
+    'discover-server',
+    'handoff',
+    'pair',
+    'reauth',
+    'sso',
+    'totp-token-exchange',
+  ]);
+  const terceros = /location ~\* \^\/api\/\(\?:((?:[a-z-]+\|)*favicon(?:\|[a-z-]+)*)\)\(\?:\/\|\$\) \{\s*default_type application\/json;\s*return 404/.exec(conf);
+  assert.ok(terceros, 'regla de las peticiones a terceros');
+  assert.deepEqual(terceros[1]!.split('|').sort(), ['bimi', 'favicon', 'remote-content', 'translate']);
+});
+
 test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('web/public/favicon.svg'));
-  assert.equal(leer('deploy/bulwark/marca/mailway/logo.svg'), leer('deploy/roundcube/mailway_theme/logo.svg'));
+  // Con su tamaño (64×64): la pantalla de acceso de Bulwark solo le pone un
+  // máximo (LOGIN_LOGO_MAX_*) y un SVG sin tamaño propio se queda en 0×0.
+  const logo = leer('deploy/bulwark/marca/mailway/logo.svg');
+  assert.match(logo, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="64" height="64" viewBox="0 0 64 64">/);
+  assert.equal(logo.replace(' width="64" height="64"', ''), leer('deploy/roundcube/mailway_theme/logo.svg'));
 });
 
 test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
   const ensayo = leer('deploy/bulwark/prueba.sh');
   const readme = leer('deploy/bulwark/README.md');
   for (const imagen of [
-    /ghcr\.io\/bulwarkmail\/webmail:1\.17\.2@sha256:[0-9a-f]{64}/,
+    /ghcr\.io\/bulwarkmail\/webmail:1\.22\.2@sha256:[0-9a-f]{64}/,
     /nginx:1\.30\.7-alpine@sha256:[0-9a-f]{64}/,
   ]) {
     const enEnsayo = imagen.exec(ensayo)?.[0];
@@ -740,6 +923,9 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
     'COOKIE_SECURE=true',
     // Sin ella, Bulwark recuerda cada acceso 30 días.
     'LOGIN_SHOW_REMEMBER_ME=true',
+    // Acceso de la aplicación de escritorio desde el navegador (1.21+): comprueba
+    // contraseñas sin pasar por el acceso por cliente.
+    'DESKTOP_BROWSER_SIGN_IN=false',
   ]) {
     assert.ok(entorno.split('\n').includes(linea), linea);
   }

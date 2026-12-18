@@ -15,6 +15,7 @@ import { getEngineSettings } from './settings';
 import {
   cambiosDeIdentidad,
   claveDeTarjeta,
+  fotoDeBlobComoDatos,
   identidadesParaMotor,
   idVisto,
   leerSeguimiento,
@@ -493,7 +494,44 @@ class CuentaJmap implements CuentaDestino {
       ]);
       salida.push(...((r.get('g')?.list ?? []) as Record<string, unknown>[]));
     }
+    // Stalwart 1.x devuelve las fotos como blob: se comparan por su contenido.
+    for (const tarjeta of salida) {
+      const media = tarjeta.media;
+      if (!media || typeof media !== 'object') continue;
+      for (const [clave, entrada] of Object.entries(media as Record<string, Record<string, unknown>>)) {
+        if (!entrada || typeof entrada.blobId !== 'string' || typeof entrada.uri === 'string') continue;
+        const contenido = await this.descargarFoto(entrada.blobId);
+        if (contenido) (media as Record<string, unknown>)[clave] = fotoDeBlobComoDatos(entrada, contenido);
+      }
+    }
     return salida;
+  }
+
+  /**
+   * El contenido de una foto guardada como blob, o null si no se puede bajar o
+   * pasa de 256 KB (no es una que haya puesto el traspaso). Ruta de descarga de
+   * Stalwart (`/jmap/download/{cuenta}/{blob}/{nombre}`) sobre la dirección
+   * interna del motor: la de la sesión JMAP lleva el nombre público.
+   */
+  private async descargarFoto(blobId: string): Promise<Buffer | null> {
+    const base = this.ajustes.url.replace(/\/+$/, '');
+    const ruta = `/jmap/download/${encodeURIComponent(this.cuentaId)}/${encodeURIComponent(blobId)}/foto`;
+    try {
+      const res = await fetch(`${base}${ruta}`, {
+        headers: {
+          authorization: `Basic ${Buffer.from(`${this.ajustes.adminUser}:${this.ajustes.adminPassword}`).toString('base64')}`,
+        },
+        signal: AbortSignal.timeout(ESPERA_MOTOR_MS),
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        return null;
+      }
+      const datos = Buffer.from(await res.arrayBuffer());
+      return datos.length > 256 * 1024 ? null : datos;
+    } catch {
+      return null;
+    }
   }
 
   async crearTarjetas(tarjetas: Record<string, unknown>[], siEstado?: string): Promise<EscrituraTarjetas> {

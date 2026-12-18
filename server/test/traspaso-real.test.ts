@@ -210,7 +210,10 @@ describe('traspaso de Roundcube con Stalwart 0.16 real', { skip: omitir, concurr
     assert.equal(pepe.uid, uidTraspaso(ana.mailboxId, 7, 'contacto', 1));
     assert.deepEqual(Object.values(pepe.emails).map((e: any) => e.address), ['pepe@empresa.es']);
     assert.deepEqual(Object.values(pepe.phones).map((p: any) => p.number), ['+34 600 000 000']);
-    assert.ok(Object.values(pepe.media ?? {}).some((m: any) => String(m.uri).startsWith('data:image/png;base64,')), JSON.stringify(pepe.media));
+    // 0.16 devuelve la foto como se escribió (data: URI); 1.x la guarda como
+    // blob y devuelve su `blobId`.
+    const fotoPng = (m: any) => String(m.uri).startsWith('data:image/png;base64,') || (typeof m.blobId === 'string' && m.mediaType === 'image/png');
+    assert.ok(Object.values(pepe.media ?? {}).some(fotoPng), JSON.stringify(pepe.media));
     const grupo = porNombre.Amigos;
     assert.equal(grupo.kind, 'group');
     assert.deepEqual(Object.keys(grupo.members).sort(), [pepe.uid, porNombre.Luisa.uid].sort());

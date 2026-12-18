@@ -683,7 +683,7 @@ function Comprobacion({
       valor:
         m.engine.kind === 'stalwart'
           ? m.api
-            ? nombreMotor(m.api)
+            ? nombreMotor(m.api, m.serie)
             : 'Stalwart'
           : m.engine.kind === 'demo'
             ? 'Demostración'

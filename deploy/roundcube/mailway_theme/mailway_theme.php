@@ -6,12 +6,17 @@
  * Apariencia: añade dos hojas de estilo (iconos y tema), una clase en
  * <html>, el color de la barra del navegador, el icono de Mailway en la
  * pestaña y su logotipo (con el nombre del servicio en la pantalla de
- * acceso). No toca la autenticación, el contenido de los mensajes, los
- * atajos ni la navegación: si algo de esto fallara, el webmail seguiría
- * funcionando con el aspecto original de Elastic. Lo único que guarda es la
- * marca de la guía en las preferencias del buzón.
+ * acceso). No toca la autenticación, el contenido de los mensajes ni los
+ * atajos, y la navegación solo la recoloca (los mismos botones de Roundcube
+ * en otro sitio): si algo de esto fallara, el webmail seguiría funcionando
+ * con el aspecto original de Elastic. Lo único que guarda es la marca de la
+ * guía en las preferencias del buzón.
  *
  * Además:
+ * - El esqueleto del correo (barra_superior y esqueleto.js): el carril solo
+ *   con las aplicaciones, y arriba «Redactar», la búsqueda, los ajustes
+ *   rápidos y la cuenta. Mueve lo que ya había (botones de Roundcube y la
+ *   búsqueda de la lista), sin funciones nuevas.
  * - «Ofrecido por» y el logotipo de Nubimio, la empresa que da el servicio
  *   (no la marca del cliente, que se queda como está): bajo el formulario de
  *   acceso, al pie de la columna de carpetas y en «Acerca de».
@@ -119,6 +124,9 @@ class mailway_theme extends rcube_plugin
             // de pantalla.
             $rcmail->output->add_label('folders');
             $this->include_script('menu.js');
+            // La barra superior (barra_superior): búsqueda, ajustes rápidos
+            // y cuenta.
+            $this->include_script('esqueleto.js');
         }
         // Avisos del acceso, dentro de la tarjeta (ver avisos_en_formulario).
         // En cualquier tarea: al cerrar la sesión, la pantalla de acceso sale
@@ -350,21 +358,7 @@ class mailway_theme extends rcube_plugin
      */
     public function render_page($args)
     {
-        $html = $args['content'];
-
-        $html = preg_replace_callback('/<html\b([^>]*)>/i', static function (array $m): string {
-            $atributos = $m[1];
-            if (preg_match('/\bclass\s*=\s*(["\'])([^"\']*)\1/i', $atributos, $clase)) {
-                if (preg_match('/(^|\s)mailway(\s|$)/', $clase[2])) {
-                    return $m[0];
-                }
-                $atributos = str_replace($clase[0], 'class=' . $clase[1] . trim($clase[2] . ' mailway') . $clase[1], $atributos);
-            } else {
-                $atributos .= ' class="mailway"';
-            }
-
-            return '<html' . $atributos . '>';
-        }, $html, 1);
+        $html = $this->con_clase_html($args['content'], 'mailway');
 
         // Elastic declara un gris fijo (#f4f4f4). La barra del navegador del
         // móvil se tiñe con el fondo de la pantalla de acceso y con el de la
@@ -418,11 +412,213 @@ class mailway_theme extends rcube_plugin
         if (!$acceso && empty($_REQUEST['_framed'])) {
             $html = $this->nubimio_en_menu($html);
             $html = $this->cuenta_en_menu($html);
+            // La barra superior, en la página completa (en la ventana aparte
+            // Elastic no muestra el carril y no hace falta).
+            if (empty($_REQUEST['_extwin'])) {
+                $html = $this->barra_superior($html);
+            }
         }
 
         $args['content'] = $html;
 
         return $args;
+    }
+
+    /**
+     * Añade una clase a <html> (si no la tiene ya). Va en el servidor, no
+     * con JavaScript, para que no haya un parpadeo al cargar.
+     */
+    private function con_clase_html(string $html, string $nueva): string
+    {
+        $resultado = preg_replace_callback('/<html\b([^>]*)>/i', static function (array $m) use ($nueva): string {
+            $atributos = $m[1];
+            if (preg_match('/\bclass\s*=\s*(["\'])([^"\']*)\1/i', $atributos, $clase)) {
+                if (preg_match('/(^|\s)' . preg_quote($nueva, '/') . '(\s|$)/', $clase[2])) {
+                    return $m[0];
+                }
+                $atributos = str_replace($clase[0], 'class=' . $clase[1] . trim($clase[2] . ' ' . $nueva) . $clase[1], $atributos);
+            } else {
+                $atributos .= ' class="' . $nueva . '"';
+            }
+
+            return '<html' . $atributos . '>';
+        }, $html, 1);
+
+        return is_string($resultado) ? $resultado : $html;
+    }
+
+    /**
+     * Barra superior del correo (el esqueleto de docs/EXPLORACION-CORREO.md):
+     * cada menú con un solo trabajo y siempre en el mismo sitio.
+     *
+     * - «Redactar» sale del carril (que queda para las aplicaciones: Correo,
+     *   Contactos y las que añadan otros complementos) y va al principio de
+     *   la barra, a la altura de la columna de carpetas. Se mueve el botón
+     *   de Roundcube tal cual (mismo id, misma orden y el data-fab del que
+     *   Elastic copia el botón flotante del móvil), no una copia.
+     * - El hueco de la búsqueda: esqueleto.js sube allí la de la lista.
+     * - Ajustes rápidos (engranaje): el modo oscuro y «Ver todos los
+     *   ajustes». Densidad y panel de lectura no: Elastic solo tiene una
+     *   disposición (widescreen) y Roundcube no tiene densidad.
+     * - Cuenta (avatar): foto o iniciales, nombre y dirección, «Acerca de» y
+     *   «Cerrar sesión».
+     *
+     * Configuración, el modo oscuro, «Acerca de» y «Cerrar sesión» siguen en
+     * el carril (mailway.css los oculta allí en la tableta y el escritorio):
+     * Elastic engancha a ellos el modo oscuro y la barra usa sus órdenes, y
+     * en el teléfono forman el final del cajón. La cabecera de la columna de
+     * carpetas, que llevaba la dirección del titular, dice «Carpetas»: la
+     * cuenta ya está en el avatar.
+     *
+     * Sin sesión o con un marcado que no es el esperado, la página se queda
+     * como estaba (con «Redactar» en el carril).
+     */
+    private function barra_superior(string $html): string
+    {
+        $rcmail = rcmail::get_instance();
+        if (empty($rcmail->user->ID)
+            || substr_count($html, '<div id="layout">') !== 1
+            || !str_contains($html, '<div id="layout-menu"')
+        ) {
+            return $html;
+        }
+
+        $redactar = '';
+        $sin_redactar = preg_replace_callback(
+            '/(<div id="taskmenu"[^>]*>\s*)<span class="action-buttons">((?:\s*<a\b[^>]*>.*?<\/a>)+)\s*<\/span>/s',
+            static function (array $m) use (&$redactar): string {
+                $redactar = trim($m[2]);
+
+                return $m[1];
+            },
+            $html,
+            1
+        );
+        if (is_string($sin_redactar)) {
+            $html = $sin_redactar;
+        }
+
+        [$nombre, $correo] = $this->titular($rcmail);
+        $barra = '<header id="mw-barra">'
+            . '<div class="mw-barra-inicio">' . $redactar . '</div>'
+            . '<div class="mw-barra-busqueda" data-filtros="Filtros"></div>'
+            . '<div class="mw-barra-fin">' . $this->ajustes_rapidos($rcmail) . $this->menu_cuenta($rcmail, $nombre, $correo) . '</div>'
+            . '</header>';
+        $html = $this->insertar_tras('/<div id="layout">/', $html, "\n" . $barra);
+
+        // «Carpetas» en lugar de la dirección (Elastic no usa la clase
+        // «username» para nada más).
+        $carpetas = preg_replace(
+            '/(<div id="layout-sidebar"[^>]*>\s*<div class="header">(?:(?!<\/div>).)*?)<span class="header-title username">[^<]*<\/span>/s',
+            '$1<span class="header-title mw-titulo-carpetas">' . rcube::Q($rcmail->gettext('folders')) . '</span>',
+            $html,
+            1
+        );
+        if (is_string($carpetas)) {
+            $html = $carpetas;
+        }
+
+        return $this->con_clase_html($html, 'mw-con-barra');
+    }
+
+    /** Engranaje de la barra: modo oscuro y «Ver todos los ajustes». */
+    private function ajustes_rapidos(rcmail $rcmail): string
+    {
+        $titulo = 'Ajustes rápidos';
+
+        return '<div class="mw-desplegable" id="mw-ajustes">'
+            . '<button type="button" class="mw-barra-boton mw-boton-ajustes" aria-expanded="false" aria-controls="mw-panel-ajustes" title="' . rcube::Q($titulo) . '">'
+            . '<span class="mw-oculto">' . rcube::Q($titulo) . '</span></button>'
+            . '<div class="mw-panel" id="mw-panel-ajustes" role="group" aria-labelledby="mw-titulo-ajustes" hidden>'
+            . '<div class="mw-panel-cabecera">'
+            . '<h2 class="mw-panel-titulo" id="mw-titulo-ajustes">' . rcube::Q($titulo) . '</h2>'
+            . '<button type="button" class="mw-panel-cerrar" title="' . rcube::Q($rcmail->gettext('close')) . '">'
+            . '<span class="mw-oculto">' . rcube::Q($rcmail->gettext('close')) . '</span></button>'
+            . '</div>'
+            . '<a class="mw-panel-boton mw-todos-ajustes" href="' . rcube::Q($rcmail->url(['_task' => 'settings'])) . '">'
+            . rcube::Q('Ver todos los ajustes') . '</a>'
+            // Solo si Elastic tiene el modo oscuro (esqueleto.js la muestra).
+            . '<div class="mw-panel-seccion mw-seccion-tema" hidden>'
+            . '<h3 class="mw-panel-subtitulo">' . rcube::Q('Tema') . '</h3>'
+            . '<button type="button" role="switch" aria-checked="false" class="mw-interruptor mw-modo-oscuro">'
+            . '<span class="mw-interruptor-texto">' . rcube::Q($rcmail->gettext('darkmode')) . '</span>'
+            . '<span class="mw-interruptor-pista" aria-hidden="true"></span></button>'
+            . '</div>'
+            . '</div></div>';
+    }
+
+    /**
+     * Avatar de la barra y su menú: la foto del panel (las variables de
+     * mailway_perfil, como en la cabecera de las carpetas antes) o las
+     * iniciales, el nombre de la identidad principal y la dirección, y
+     * «Acerca de» y «Cerrar sesión», que esqueleto.js hace funcionar como
+     * los del carril.
+     */
+    private function menu_cuenta(rcmail $rcmail, string $nombre, string $correo): string
+    {
+        $iniciales = rcube::Q($this->iniciales($nombre, $correo));
+        $avatar = static fn (string $clase): string => '<span class="mw-avatar' . $clase . '" aria-hidden="true">'
+            . '<span class="mw-iniciales">' . $iniciales . '</span></span>';
+        $titulo = 'Tu cuenta';
+        $ficha = ($nombre !== '' ? '<span class="mw-ficha-nombre">' . rcube::Q($nombre) . '</span>' : '')
+            . ($correo !== '' ? '<span class="mw-ficha-correo">' . rcube::Q($correo) . '</span>' : '');
+
+        return '<div class="mw-desplegable" id="mw-cuenta">'
+            . '<button type="button" class="mw-barra-boton mw-boton-cuenta" aria-expanded="false" aria-controls="mw-panel-cuenta" title="' . rcube::Q($titulo) . '">'
+            . $avatar('') . '<span class="mw-oculto">' . rcube::Q($titulo) . '</span></button>'
+            . '<div class="mw-panel" id="mw-panel-cuenta" role="group" aria-label="' . rcube::Q($titulo) . '" hidden>'
+            . '<div class="mw-ficha">' . $avatar(' mw-avatar-grande') . $ficha . '</div>'
+            . '<div class="mw-panel-lista">'
+            . '<button type="button" class="mw-panel-opcion mw-opcion-acerca">' . rcube::Q($rcmail->gettext('about')) . '</button>'
+            . '<button type="button" class="mw-panel-opcion mw-opcion-salir">' . rcube::Q($rcmail->gettext('logout')) . '</button>'
+            . '</div>'
+            . '</div></div>';
+    }
+
+    /**
+     * Iniciales del avatar, como las del panel: la primera letra de las dos
+     * primeras palabras del nombre o, sin nombre, de la parte de la
+     * dirección antes de la arroba («ana.garcia» da «AG»; «ana», «AN»).
+     */
+    private function iniciales(string $nombre, string $correo): string
+    {
+        $base = $nombre !== '' ? $nombre : (str_contains($correo, '@') ? strstr($correo, '@', true) : $correo);
+        $palabras = preg_split('/[\s._+-]+/u', (string) $base, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $palabras = array_values(array_filter(
+            array_map(static fn (string $p): string => (string) preg_replace('/[^\p{L}\p{N}]/u', '', $p), $palabras),
+            static fn (string $p): bool => $p !== ''
+        ));
+        if (!$palabras) {
+            return '';
+        }
+        $letras = count($palabras) > 1
+            ? mb_substr($palabras[0], 0, 1) . mb_substr($palabras[1], 0, 1)
+            : mb_substr($palabras[0], 0, 2);
+
+        return mb_strtoupper($letras);
+    }
+
+    /**
+     * Nombre y dirección del titular: los de su identidad principal (el
+     * nombre sigue al nombre visible del panel). Sin nombre, o si el nombre
+     * es la propia dirección, el nombre va vacío.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function titular(rcmail $rcmail): array
+    {
+        $identidad = $rcmail->user->get_identity();
+        $correo = trim((string) ($identidad['email'] ?? ''));
+        if ($correo === '') {
+            $correo = trim((string) $rcmail->get_user_email());
+        }
+        $correo = $correo !== '' ? (string) rcube_utils::idn_to_utf8($correo) : '';
+        $nombre = trim((string) ($identidad['name'] ?? ''));
+        if (strcasecmp($nombre, $correo) === 0) {
+            $nombre = '';
+        }
+
+        return [$nombre, $correo];
     }
 
     /**
@@ -637,14 +833,8 @@ class mailway_theme extends rcube_plugin
         if (empty($rcmail->user->ID)) {
             return $html;
         }
-        $identidad = $rcmail->user->get_identity();
-        $correo = trim((string) ($identidad['email'] ?? ''));
-        if ($correo === '') {
-            $correo = trim((string) $rcmail->get_user_email());
-        }
-        $correo = $correo !== '' ? (string) rcube_utils::idn_to_utf8($correo) : '';
-        $nombre = trim((string) ($identidad['name'] ?? ''));
-        if ($nombre === '' || strcasecmp($nombre, $correo) === 0) {
+        [$nombre, $correo] = $this->titular($rcmail);
+        if ($nombre === '') {
             [$nombre, $correo] = [$correo, ''];
         }
         if ($nombre === '') {

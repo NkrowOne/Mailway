@@ -155,7 +155,7 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
   claro no se guarda. Los buzones anteriores a la copia toman el hash de
   Stalwart 0.15 la primera vez que se comprueba su contraseña, al arrancar el
   panel, en el vigilante y con `motor.js capturar` antes de actualizar el
-  motor. Sin copia y con un motor que ya no la da (0.16), la respuesta es
+  motor. Sin copia y con un motor que ya no la da (0.16 o 1.x), la respuesta es
   `409 password_unverifiable`: hay que restablecer la contraseña del buzón.
 - La suspensión que cuenta es la del panel (el buzón o su cliente): un buzón
   suspendido no entra en «Mi buzón» aunque el motor lo tenga activo (tras
@@ -578,10 +578,13 @@ abierta, como desde la tarjeta «Llaves de acceso».
   las claves de API, a un servidor ajeno. La URL solo admite `http(s)` y sin
   usuario ni contraseña incrustados.
 - **Versión del motor**: el panel averigua si habla con Stalwart 0.15 (API
-  REST) o 0.16 (JMAP) preguntando al propio motor con su usuario de
+  REST) o con 0.16 o 1.x (JMAP) preguntando al propio motor con su usuario de
   administración (`/jmap/session` y, si no anuncia la gestión de 0.16,
-  `/api/principal`). Unas credenciales rechazadas dan
-  `502 engine_auth_failed`, nunca se toman por otra versión.
+  `/api/principal`). Entre 0.16 y 1.x, que se gestionan igual, distingue la
+  serie por los nombres de sus ajustes (`x:Http/get`, y si no basta,
+  `x:Exchange/get`), y la vuelve a leer en cada comprobación: un motor
+  migrado con el panel en marcha se nota sin reiniciarlo. Unas credenciales
+  rechazadas dan `502 engine_auth_failed`, nunca se toman por otra versión.
 - **Rutas desconocidas**: un HTTP 404 del motor se trata como un error
   (`engine_error`), nunca como «el elemento no existe»; si no, los borrados
   darían por buena una eliminación que el motor no ha hecho y los buzones
@@ -688,10 +691,24 @@ abierta, como desde la tarjeta «Llaves de acceso».
   - al volver a la 0.15 (`mailway revertir-motor`), las contraseñas de
     aplicación de la 0.15 que el motor todavía tiene vuelven a valer, y las
     creadas en la 0.16 se marcan como invalidadas: no existen en la 0.15.
+- **Actualización del motor (0.16 → 1.x)**: también desde la terminal
+  (`mailway migrar-motor`, sección 8.3 de
+  [DESPLIEGUE-SKYWAY.md](DESPLIEGUE-SKYWAY.md)) y con el modo mantenimiento.
+  Copia los datos con `stalwart-migrate`, que corre sin red
+  (`--network none`), sin privilegios (`--cap-drop ALL`,
+  `no-new-privileges`) y con los volúmenes de la 0.16 en solo lectura; la
+  contraseña de administración del motor nunca va en los argumentos de un
+  proceso. La copia conserva las contraseñas (el hash `$6$`), las
+  contraseñas de aplicación, las suspensiones, las claves DKIM y los roles,
+  así que no se invalida ni se renueva nada. Mientras se puede volver a la
+  0.16, la 1.x arranca sin añadir permisos nuevos a sus roles
+  (`STALWART_UPDATE_ROLE_PERMISSIONS=false`): con ellos, la vuelta atrás de
+  `stalwart-migrate` ya no podría leer los datos. Los volúmenes de la 0.16
+  no se tocan hasta `mailway retirar-motor-anterior`.
 - **Remitente propio**: el motor exige que el sobre (MAIL FROM) de un envío
   autenticado sea del buzón, pero no miraba la cabecera From: un buzón podía
   enviar con la dirección de otro cliente y el mensaje salía con el DKIM de
-  su dominio (comprobado con 0.15.5 y 0.16.27, por SMTP y JMAP). Mailway
+  su dominio (comprobado con 0.15.5, 0.16.27 y 1.3.1, por SMTP y JMAP). Mailway
   instala un guion Sieve de sistema (`mailway-remitente`,
   `engine/antispam.ts`) en la fase DATA de las sesiones autenticadas: From
   con una sola dirección igual a MAIL FROM, y Sender, si lo hay, la misma; si
@@ -849,7 +866,25 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 - **Peticiones a terceros**: sin telemetría, comprobación de versiones,
   conectores ni indexación (`bulwark.env`). La pasarela corta `/api/favicon`
   (el servidor pediría el icono de cada dominio que escribe a un buzón: el
-  remitente sabría cuándo se lee su correo) y `/api/translate` (MyMemory).
+  remitente sabría cuándo se lee su correo), `/api/bimi` (desde la 1.19.1, el
+  logotipo BIMI del remitente, por la misma razón), `/api/remote-content`
+  (desde la 1.22, las imágenes remotas descargadas por el servidor; la
+  política lo apaga con `remoteContentProxyEnabled: false`) y
+  `/api/translate` (MyMemory).
+- **Accesos que no pasan por la comprobación por cliente**: la pasarela da
+  404 a las formas de acceder que Mailway no usa, también las de Bulwark
+  1.20 y 1.21 que traspasan el acceso a sus aplicaciones de móvil y
+  escritorio (`/api/auth/handoff`, `desktop-handoff`, `desktop-oauth` y
+  `discover-server`: guardan la contraseña o la comprueban contra el motor
+  para entregarla a la aplicación); `DESKTOP_BROWSER_SIGN_IN=false` en
+  `bulwark.env`. El directorio de Bulwark solo enseña direcciones del mismo
+  dominio y oculta `configuration@` (`directorySameDomainOnly` y
+  `directoryHiddenLocalparts` de la política); es un filtro de lo que enseña
+  Bulwark, no de lo que el motor responde por JMAP.
+- **Administración de Bulwark**: desde la 1.22, su acceso de administración
+  da una cookie `admin_device` que el panel guarda en memoria y reenvía, con
+  lo que tiene su propio cupo de intentos; se pierde al reiniciar el panel y
+  no es un secreto que haya que proteger aparte de la contraseña.
   Quien activa las notificaciones del navegador las recibe por el relé de
   notificaciones de Bulwark (`notifications.relay.bulwarkmail.org`), que ve la
   suscripción y los identificadores de lo que cambia, no el contenido; con

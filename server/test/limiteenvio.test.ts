@@ -14,6 +14,7 @@ import {
   limitadoresEnvio016,
   normalizarLimites,
 } from '../src/engine/limiteenvio';
+import { anotarApiDelMotor, anotarSerieDelMotor, olvidarApiDelMotorParaPruebas } from '../src/engine/apiconocida';
 import { Stalwart015Engine } from '../src/engine/stalwart';
 import { Stalwart016Engine } from '../src/engine/stalwart016';
 import { listAlerts } from '../src/modules/alerts';
@@ -154,11 +155,13 @@ describe('driver de 0.15', () => {
   });
 });
 
-describe('driver de 0.16', () => {
+describe('driver JMAP (0.16 y 1.x)', () => {
   /*
    * Servidor JMAP mínimo con los dos objetos del límite (formas comprobadas
-   * con 0.16.27): `x:MemoryLookupKeyValue` admite el filtro por `namespace` y
-   * `x:MtaInboundThrottle` trae de serie dos limitadores de Stalwart.
+   * con 0.16.27 y 1.3.1, que no cambian): `x:MemoryLookupKeyValue` admite el
+   * filtro por `namespace` y `x:MtaInboundThrottle` trae de serie dos
+   * limitadores de Stalwart. Con `avisosRecarga`, la recarga responde como
+   * 1.x (con sus avisos).
    */
   const SESION = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'motor016', 'sesion.json'), 'utf8'));
   type Objeto = Record<string, unknown> & { id: string };
@@ -166,6 +169,8 @@ describe('driver de 0.16', () => {
   let acciones: string[] = [];
   let conjuntos: { objeto: string; operaciones: number }[] = [];
   let rechazarLimitadores = false;
+  /** Avisos de ReloadSettings, como los da 1.x (`{ texto: true }`); null, como 0.16. */
+  let avisosRecarga: Record<string, boolean> | null = null;
   let contador = 0;
   let servidor: http.Server;
   let url = '';
@@ -174,7 +179,8 @@ describe('driver de 0.16', () => {
     const [tipo, accion] = metodo.replace(/^x:/, '').split('/') as [string, string];
     if (tipo === 'Action') {
       acciones.push(a.create.r['@type']);
-      return { created: { r: { id: `a${++contador}` } } };
+      const avisos = a.create.r['@type'] === 'ReloadSettings' && avisosRecarga ? { warnings: avisosRecarga } : {};
+      return { created: { r: { ...avisos, id: `a${++contador}` } } };
     }
     const coleccion = colecciones[tipo]!;
     if (accion === 'query') {
@@ -254,6 +260,7 @@ describe('driver de 0.16', () => {
     acciones = [];
     conjuntos = [];
     rechazarLimitadores = false;
+    avisosRecarga = null;
   });
 
   const motor = () =>
@@ -317,6 +324,18 @@ describe('driver de 0.16', () => {
     assert.equal(Object.keys(entradas()).length, 451);
     const lotes = conjuntos.filter((c) => c.objeto === 'MemoryLookupKeyValue').map((c) => c.operaciones);
     assert.deepEqual(lotes, [200, 200, 51]);
+  });
+
+  test('con 1.x, los avisos de la recarga vuelven en warnings y no son errores', async () => {
+    avisosRecarga = { 'DnsResolver: The configured DNS resolver cannot validate DNSSEC.': true };
+    const r = await motor().applySendLimits({ defaultDaily: 1000, domains: { 'a.test': 300 } });
+    assert.deepEqual(r, {
+      changed: true,
+      errors: [],
+      warnings: ['DnsResolver: The configured DNS resolver cannot validate DNSSEC.'],
+    });
+    assert.deepEqual(acciones, ['ReloadLookupStores', 'ReloadSettings']);
+    assert.deepEqual(entradas(), { 'sin-dominio.invalid': '0', 'a.test': '300' });
   });
 
   test('un rechazo del motor vuelve como error y lo demás se aplica', async () => {
@@ -492,6 +511,22 @@ describe('panel', () => {
     }
     assert.deepEqual(opciones, [{ reload: true }, { reload: false }]);
     assert.equal(limiteEnvioAlDia(), true);
+  });
+
+  test('tras pasar el motor de 0.16 a 1.x (la misma API), el vigilante lo vuelve a comprobar en el motor', async () => {
+    anotarApiDelMotor('jmap016');
+    anotarSerieDelMotor('0.16');
+    try {
+      await aplicarLimiteEnvio();
+      assert.equal(limiteEnvioAlDia(), true);
+      // La migración (stalwart-migrate) no tiene por qué haberlo copiado.
+      anotarSerieDelMotor('1');
+      assert.equal(limiteEnvioAlDia(), false, 'otra serie: se comprueba de nuevo');
+      await aplicarLimiteEnvio();
+      assert.equal(limiteEnvioAlDia(), true);
+    } finally {
+      olvidarApiDelMotorParaPruebas();
+    }
   });
 
   test('si el motor no acepta el límite, avisa; cuando lo acepta, el aviso se cierra', async () => {
