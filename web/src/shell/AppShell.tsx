@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-rout
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  ArrowUpRight,
   BellRing,
   Building2,
   Cable,
@@ -21,7 +22,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, ApiError, type Alert, type User } from '../lib/api';
+import { api, ApiError, esSesionLocal, type Alert, type SetupStatus, type User, type Yo } from '../lib/api';
 import { plural } from '../lib/format';
 import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
 import { useToast } from '../ui/toast';
@@ -224,9 +225,17 @@ export function AppShell({
   // ofrece añadir una llave: sus rutas exigen la sesión del panel.
   const me = useQuery({
     queryKey: ['me'],
-    queryFn: () => api.get<{ user: User | null; via?: { kind: 'session' | 'token' } }>('/api/auth/me'),
+    queryFn: () => api.get<Yo>('/api/auth/me'),
   });
-  const conSesion = me.data?.via?.kind !== 'token';
+  // Ni con la sesión delegada de la cuenta Nubimio: tampoco podría añadirla.
+  const conSesion = esSesionLocal(me.data);
+  // La cuenta Nubimio que identifica (Skyway): el índice de la administración
+  // lleva de vuelta a su panel. También está en caché desde el arranque.
+  const cuenta = useQuery({
+    queryKey: ['setup'],
+    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
+    enabled: esAdmin,
+  }).data?.cuentaNubimio;
 
   useBloqueoDesplazamiento(open);
 
@@ -423,6 +432,24 @@ export function AppShell({
             </div>
           ))}
         </nav>
+
+        {esAdmin && cuenta && (
+          // El otro panel de la misma cuenta: clientes, alojamiento y facturación.
+          <div className="border-t border-regla px-3 py-2">
+            <a
+              href={cuenta.url}
+              className="flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-base text-tinta-2
+                transition-colors duration-150 hover:bg-mesa hover:text-tinta"
+            >
+              <span aria-hidden className="text-tinta-3">
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 truncate">
+                Panel de <span translate="no">{cuenta.nombre}</span>
+              </span>
+            </a>
+          </div>
+        )}
 
         <div className="flex items-center gap-2.5 border-t border-regla px-4 py-3.5">
           <span

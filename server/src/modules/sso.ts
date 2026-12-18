@@ -8,6 +8,7 @@ import { clientLockKey, withLock } from '../core/locks';
 import { audit } from './audit';
 import { createSession, createUser, requireAdmin } from './auth';
 import { getClient } from './clients';
+import { canjearAccesoDeAdministracion } from './cuentanubimio';
 import { baseDelCliente, crearLimitador } from './invitaciones';
 
 /**
@@ -27,7 +28,9 @@ import { baseDelCliente, crearLimitador } from './invitaciones';
  *   queda en un historial o en un registro deja de servir enseguida.
  * - Como mucho 30 por usuario y hora: un token de gestión filtrado no puede
  *   convertirse en una fuente ilimitada de sesiones.
- * - Nunca para la administración ni para el usuario de otro cliente.
+ * - Nunca para la administración ni para el usuario de otro cliente. La
+ *   administración entra con la cuenta Nubimio por su propio camino
+ *   (`cuentanubimio.ts`), con una sesión delegada.
  *
  * El usuario del panel se crea si no existe (con una contraseña aleatoria que
  * nadie conoce: entra por aquí, con una llave de acceso o restableciéndola).
@@ -194,7 +197,12 @@ export function registerSsoRoutes(app: FastifyInstance): void {
          RETURNING id, user_id, client_id`,
       )
       .get(t, hashToken(token), t) as { id: string; user_id: string; client_id: string } | undefined;
-    if (!acceso) throw accesoNoValido();
+    if (!acceso) {
+      // No es de un cliente: puede ser el de la administración (la cuenta
+      // Nubimio, `cuentanubimio.ts`), que se canjea en esta misma página.
+      if (canjearAccesoDeAdministracion(req, reply, token)) return { ok: true, redirect: '/' };
+      throw accesoNoValido();
+    }
 
     // Las mismas comprobaciones que el inicio de sesión con contraseña, y que
     // el usuario siga siendo de ese cliente: pudo deshabilitarse, borrarse o
@@ -208,9 +216,10 @@ export function registerSsoRoutes(app: FastifyInstance): void {
 
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(t);
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(t, fila.id);
-    createSession(req, reply, fila.id);
+    // Con su origen: al cerrar la sesión en Skyway se cierran también estas.
+    createSession(req, reply, fila.id, 'nubimio');
     req.user = { id: fila.id, email: fila.email, name: fila.name, role: fila.role, clientId: fila.client_id };
-    req.authVia = { kind: 'session' };
+    req.authVia = { kind: 'session', origen: 'nubimio' };
     audit(req, 'auth.login', { email: fila.email, via: 'sso', accesoId: acceso.id }, acceso.client_id);
     return { ok: true, redirect: '/' };
   });

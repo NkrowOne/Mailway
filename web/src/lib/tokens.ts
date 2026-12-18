@@ -101,6 +101,10 @@ const ETIQUETAS: Record<string, string> = {
   'auth.logout': 'Cierre de sesión',
   'auth.password_changed': 'Cambio de contraseña',
   'auth.password_reset': 'Contraseña restablecida desde la terminal',
+  'cuenta_nubimio.configurada': 'Cuenta Nubimio conectada',
+  'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
+  'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
+  'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
   // Puesta en marcha y ajustes
   'setup.admin_created': 'Administrador creado',
   'setup.engine_configured': 'Motor configurado',

@@ -408,7 +408,10 @@ test('con la puesta en marcha completa, el estado público solo trae la marca', 
   const anonimo = await app.inject({ method: 'GET', url: '/api/setup/status' });
   assert.equal(anonimo.statusCode, 200);
   const publico = anonimo.json() as Record<string, unknown>;
-  assert.deepEqual(Object.keys(publico).sort(), ['hasAdmin', 'instance', 'requiresSetupToken', 'setupComplete']);
+  // `cuentaNubimio` es lo que necesita el botón de la pantalla de acceso (la
+  // dirección del panel que identifica y su nombre); sin conectar, nada.
+  assert.deepEqual(Object.keys(publico).sort(), ['cuentaNubimio', 'hasAdmin', 'instance', 'requiresSetupToken', 'setupComplete']);
+  assert.equal(publico.cuentaNubimio, null);
   assert.deepEqual(publico.instance, { brandName: 'Correo Ejemplo' });
   assert.ok(!anonimo.body.includes('203.0.113.10'), 'sin la IP pública');
   assert.ok(!anonimo.body.includes(motorUrl), 'sin la URL interna del motor');

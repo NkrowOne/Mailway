@@ -136,7 +136,7 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
-| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. |
+| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso, cuentaNubimio }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. `features.cuentaNubimio` (siempre `true` desde la 1.11) indica que admite la cuenta Nubimio (debajo): Skyway solo se da a conocer como cuenta y pide accesos de administración a un Mailway que lo declare. |
 | `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
 | `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. |
@@ -204,6 +204,49 @@ un acceso para el correo de la persona y lleva su navegador a `url`.
 | `429 rate_limited` | Más de 30 accesos para ese usuario en la última hora |
 | `404 sso_invalid` | Canje: token inexistente, ya usado o caducado (el mismo error para los tres) |
 | `403 cross_site_request` | Canje desde otro sitio |
+
+**Cuenta Nubimio (una sola cuenta con Skyway).** Skyway identifica a las
+personas y Mailway les abre el panel sin otra contraseña. Los clientes
+entran con el acceso de un solo uso de arriba; la **administración**, con el
+de este apartado. Mailway nunca llama a Skyway: solo guarda adónde lleva el
+botón «Accede con tu cuenta…» de su pantalla de acceso.
+
+| Método y ruta | Quién | Descripción |
+|---|---|---|
+| `GET /api/integrations/cuenta-nubimio` | administración | `{ url, nombre, adminSso }`. `url` vacía: sin conectar. |
+| `PUT /api/integrations/cuenta-nubimio` | administración (vale su token de gestión) | `{ url, nombre? }`: el origen público del panel de Skyway (solo `https`, o `http` en la propia máquina; sin ruta, usuario ni parámetros → `400 invalid_account_url`) y el nombre con el que se ofrece (hasta 40 caracteres, sin `<` ni `>`; «Nubimio» si falta). `url: ""` la desconecta. No cambia `adminSso`. |
+| `PUT /api/integrations/cuenta-nubimio/administracion` | administración **con la sesión local del panel** | `{ adminSso }`: si la administración puede entrar con la cuenta (activo por defecto). Un token recibe `403 session_required` y una sesión abierta con la cuenta, `403 local_session_required`. Al apagarlo se cierran las sesiones de administración abiertas con la cuenta y se anulan los accesos sin canjear. |
+| `POST /api/integrations/cuenta-nubimio/acceso` | **token de gestión** de administración | `{ email }` → `{ url, expiresAt, user: { id, email } }`: acceso de **un solo uso** (120 s) para el administrador que ya exista con ese correo. `url` es `<panel>/acceso/<token>`; se canjea con el mismo `POST /api/sso/:token/redeem`. |
+| `POST /api/integrations/cuenta-nubimio/salida` | **token de gestión** de administración | `{ email }` → `{ ok, closed }`: cierra las sesiones de ese correo abiertas con la cuenta (de un cliente o de la administración). Las abiertas con contraseña o llave en Mailway no se tocan. Lo llama Skyway al cerrar sesión. |
+
+- El acceso de la administración nunca crea un administrador: el correo debe
+  ser el de **uno que ya exista y esté habilitado** en Mailway, el mismo con
+  el que esa persona entra en Skyway. 32 bytes aleatorios, solo su hash en la
+  base, un uso, 120 segundos y 30 por administrador y hora.
+- La sesión que abre es **delegada**: puede lo mismo que el token de gestión
+  que la pidió y nada más. Lo reservado a la sesión local (crear tokens,
+  cambiar la contraseña, las llaves de acceso, conectar o cambiar el motor,
+  este mismo interruptor) responde `403 local_session_required`.
+  `GET /api/auth/me` la describe en `via`: `{ kind: 'session', origen:
+  'nubimio', delegada: true }` (`origen: 'local'` y `delegada: false` en una
+  sesión abierta con contraseña o llave; la de un cliente que entra con el
+  acceso de un solo uso lleva `origen: 'nubimio'` y conserva todo lo suyo).
+- `GET /api/setup/status` devuelve `cuentaNubimio: { url, nombre }` (o
+  `null`), también sin sesión: es lo que necesita el botón de la pantalla de
+  acceso, que lleva a `<url>/cuenta/mailway`.
+- En la Actividad: `cuenta_nubimio.configurada`, `cuenta_nubimio.administracion`,
+  `cuenta_nubimio.acceso_emitido` y `cuenta_nubimio.salida`; el canje, como
+  `auth.login` con `via: "cuenta-nubimio"`, y todo lo que hace una sesión
+  delegada lleva ese mismo `via`. El token nunca se anota.
+
+| Código | Cuándo |
+|---|---|
+| `403 token_required` | El acceso o la salida se piden con una sesión del navegador y no con un token de gestión |
+| `409 admin_sso_disabled` | La administración ha apagado el acceso con la cuenta |
+| `404 admin_not_found` | No hay un administrador habilitado con ese correo |
+| `429 rate_limited` | Más de 30 accesos para ese administrador en la última hora |
+| `409 panel_url_missing` | Mailway no sabe su propia dirección pública (Ajustes) |
+| `403 local_session_required` | Operación reservada a la sesión local, pedida con una sesión delegada |
 
 ### 2.3 Clientes, planes y usuarios (administración)
 

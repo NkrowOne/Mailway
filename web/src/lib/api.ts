@@ -69,6 +69,38 @@ export interface User {
   passwordFromEnv?: boolean;
 }
 
+/**
+ * Con qué se ha entrado (GET /api/auth/me). `delegada`: la administración ha
+ * accedido con su cuenta Nubimio; lo reservado a la sesión local (tokens,
+ * contraseña, llaves de acceso, conexión con el motor) no se ofrece.
+ */
+export interface ViaAcceso {
+  kind: 'session' | 'token';
+  origen?: 'local' | 'nubimio';
+  delegada?: boolean;
+}
+
+export interface Yo {
+  user: User | null;
+  via?: ViaAcceso;
+}
+
+/** Sesión del panel abierta aquí, con contraseña o llave: la única que gestiona el acceso. */
+export function esSesionLocal(yo: Yo | undefined): boolean {
+  return yo?.via?.kind !== 'token' && !yo?.via?.delegada;
+}
+
+/** La cuenta que identifica (el panel de Skyway): su dirección y su nombre. */
+export interface CuentaNubimio {
+  url: string;
+  nombre: string;
+}
+
+/** Donde la cuenta abre este panel: la página que pide el acceso de un solo uso. */
+export function enlaceCuentaNubimio(cuenta: CuentaNubimio): string {
+  return `${cuenta.url}/cuenta/mailway`;
+}
+
 export interface Plan {
   id: string;
   name: string;
@@ -324,8 +356,9 @@ export interface ServerHealth {
 
 /**
  * GET /api/setup/status. Con la instalación terminada y sin sesión, el
- * servidor solo devuelve `setupComplete`, `hasAdmin`, `requiresSetupToken` y
- * la marca: el resto de campos es opcional y cada vista debe tolerar que falte.
+ * servidor solo devuelve `setupComplete`, `hasAdmin`, `requiresSetupToken`, la
+ * marca y la cuenta Nubimio: el resto de campos es opcional y cada vista debe
+ * tolerar que falte.
  */
 export interface SetupStatus {
   setupComplete: boolean;
@@ -349,6 +382,8 @@ export interface SetupStatus {
     smtpPort: number;
   };
   instance: Partial<InstanceSettings> & { brandName: string };
+  /** Conectado a una cuenta Nubimio: la pantalla de acceso ofrece entrar con ella. */
+  cuentaNubimio?: CuentaNubimio | null;
 }
 
 export interface InstanceSettings {

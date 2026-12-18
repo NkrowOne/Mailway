@@ -68,8 +68,40 @@ cliente puede usar la API directamente, no solo la interfaz.
   URL de esta ruta y de las de bienvenida, restablecimiento y configuración
   (`core/registro.ts`). Un usuario creado así tiene una contraseña aleatoria
   que nadie conoce. Riesgo asumido: quien tenga el token de administración de
-  Skyway puede entrar en el panel de cualquier cliente (no en el de la
-  administración); ese token ya lo puede todo en la API de gestión.
+  Skyway puede entrar en el panel de cualquier cliente; ese token ya lo puede
+  todo en la API de gestión. En el de la administración solo entra con la
+  cuenta Nubimio (el punto siguiente) y con una sesión delegada.
+- **Cuenta Nubimio** (`modules/cuentanubimio.ts`; detalle en
+  [INTEGRACIONES.md](INTEGRACIONES.md) §2.2): una sola cuenta con Skyway.
+  Skyway identifica (su contraseña, su llave de acceso) y Mailway confía en él
+  para abrir el panel; Mailway nunca llama a Skyway.
+  - La administración entra con un acceso de un solo uso que **solo pide un
+    token de gestión de administración** (`403 token_required` con una cookie:
+    una página abierta en el navegador no puede fabricarse uno) y **solo para
+    un administrador que ya exista y esté habilitado** con ese correo; nunca
+    se crea. Mismo diseño que el de los clientes: 32 bytes, solo el hash, un
+    uso con un único `UPDATE … RETURNING`, 120 segundos, 30 por administrador
+    y hora, y el mismo `404 sso_invalid` en el canje.
+  - La sesión que abre es **delegada** (`sessions.origen = 'nubimio'` y rol de
+    administración): `requireSession` y `requireAdminSession` la rechazan con
+    `403 local_session_required`, así que no crea tokens, no cambia la
+    contraseña ni las llaves de acceso y no toca la conexión con el motor.
+    Puede lo que ya podía el token que la pidió: **entrar desde Skyway no le
+    da a Skyway nada nuevo**. La Actividad anota lo que hace con
+    `via: "cuenta-nubimio"`.
+  - Que la administración pueda entrar así (`adminSso`, activo por defecto)
+    solo lo cambia una **sesión local** de administración: ni el token ni una
+    sesión delegada pueden concedérselo ni volver a encenderlo. Apagarlo
+    cierra las sesiones delegadas y anula los accesos sin canjear.
+  - La URL de Skyway que guarda el token solo decide adónde lleva el botón
+    «Accede con tu cuenta…»: `https` (o `http` en la propia máquina), solo el
+    origen. Quien tenga el token de administración podría apuntarlo a otro
+    sitio; ese token ya puede cambiar la marca y los nombres del servicio, y
+    el cambio queda en la Actividad.
+  - Al cerrar sesión en Skyway, este cierra aquí las sesiones abiertas con la
+    cuenta para ese correo (`/salida`); las abiertas con contraseña o llave en
+    Mailway no se tocan. La sesión de un cliente abierta con el acceso de un
+    solo uso lleva el mismo origen, pero no es delegada: conserva todo lo suyo.
 - Límite de intentos: 8 fallos por IP y 10 por dirección de correo cada 10
   minutos (`429 rate_limited`). El contador por dirección es el que protege de
   verdad: la IP puede rotarse.
