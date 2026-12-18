@@ -162,7 +162,11 @@ propias.
      (`mobileconfigPlist` en `server/src/modules/connection.ts`) y guía de
      DAVx⁵ en Mi buzón.
 2. **Fase 2, Stalwart 1.x** (después del trabajo de seguridad en curso, que
-   toca la misma capa del motor)
+   toca la misma capa del motor). Investigación y lista de trabajo en
+   [`exploracion-correo/stalwart-1.md`](exploracion-correo/stalwart-1.md): la
+   migración se probó de 0.16.27 a 1.3.1 con la herramienta de Stalwart y el
+   driver 0.16 necesita cuatro cambios de nombres y un detector que distinga
+   las dos series.
    - Driver nuevo junto a `engine/stalwart016.ts` y `mailway migrar-motor`
      0.16 → 1.x con vuelta atrás. La 1.0 cambia la base de datos y no se
      actualiza en el sitio; Stalwart da una herramienta de migración
@@ -215,7 +219,8 @@ propias.
   buscar el ajuste para darle un nombre propio.
 - Con Exchange: el autodiscover que sirve hoy el panel y el nuevo Outlook
   para Windows.
-- Parche de la serie: Stalwart 0.16.25 → 0.16.27.
+- ~~Parche de la serie~~: el compose del motor ya fija la 0.16.27, que es
+  además la que exige la herramienta de migración a 1.x.
 
 ## Fuentes
 
