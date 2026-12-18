@@ -33,10 +33,12 @@ on:
       - 'server/src/tools/motor.ts'
       - 'server/src/modules/cambiomotor.ts'
       - 'server/src/modules/engineops.ts'
+      - 'server/src/modules/limiteenvio.ts'
       - 'server/src/modules/domainmigrations.ts'
       - 'server/src/modules/direcciones.ts'
       - 'server/test/motor01*'
       - 'server/test/panel-motor-real.test.ts'
+      - 'server/test/protocolos-correo.ts'
       - 'server/src/modules/bulwark.ts'
       - 'deploy/prueba-cambio-dominio.py'
       - 'deploy/roundcube/mailway_cuentas/**'
@@ -56,10 +58,12 @@ on:
       - 'server/src/tools/motor.ts'
       - 'server/src/modules/cambiomotor.ts'
       - 'server/src/modules/engineops.ts'
+      - 'server/src/modules/limiteenvio.ts'
       - 'server/src/modules/domainmigrations.ts'
       - 'server/src/modules/direcciones.ts'
       - 'server/test/motor01*'
       - 'server/test/panel-motor-real.test.ts'
+      - 'server/test/protocolos-correo.ts'
       - 'server/src/modules/bulwark.ts'
       - 'deploy/prueba-cambio-dominio.py'
       - 'deploy/roundcube/mailway_cuentas/**'
@@ -346,7 +350,12 @@ jobs:
   #     en los dos dominios, envía con el usuario viejo como la dirección
   #     nueva, renombrar conserva el correo y las contraseñas, y la baja borra
   #     solo las claves DKIM del dominio viejo (deploy/prueba-cambio-dominio.py);
-  #   - trasladarFila y actualizarIdentidades del complemento mailway_cuentas
+  #   - en la misma prueba, un Roundcube levantado con la imagen, el entorno
+  #     y los montajes de deploy/docker-compose.mail.yml frente a ese motor y
+  #     a un panel simulado, al que se accede por HTTP: una contraseña errónea
+  #     no traslada ni aparta ninguna fila de users, y con la correcta el
+  #     titular conserva sus contactos y su identidad en esa misma sesión;
+  #   - los ganchos y los datos del complemento mailway_cuentas, uno a uno,
   #     con la biblioteca y el esquema SQLite de la imagen real de Roundcube;
   #   - de paso, la entrada con llave de acceso (mailway_llave), que también
   #     pasa por mailway_cuentas, y los webmail de marca solo para su cliente
@@ -360,7 +369,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Cambio de dominio con Stalwart 0.15
+      - name: Cambio de dominio con Stalwart 0.15 y el webmail de Roundcube
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
         run: python3 deploy/prueba-cambio-dominio.py

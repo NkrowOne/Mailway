@@ -24,6 +24,7 @@ import {
   trustedEngineNetworks,
 } from './engineops';
 import { estadoMantenimiento } from './mantenimiento';
+import { aplicarLimiteEnvio } from './limiteenvio';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
@@ -312,6 +313,20 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
     }
   });
   resultado.suspensiones.fallidas.sort();
+
+  // El límite de envío por buzón de cada plan, también antes de abrir los
+  // puertos: la migración oficial no lo traslada. Si no se puede aplicar no
+  // detiene el cambio de versión: el vigilante lo repite al terminar.
+  try {
+    const limite = await aplicarLimiteEnvio({ motor });
+    if (limite && limite.errors.length > 0) {
+      resultado.avisos.push(`El límite de envío por buzón no ha quedado aplicado: ${limite.errors.join(' · ')}`);
+    } else if (limite?.changed) {
+      resultado.aplicados.push('Límite de envío por buzón de cada plan');
+    }
+  } catch (err) {
+    resultado.avisos.push(`No se ha podido aplicar el límite de envío por buzón (se reintenta solo): ${mensaje(err)}`);
+  }
 
   // 3. Lo que tiene el panel frente a lo que tiene el motor.
   try {

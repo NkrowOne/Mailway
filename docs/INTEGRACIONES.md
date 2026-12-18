@@ -136,11 +136,12 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
-| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16, JMAP), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. |
+| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16, JMAP), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. |
 | `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
 | `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. |
 | `DELETE /api/integrations/clients/:id/link` | administración | Quita la referencia (no borra nada más) → `{ client }`. Con `?externalRef=<referencia>` solo la quita si sigue siendo esa (ver debajo); sin el parámetro, siempre. |
+| `POST /api/integrations/clients/:id/sso` | administración (vale el token de gestión de administración) | **Acceso de un solo uso** al panel del cliente para un usuario (ver debajo). `{ email, name? }` → `{ url, expiresAt, user: { id, email, created } }`. |
 | `GET /api/integrations/clients/:id/summary` | acceso al cliente | Todo en una llamada: `{ client: { id, name, slug, externalRef, suspended, webmailAutomatico }, webmailDomains, plan, usage, domains, mailboxes, apiKeys, appPasswords, connection: { imap, smtp, submission, webmailUrl } }`. `client.webmailAutomatico` es el interruptor del webmail automático del cliente y `webmailDomains` sus webmail de marca (`{ id, hostname, status, detail, automatico, isPrimary, … }`; sección 7.1). Cada elemento de `appPasswords` es `{ id, mailboxId, email, name, createdAt, revokedAt, invalidatedAt }`, como en la sección 2.6. Cada buzón lleva `login` (su usuario del motor) y `loginPending` (pendiente de actualizar dispositivos), y cada dominio, `migracion` (sección 10). Un usuario de otro cliente recibe `403` exista o no el id. |
 
 Reglas de `externalRef`: de 3 a 200 caracteres (letras, números, `:`, `.`,
@@ -165,19 +166,60 @@ comprobación y la llamada: si el cliente lleva otra referencia, responde
 | `409 external_ref_mismatch` | Desvinculación condicional: el cliente está vinculado a otra referencia |
 | `404 client_not_found` | No hay cliente con esa referencia o ese id |
 
+**Acceso de un solo uso (SSO).** Lo usa el «Abrir mi correo» del Área de
+clientes de Nubimio: Skyway, con su token de gestión de administración, pide
+un acceso para el correo de la persona y lleva su navegador a `url`.
+
+- `POST /api/integrations/clients/:id/sso` con `{ email, name? }` asegura que
+  existe un **usuario del panel de ese cliente** con ese correo (sin distinguir
+  mayúsculas). Si no existe, lo crea con una contraseña aleatoria que nunca se
+  devuelve ni se anota (`name`, de 2 a 80 caracteres, o la parte local del
+  correo) y `user.created` es `true`. Emite un acceso de **un solo uso** que
+  caduca a los **120 segundos**: `url` es `<panel del cliente>/acceso/<token>`
+  (el dominio de marca blanca del panel del cliente si lo tiene activo) y
+  `expiresAt`, su caducidad en milisegundos. El token son 32 bytes aleatorios;
+  en la base solo se guarda su hash. Respuesta con `Cache-Control: no-store`.
+- `POST /api/sso/:token/redeem` (público, 60 peticiones por minuto e IP) gasta
+  el acceso en un solo paso y abre la sesión del panel con las mismas
+  comprobaciones que el inicio de sesión con contraseña (usuario habilitado y
+  todavía de ese cliente) → `{ ok: true, redirect: '/' }`. Pasa por la
+  protección CSRF de las peticiones con cookie, como las rutas de los enlaces
+  de bienvenida (solo desde el propio panel). De dos canjes a la vez solo uno
+  abre sesión.
+- La página `/acceso/<token>` de la web quita el token de la barra de
+  direcciones y lo canjea con `POST` al cargarse; nunca con `GET`, para que
+  los analizadores de enlaces del correo y las vistas previas no lo gasten.
+  Si no vale, explica que el enlace ha caducado y ofrece «Acceder».
+- Nunca sirve para la administración ni para el usuario de otro cliente.
+  Queda en la Actividad del cliente como `client.sso_issued` (y
+  `client.user_created` con `via: "sso"` si se creó el usuario) y el canje,
+  como `auth.login` con `via: "sso"`; el token no se anota, y los registros
+  del panel lo sustituyen por `[oculto]` en la URL.
+
+| Código | Cuándo |
+|---|---|
+| `404 not_found` | El cliente no existe |
+| `409 email_in_use` | El correo es de la administración o de un usuario de otro cliente |
+| `409 user_disabled` | El usuario del cliente con ese correo está deshabilitado |
+| `429 rate_limited` | Más de 30 accesos para ese usuario en la última hora |
+| `404 sso_invalid` | Canje: token inexistente, ya usado o caducado (el mismo error para los tres) |
+| `403 cross_site_request` | Canje desde otro sitio |
+
 ### 2.3 Clientes, planes y usuarios (administración)
 
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/plans` | `{ plans }`, cada uno con `clientCount`. |
-| `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `notes`. Los dos límites de envío se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
+| `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `smtpDailyLimit` (1–1000000; opcional al crear, 1000 por defecto), `notes`. Los dos límites de la API se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)); `smtpDailyLimit` son los destinatarios al día de cada buzón por SMTP y correo web, que aplica el motor («Límite de envío por buzón», más abajo). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
 | `GET /api/clients` | Clientes con `plan` y `usage` (`{ domains, mailboxes, aliases, apiKeys, messagesLast30d }`). |
 | `POST /api/clients` | `{ name, planId, contactEmail?, notes?, user?: { email, name, password? } }` → `{ client, user?, password? }` (`password` solo si se generó). |
 | `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `roundcube` o `bulwark`, dos opciones equivalentes; sección 7.4. |
 | `PATCH /api/clients/:id` | `{ name?, contactEmail?, planId?, notes?, suspended? }` → `{ client, suspension? }`. Un plan por debajo del uso actual: `409 plan_below_usage`. Suspender o reactivar se aplica a todos los buzones en el motor (como al suspender un buzón: no inician sesión y el correo les sigue llegando): `suspension = { updated, skipped, failed: [{ email, error }] }`; repetir la petición reintenta los fallidos. |
 | `DELETE /api/clients/:id` | `409 client_has_domains` si aún tiene dominios. |
 | `POST /api/clients/:id/users` | `{ email, name, password? }`. Correo repetido: `409 user_exists`. |
-| `PATCH /api/clients/:id/users/:userId` | `{ name?, password?, generatePassword?, disabled? }`. |
+| `PATCH /api/clients/:id/users/:userId` | `{ name?, password?, generatePassword?, disabled? }`. Con `password` o `generatePassword` cierra sus sesiones y **elimina sus llaves de acceso** (quien conocía la contraseña anterior pudo registrarse una). |
+| `GET /api/clients/:id/users/:userId/llaves` | Acceso al cliente (la administración o el propio cliente): `{ llaves: [{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }] }` del usuario del panel. |
+| `DELETE /api/clients/:id/users/:userId/llaves/:llaveId` · `DELETE /api/clients/:id/users/:userId/llaves` | Elimina una llave de acceso del usuario, o todas (`{ ok, retiradas }`). Se anota como `client.user_passkey_removed` o `client.user_passkeys_removed`. |
 | `DELETE /api/clients/:id/users/:userId` | Elimina el usuario. |
 | `POST /api/clients/:id/users/:userId/password-reset` | **Restablecer el acceso al panel** por correo (solo administración). `{ to? (su correo por defecto), ttlHours? (1–168, 24 por defecto) }` → `{ reset: { id, url, email, to, expiresAt, status (sent\|failed), error? } }`. Envía a `to` un enlace (`<panel>/restablecer/<token>`) con el que el usuario elige una contraseña nueva; sale de `configuration@<dominio del cliente>` (un dominio con la propiedad comprobada, primero el del propio usuario). Si el correo no sale (sin dominio con propiedad, SMTP caído), `status: 'failed'` y la administración envía ella `url`, que solo llega aquí. Uno nuevo sustituye al pendiente; sirve una vez; ponerle una contraseña con `PATCH` o que el usuario la cambie lo anula. Máximo 5 por usuario y hora (`429`). Cliente suspendido: `400 client_suspended`; usuario deshabilitado: `400 user_disabled`. Usarlo (`GET`/`POST /api/password-reset/:token`, `{ password }` de 10 a 200 caracteres) cierra sus sesiones y abre una nueva; enlace usado, sustituido o caducado: `404 reset_invalid`. |
 | `POST /api/clients/:id/invites` | **Enlace de bienvenida** para la persona de contacto (ver abajo). `{ email, name?, ttlHours? (1–720, 168 por defecto) }` → `{ invite: { id, url, email, name, expiresAt, existingUser } }`. Correo de un usuario de **este** cliente: se admite (`existingUser: true`; al aceptarlo elige una contraseña nueva). Correo de la administración o de un usuario de otro cliente (sin distinguir mayúsculas): `409 user_exists`; cliente suspendido: `400 client_suspended`. |
@@ -432,7 +474,9 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | `POST /api/mailboxes` | `{ domainId, localPart, displayName?, password? (10–200), quotaMb? }` → `{ mailbox, password? }` (`password` solo si se generó). La cuota se acota a la del plan. |
 | `POST /api/mailboxes/bulk` | `{ domainId, entries: [{ localPart, displayName? }] (1–100), quotaMb?, dryRun? }`. Con `dryRun: true` solo valida y devuelve `{ dryRun, capacity, valid, exceedsPlan, ownershipPending, ownershipError, results }`; con la propiedad del dominio pendiente, cada línea sale con su error y no se responde `409`. Si no, exige la propiedad (`409 domain_ownership_pending`), comprueba el plan para el lote entero antes de crear ninguno y devuelve `{ results (con la contraseña de cada buzón creado), created, failed, capacity }`. Otro lote en curso: `409 bulk_in_progress`. Con `setupLinks: { ttlHours? (1–720, 72) }`, cada buzón creado lleva además `setupLink: { id, url, expiresAt, hasPassword }`: su enlace de configuración con la contraseña dentro, listo para enviar a su titular. |
 | `PATCH /api/mailboxes/:id` | `{ displayName?, quotaMb?, status?: active\|suspended }`. Un buzón suspendido no puede iniciar sesión (IMAP, SMTP ni webmail, tampoco con sus contraseñas de aplicación), pero el correo le sigue llegando, también por los alias que lo tienen de destino. Reactivar con el cliente suspendido: `409 client_suspended`. |
-| `POST /api/mailboxes/:id/password` | `{ password? }` → `{ ok, password? }`. Sin cuerpo genera una. **Desconecta los dispositivos** que usan la contraseña principal; las contraseñas de aplicación siguen valiendo. Cierra las sesiones de «Mi buzón» y borra la contraseña guardada en los enlaces de configuración. |
+| `POST /api/mailboxes/:id/password` | `{ password? }` → `{ ok, password? }`. Sin cuerpo genera una. **Desconecta los dispositivos** que usan la contraseña principal; las contraseñas de aplicación siguen valiendo. Cierra las sesiones de «Mi buzón», borra la contraseña guardada en los enlaces de configuración y **elimina las llaves de acceso del titular** (el reinicio de la configuración, sección 2.7, también). |
+| `GET /api/mailboxes/:id/llaves` | Acceso al cliente: `{ llaves: [{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }] }` del titular. |
+| `DELETE /api/mailboxes/:id/llaves/:llaveId` · `DELETE /api/mailboxes/:id/llaves` | Elimina una llave de acceso del titular, o todas (`{ ok, retiradas }`), y cierra las sesiones del webmail abiertas con ellas. Se anota como `mailbox.passkey_removed` o `mailbox.passkeys_removed`. |
 | `DELETE /api/mailboxes/:id` | → `{ ok, aliasesUpdated, aliasesDeleted }`: antes de borrar, quita el buzón de los alias que reenvían a él (y borra los que se quedan sin destinos). Remitente de una clave activa: `409 mailbox_in_use`. |
 | `GET /api/mailboxes/:id/connection` | Datos de conexión (sección 5.3). |
 | `GET /api/mailboxes/:id/mobileconfig` | Perfil de Apple del buzón, sin contraseña. Sin nombre de servidor configurado: `409 mail_hostname_missing`. |
@@ -441,7 +485,7 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | `GET\|PUT /api/domains/:id/essential-addresses` | **postmaster@ y abuse@** del dominio → `{ addresses: [{ localPart, email, kind: alias\|mailbox\|null, destinations }] }`. `PUT { destinations (1–20) }` los crea o actualiza como alias (mismas reglas de destinos que los alias); un buzón con ese nombre se deja como está. Exige la propiedad del dominio. |
 | `GET /api/aliases?clientId=&domainId=` | `{ aliases }`, cada uno con `destinations` y `externalDestinations`. |
 | `POST /api/aliases` | `{ domainId, localPart, destinations (1–20) }`. |
-| `PATCH /api/aliases/:id` | `{ destinations }`: sustituye los destinos. |
+| `PATCH /api/aliases/:id` | `{ destinations }`: sustituye los destinos. Con el cliente suspendido: `400 client_suspended`. |
 | `DELETE /api/aliases/:id` | Elimina el alias. |
 
 postmaster@ y abuse@ (RFC 5321 y 2142) **no cuentan para el límite de alias
@@ -817,6 +861,22 @@ configurar su PTR si lo es.
 
 **Webmail.** El vigilante solo da por disponible el webmail con una respuesta
 HTTP 2xx o 3xx; un 404, un 403 o un 5xx abren el aviso `webmail_down`.
+
+**Límite de envío por buzón.** El motor admite a cada buzón autenticado (SMTP
+465/587, Roundcube y, por JMAP, Bulwark) los destinatarios al día de su plan
+(`smtpDailyLimit`) más el cupo diario de la API del plan, porque `/v1/send`
+se autentica como el buzón; al superarlo responde `452 4.4.5 Rate limit
+exceeded` hasta la medianoche UTC. El panel lo lleva al motor solo, en segundo
+plano, tras cambiar un plan, el plan de un cliente o un dominio, y el
+vigilante lo repite si no llegó. `GET /api/engine/send-limits` devuelve
+`{ configured, upToDate, checkedAt, defaultDaily, domains, limits, errors,
+warnings }` (`upToDate`: lo último aplicado en el motor es lo que piden hoy
+los planes; `defaultDaily`: el tope de un dominio que el panel no conoce;
+`limits`: los topes distintos en uso) y `POST /api/engine/send-limits` lo
+aplica ya: `{ applied, changed, errors, warnings }` (`503 engine_maintenance`
+durante el mantenimiento del motor). Si el motor lo rechaza se abre el aviso
+`engine_send_limit`. Detalle en
+[SEGURIDAD.md](SEGURIDAD.md#límite-de-envío-por-buzón).
 
 **Puerto 25 y cola de salida.** Entregabilidad mide el puerto 25 de salida
 (conexión TCP a los servidores de entrada de Gmail y Outlook; basta con que
@@ -1410,7 +1470,7 @@ aplicación.
 | `PATCH /api/portal/profile` | `{ displayName (≤ 80) }` → `{ displayName }`. |
 | `GET\|PUT\|DELETE /api/portal/photo` | Foto del buzón (sección 2.5). `PUT { photo }` → `{ photoUrl, photoUpdatedAt }`. |
 | `POST /api/portal/logout` | Cierra la sesión. |
-| `POST /api/portal/password` | `{ current, next (≥ 10) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. `reopenWebmail: true` si el buzón usa Bulwark: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
+| `POST /api/portal/password` | `{ current, next (≥ 10), cerrarLlaves? (false por defecto) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. Con `cerrarLlaves: true` elimina también las llaves de acceso del titular (la casilla «Eliminar también mis llaves de acceso»). `reopenWebmail: true` si el buzón usa Bulwark: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
 | `GET /api/portal/mobileconfig` | Perfil de Apple sin contraseña. |
 | `GET\|POST /api/portal/app-passwords`, `DELETE /api/portal/app-passwords/:appId` | Contraseñas de aplicación del buzón (`POST` con `{ name }` → `{ appPassword, password, snippets }`, con las variables listas para copiar de la sección 2.6). Máximo 25 activas por buzón: `409 app_password_limit`, igual que en el panel. |
 

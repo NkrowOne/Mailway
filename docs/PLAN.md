@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.7.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.8.0. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -559,6 +559,20 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     migración. Lo que sale mal queda en Avisos y en Ajustes → Servidor de
     correo.
 
+    **Límite de envío por buzón.** La cuota de envío era solo de la API: un
+    buzón que entra por SMTP con su contraseña enviaba sin tope. Cada plan
+    dice cuántos destinatarios al día admite cada buzón (`smtpDailyLimit`) y
+    el motor lo aplica con un limitador por usuario autenticado, evaluado en
+    cada destinatario; el tope de cada dominio va en una búsqueda en memoria
+    del motor, porque los limitadores son reglas globales. El tope del motor
+    es el del plan más el cupo diario de la API del plan: `/v1/send` se
+    autentica como el buzón y el motor no distingue sus envíos.
+    `engine/limiteenvio.ts` lo define para las dos series y
+    `modules/limiteenvio.ts` lo concilia al arrancar, tras cada cambio de
+    plan o de dominio y desde el vigilante. Tampoco entra en los ajustes
+    recomendados: depende de los planes y de los dominios, no de la
+    instalación. Detalle en [SEGURIDAD.md](SEGURIDAD.md#límite-de-envío-por-buzón).
+
 ## 4. Modelo de datos
 
 SQLite en `/data/mailway.db`. Migraciones incrementales en
@@ -588,6 +602,9 @@ edita una ya publicada.
 | `021-columnas-del-webmail-automatico` | Añade `clients.webmail_automatico` y `client_domains.automatico` solo si faltan: la primera versión publicada de `013-webmail-automatico` (en la rama del webmail automático) no las creaba, y una base que la ejecutó tenía 013 marcada sin ellas. En el resto de bases no cambia nada. |
 | `022-bienvenida-del-correo-web` | `clients.bulwark_desde` (cuándo pasó el cliente de Roundcube a Bulwark), `mailboxes.bienvenida_correo_web_at` (cuándo cerró el titular la bienvenida «Hemos cambiado tu bandeja de correo»: solo se muestra una vez y a los buzones que ya existían al cambiar) y `servicio_marca_imagenes` (logotipo del servicio que la firma). |
 | `023-correo-web-nuevo-principal` | Los ajustes de correo web guardados con `paraNuevos: roundcube` (que entonces se escribía al guardar cualquier ajuste) pasan una vez a `bulwark`. Los clientes que ya existen no cambian. El valor predeterminado actual, sin nada guardado, es `roundcube`; solo un `bulwark` guardado lo cambia. |
+| `028-accesos-de-un-solo-uso` | `sso_accesos`: accesos de un solo uso al panel de un cliente para el «Abrir mi correo» del Área de clientes (usuario, cliente, hash del token, quién lo pidió, creación, caducidad a 120 s y uso). Las filas duran una hora: cuentan para el tope de 30 por usuario y hora. |
+| `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
+| `030-limite-de-envio-por-buzon` | `plans.smtp_daily_limit`: destinatarios al día que el motor admite a cada buzón del plan por SMTP y correo web (1000 por defecto). Los planes que ya existían reciben 1000, salvo los que tienen la API sin límite diario, que reciben 1 000 000 (el máximo del motor) para no cortar sus envíos por API. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -601,7 +618,8 @@ crean solo lo que falta (`CREATE TABLE IF NOT EXISTS`, una columna solo si
 se vuelven a ejecutar.
 
 ```
-plans              límites por plan (dominios, buzones, alias, cuota, API/día, API/minuto)
+plans              límites por plan (dominios, buzones, alias, cuota, API/día, API/minuto,
+                   envíos por buzón al día)
 clients            cliente → plan, suspensión, notas internas (solo la administración),
                    external_ref (p. ej. skyway:project:<id>), webmail_motor
                    (roundcube | bulwark)
@@ -624,6 +642,7 @@ setup_links        enlaces de configuración: hash del token, contraseña cifrad
 envios_configuracion  correos de configuración a los titulares: destinatario, estado, enlace
 remitentes_configuracion  cuenta oculta configuration@ de cada dominio (contraseña cifrada)
 client_invites     enlaces de bienvenida de los clientes: contacto, hash y token cifrado, estado
+sso_accesos        accesos de un solo uso al panel de un cliente (hash del token, 120 s, usado)
 mailbox_sessions   sesiones de «Mi buzón»
 user_passkeys      llaves de acceso de los usuarios del panel (WebAuthn; nombre en el que funcionan)
 mailbox_passkeys   llaves de acceso de los titulares en «Mi buzón»
@@ -633,11 +652,12 @@ mailbox_photos     foto de cada buzón (tipo comprobado, bytes, fecha para la ca
 api_keys           claves de envío: prefijo, hash, remitente, credencial SMTP cifrada,
                    límite diario opcional, revocación
 messages           registro de cada envío por API o formulario (estado, error, message-id,
-                   tamaño, source api|form, form_id)
+                   tamaño, source api|form, form_id, recipients: destinatarios que cuentan
+                   para el cupo diario)
 forms              formularios de contacto: clave pública mwf_, buzón destinatario,
                    orígenes permitidos, asunto, credencial SMTP cifrada, Turnstile
                    (secreto cifrado), activo, contador
-api_usage          contador diario de envíos
+api_usage          contador diario de destinatarios por clave
 send_idempotency   Idempotency-Key de /v1/send: hash del valor y del cuerpo, respuesta
                    guardada 24 h por clave de API
 cloudflare_accounts  cuentas de Cloudflare (token cifrado; client_id NULL = instancia)

@@ -7,6 +7,7 @@ import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '.
 import { audit } from './audit';
 import { createSession, createUser, requireAdmin } from './auth';
 import { getClient } from './clients';
+import { retirarLlaves } from './llaves';
 import { publicBaseUrl } from './connection';
 import { getInstanceSettings } from './settings';
 
@@ -391,6 +392,8 @@ export function registerInviteRoutes(app: FastifyInstance): void {
         );
         if (body.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(body.name, userId);
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+        // Y sus llaves de acceso, como cualquier restablecimiento por enlace.
+        retirarLlaves('panel', userId);
       } else {
         const nuevo = aceptarSchema.parse(req.body ?? {});
         userId = createUser({

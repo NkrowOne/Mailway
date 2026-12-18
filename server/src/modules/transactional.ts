@@ -94,27 +94,37 @@ function usedToday(keyId: string): number {
 }
 
 /**
- * Reserva un envío del cupo diario de forma atómica y devuelve el nuevo total.
- * El incremento y la comprobación deben ser síncronos (sin await entre medias)
+ * Reserva `unidades` del cupo diario de la clave (un envío gasta tantas como
+ * destinatarios lleva) de forma atómica y devuelve el nuevo total. El
+ * incremento y la comprobación deben ser síncronos (sin await entre medias)
  * para que peticiones concurrentes no superen el límite: better-sqlite3 es
  * síncrono, así que este INSERT…RETURNING no cede el event loop.
  */
-function reserveDailyUsage(keyId: string): number {
+function reserveDailyUsage(keyId: string, unidades: number): number {
   const row = db
     .prepare(
-      `INSERT INTO api_usage (api_key_id, day, count) VALUES (?, ?, 1)
-       ON CONFLICT(api_key_id, day) DO UPDATE SET count = count + 1
+      `INSERT INTO api_usage (api_key_id, day, count) VALUES (?, ?, ?)
+       ON CONFLICT(api_key_id, day) DO UPDATE SET count = count + excluded.count
        RETURNING count`,
     )
-    .get(keyId, todayKey()) as { count: number };
+    .get(keyId, todayKey(), unidades) as { count: number };
   return row.count;
 }
 
 /** Devuelve al cupo una reserva que finalmente se rechaza por exceder el límite. */
-function releaseDailyUsage(keyId: string): void {
+function releaseDailyUsage(keyId: string, unidades: number): void {
   db.prepare(
-    'UPDATE api_usage SET count = count - 1 WHERE api_key_id = ? AND day = ? AND count > 0',
-  ).run(keyId, todayKey());
+    'UPDATE api_usage SET count = MAX(count - ?, 0) WHERE api_key_id = ? AND day = ?',
+  ).run(unidades, keyId, todayKey());
+}
+
+/**
+ * Unidades del cupo diario que gasta un envío: una por destinatario (to, cc
+ * y bcc). Contar peticiones permitía multiplicar por 90 el cupo del plan con
+ * una sola petición llena de destinatarios.
+ */
+export function destinatariosDelEnvio(body: { to: string[]; cc?: string[]; bcc?: string[] }): number {
+  return body.to.length + (body.cc?.length ?? 0) + (body.bcc?.length ?? 0);
 }
 
 /* ------------------------- Cupo diario del cliente ------------------------ */
@@ -140,50 +150,62 @@ export function inicioDelDiaUtc(t = now()): number {
 }
 
 /**
- * Reserva un envío de un cupo diario (0 = sin límite). `registradosHoy` son
- * los envíos del día que ya tienen su fila en `messages`; los que están
- * saliendo se cuentan en memoria con `clave`. Devuelve la función que libera
- * la reserva: se llama cuando el envío ya tiene su fila (desde ahí cuenta la
- * base) o si se rechaza antes.
+ * Reserva `unidades` de un cupo diario (0 = sin límite). `registradosHoy` es
+ * lo gastado en el día por los envíos que ya tienen su fila en `messages`; lo
+ * de los que están saliendo se cuenta en memoria con `clave`. Devuelve la
+ * función que libera la reserva: se llama cuando el envío ya tiene su fila
+ * (desde ahí cuenta la base) o si se rechaza antes.
  */
 export function reservarCupoDiario(
   clave: string,
   registradosHoy: number,
   limite: number,
   agotado: () => HttpError,
+  unidades = 1,
 ): () => void {
-  if (limite > 0 && registradosHoy + (enviosEnCurso.get(clave) ?? 0) >= limite) throw agotado();
-  enviosEnCurso.set(clave, (enviosEnCurso.get(clave) ?? 0) + 1);
+  if (limite > 0 && registradosHoy + (enviosEnCurso.get(clave) ?? 0) + unidades > limite) throw agotado();
+  enviosEnCurso.set(clave, (enviosEnCurso.get(clave) ?? 0) + unidades);
   let liberada = false;
   return () => {
     if (liberada) return;
     liberada = true;
-    const quedan = (enviosEnCurso.get(clave) ?? 1) - 1;
+    const quedan = (enviosEnCurso.get(clave) ?? unidades) - unidades;
     if (quedan > 0) enviosEnCurso.set(clave, quedan);
     else enviosEnCurso.delete(clave);
   };
 }
 
+/** Destinatarios de los envíos por API del cliente ya registrados hoy (cada fila guarda los suyos). */
 function enviosApiRegistradosHoy(clientId: string): number {
   return (
     db
-      .prepare(`SELECT COUNT(*) AS c FROM messages WHERE client_id = ? AND source = 'api' AND created_at >= ?`)
+      .prepare(
+        `SELECT COALESCE(SUM(recipients), 0) AS c FROM messages WHERE client_id = ? AND source = 'api' AND created_at >= ?`,
+      )
       .get(clientId, inicioDelDiaUtc()) as { c: number }
   ).c;
 }
 
-/** Envíos por API del cliente en el día UTC en curso (los ya registrados y los que están saliendo). */
+/** Destinatarios de los envíos por API del cliente en el día UTC en curso (registrados y saliendo). */
 export function clientSentToday(clientId: string): number {
   return enviosApiRegistradosHoy(clientId) + (enviosEnCurso.get(`api:${clientId}`) ?? 0);
 }
 
-/** Reserva un envío por API del cupo diario del plan para el cliente (todas sus claves suman). */
-export function reservarCupoCliente(clientId: string, limite: number): () => void {
-  return reservarCupoDiario(`api:${clientId}`, enviosApiRegistradosHoy(clientId), limite, () =>
-    tooMany(
-      `Se ha alcanzado el límite diario de ${limite} envíos del plan para este cliente (sumando todas sus claves). El contador se reinicia a medianoche UTC.`,
-      'daily_limit_reached',
-    ),
+/**
+ * Reserva del cupo diario del plan para el cliente (todas sus claves suman)
+ * tantas unidades como destinatarios lleva el envío.
+ */
+export function reservarCupoCliente(clientId: string, limite: number, unidades = 1): () => void {
+  return reservarCupoDiario(
+    `api:${clientId}`,
+    enviosApiRegistradosHoy(clientId),
+    limite,
+    () =>
+      tooMany(
+        `Se ha alcanzado el límite diario de ${limite} destinatarios del plan para este cliente (sumando todas sus claves; cada envío cuenta uno por destinatario en «to», «cc» y «bcc»). El contador se reinicia a medianoche UTC.`,
+        'daily_limit_reached',
+      ),
+    unidades,
   );
 }
 
@@ -419,13 +441,20 @@ export function forgetApiKey(keyId: string): void {
 }
 
 /**
- * Traduce los errores de certificado a un mensaje accionable: el texto de
- * Node («self-signed certificate», «Hostname/IP does not match…») no dice qué hacer.
+ * Traduce a un mensaje accionable los errores del SMTP que no dicen qué
+ * hacer: los de certificado («self-signed certificate», «Hostname/IP does not
+ * match…») y el del límite de envío por buzón del motor.
  */
 export function describeSmtpError(err: unknown, host: string): string {
   const message = err instanceof Error ? err.message : String(err);
   if (/certificate|self[- ]signed|altname|does not match/i.test(message)) {
     return `el certificado TLS del servidor de correo no es válido para ${host || 'el nombre configurado'}. El administrador debe completar la emisión del certificado del servidor de correo (${message.slice(0, 200)})`;
+  }
+  // «452 4.4.5 Rate limit exceeded»: el límite de envío por buzón del motor
+  // (modules/limiteenvio.ts). Solo se llega aquí si el buzón remitente ya
+  // había gastado el suyo por SMTP o desde el correo web.
+  if (/rate limit exceeded/i.test(message)) {
+    return `el buzón remitente ha alcanzado su límite de envío de hoy en el servidor de correo (cuentan también sus envíos por SMTP y desde el correo web). El contador se reinicia a medianoche UTC (${message.slice(0, 200)})`;
   }
   return message.slice(0, 500);
 }
@@ -1134,23 +1163,26 @@ export function registerSendRoutes(app: FastifyInstance): void {
       // Los límites del plan son del cliente (todas sus claves suman); el
       // límite diario propio de una clave, si lo tiene, la acota además a ella.
       checkPerMinute(`cliente:${client.id}`, plan.apiPerMinuteLimit);
-      const liberarCupoCliente = reservarCupoCliente(client.id, plan.apiDailyLimit);
+      // Los dos cupos diarios (el del cliente y el de la clave) cuentan
+      // destinatarios: cada uno de to, cc y bcc es un mensaje que sale.
+      const unidades = destinatariosDelEnvio(body);
+      const liberarCupoCliente = reservarCupoCliente(client.id, plan.apiDailyLimit, unidades);
 
       // Reserva atómica del cupo de la clave: incrementar y comprobar de forma
       // síncrona cierra la carrera con el await del envío.
       const effectiveDaily = effectiveDailyLimit(plan.apiDailyLimit, keyRow.daily_limit);
-      const reserved = reserveDailyUsage(keyRow.id);
+      const reserved = reserveDailyUsage(keyRow.id, unidades);
       if (effectiveDaily > 0 && reserved > effectiveDaily) {
-        releaseDailyUsage(keyRow.id);
+        releaseDailyUsage(keyRow.id, unidades);
         liberarCupoCliente();
         throw tooMany(
-          `Se ha alcanzado el límite diario de ${effectiveDaily} envíos de esta clave. El contador se reinicia a medianoche UTC.`,
+          `Se ha alcanzado el límite diario de ${effectiveDaily} destinatarios de esta clave (cada envío cuenta uno por destinatario en «to», «cc» y «bcc»). El contador se reinicia a medianoche UTC.`,
           'daily_limit_reached',
         );
       }
 
       try {
-        const respuesta = await enviar(req, keyRow, mailbox, usuario, body, adjuntos);
+        const respuesta = await enviar(req, keyRow, mailbox, usuario, body, adjuntos, unidades);
         reserva?.completar(200, respuesta);
         return respuesta;
       } finally {
@@ -1171,6 +1203,7 @@ async function enviar(
   usuario: string,
   body: z.infer<typeof sendSchema>,
   adjuntos: { adjuntos: AdjuntoPreparado[]; bytes: number },
+  destinatarios: number,
 ): Promise<{ id: string; status: 'sent' | 'failed'; error?: string; messageId?: string }> {
   const from = body.fromName
     ? { name: body.fromName, address: mailbox.email }
@@ -1227,11 +1260,11 @@ async function enviar(
 
   db.prepare(
     `INSERT INTO messages (id, client_id, api_key_id, from_address, to_json, subject,
-       status, error, smtp_message_id, size_bytes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       status, error, smtp_message_id, size_bytes, recipients, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     messageId, keyRow.client_id, keyRow.id, mailbox.email, JSON.stringify(body.to),
-    body.subject, status, error, smtpMessageId, sizeBytes, now(),
+    body.subject, status, error, smtpMessageId, sizeBytes, destinatarios, now(),
   );
   // El cupo ya se reservó antes de llamar aquí; no se vuelve a incrementar.
   // Un envío fallido conserva la reserva y su fila cuenta para el cupo del

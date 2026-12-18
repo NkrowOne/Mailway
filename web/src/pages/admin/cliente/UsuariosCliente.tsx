@@ -13,6 +13,7 @@ import { useToast } from '../../../ui/toast';
 import { BandaAviso, BandaError, Botonera, CabeceraVista, Opcion } from '../../../components/gestion/comun';
 import { useDireccionPanel } from '../../../components/gestion/consultas';
 import { DialogoBienvenida, HojaInvitaciones } from '../../../components/EnlaceBienvenida';
+import { LlavesDeTercero } from '../../../components/gestion/LlavesDeTercero';
 import { CONFIRMAR_CONTRASENA, useRefrescarCliente, type ContextoCliente } from './datos';
 
 /**
@@ -298,7 +299,7 @@ function AnadirUsuario({ clientId, clientName, onClose }: { clientId: string; cl
 function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser }) {
   const refrescar = useRefrescarCliente(clientId);
   const toast = useToast();
-  const [dialogo, setDialogo] = useState<null | 'restablecer' | 'eliminar'>(null);
+  const [dialogo, setDialogo] = useState<null | 'restablecer' | 'eliminar' | 'llaves'>(null);
   const [nueva, setNueva] = useState<string | null>(null);
   const [error, setError] = useState('');
   // Restablecer: por defecto, enlace por correo para que elija la contraseña él.
@@ -357,7 +358,7 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
     setError('');
   }
 
-  function abrir(cual: 'restablecer' | 'eliminar') {
+  function abrir(cual: 'restablecer' | 'eliminar' | 'llaves') {
     // Cada apertura empieza limpia: sin el error ni el estado de la anterior.
     setError('');
     setModo('enlace');
@@ -399,6 +400,9 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
       <div className="flex flex-wrap items-center gap-1">
         <Button variant="plano" className="px-2" onClick={() => abrir('restablecer')}>
           Restablecer contraseña
+        </Button>
+        <Button variant="plano" className="px-2" onClick={() => abrir('llaves')}>
+          Llaves de acceso
         </Button>
         <Button variant="plano" className="px-2" busy={toggle.isPending} onClick={() => toggle.mutate()}>
           {user.disabled ? 'Habilitar' : 'Deshabilitar'}
@@ -506,8 +510,8 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
             )}
             <p className="text-sm text-tinta-3">
               {modo === 'enlace'
-                ? 'Su contraseña actual sigue funcionando hasta que use el enlace; entonces se cerrarán sus sesiones abiertas.'
-                : 'Se cerrarán sus sesiones abiertas y la contraseña actual dejará de funcionar.'}
+                ? 'Su contraseña actual sigue funcionando hasta que use el enlace; entonces se cerrarán sus sesiones abiertas y se eliminarán sus llaves de acceso.'
+                : 'Se cerrarán sus sesiones abiertas, se eliminarán sus llaves de acceso y la contraseña actual dejará de funcionar.'}
             </p>
             {error && <BandaError>{error}</BandaError>}
             <Botonera>
@@ -519,6 +523,17 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
               </Button>
             </Botonera>
           </form>
+        )}
+      </Dialogo>
+
+      <Dialogo open={dialogo === 'llaves'} onClose={cerrar} title="Llaves de acceso del usuario">
+        {dialogo === 'llaves' && (
+          <div className="flex flex-col gap-4">
+            <p className="text-base text-tinta-2">
+              Usuario del panel: <span className="valor text-tinta [overflow-wrap:anywhere]">{user.email}</span>
+            </p>
+            <LlavesDeTercero ruta={`/api/clients/${clientId}/users/${user.id}/llaves`} quien="Este usuario" />
+          </div>
         )}
       </Dialogo>
 

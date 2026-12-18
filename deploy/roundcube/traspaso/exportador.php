@@ -119,9 +119,7 @@ class mailway_traspaso
 
     /**
      * mail_host de las filas de users: el nombre del servidor IMAP sin esquema
-     * ni puerto y en ASCII, con el mismo cálculo que rcmail::login (y que
-     * mailway_cuentas_datos::hostDeAlmacen, que no se usa para no depender
-     * de otro complemento).
+     * ni puerto y en ASCII, con el mismo cálculo que rcmail::login.
      *
      * @param mixed $imapHost Valor de imap_host en la configuración
      */

@@ -12,6 +12,12 @@
  * rcmail::login, rcube_user::create y los ganchos tal y como los ejecuta el
  * webmail.
  *
+ * Lo que más importa: nada se escribe en la base antes de que el IMAP acepte
+ * la contraseña (ni en authenticate ni con una contraseña errónea), y tras un
+ * acceso correcto la sesión queda en la fila trasladada, no en la que
+ * Roundcube acababa de crear. La misma comprobación con un Stalwart y un
+ * Roundcube enteros está en deploy/prueba-cambio-dominio.py.
+ *
  *   docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \
  *     roundcube/roundcubemail:1.7.x-apache php /opt/mailway-rc/pruebas/mailway_cuentas.php
  *
@@ -81,7 +87,7 @@ if (!is_file($esquema) || array_diff(['users', 'identities', 'contacts'], $tabla
 }
 echo 'OK: esquema SQLite de Roundcube ' . RCMAIL_VERSION . " ({$esquema})\n";
 
-function crearUsuario(string $usuario, string $host = HOST): int
+function crearUsuario(string $usuario, string $host = HOST, array $preferencias = ['timezone' => 'Europe/Madrid']): int
 {
     global $db;
     $db->query(
@@ -89,7 +95,7 @@ function crearUsuario(string $usuario, string $host = HOST): int
         . ' (`username`, `mail_host`, `created`, `preferences`) VALUES (?, ?, ' . $db->now() . ', ?)',
         $usuario,
         $host,
-        serialize(['timezone' => 'Europe/Madrid'])
+        serialize($preferencias)
     );
 
     return (int) $db->insert_id('users');
@@ -156,6 +162,40 @@ function identidad(int $identityId): array
     )) ?: [];
 }
 
+/** La tabla users entera, columna a columna: para comprobar que algo no la ha tocado. */
+function volcadoUsuarios(): string
+{
+    global $db;
+    $filas = [];
+    $resultado = $db->query('SELECT * FROM ' . $db->table_name('users', true) . ' ORDER BY `user_id`');
+    while ($fila = $db->fetch_assoc($resultado)) {
+        $filas[] = $fila;
+    }
+
+    return json_encode($filas);
+}
+
+/**
+ * Lo que hace rcmail::login() con la contraseña ya aceptada por el IMAP: busca
+ * la fila del usuario, la crea si no existe (rcube_user::create, con su
+ * identidad) y abre la sesión con ella. Después Roundcube ejecuta login_after.
+ */
+function abrirSesion(string $usuario): rcube_user
+{
+    global $rcube;
+    $user = rcube_user::query($usuario, HOST);
+    if ($user) {
+        $user->touch();
+    } else {
+        $user = rcube_user::create($usuario, HOST);
+    }
+    $rcube->set_user($user);
+    $_SESSION['user_id'] = $user->ID;
+    $_SESSION['username'] = $user->data['username'];
+
+    return $user;
+}
+
 /* -------------------------------- trasladarFila ------------------------------ */
 
 $ana = crearUsuario('ana@viejo.test');
@@ -219,6 +259,78 @@ comprobar(
     $apartado
 );
 
+/* --------------------------- esElUsuario y pasarSesion ----------------------- */
+
+// Tras un acceso correcto, rcmail::login() ha abierto la sesión con la fila del
+// usuario vigente (aquí, vacía) y el traslado la aparta: la sesión tiene que
+// pasar a la trasladada.
+$noe = crearUsuario('noe@viejo.test', HOST, ['mailway_prueba' => 'de la fila anterior']);
+crearContacto($noe, 'cliente@externo.test');
+$noeVacia = crearUsuario('noe@nuevo.test', HOST, ['mailway_prueba' => 'de la fila vacía']);
+$db->query('UPDATE ' . $db->table_name('users', true) . ' SET `last_login` = ? WHERE `user_id` = ?', '2020-01-02 03:04:05', $noe);
+$sesion = new rcube_user($noeVacia);
+$rcube->set_user($sesion);
+$_SESSION['user_id'] = $noeVacia;
+$_SESSION['username'] = 'noe@nuevo.test';
+
+comprobar(
+    mailway_cuentas_datos::esElUsuario($sesion, 'noe@nuevo.test')
+        && mailway_cuentas_datos::esElUsuario($sesion, ' Noe@Nuevo.test ')
+        && !mailway_cuentas_datos::esElUsuario($sesion, 'noe@viejo.test')
+        && !mailway_cuentas_datos::esElUsuario($sesion, '')
+        && !mailway_cuentas_datos::esElUsuario(new rcube_user(), 'noe@nuevo.test'),
+    'esElUsuario: solo la fila del usuario que dio el panel (sin distinguir mayúsculas)'
+);
+$enIdn = new rcube_user(null, ['user_id' => 999999, 'username' => 'ana@xn--espaa-rta.test', 'mail_host' => HOST, 'language' => null, 'preferences' => '']);
+comprobar(
+    mailway_cuentas_datos::esElUsuario($enIdn, 'ana@españa.test') && mailway_cuentas_datos::esElUsuario($enIdn, 'ana@xn--espaa-rta.test'),
+    'esElUsuario: un dominio con «ñ» se compara en ASCII, como lo guarda rcmail::login'
+);
+
+comprobar(
+    mailway_cuentas_datos::pasarSesion($rcube, $sesion) === null && $_SESSION['user_id'] === $noeVacia && $rcube->user === $sesion,
+    'pasarSesion no hace nada si la sesión ya está en la fila de su usuario'
+);
+$r = mailway_cuentas_datos::trasladarFila($db, (string) $sesion->data['mail_host'], (string) $sesion->data['username'], ['noe@viejo.test']);
+$pasado = mailway_cuentas_datos::pasarSesion($rcube, $sesion);
+comprobar(
+    $r === 'trasladada_apartando' && $pasado instanceof rcube_user && $pasado->ID === $noe && $pasado->get_username() === 'noe@nuevo.test',
+    'pasarSesion devuelve el usuario de la fila trasladada',
+    $r . ' ' . json_encode($pasado ? $pasado->data : null)
+);
+comprobar($rcube->user === $pasado && $_SESSION['user_id'] === $noe, 'la petición y la sesión quedan en la fila trasladada', json_encode($_SESSION));
+comprobar($_SESSION['username'] === 'noe@nuevo.test', 'el usuario de la sesión, con el que se entra en el IMAP, no cambia');
+comprobar(
+    $rcube->config->get('mailway_prueba') === 'de la fila anterior',
+    'las preferencias en vigor son las de la fila trasladada',
+    (string) $rcube->config->get('mailway_prueba')
+);
+$ultimo = (string) ($db->fetch_assoc($db->query(
+    'SELECT `last_login` FROM ' . $db->table_name('users', true) . ' WHERE `user_id` = ?',
+    $noe
+))['last_login'] ?? '');
+comprobar($ultimo !== '' && !str_starts_with($ultimo, '2020-'), 'y su último acceso queda al día', $ultimo);
+comprobar(
+    usuarioDe($noeVacia) === 'noe@nuevo.test#apartado-' . $noeVacia && contar('contacts', '`user_id` = ?', $noe) === 1,
+    'la fila con la que se abrió la sesión queda apartada y los contactos, con la trasladada'
+);
+comprobar(mailway_cuentas_datos::pasarSesion($rcube, $pasado) === null && $_SESSION['user_id'] === $noe, 'repetir pasarSesion no cambia nada');
+// Dos accesos a la vez del mismo buzón: el segundo abrió la sesión con la fila
+// vacía antes de que el primero la apartara (en memoria conserva su usuario).
+$rcube->set_user($sesion);
+$_SESSION['user_id'] = $noeVacia;
+$r = mailway_cuentas_datos::trasladarFila($db, (string) $sesion->data['mail_host'], (string) $sesion->data['username'], ['noe@viejo.test']);
+$otra = mailway_cuentas_datos::pasarSesion($rcube, $sesion);
+comprobar(
+    $r === 'sin_cambios' && $otra instanceof rcube_user && $otra->ID === $noe && $_SESSION['user_id'] === $noe,
+    'un acceso simultáneo cuya fila apartó el otro también pasa a la trasladada',
+    $r
+);
+comprobar(
+    mailway_cuentas_datos::pasarSesion($rcube, new rcube_user()) === null,
+    'sin una fila en la sesión no hace nada'
+);
+
 /* ---------------------------- actualizarIdentidades -------------------------- */
 
 $eva = crearUsuario('eva@viejo.test');
@@ -253,14 +365,8 @@ comprobar(
 $usuarioSinDatos = mailway_cuentas_datos::actualizarIdentidades(new rcube_user($pau), 'pau@nuevo.test', []);
 comprobar($usuarioSinDatos === false, 'sin direcciones anteriores no hace nada');
 
-/* ------------------------- hostDeAlmacen y la respuesta ---------------------- */
+/* ---------------------------- La respuesta del panel ------------------------- */
 
-comprobar(mailway_cuentas_datos::hostDeAlmacen('ssl://mailway-mail:993', null) === 'mailway-mail', 'mail_host desde el host del formulario');
-comprobar(mailway_cuentas_datos::hostDeAlmacen(null, 'ssl://mailway-mail:993') === 'mailway-mail', 'mail_host desde imap_host');
-comprobar(
-    mailway_cuentas_datos::hostDeAlmacen('', ['tls://mailway-mail:143' => 'Mailway']) === 'mailway-mail',
-    'mail_host desde un imap_host con varias opciones'
-);
 comprobar(
     mailway_cuentas_datos::validarRespuesta([
         'login' => 'Ana@Viejo.test', 'email' => 'ana@nuevo.test', 'anteriores' => [], 'otrasDirecciones' => ['ana@viejo.test', 7],
@@ -434,20 +540,111 @@ $api->exec_hook('login_after', ['_task' => 'mail']);
 comprobar(identidad($sofiaPrincipal)['email'] === 'sofia@nuevo.test', 'login_after pasa la identidad a la dirección vigente');
 comprobar(identidad($sofiaPrincipal)['signature'] === 'Sofía', 'y conserva la firma');
 
-// Ya actualizado: se teclea la dirección vieja, se entra con la nueva y la fila se traslada.
+// Ya actualizado: se teclea la dirección vieja y authenticate la lleva al
+// usuario nuevo, pero la contraseña aún no se ha comprobado: no toca la base.
+$sofiaActualizada = ['login' => 'sofia@nuevo.test', 'email' => 'sofia@nuevo.test', 'anteriores' => ['sofia@viejo.test'], 'otrasDirecciones' => ['sofia@viejo.test']];
+$teresa = crearUsuario('teresa@viejo.test');
+$teresaPrincipal = crearIdentidad($teresa, 'teresa@viejo.test', true);
 estadoPanel(['cuentas' => [
-    'sofia@viejo.test' => ['login' => 'sofia@nuevo.test', 'email' => 'sofia@nuevo.test', 'anteriores' => ['sofia@viejo.test'], 'otrasDirecciones' => ['sofia@viejo.test']],
+    'sofia@viejo.test' => $sofiaActualizada,
+    'sofia@nuevo.test' => $sofiaActualizada,
+    'teresa@viejo.test' => ['login' => 'teresa@nuevo.test', 'email' => 'teresa@nuevo.test', 'anteriores' => ['teresa@viejo.test'], 'otrasDirecciones' => ['teresa@viejo.test']],
 ]]);
 complemento($panel, 'secreto-de-prueba');
+$antes = volcadoUsuarios();
 $args = entrar('sofia@viejo.test');
 comprobar($args['user'] === 'sofia@nuevo.test', 'tras actualizar, lo tecleado lleva al usuario nuevo');
-comprobar(usuarioDe($sofia) === 'sofia@nuevo.test', 'y la fila del usuario anterior pasa al nuevo, con su user_id');
-comprobar(contar('contacts', '`user_id` = ?', $sofia) === 1, 'con sus contactos');
-$rcube->user = rcube_user::query('sofia@nuevo.test', HOST);
-comprobar($rcube->user && (int) $rcube->user->ID === $sofia, 'Roundcube encuentra la fila trasladada al entrar con el usuario nuevo');
+comprobar(
+    volcadoUsuarios() === $antes && usuarioDe($sofia) === 'sofia@viejo.test',
+    'authenticate no traslada ni aparta nada: la contraseña aún no se ha comprobado'
+);
+// Con una contraseña errónea Roundcube no pasa de ahí. Con la correcta,
+// rcmail::login() no encuentra fila del usuario nuevo, la crea vacía y abre la
+// sesión con ella; después ejecuta login_after.
+$creada = abrirSesion('sofia@nuevo.test');
+comprobar(
+    $creada->ID !== $sofia && usuarioDe($sofia) === 'sofia@viejo.test' && contar('identities', '`user_id` = ?', $creada->ID) === 1,
+    'rcmail::login abre la sesión con una fila nueva y vacía del usuario vigente'
+);
+$filas = contar('users');
+$identidades = contar('identities');
 $api->exec_hook('login_after', ['_task' => 'mail']);
-comprobar(identidad($sofiaPrincipal)['email'] === 'sofia@nuevo.test', 'login_after no cambia nada que ya esté al día');
+comprobar(usuarioDe($sofia) === 'sofia@nuevo.test', 'login_after traslada la fila del usuario anterior al nuevo, con su user_id', (string) usuarioDe($sofia));
+comprobar(
+    usuarioDe($creada->ID) === 'sofia@nuevo.test#apartado-' . $creada->ID,
+    'y aparta la fila vacía que acababa de crear Roundcube',
+    (string) usuarioDe($creada->ID)
+);
+comprobar(
+    contar('users') === $filas && contar('identities') === $identidades
+        && contar('contacts', '`user_id` = ?', $sofia) === 1 && contar('identities', '`user_id` = ?', $creada->ID) === 1,
+    'sin borrar nada: los contactos siguen con la fila trasladada y la apartada conserva su identidad'
+);
+comprobar(
+    $rcube->user instanceof rcube_user && $rcube->user->ID === $sofia && $_SESSION['user_id'] === $sofia && $_SESSION['username'] === 'sofia@nuevo.test',
+    'la sesión queda en la fila trasladada, con el usuario vigente',
+    json_encode($_SESSION)
+);
+comprobar(
+    identidad($sofiaPrincipal)['email'] === 'sofia@nuevo.test' && identidad($sofiaPrincipal)['signature'] === 'Sofía',
+    'y su identidad sigue con la dirección vigente y su firma'
+);
+// El siguiente acceso (tecleando ya la dirección nueva) no cambia nada más.
+$antes = volcadoUsuarios();
+entrar('sofia@nuevo.test');
+$encontrada = abrirSesion('sofia@nuevo.test');
+$trasEntrar = volcadoUsuarios();
+$api->exec_hook('login_after', ['_task' => 'mail']);
+comprobar($encontrada->ID === $sofia, 'en el siguiente acceso Roundcube encuentra la fila trasladada');
+comprobar(
+    volcadoUsuarios() === $trasEntrar && contar('users') === $filas && $_SESSION['user_id'] === $sofia
+        && array_column(json_decode($antes, true), 'username', 'user_id') === array_column(json_decode($trasEntrar, true), 'username', 'user_id'),
+    'y login_after ya no traslada ni aparta nada'
+);
 comprobar(!$avisos, 'el camino bueno no escribe en el registro de errores', implode(' | ', $avisos));
+
+// Los datos del panel son del usuario que authenticate pasó a Roundcube: si la
+// sesión se abre con otro (lo cambió después otro complemento), no se usan.
+entrar('teresa@viejo.test');
+$ajena = abrirSesion('ajena@nuevo.test');
+$api->exec_hook('login_after', ['_task' => 'mail']);
+comprobar(
+    usuarioDe($teresa) === 'teresa@viejo.test' && usuarioDe($ajena->ID) === 'ajena@nuevo.test'
+        && $_SESSION['user_id'] === $ajena->ID && identidad($teresaPrincipal)['email'] === 'teresa@viejo.test' && !$avisos,
+    'si se entra con otro usuario que el que dijo el panel, no se traslada ninguna fila ni se toca ninguna identidad',
+    implode(' | ', $avisos)
+);
+
+// El traslado falla (aquí, un disparador de la base lo impide): se entra
+// igual, con la fila de la sesión, queda en el registro y no se pierde nada.
+$db->query('CREATE TRIGGER mailway_prueba_fallo BEFORE UPDATE OF `username` ON ' . $db->table_name('users', true)
+    . " BEGIN SELECT RAISE(ABORT, 'fallo de prueba'); END");
+entrar('teresa@viejo.test');
+$nuevaTeresa = abrirSesion('teresa@nuevo.test');
+$antes = volcadoUsuarios();
+$api->exec_hook('login_after', ['_task' => 'mail']);
+comprobar(
+    volcadoUsuarios() === $antes && $_SESSION['user_id'] === $nuevaTeresa->ID && $rcube->user === $nuevaTeresa
+        && count(array_filter($avisos, static fn (string $a): bool => str_contains($a, 'No se ha podido trasladar la fila'))) === 1,
+    'si el traslado falla, se entra con la fila de la sesión, nada cambia a medias y se registra',
+    implode(' | ', $avisos)
+);
+comprobar(
+    identidad($teresaPrincipal)['email'] === 'teresa@viejo.test',
+    'y la fila anterior sigue intacta, con su identidad'
+);
+$db->query('DROP TRIGGER mailway_prueba_fallo');
+// En el acceso siguiente, ya sin el fallo, se traslada.
+complemento($panel, 'secreto-de-prueba');
+entrar('teresa@viejo.test');
+abrirSesion('teresa@nuevo.test');
+$api->exec_hook('login_after', ['_task' => 'mail']);
+comprobar(
+    usuarioDe($teresa) === 'teresa@nuevo.test' && usuarioDe($nuevaTeresa->ID) === 'teresa@nuevo.test#apartado-' . $nuevaTeresa->ID
+        && $_SESSION['user_id'] === $teresa && identidad($teresaPrincipal)['email'] === 'teresa@nuevo.test' && !$avisos,
+    'y el acceso siguiente traslada la fila que quedó pendiente',
+    implode(' | ', $avisos)
+);
 
 // Casos en los que se entra como siempre.
 $peticionesAntes = count(peticionesPanel());
@@ -502,10 +699,11 @@ comprobar(
 // Lo de arriba llama a los ganchos a mano. Aquí entra un navegador simulado por
 // el index.php de la imagen, con la configuración de producción (mailway.php),
 // un IMAP falso y el mismo panel simulado. Demuestra lo que solo se ve en el
-// flujo real: que Roundcube carga el complemento en la tarea «login», que
-// login_after se ejecuta y que el mail_host de hostDeAlmacen es el que guarda
-// rcube_user::create (si no coincidiera, trasladarFila no encontraría la fila
-// y el titular entraría a un webmail vacío).
+// flujo real: que Roundcube carga el complemento en la tarea «login», que con
+// una contraseña errónea no se ejecuta nada que escriba, que login_after llega
+// con la fila del usuario vigente ya creada y con su mail_host (el que usa el
+// traslado), y que la sesión que guarda Roundcube es la de la fila trasladada
+// (si no, el titular entraría a un webmail vacío).
 
 $puertoImap = 18766;
 $puertoRc = 18767;
@@ -644,7 +842,10 @@ foreach ([$puertoImap, $puertoRc] as $p) {
 }
 comprobar($escuchan, "IMAP falso y Roundcube (index.php) escuchando en 127.0.0.1:{$puertoImap} y :{$puertoRc}");
 
-/** Entra por el formulario de Roundcube como un navegador: [estado HTTP, Location]. */
+/**
+ * Entra por el formulario de Roundcube como un navegador: [estado HTTP,
+ * Location, id de la sesión que queda en la cookie].
+ */
 function entrarPorFormulario(string $usuario, string $clave): array
 {
     global $rcube, $puertoRc;
@@ -657,7 +858,7 @@ function entrarPorFormulario(string $usuario, string $clave): array
     ]);
     $pagina = (string) $navegador->request('GET', '?_task=login')->getBody();
     if (!preg_match('/name="_token" value="([^"]+)"/', $pagina, $m)) {
-        return [0, 'sin _token en la página de entrada'];
+        return [0, 'sin _token en la página de entrada', ''];
     }
     $respuesta = $navegador->request('POST', '?_task=login', ['form_params' => [
         '_token' => $m[1],
@@ -669,7 +870,25 @@ function entrarPorFormulario(string $usuario, string $clave): array
         '_pass' => $clave,
     ]]);
 
-    return [$respuesta->getStatusCode(), $respuesta->getHeaderLine('Location')];
+    $cookie = $navegador->getConfig('cookies')->getCookieByName('roundcube_sessid');
+
+    return [$respuesta->getStatusCode(), $respuesta->getHeaderLine('Location'), $cookie ? (string) $cookie->getValue() : ''];
+}
+
+/**
+ * user_id de una sesión tal y como la guarda Roundcube (tabla session): el de
+ * la fila con la que el titular verá sus contactos y preferencias.
+ */
+function usuarioDeLaSesion(string $sesion): int
+{
+    global $db;
+    $fila = $db->fetch_assoc($db->query(
+        'SELECT `vars` FROM ' . $db->table_name('session', true) . ' WHERE `sess_id` = ?',
+        $sesion
+    ));
+    $vars = base64_decode((string) ($fila['vars'] ?? ''), true) ?: '';
+
+    return preg_match('/(?:^|;|\})user_id\|i:(\d+);/', $vars, $m) ? (int) $m[1] : 0;
 }
 
 /** Último LOGIN que ha recibido el IMAP falso. */
@@ -720,7 +939,7 @@ $olgaNueva = 'olga@nuevo.test';
 $pendiente = ['login' => $olgaVieja, 'email' => $olgaNueva, 'anteriores' => [], 'otrasDirecciones' => [$olgaVieja]];
 estadoPanel(['cuentas' => [$olgaNueva => $pendiente, $olgaVieja => $pendiente]]);
 file_put_contents($estadoImap, json_encode(['usuario' => $olgaVieja, 'clave' => CLAVE_IMAP]));
-[$estado, $destino] = entrarPorFormulario('Olga@Nuevo.test', CLAVE_IMAP);
+[$estado, $destino, $sesionOlga] = entrarPorFormulario('Olga@Nuevo.test', CLAVE_IMAP);
 comprobar(
     $estado === 302 && str_contains($destino, '_task=mail'),
     'flujo real: con la dirección nueva se entra (302 al correo)',
@@ -734,9 +953,9 @@ comprobar(
 $filaOlga = filaDe($olgaVieja);
 $olga = (int) ($filaOlga['user_id'] ?? 0);
 comprobar(
-    $olga > 0 && ($filaOlga['mail_host'] ?? null) === mailway_cuentas_datos::hostDeAlmacen(null, "127.0.0.1:{$puertoImap}"),
-    'flujo real: rcube_user::create guarda el mail_host que calcula hostDeAlmacen',
-    json_encode($filaOlga)
+    $olga > 0 && ($filaOlga['mail_host'] ?? '') === '127.0.0.1' && usuarioDeLaSesion($sesionOlga) === $olga,
+    'flujo real: rcube_user::create crea la fila del usuario del motor y la sesión se abre con ella',
+    json_encode($filaOlga) . ' sesión ' . usuarioDeLaSesion($sesionOlga)
 );
 $identidadesOlga = $olga > 0 ? (new rcube_user($olga))->list_identities() : [];
 comprobar(
@@ -748,31 +967,85 @@ if ($olga > 0) {
     crearContacto($olga, 'cliente-de-olga@externo.test');
 }
 
-// 2. Ya actualizado: se teclea la dirección vieja, se entra con la nueva y la
-// fila (con su contacto) pasa al usuario nuevo sin que se cree otra.
+// 2. Ya actualizado, con una contraseña errónea: quien solo conoce la dirección
+// (la vieja o la nueva) no entra y no cambia nada en la base. El IMAP recibe
+// el intento con el usuario nuevo, así que authenticate sí se ha ejecutado.
 $actualizada = ['login' => $olgaNueva, 'email' => $olgaNueva, 'anteriores' => [$olgaVieja], 'otrasDirecciones' => [$olgaVieja]];
 estadoPanel(['cuentas' => [$olgaNueva => $actualizada, $olgaVieja => $actualizada]]);
 file_put_contents($estadoImap, json_encode(['usuario' => $olgaNueva, 'clave' => CLAVE_IMAP]));
+$antes = volcadoUsuarios();
+$identidadesAntes = contar('identities');
+foreach ([$olgaVieja, $olgaNueva] as $tecleado) {
+    [$estado] = entrarPorFormulario($tecleado, 'otra-clave');
+    comprobar(
+        $estado !== 302 && ultimoLoginImap() === ['usuario' => $olgaNueva, 'valida' => false],
+        "flujo real: con una contraseña errónea no se entra (tecleando {$tecleado})",
+        $estado . ' ' . json_encode(ultimoLoginImap())
+    );
+    comprobar(
+        volcadoUsuarios() === $antes && contar('identities') === $identidadesAntes,
+        "flujo real: y la tabla users queda idéntica: ni se traslada, ni se aparta, ni se crea nada (tecleando {$tecleado})",
+        json_encode(array_column(json_decode(volcadoUsuarios(), true), 'username', 'user_id'))
+    );
+}
+
+// 3. Con la contraseña correcta, tecleando la dirección vieja: se entra con el
+// usuario nuevo, la fila (con su contacto) pasa a él con su user_id, la que
+// Roundcube acaba de crear vacía queda apartada y la sesión es la de la fila
+// trasladada.
 $filas = contar('users');
-[$estado, $destino] = entrarPorFormulario($olgaVieja, CLAVE_IMAP);
+[$estado, $destino, $sesionOlga] = entrarPorFormulario($olgaVieja, CLAVE_IMAP);
 comprobar(
     $estado === 302 && ultimoLoginImap() === ['usuario' => $olgaNueva, 'valida' => true],
     'flujo real: tras actualizar, la dirección vieja entra con el usuario nuevo',
     "{$estado} {$destino} " . json_encode(ultimoLoginImap()) . ' ' . registrosDelFlujo()
 );
 comprobar(
-    $olga > 0 && (int) (filaDe($olgaNueva)['user_id'] ?? 0) === $olga && !filaDe($olgaVieja) && contar('users') === $filas,
-    'flujo real: Roundcube usa la fila trasladada (mismo user_id) y no crea otra',
+    $olga > 0 && (int) (filaDe($olgaNueva)['user_id'] ?? 0) === $olga && !filaDe($olgaVieja),
+    'flujo real: la fila del usuario anterior pasa al nuevo con su user_id',
     json_encode(filaDe($olgaNueva))
 );
-comprobar(contar('contacts', '`user_id` = ?', $olga) === 1, 'flujo real: los contactos siguen con la fila');
-
-// 3. La contraseña sigue comprobándose en el IMAP: con una errónea no se entra.
-[$estado] = entrarPorFormulario($olgaVieja, 'otra-clave');
+$apartadas = [];
+$resultado = $db->query(
+    'SELECT `user_id`, `username` FROM ' . $db->table_name('users', true) . ' WHERE `username` LIKE ?',
+    $olgaNueva . mailway_cuentas_datos::APARTADO . '%'
+);
+while ($fila = $db->fetch_assoc($resultado)) {
+    $apartadas[] = $fila;
+}
 comprobar(
-    $estado !== 302 && ultimoLoginImap() === ['usuario' => $olgaNueva, 'valida' => false],
-    'flujo real: con una contraseña errónea no se entra',
-    (string) $estado
+    count($apartadas) === 1 && $apartadas[0]['username'] === $olgaNueva . '#apartado-' . $apartadas[0]['user_id']
+        && (int) $apartadas[0]['user_id'] !== $olga && contar('users') === $filas + 1
+        && contar('identities', '`user_id` = ?', (int) $apartadas[0]['user_id']) === 1,
+    'flujo real: la fila vacía que creó Roundcube en ese acceso queda apartada, con su identidad (no se borra nada)',
+    json_encode($apartadas) . ' ' . registrosDelFlujo()
+);
+comprobar(contar('contacts', '`user_id` = ?', $olga) === 1, 'flujo real: los contactos siguen con la fila trasladada');
+comprobar(
+    $sesionOlga !== '' && usuarioDeLaSesion($sesionOlga) === $olga,
+    'flujo real: la sesión que guarda Roundcube es la de la fila trasladada, no la de la apartada',
+    'sesión de ' . usuarioDeLaSesion($sesionOlga) . ', fila trasladada ' . $olga
+);
+$identidadesOlga = $olga > 0 ? (new rcube_user($olga))->list_identities() : [];
+comprobar(
+    count($identidadesOlga) === 1 && $identidadesOlga[0]['email'] === $olgaNueva,
+    'flujo real: y conserva su identidad, con la dirección vigente',
+    json_encode($identidadesOlga)
+);
+
+// 4. Un segundo acceso, ya con la dirección nueva, no cambia nada más.
+$nombres = array_column(json_decode(volcadoUsuarios(), true), 'username', 'user_id');
+[$estado, , $sesionOlga] = entrarPorFormulario($olgaNueva, CLAVE_IMAP);
+comprobar(
+    $estado === 302 && array_column(json_decode(volcadoUsuarios(), true), 'username', 'user_id') === $nombres
+        && usuarioDeLaSesion($sesionOlga) === $olga,
+    'flujo real: un segundo acceso no traslada ni aparta nada y abre la sesión con la misma fila',
+    $estado . ' ' . json_encode(array_column(json_decode(volcadoUsuarios(), true), 'username', 'user_id'))
+);
+comprobar(
+    !preg_match('/mailway_cuentas:/', registrosDelFlujo()),
+    'flujo real: el complemento no ha escrito nada en el registro de errores',
+    registrosDelFlujo()
 );
 
 foreach ([$imap, $webmail] as $proceso) {

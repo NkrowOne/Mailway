@@ -41,6 +41,7 @@ import {
 } from './domains';
 import { normalizarOrigen } from './forms';
 import { exigirSinMantenimiento, mantenimientoActivo } from './mantenimiento';
+import { programarLimiteEnvio } from './limiteenvio';
 import { crearEnlaceConfiguracion } from './portal';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { borrarRemitenteConfiguracion } from './remitente';
@@ -2386,6 +2387,7 @@ async function cancelarSinCerrojo(
       await engine.removeDkim(to.domain);
       for (const propio of dominiosPropiosDe(to.id)) eliminarDominioPropio(propio.id);
       db.prepare('DELETE FROM domains WHERE id = ?').run(to.id);
+      programarLimiteEnvio();
       resolveAlert(`domain_dns:${to.id}`);
       if (to.recepcionExterna) void sincronizarRecepcionExterna().catch(() => undefined);
       destinoEliminado = true;
@@ -2501,6 +2503,7 @@ async function darDeBajaSinCerrojo(
   })();
   // El vigilante ya no volverá a medir este dominio.
   resolveAlert(`domain_dns:${fromId}`);
+  programarLimiteEnvio();
   return { forzados, propios, recepcionExterna: Boolean(anterior?.recepcionExterna) };
 }
 
