@@ -31,7 +31,8 @@ import { AvatarBuzon } from '../../components/FotoBuzon';
 import { HojaPerfil } from './Perfil';
 import { AnclaLlavesAcceso, EntrarConLlave, HojaLlavesAcceso } from '../../components/LlavesAcceso';
 import { AvisoLlaveAcceso } from '../../components/AvisoLlaveAcceso';
-import { entrarConLlave, leerOrigen, type ListaLlaves } from '../../lib/llaves';
+import { claveLlaves, entrarConLlave, leerOrigen, type ListaLlaves } from '../../lib/llaves';
+import { Casilla } from '../../components/gestion/comun';
 import { MarcoAccesoPortal } from './MarcoAcceso';
 import { CampoContrasena } from '../bienvenida/CampoContrasena';
 
@@ -797,6 +798,7 @@ function HojaContrasenasAplicacion() {
 
 function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const [actual, setActual] = useState('');
   const [nueva, setNueva] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -806,17 +808,31 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
   // Bulwark no vuelve solo al acceso tras un cambio de contraseña:
   // sigue intentándolo con la anterior y el servidor acaba bloqueando la conexión.
   const [cerrarCorreoWeb, setCerrarCorreoWeb] = useState(false);
+  // Si otra persona conocía la contraseña, pudo añadirse una llave de acceso.
+  const [cerrarLlaves, setCerrarLlaves] = useState(false);
 
   const cambiar = useMutation({
     mutationFn: () =>
-      api.post<{ ok: boolean; reopenWebmail?: boolean }>('/api/portal/password', { current: actual, next: nueva }),
+      api.post<{ ok: boolean; reopenWebmail?: boolean }>('/api/portal/password', {
+        current: actual,
+        next: nueva,
+        cerrarLlaves,
+      }),
     onSuccess: (data) => {
+      const conLlaves = cerrarLlaves;
       setActual('');
       setNueva('');
       setRepetida('');
       setError('');
+      setCerrarLlaves(false);
       setCerrarCorreoWeb(Boolean(data?.reopenWebmail));
-      toast('ok', 'Se ha cambiado la contraseña del buzón.');
+      toast(
+        'ok',
+        conLlaves
+          ? 'Se ha cambiado la contraseña del buzón y se han eliminado tus llaves de acceso.'
+          : 'Se ha cambiado la contraseña del buzón.',
+      );
+      if (conLlaves) void queryClient.invalidateQueries({ queryKey: claveLlaves('/api/portal') });
     },
     onError: (err) => setError(mensajeError(err, 'No se ha podido cambiar la contraseña. Vuelve a intentarlo.')),
   });
@@ -887,6 +903,12 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
             }}
           />
         </div>
+        <Casilla
+          checked={cerrarLlaves}
+          onChange={setCerrarLlaves}
+          label="Eliminar también mis llaves de acceso"
+          help="Hazlo si crees que otra persona conocía tu contraseña: podría haberse añadido una llave. Después puedes volver a añadir las tuyas."
+        />
         {error && <AvisoError>{error}</AvisoError>}
         <Button type="submit" variant="perfil" busy={cambiar.isPending} className={`${TACTIL} self-stretch sm:self-start`}>
           Cambiar la contraseña

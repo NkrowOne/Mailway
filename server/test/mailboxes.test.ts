@@ -506,3 +506,54 @@ test('al llegar al máximo del plan, el administrador lo amplía y el cliente lo
   assert.equal(propio.statusCode, 400);
   assert.match(propio.json().error, /Solicita a tu proveedor una ampliación del plan\./);
 });
+
+test('alias: un cliente suspendido no cambia los destinos de sus alias', async () => {
+  const { app, adminCookie } = await adminContext();
+  const cliente = await createClient({ app, adminCookie }, { name: 'Alias suspendido', withUser: true });
+  const { domainId, domain } = await createDomain({ app, adminCookie }, cliente.clientId, 'alias-suspendido.test');
+  await createMailbox({ app, adminCookie }, domainId, 'ana');
+  const alta = await app.inject({
+    method: 'POST',
+    url: '/api/aliases',
+    headers: { cookie: adminCookie },
+    payload: { domainId, localPart: 'ventas', destinations: [`ana@${domain}`] },
+  });
+  assert.equal(alta.statusCode, 200, alta.body);
+  const aliasId = alta.json().id as string;
+
+  const suspender = await app.inject({
+    method: 'PATCH',
+    url: `/api/clients/${cliente.clientId}`,
+    headers: { cookie: adminCookie },
+    payload: { suspended: true },
+  });
+  assert.equal(suspender.statusCode, 200, suspender.body);
+
+  for (const cookie of [cliente.userCookie!, adminCookie]) {
+    const cambio = await app.inject({
+      method: 'PATCH',
+      url: `/api/aliases/${aliasId}`,
+      headers: { cookie },
+      payload: { destinations: ['fuera@externo.example'] },
+    });
+    assert.equal(cambio.statusCode, 400, cambio.body);
+    assert.equal(cambio.json().code, 'client_suspended');
+  }
+  const fila = db.prepare('SELECT destinations_json FROM aliases WHERE id = ?').get(aliasId) as { destinations_json: string };
+  assert.deepEqual(JSON.parse(fila.destinations_json), [`ana@${domain}`]);
+
+  // Reactivado, vuelve a poder.
+  await app.inject({
+    method: 'PATCH',
+    url: `/api/clients/${cliente.clientId}`,
+    headers: { cookie: adminCookie },
+    payload: { suspended: false },
+  });
+  const despues = await app.inject({
+    method: 'PATCH',
+    url: `/api/aliases/${aliasId}`,
+    headers: { cookie: cliente.userCookie! },
+    payload: { destinations: [`ana@${domain}`, 'fuera@externo.example'] },
+  });
+  assert.equal(despues.statusCode, 200, despues.body);
+});

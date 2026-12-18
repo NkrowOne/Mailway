@@ -82,6 +82,7 @@ import {
   registrarLlave,
   registroSchema,
   renombrarLlave,
+  retirarLlaves,
   retirarSesionesWebmail,
   tieneLlaveEnPortal,
   type AltaWebmail,
@@ -777,6 +778,8 @@ export interface ReinicioBuzon {
   linksRemoved: number;
   appPasswordsRevoked: number;
   photoRemoved: boolean;
+  /** Llaves de acceso retiradas: quien probó el buzón pudo registrarse una. */
+  passkeysRemoved: number;
   /** Enlace nuevo, si se ha pedido. */
   link: EnlaceNuevo | null;
 }
@@ -836,6 +839,9 @@ export async function reiniciarBuzon(
     // En fila con el cambio de usuario del motor del buzón.
     await withLock(buzonLockKey(titular.id), () => cambiarContrasenaBuzon(titular, password));
     alCambiarContrasenaBuzon(titular.id);
+    // Las llaves de acceso también: con una registrada durante la prueba (o
+    // por quien conocía la contraseña anterior) se seguiría entrando.
+    const passkeysRemoved = retirarLlaves('buzon', titular.id);
     // Con la contraseña nueva ningún dispositivo entra: vuelve a estar sin
     // configurar.
     olvidarBuzonConfigurado(titular.id);
@@ -866,7 +872,7 @@ export async function reiniciarBuzon(
           opts.enlace.ttlHours,
         )
       : null;
-    return { password, linksRemoved, appPasswordsRevoked, photoRemoved, link };
+    return { password, linksRemoved, appPasswordsRevoked, photoRemoved, passkeysRemoved, link };
   });
 }
 
@@ -1009,6 +1015,12 @@ const cambioSchema = z.object({
     .string()
     .min(MIN_CONTRASENA, `La nueva contraseña debe tener al menos ${MIN_CONTRASENA} caracteres.`)
     .max(200, 'La nueva contraseña no puede superar los 200 caracteres.'),
+  /**
+   * Retirar también las llaves de acceso del buzón. Lo decide el titular: si
+   * cambia la contraseña porque cree que alguien la conocía, ese alguien pudo
+   * registrarse una llave.
+   */
+  cerrarLlaves: z.boolean().optional().default(false),
 });
 
 const appPasswordSchema = z.object({
@@ -1224,7 +1236,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
 
     // Lo que el reinicio de toda la puesta en marcha no hace: un enlace nuevo,
     // listo para entregar a este titular.
-    const { password, link, linksRemoved, appPasswordsRevoked, photoRemoved } = await reiniciarBuzon(req, titular, {
+    const { password, link, linksRemoved, appPasswordsRevoked, photoRemoved, passkeysRemoved } = await reiniciarBuzon(req, titular, {
       revokeAppPasswords: body.revokeAppPasswords,
       enlace: { includePassword: body.includePassword, ttlHours: body.ttlHours },
     });
@@ -1237,8 +1249,9 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       linksRemoved,
       appPasswordsRevoked,
       photoRemoved,
+      passkeysRemoved,
     }, titular.clientId);
-    return { password, link, linksRemoved, appPasswordsRevoked, photoRemoved };
+    return { password, link, linksRemoved, appPasswordsRevoked, photoRemoved, passkeysRemoved };
   });
 
   /**
@@ -1656,7 +1669,11 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       await cambiarContrasenaBuzon(titular, body.next);
     });
     alCambiarContrasenaBuzon(titular.id, tokenHash);
-    auditTitular(req, titular.clientId, 'portal.password_changed', { email: titular.email });
+    const llavesRetiradas = body.cerrarLlaves ? retirarLlaves('buzon', titular.id) : 0;
+    auditTitular(req, titular.clientId, 'portal.password_changed', {
+      email: titular.email,
+      ...(body.cerrarLlaves ? { llavesRetiradas } : {}),
+    });
     // Bulwark no vuelve al acceso al cambiar la contraseña: sigue
     // reintentando con la anterior desde la IP del titular y el motor acaba
     // bloqueándola (deploy/bulwark/README.md, «Riesgos»). «Mi buzón» pide

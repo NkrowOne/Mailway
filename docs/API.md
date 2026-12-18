@@ -300,7 +300,7 @@ añaden `issues: [{ path, message }]`.
 | `413` | `attachments_too_large` | Los adjuntos superan 10 MB una vez decodificados | Reducirlos o enviar un enlace de descarga |
 | `413` | `bad_request` | La petición supera 20 MB | Reducir el contenido |
 | `429` | `rate_limited` | Límite de envíos por minuto del plan, contado por cliente (todas sus claves) | Reintentar con espera exponencial |
-| `429` | `daily_limit_reached` | Límite diario del plan (por cliente, todas sus claves) o de la clave | Esperar al reinicio: medianoche UTC |
+| `429` | `daily_limit_reached` | Límite diario de destinatarios del plan (por cliente, todas sus claves) o de la clave: el envío no cabe entero en lo que queda | Esperar al reinicio (medianoche UTC) o enviar a menos destinatarios |
 
 Los rechazos por `401`, `403`, `409`, `413` y los datos no válidos **no
 gastan** cupo diario ni la ventana por minuto.
@@ -315,11 +315,18 @@ gastan** cupo diario ni la ventana por minuto.
 - Cada clave puede tener además su propio **límite diario**, que solo puede
   ser igual o menor que el del plan (sirve para acotar una aplicación
   concreta). Si el plan cambia después, se aplica el menor de los dos.
+- El límite diario cuenta **destinatarios**, no peticiones: cada envío gasta
+  una unidad por cada dirección de `to`, `cc` y `bcc` (un envío a 50
+  destinatarios con 20 en copia y 20 en copia oculta gasta 90), en el cupo del
+  plan y en el de la clave. Si el envío no cabe entero en lo que queda del
+  día, se rechaza entero (`429 daily_limit_reached`) y no gasta nada; con un
+  plan de 100, dos envíos de 90 destinatarios: el segundo recibe el `429`. El
+  límite por minuto sigue contando peticiones.
 - Un límite diario 0 en el plan significa «sin límite diario».
 - El contador diario se reinicia a medianoche UTC. El uso del día de cada clave
-  aparece en la pestaña **API de envío** del panel (`usedToday` en la API); el
-  cupo del plan suma, en cambio, los envíos admitidos de todas las claves del
-  cliente, por lo que puede agotarse aunque `usedToday` de una clave sea bajo.
+  (en destinatarios) aparece en la pestaña **API de envío** del panel
+  (`usedToday` en la API); el cupo del plan suma, en cambio, los destinatarios
+  de los envíos admitidos de todas las claves del cliente, por lo que puede agotarse aunque `usedToday` de una clave sea bajo.
 - Los mensajes de los **formularios web** no gastan este cupo: cada formulario
   tiene el suyo (200 al día) y lo rellena cualquiera desde Internet, así que
   un formulario atacado no puede dejar a la API sin envíos

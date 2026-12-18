@@ -354,6 +354,10 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // Cambio de dominio de un cliente (POST /api/domain-migrations…):
         // Skyway solo ofrece el del correo si lo ve.
         domainMigrations: true,
+        // Acceso de un solo uso al panel de un cliente
+        // (POST /api/integrations/clients/:id/sso): el «Abrir mi correo» del
+        // Área de clientes solo se ofrece si Skyway lo ve.
+        sso: true,
       },
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.

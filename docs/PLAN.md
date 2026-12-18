@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.7.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.8.0. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -588,6 +588,8 @@ edita una ya publicada.
 | `021-columnas-del-webmail-automatico` | Añade `clients.webmail_automatico` y `client_domains.automatico` solo si faltan: la primera versión publicada de `013-webmail-automatico` (en la rama del webmail automático) no las creaba, y una base que la ejecutó tenía 013 marcada sin ellas. En el resto de bases no cambia nada. |
 | `022-bienvenida-del-correo-web` | `clients.bulwark_desde` (cuándo pasó el cliente de Roundcube a Bulwark), `mailboxes.bienvenida_correo_web_at` (cuándo cerró el titular la bienvenida «Hemos cambiado tu bandeja de correo»: solo se muestra una vez y a los buzones que ya existían al cambiar) y `servicio_marca_imagenes` (logotipo del servicio que la firma). |
 | `023-correo-web-nuevo-principal` | Los ajustes de correo web guardados con `paraNuevos: roundcube` (que entonces se escribía al guardar cualquier ajuste) pasan una vez a `bulwark`. Los clientes que ya existen no cambian. El valor predeterminado actual, sin nada guardado, es `roundcube`; solo un `bulwark` guardado lo cambia. |
+| `028-accesos-de-un-solo-uso` | `sso_accesos`: accesos de un solo uso al panel de un cliente para el «Abrir mi correo» del Área de clientes (usuario, cliente, hash del token, quién lo pidió, creación, caducidad a 120 s y uso). Las filas duran una hora: cuentan para el tope de 30 por usuario y hora. |
+| `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -624,6 +626,7 @@ setup_links        enlaces de configuración: hash del token, contraseña cifrad
 envios_configuracion  correos de configuración a los titulares: destinatario, estado, enlace
 remitentes_configuracion  cuenta oculta configuration@ de cada dominio (contraseña cifrada)
 client_invites     enlaces de bienvenida de los clientes: contacto, hash y token cifrado, estado
+sso_accesos        accesos de un solo uso al panel de un cliente (hash del token, 120 s, usado)
 mailbox_sessions   sesiones de «Mi buzón»
 user_passkeys      llaves de acceso de los usuarios del panel (WebAuthn; nombre en el que funcionan)
 mailbox_passkeys   llaves de acceso de los titulares en «Mi buzón»
@@ -633,11 +636,12 @@ mailbox_photos     foto de cada buzón (tipo comprobado, bytes, fecha para la ca
 api_keys           claves de envío: prefijo, hash, remitente, credencial SMTP cifrada,
                    límite diario opcional, revocación
 messages           registro de cada envío por API o formulario (estado, error, message-id,
-                   tamaño, source api|form, form_id)
+                   tamaño, source api|form, form_id, recipients: destinatarios que cuentan
+                   para el cupo diario)
 forms              formularios de contacto: clave pública mwf_, buzón destinatario,
                    orígenes permitidos, asunto, credencial SMTP cifrada, Turnstile
                    (secreto cifrado), activo, contador
-api_usage          contador diario de envíos
+api_usage          contador diario de destinatarios por clave
 send_idempotency   Idempotency-Key de /v1/send: hash del valor y del cuerpo, respuesta
                    guardada 24 h por clave de API
 cloudflare_accounts  cuentas de Cloudflare (token cifrado; client_id NULL = instancia)

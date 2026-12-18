@@ -423,6 +423,12 @@ const loginSchema = z.object({
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Introduce la contraseña actual.'),
   newPassword: z.string().min(10, 'La nueva contraseña debe tener al menos 10 caracteres.'),
+  /**
+   * Retirar también las llaves de acceso del usuario. Lo decide quien cambia
+   * su contraseña: si cree que alguien la conocía, ese alguien pudo
+   * registrarse una llave y seguiría entrando con ella.
+   */
+  cerrarLlaves: z.boolean().optional().default(false),
 });
 
 export function registerAuthRoutes(app: FastifyInstance): void {
@@ -501,7 +507,12 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     db.prepare(
       'UPDATE panel_password_resets SET revoked_at = ? WHERE user_id = ? AND used_at IS NULL AND revoked_at IS NULL',
     ).run(Date.now(), user.id);
-    audit(req, 'auth.password_changed', {});
+    // Sin pasar por llaves.ts (que ya importa este módulo): solo es borrar
+    // las filas del usuario.
+    const llavesRetiradas = body.cerrarLlaves
+      ? db.prepare('DELETE FROM user_passkeys WHERE user_id = ?').run(user.id).changes
+      : 0;
+    audit(req, 'auth.password_changed', body.cerrarLlaves ? { llavesRetiradas } : {});
     return { ok: true };
   });
 }

@@ -316,6 +316,43 @@ test('el cupo diario del plan es del cliente: varias claves no lo multiplican', 
   assert.equal(enviados.c, 3, 'el rechazado no queda como envío');
 });
 
+/** `n` direcciones distintas para un campo de destinatarios. */
+function direcciones(prefijo: string, n: number): string[] {
+  return Array.from({ length: n }, (_v, i) => `${prefijo}${i}@ejemplo.com`);
+}
+
+test('el cupo diario del plan cuenta destinatarios (to, cc y bcc), no peticiones', async () => {
+  const { clientId: cliente, clave } = await clienteConPlan({ apiDailyLimit: 100, apiPerMinuteLimit: 100 });
+  const key = await clave('Destinatarios');
+  const noventa = { to: direcciones('a', 50), cc: direcciones('c', 20), bcc: direcciones('b', 20) };
+  const primero = await enviar(key, noventa);
+  assert.equal(primero.statusCode, 200, primero.body);
+  const segundo = await enviar(key, noventa);
+  assert.equal(segundo.statusCode, 429);
+  assert.equal(segundo.json().code, 'daily_limit_reached');
+  assert.match(segundo.json().error, /destinatarios/);
+  // Caben los 10 que quedan, y ni uno más.
+  assert.equal((await enviar(key, { to: direcciones('d', 10) })).statusCode, 200);
+  assert.equal((await enviar(key)).statusCode, 429);
+  const fila = db
+    .prepare(`SELECT COUNT(*) AS c, SUM(recipients) AS r FROM messages WHERE client_id = ?`)
+    .get(cliente) as { c: number; r: number };
+  assert.deepEqual(fila, { c: 2, r: 100 });
+});
+
+test('el cupo diario de la clave también cuenta destinatarios y devuelve los rechazados', async () => {
+  const { key, info } = await crearClave({ dailyLimit: 5 });
+  assert.equal((await enviar(key, { to: direcciones('x', 3) })).statusCode, 200);
+  const pasado = await enviar(key, { to: direcciones('y', 2), cc: ['z@ejemplo.com'] });
+  assert.equal(pasado.statusCode, 429);
+  assert.equal(pasado.json().code, 'daily_limit_reached');
+  const usage = db
+    .prepare('SELECT COALESCE(SUM(count), 0) AS c FROM api_usage WHERE api_key_id = ?')
+    .get(info.id) as { c: number };
+  assert.equal(usage.c, 3, 'la reserva rechazada se devuelve entera');
+  assert.equal((await enviar(key, { to: direcciones('w', 2) })).statusCode, 200);
+});
+
 test('una petición mal formada no gasta la ventana por minuto', async () => {
   const { clave } = await clienteConPlan({ apiDailyLimit: 100, apiPerMinuteLimit: 1 });
   const key = await clave('Formato');

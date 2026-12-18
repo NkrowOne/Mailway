@@ -7,6 +7,7 @@ import { HttpError, badRequest, forbidden, notFound, tooMany } from '../core/err
 import { audit } from './audit';
 import { createSession, requireAdmin } from './auth';
 import { getClient } from './clients';
+import { retirarLlaves } from './llaves';
 import { enUnaLinea, escaparHtml, fechaLargaConfiguracion } from './envioconfiguracion';
 import { baseDelCliente, crearLimitador } from './invitaciones';
 import { asegurarRemitenteConfiguracion } from './remitente';
@@ -392,6 +393,10 @@ export function registerPasswordResetRoutes(app: FastifyInstance): void {
       // Fuera las sesiones abiertas con la contraseña anterior (la de este
       // navegador se abre después).
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(usuario.id);
+      // Y las llaves de acceso: si se restablece porque alguien conocía la
+      // contraseña, ese alguien pudo registrarse una. El usuario vuelve a
+      // añadir las suyas desde «Cuenta».
+      retirarLlaves('panel', usuario.id);
       db.prepare('UPDATE panel_password_resets SET used_at = ? WHERE id = ?').run(now(), fila.id);
       return { id: usuario.id, email: usuario.email, clientId: fila.client_id, resetId: fila.id };
     })();

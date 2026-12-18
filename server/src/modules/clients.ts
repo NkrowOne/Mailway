@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db, now } from '../core/db';
 import { generateMailboxPassword, hashPassword, randomId } from '../core/crypto';
@@ -8,6 +8,7 @@ import { getEngine } from '../engine';
 import { audit } from './audit';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { createUser, requireAdmin, requireClientAccess } from './auth';
+import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { dominiosExentos, loginParaMotor } from './direcciones';
 
 /* --------------------------------- Planes -------------------------------- */
@@ -757,6 +758,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     if (!row) throw notFound('Usuario no encontrado.');
 
     const newPassword = body.password || (body.generatePassword ? generateMailboxPassword() : null);
+    let llavesRetiradas = 0;
     if (newPassword) {
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), userId);
       // Una contraseña restablecida cierra las sesiones abiertas con la anterior.
@@ -765,6 +767,9 @@ export function registerClientRoutes(app: FastifyInstance): void {
       db.prepare(
         'UPDATE panel_password_resets SET revoked_at = ? WHERE user_id = ? AND used_at IS NULL AND revoked_at IS NULL',
       ).run(now(), userId);
+      // Y retira sus llaves de acceso: quien conocía la contraseña anterior
+      // pudo registrarse una y seguiría entrando con ella.
+      llavesRetiradas = retirarLlaves('panel', userId);
     }
     if (body.name !== undefined) {
       db.prepare('UPDATE users SET name = ? WHERE id = ?').run(body.name, userId);
@@ -779,11 +784,53 @@ export function registerClientRoutes(app: FastifyInstance): void {
       email: row.email,
       passwordReset: Boolean(newPassword),
       disabled: body.disabled,
+      ...(newPassword ? { llavesRetiradas } : {}),
     });
     return {
       ok: true,
       password: body.generatePassword && !body.password ? (newPassword ?? undefined) : undefined,
     };
+  });
+
+  /*
+   * Llaves de acceso de un usuario del panel de un cliente: la administración
+   * y el propio cliente pueden ver dónde funcionan y retirarlas, una o todas.
+   * Registrarlas solo lo hace el usuario con su sesión.
+   */
+  function usuarioDelClienteConLlaves(req: FastifyRequest): { id: string; userId: string; email: string } {
+    const { id, userId } = req.params as { id: string; userId: string };
+    requireClientAccess(req, id);
+    const row = db
+      .prepare(`SELECT email FROM users WHERE id = ? AND client_id = ? AND role = 'client'`)
+      .get(userId, id) as { email: string } | undefined;
+    if (!row) throw notFound('Usuario no encontrado.');
+    return { id, userId, email: row.email };
+  }
+
+  app.get('/api/clients/:id/users/:userId/llaves', async (req, reply) => {
+    const { userId } = usuarioDelClienteConLlaves(req);
+    reply.header('Cache-Control', 'no-store');
+    return { llaves: listarLlaves('panel', userId) };
+  });
+
+  app.delete('/api/clients/:id/users/:userId/llaves/:llaveId', async (req) => {
+    const { id, userId, email } = usuarioDelClienteConLlaves(req);
+    const { llaveId } = req.params as { llaveId: string };
+    const llave = borrarLlave('panel', userId, llaveId);
+    audit(
+      req,
+      'client.user_passkey_removed',
+      { clientId: id, userId, email, llave: llave.id, nombre: llave.nombre, host: llave.host },
+      id,
+    );
+    return { ok: true };
+  });
+
+  app.delete('/api/clients/:id/users/:userId/llaves', async (req) => {
+    const { id, userId, email } = usuarioDelClienteConLlaves(req);
+    const retiradas = retirarLlaves('panel', userId);
+    audit(req, 'client.user_passkeys_removed', { clientId: id, userId, email, retiradas }, id);
+    return { ok: true, retiradas };
   });
 
   app.delete('/api/clients/:id/users/:userId', async (req) => {

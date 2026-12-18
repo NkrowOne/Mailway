@@ -43,7 +43,33 @@ cliente puede usar la API directamente, no solo la interfaz.
 - Sesión en la cookie `mailway_session` (`httpOnly`, `SameSite=Lax`,
   `Secure` en producción). En la base de datos solo está el hash HMAC del
   token. Duración: `MAILWAY_SESSION_TTL_HOURS` (7 días por defecto).
-- Cambiar la contraseña cierra las demás sesiones del usuario.
+- Cambiar la contraseña cierra las demás sesiones del usuario. Quien la cambia
+  puede marcar «Eliminar también mis llaves de acceso» (`cerrarLlaves`); los
+  restablecimientos hechos por otra persona o por enlace las eliminan siempre
+  (sección 3.5).
+- **Acceso de un solo uso (SSO)** para el «Abrir mi correo» del Área de
+  clientes (`modules/sso.ts`; detalle en
+  [INTEGRACIONES.md](INTEGRACIONES.md) §2.2). Solo lo emite la administración
+  (también su token de gestión, el que usa Skyway) y solo para un usuario de
+  **ese** cliente: el correo de la administración o de otro cliente da
+  `409 email_in_use`, y un usuario deshabilitado, `409 user_disabled`. Token
+  de 32 bytes aleatorios, en la base solo su hash; **un solo uso**, gastado
+  con un único `UPDATE … WHERE used_at IS NULL AND expires_at > ? RETURNING`
+  (de dos canjes a la vez, uno gana); caduca a los **120 segundos**; como
+  mucho 30 por usuario y hora (`429 rate_limited`), para que un token de
+  gestión filtrado no sea una fuente ilimitada de sesiones. El canje
+  (`POST /api/sso/:token/redeem`) pasa por la guarda CSRF, tiene límite por IP
+  y repite las comprobaciones del inicio de sesión (usuario habilitado y
+  todavía de ese cliente); inexistente, usado y caducado dan el mismo
+  `404 sso_invalid`. La página `/acceso/<token>` lo canjea con `POST` (los
+  analizadores de enlaces hacen `GET`) y quita el token de la barra de
+  direcciones. Respuestas `no-store`; el token no se anota en la Actividad, y
+  el registro de peticiones del panel sustituye por `[oculto]` el token de la
+  URL de esta ruta y de las de bienvenida, restablecimiento y configuración
+  (`core/registro.ts`). Un usuario creado así tiene una contraseña aleatoria
+  que nadie conoce. Riesgo asumido: quien tenga el token de administración de
+  Skyway puede entrar en el panel de cualquier cliente (no en el de la
+  administración); ese token ya lo puede todo en la API de gestión.
 - Límite de intentos: 8 fallos por IP y 10 por dirección de correo cada 10
   minutos (`429 rate_limited`). El contador por dirección es el que protege de
   verdad: la IP puede rotarse.
@@ -115,6 +141,10 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
   5 adjuntos y 10 MB decodificados; la petición, 20 MB.
 - **Idempotency-Key**: se guarda por clave de API, solo su hash, durante
   24 horas. Una clave nunca ve ni reutiliza la respuesta guardada de otra.
+- **El cupo diario cuenta destinatarios** (`to` + `cc` + `bcc`, hasta 90 por
+  envío), en el del plan y en el de la clave, reservados de forma atómica
+  antes de enviar. Hasta la 1.8 contaba peticiones: con un plan de 1000
+  envíos al día se podía llegar a 90 000 destinatarios.
 
 ### 3.4 Titulares de buzones
 
@@ -183,6 +213,33 @@ contraseña sigue valiendo. Código en `server/src/modules/llaves.ts`
   `auth.login` o `portal.login` con `via: "llave"`.
 - Una llave de un titular no abre el panel ni al revés (tablas y desafíos
   distintos).
+- **Los restablecimientos eliminan las llaves.** Quien roba una contraseña
+  puede registrarse una llave con ella, y la llave no depende de la
+  contraseña: hasta la 1.8 seguía entrando (y creándose contraseñas de
+  aplicación desde «Mi buzón») después de que la víctima o la administración
+  restablecieran la contraseña. Ahora eliminan todas las llaves del buzón o
+  del usuario, además de cerrar sus sesiones:
+  - en un buzón, el restablecimiento desde el panel
+    (`POST /api/mailboxes/:id/password`), el reinicio de su configuración
+    (`setup-reset`), el de la puesta en marcha del cliente
+    (`onboarding-reset`) y el correo de configuración que genera una
+    contraseña nueva; con las llaves se cierran las sesiones del webmail
+    abiertas con ellas y los enlaces para añadir una desde el webmail;
+  - en un usuario del panel, el `PATCH` con contraseña nueva, el uso del
+    enlace para restablecerla, la invitación aceptada por un usuario que ya
+    existía y `reset-password.js` desde la terminal.
+
+  Cuando el propio titular o usuario cambia su contraseña con su sesión
+  (`/api/portal/password`, `/api/auth/password`), elige si las elimina con la
+  casilla «Eliminar también mis llaves de acceso» (`cerrarLlaves`): si la
+  cambia por rutina, sus llaves siguen. El cambio desde Roundcube
+  (`/api/webmail/password`) no las toca: no tiene esa opción, y lo hace quien
+  ya está dentro del webmail. La administración y el cliente dueño ven las
+  llaves de un buzón y de un usuario del panel y las eliminan, una o todas
+  (`GET`/`DELETE /api/mailboxes/:id/llaves[/:llaveId]` y
+  `/api/clients/:id/users/:userId/llaves[/:llaveId]`; en la ficha del buzón,
+  «Llaves de acceso», y en la pestaña «Usuarios» del cliente). Añadirlas sigue
+  siendo solo de cada persona con su sesión.
 
 **Webmail (Roundcube) con llave.** Roundcube entra en IMAP con usuario y
 contraseña. El botón «Usar llave de acceso» del acceso al webmail
@@ -906,6 +963,43 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
 - La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
   de Traefik, donde ya estaba.
 
+### Envío SMTP de un buzón comprometido (riesgo pendiente)
+
+Nada limita cuánto envía por SMTP (587/465) un buzón autenticado: ni
+`engineops.ts` ni los compose definen un límite por remitente, y el cupo de
+`/v1/send` solo cubre la API. Un buzón con la contraseña robada puede enviar
+miles de mensajes de spam y llevar la IP del servidor a las listas negras
+(el vigilante avisa de la cola llena, `queue_backed_up`, pero no sabe qué
+buzón la llena: `getQueueSummary()` solo devuelve el total y la antigüedad).
+
+No se ha aplicado ningún ajuste al motor: en este entorno no hay un Stalwart
+en marcha con el que probarlo, y un ajuste mal escrito rompe la entrega de
+todo el correo. Lo que habría que probar en `.github/workflows/stack.yml`
+(`prueba-stack.py`, con un Stalwart real de cada serie) antes de añadirlo a
+los ajustes recomendados:
+
+- **Stalwart 0.15** (`POST /api/settings`, con `assert_empty`): un limitador
+  de entrada por usuario autenticado,
+
+  ```
+  queue.limiter.inbound.mailway-remitente.enable = true
+  queue.limiter.inbound.mailway-remitente.key.0000 = "authenticated_as"
+  queue.limiter.inbound.mailway-remitente.match = "!is_empty(authenticated_as)"
+  queue.limiter.inbound.mailway-remitente.rate = "500/1d"
+  ```
+
+  (y otro igual con `rate = "60/1m"` para las ráfagas). Falta comprobar en
+  qué fase lo evalúa el motor (por mensaje o por destinatario) y qué responde
+  al superarlo (`452`/`451`, nunca un `5xx` que devuelva el correo).
+- **Stalwart 0.16** (JMAP): el mismo limitador en el objeto de los
+  limitadores de entrada del MTA (por analogía con `x:MtaStageAuth`, que ya
+  usa el driver; el nombre exacto del objeto y de sus propiedades está sin
+  comprobar), con la clave `authenticatedAs` y la misma condición.
+- La prueba: autenticar un buzón en 587 y enviar hasta pasar el límite (el
+  siguiente se rechaza con `4xx`), comprobar que otro buzón sigue enviando,
+  que el correo entrante sin autenticar no se ve afectado y que
+  `/v1/send` (que también autentica) respeta el cupo del plan antes que este.
+
 ## 8. Rutas públicas
 
 - **Autodiscover** responde siempre `200` y **nunca lee** la cabecera
@@ -941,6 +1035,10 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
   cabeceras ni HTML. Envíos de 32 KB como máximo; el widget envía sin cookies
   (`credentials: 'omit'`). Ni la ruta ni la actividad registran lo que escribe
   el visitante.
+- **Acceso de un solo uso** (`POST /api/sso/:token/redeem`): fuera de
+  `/api/public/` a propósito, como los enlaces de bienvenida y de
+  restablecimiento, para que pase por la guarda CSRF; 60 peticiones por minuto
+  e IP; el token no aparece en los registros (sección 3.1).
 - **Estado de la puesta en marcha** (`GET /api/setup/status`): sin sesión y con
   la puesta en marcha terminada, solo devuelve `setupComplete`, `hasAdmin`,
   `requiresSetupToken` e `instance.brandName`; ni la IP pública, ni los nombres
@@ -1099,10 +1197,18 @@ seguridad:
   vigente de lo que se ha tecleado y, si es otro, pasa a él la fila de
   `users` del usuario anterior. Lo hace en `authenticate`, antes de que IMAP
   compruebe la contraseña, porque es el único gancho con el usuario tecleado.
-  No es un riesgo: el traslado solo ocurre cuando el panel dice que el usuario
+  El riesgo es bajo: el traslado solo ocurre cuando el panel dice que el usuario
   vigente de ese buzón es otro, lleva al mismo estado que la siguiente entrada
   legítima y nunca borra datos (la fila que estorba se aparta con
   `#apartado-<id>`, no se elimina). Un anónimo solo puede adelantarlo.
+  **Pendiente** (auditoría de la 1.8): aplazar el traslado a `login_after`, ya
+  autenticado, no es un cambio seguro sin un Roundcube real con el que
+  probarlo: para entonces `rcmail::login()` ya ha creado (o encontrado) la
+  fila del usuario vigente y ha guardado su `user_id` en la sesión, así que
+  trasladar la anterior dejaría esa sesión con la fila vacía apartada. Hay que
+  rehacerlo con `prueba-stack.py` (entrada con la dirección anterior, con la
+  nueva y con una contraseña incorrecta, comprobando que la incorrecta no
+  traslada nada y que las buenas conservan contactos e identidades).
   `POST /api/webmail/cuenta` exige el token del webmail (`404` si no está
   configurado, `401` si no coincide) y no cuenta fallos de contraseña porque no
   las comprueba.
