@@ -417,6 +417,7 @@ class mailway_theme extends rcube_plugin
         // solo lo muestra ahí): en cualquier página con el menú.
         if (!$acceso && empty($_REQUEST['_framed'])) {
             $html = $this->nubimio_en_menu($html);
+            $html = $this->cuenta_en_menu($html);
         }
 
         $args['content'] = $html;
@@ -621,6 +622,38 @@ class mailway_theme extends rcube_plugin
     {
         return $this->insertar_tras('/<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?<\/div>/s', $html,
             "\n" . '<div id="mailway-ofrecido-menu">' . $this->ofrecido_por() . '</div>');
+    }
+
+    /**
+     * En la cabecera del menú lateral, junto al logotipo: el nombre del
+     * titular (el de su identidad principal, que sigue al nombre visible del
+     * panel) y, debajo, su dirección. Sin nombre, solo la dirección. Solo se
+     * ve en el teléfono (mailway.css), donde el menú es un cajón con sitio
+     * para ello; en el carril de la tableta y el escritorio no cabe.
+     */
+    private function cuenta_en_menu(string $html): string
+    {
+        $rcmail = rcmail::get_instance();
+        if (empty($rcmail->user->ID)) {
+            return $html;
+        }
+        $identidad = $rcmail->user->get_identity();
+        $correo = trim((string) ($identidad['email'] ?? ''));
+        if ($correo === '') {
+            $correo = trim((string) $rcmail->get_user_email());
+        }
+        $correo = $correo !== '' ? (string) rcube_utils::idn_to_utf8($correo) : '';
+        $nombre = trim((string) ($identidad['name'] ?? ''));
+        if ($nombre === '' || strcasecmp($nombre, $correo) === 0) {
+            [$nombre, $correo] = [$correo, ''];
+        }
+        if ($nombre === '') {
+            return $html;
+        }
+        $bloque = '<span id="mailway-cuenta-menu"><span class="mw-cuenta-nombre">' . rcube::Q($nombre) . '</span>'
+            . ($correo !== '' ? '<span class="mw-cuenta-correo">' . rcube::Q($correo) . '</span>' : '') . '</span>';
+
+        return $this->insertar_tras('/<div id="layout-menu"[^>]*>.*?<div class="popover-header">\s*<img\b[^>]*>/s', $html, $bloque);
     }
 
     /**

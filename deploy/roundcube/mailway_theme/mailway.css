@@ -3820,14 +3820,47 @@ html.mailway .floating-action-buttons a.button .inner {
     max-height: 40px;
   }
 
+  /* En el cajón del teléfono, la tesela sola, sin el recuadro del carril, y
+     al lado el nombre y la dirección del titular (mailway_theme.php). */
   html.mailway.layout-phone #layout-menu .popover-header img[src*="mailway_theme/logo.svg"] {
     box-sizing: content-box;
-    width: 26px;
-    height: 26px;
-    padding: 5px;
-    border: 1px solid var(--mw-regla-fuerte);
-    border-radius: 12px;
-    background-color: var(--mw-hoja-2);
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    margin: 0 4px 0 12px;
+    line-height: 1.25;
+    text-align: left;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu .mw-cuenta-nombre {
+    color: var(--mw-tinta);
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu .mw-cuenta-correo {
+    color: var(--mw-tinta-3);
+    font-size: 13px;
+    font-weight: 400;
   }
 
   html.mailway.layout-phone #layout-menu .popover-header a {
@@ -4190,6 +4223,12 @@ html.mailway a.mw-usar-bulwark:focus-visible {
 
 html.mailway #mailway-ofrecido-acceso a.mw-usar-bulwark {
   font-size: 13px;
+}
+
+/* Nombre y dirección del titular junto al logotipo del menú: solo en el
+   cajón del teléfono (más arriba); en el carril no cabe. */
+html.mailway #mailway-cuenta-menu {
+  display: none;
 }
 
 /* Al pie del menú lateral: solo en el teléfono, donde el menú es un cajón y

@@ -512,6 +512,13 @@ comprobar(
         && substr_count($correo, 'id="mailway-ofrecido-menu"') === 1,
     'la bandeja lleva «Ofrecido por» al pie del menú lateral (el cajón del teléfono), una sola vez'
 );
+// En la cabecera del menú, junto al logotipo, el titular: sin nombre en su
+// identidad, la dirección.
+comprobar(
+    (bool) preg_match('#<div id="layout-menu"[^>]*>.*?<div class="popover-header">\s*<img\b[^>]*><span id="mailway-cuenta-menu"><span class="mw-cuenta-nombre">ana@a\.test</span></span>#s', $correo)
+        && substr_count($correo, 'id="mailway-cuenta-menu"') === 1,
+    'la cabecera del menú lateral lleva, junto al logotipo, la dirección del titular (sin nombre en su identidad)'
+);
 
 // Los avisos que la bandeja deja preparados para el navegador (sin conexión,
 // error del servidor) también van de tú y sin exclamaciones.
