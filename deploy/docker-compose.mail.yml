@@ -128,7 +128,7 @@ services:
   # rangos de Cloudflare) y el motor solo recibe esa. Va solo en skyway-edge:
   # nunca entra al motor por la red interna, la exenta del bloqueo.
   mailway-mail-gw:
-    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: mailway-mail-gw
     restart: unless-stopped
     command: ['nginx', '-c', '/etc/nginx/mailway/nginx.conf', '-g', 'daemon off;']
@@ -426,7 +426,7 @@ services:
   # para el tráfico público, IP real, límite de comprobaciones de contraseña,
   # HSTS, registro sin secretos y Roundcube en /roundcube/.
   mailway-bulwark-gw:
-    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: mailway-bulwark-gw
     restart: unless-stopped
     profiles: ['bulwark']
