@@ -352,7 +352,7 @@ hay bienvenida: Bulwark nunca depende del panel.
     final del pie de Bulwark (la empresa y los enlaces de cada cliente siguen
     encima). Enlaza con nubimio.com. El mismo «Ofrecido por nubimio_» va al
     pie de la columna de carpetas (barra lateral en escritorio y cajón en
-    móvil), como en Roundcube.
+    móvil), como en Roundcube, alineado con los iconos de las carpetas.
   - Configuración: después de la tarjeta «Acerca de» de Bulwark (desde la
     1.21, en la página «Acerca de», la última de la lista; en la 1.17, al pie
     de la barra lateral de Configuración), su bloque:
