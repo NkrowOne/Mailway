@@ -55,7 +55,10 @@ un Traefik de Skyway simulado del que solo se usa su volumen de certificados
                           con firmas DKIM automáticas y una contraseña de
                           aplicación) pasa a la 1.x con stalwart-migrate
                           («instalar.sh --migrar-motor -y»): uno que no empieza,
-                          uno que falla a propósito y vuelve solo a la 0.16, la
+                          uno que falla a propósito y vuelve solo a la 0.16,
+                          otro que falla con la 1.x ya abierta (lo que tiene
+                          vuelve a la 0.16 con stalwart-migrate rollback, a
+                          volúmenes nuevos comprobados antes de abrirlos), la
                           migración (el mismo correo con la misma contraseña y
                           la contraseña de aplicación; alias, DKIM y suspensión
                           intactos; los roles sin los permisos nuevos mientras
@@ -1365,6 +1368,42 @@ print(json.dumps({
         registrar('OK: la migración a la 1.x que falla vuelve sola a la 0.16 sin cambiar deploy/.env ni perder datos, '
                   'y conserva los volúmenes del intento.')
 
+    def migrar_1_con_fallo_abierto(self) -> None:
+        """Falla con la 1.x definitiva ya abierta: lo que tiene vuelve a la 0.16 con stalwart-migrate rollback,
+        a unos volúmenes nuevos, comprobados antes de abrirlos."""
+        antes = self.leer_env()
+        volumenes = set(docker('volume', 'ls', '-q').stdout.split())
+        self.guardar_estado_panel({**self.leer_estado_panel(), 'fallar': {'provisionar': 2}, 'provisionados': 0})
+        salida = self.instalador('--migrar-motor', '-y', codigo=1)
+        for texto in ('Stalwart 1.x en marcha con los puertos de correo', 'Vuelta atrás: Stalwart 0.16',
+                      'verificados por stalwart-migrate', 'En la 0.16 devuelta está todo', 'con lo que recibió la 1.x'):
+            assert texto in salida, f'la vuelta atrás con la 1.x abierta no dice «{texto}»'
+        assert 'stalwart:v0.16' in self.motor_sano(), 'el motor no ha vuelto a la 0.16'
+        env = self.leer_env()
+        assert env.get('MAILWAY_MOTOR') == MOTOR_016, env.get('MAILWAY_MOTOR')
+        for clave, patron in (('MAILWAY_STALWART_DATA_VOLUME', r'mailway-stalwart-data-\d{8}-\d{6}'),
+                              ('MAILWAY_STALWART_ETC_VOLUME', r'mailway-stalwart-etc-\d{8}-\d{6}')):
+            assert re.fullmatch(patron, env.get(clave, '')) and env[clave] != antes.get(clave), f'{clave}={env.get(clave)}'
+        # Lo demás, como estaba (sin nada de la 1.x).
+        quitar = ('MAILWAY_STALWART_DATA_VOLUME', 'MAILWAY_STALWART_ETC_VOLUME')
+        assert {k: v for k, v in env.items() if k not in quitar} == {k: v for k, v in antes.items() if k not in quitar}, \
+            'deploy/.env ha cambiado algo más que los volúmenes de la 0.16'
+        # Nunca se borra un volumen: siguen los de antes y los de la 1.x del intento.
+        despues = set(docker('volume', 'ls', '-q').stdout.split())
+        assert volumenes <= despues, f'falta un volumen de antes: {volumenes - despues}'
+        assert any(re.fullmatch(r'mailway-stalwart1-data-\d{8}-\d{6}', v) for v in despues - volumenes), despues - volumenes
+        self.sin_mantenimiento(MOTOR_016)
+        self.comprobar_trabajo(self.carpetas('migracion-motor')[-1])
+        self.comprobar_datos('tras la vuelta atrás con la 1.x ya abierta')
+        self.sirve(self.primero, 'el certificado de Traefik (de nuevo con la 0.16)', con_587=True)
+        self.comprobar_ajustes_jmap(MOTOR_016)
+        estado = self.leer_estado_panel()
+        for clave in ('fallar', 'provisionados'):
+            estado.pop(clave)
+        self.guardar_estado_panel(estado)
+        registrar('OK: la migración a la 1.x que falla con la 1.x ya abierta devuelve lo que tiene a unos volúmenes '
+                  'nuevos de la 0.16, comprobados antes de abrirlos, sin perder datos.')
+
     def migrar_1(self) -> None:
         salida = self.instalador('--migrar-motor', '-y')
         self.comprobacion_completa(salida, 'la comprobación final de la migración a la 1.x')
@@ -1400,6 +1439,9 @@ print(json.dumps({
         env_antes = self.leer_env()
         salida = self.instalador('--revertir-motor', '-y')
         self.comprobacion_completa(salida, 'la comprobación de --revertir-motor a la 0.16')
+        # Lo que tiene la 1.x, anotado antes de pararla y exigido a la 0.16 devuelta antes de abrirla.
+        for texto in ('En la 1.x: dominios:', 'verificados por stalwart-migrate', 'En la 0.16 devuelta está todo'):
+            assert texto in salida, f'--revertir-motor no dice «{texto}»'
         assert 'stalwart:v0.16' in self.motor_sano(), 'el motor no ha vuelto a la 0.16'
         env = self.leer_env()
         assert env.get('MAILWAY_MOTOR') == MOTOR_016, env
@@ -1619,6 +1661,8 @@ def prueba_migracion_1(pila: Pila) -> None:
     else:
         pila.migrar_1_con_fallo()
         # Los volúmenes llevan la hora al segundo: el intento siguiente, en otro.
+        time.sleep(1)
+        pila.migrar_1_con_fallo_abierto()
         time.sleep(1)
     pila.migrar_1()
     pila.motor = MOTOR_1

@@ -355,6 +355,41 @@ def main(argv):
         self.assertEqual(codigo, 1)
         self.assertEqual(datos['problemas'], ['Falta el alias ventas@a.ejemplo.test.'])
 
+    def test_de_1_a_016_resumir_la_1_y_comprobar_la_016_devuelta(self):
+        # Lo que tiene la 1.x antes de volver (otro fichero: el de la ida sigue)…
+        (self.trabajo / 'resumen-016.json').write_text('{}')
+        codigo, datos = self.ejecutar('resumir', '--url', self.url, '--salida', 'resumen-1.json')
+        self.assertEqual((codigo, datos['ok'], datos['buzones']), (0, True, 2))
+        self.assertEqual((self.trabajo / 'resumen-016.json').read_text(), '{}')
+        self.assertEqual(oct((self.trabajo / 'resumen-1.json').stat().st_mode & 0o777), '0o600')
+        # …y la 0.16 devuelta, con tlsImplicit, tiene que tenerlo todo.
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual(codigo, 0, datos)
+        JmapDeLaboratorio.objetos['Account'] = [c for c in JmapDeLaboratorio.objetos['Account']
+                                               if c.get('emailAddress') != 'eva@b.ejemplo.test']
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual(codigo, 1)
+        self.assertEqual(datos['problemas'], ['Falta el buzón eva@b.ejemplo.test.'])
+        # Solo los nombres conocidos: nada fuera de /trabajo.
+        with mock.patch('sys.stderr', io.StringIO()):
+            self.assertEqual(migracion.main(['resumir', '--url', self.url, '--salida', '../fuera.json']), 2)
+
+    def test_resumen_parcial_sin_avisos_de_firmas_nuevas(self):
+        # Sin una 1.x sana que resumir: solo las escuchas y el nombre. Sus
+        # firmas DKIM ya estaban publicadas: no se avisa de ellas como nuevas.
+        vacio = {'dominios': [], 'buzones': [], 'alias': [], 'dkim': [], 'nombre': NOMBRE}
+        (self.trabajo / 'resumen-1.json').write_text(json.dumps(vacio))
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual(codigo, 0, datos)
+        self.assertTrue(datos['avisos'])
+        (self.trabajo / 'resumen-1.json').write_text(json.dumps({'parcial': True, **vacio}))
+        codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
+                                      '--resumen', 'resumen-1.json')
+        self.assertEqual((codigo, datos['problemas'], datos['avisos']), (0, [], []))
+
     def test_comprobar_sin_resumen_anotado(self):
         codigo, datos = self.ejecutar('comprobar', '--url', self.url, '--nombre', NOMBRE,
                                       '--resumen', 'resumen-016.json')

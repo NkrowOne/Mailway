@@ -20,15 +20,18 @@ trabajo de la migración en /trabajo y esta carpeta en /mailway (solo lectura):
   recuperacion --url URL     En modo recuperación, tras «apply»: registro de
                              eventos en la salida estándar (sin él, el primer
                              arranque normal crea uno en /var/log/stalwart).
-  resumir --url URL          Anota lo que tiene el motor 0.16 (dominios,
-                             buzones, alias y selectores DKIM) antes de pasar
-                             a la 1.x, en /trabajo/resumen-016.json.
+  resumir --url URL [--salida FICHERO]
+                             Anota lo que tiene el motor (dominios, buzones,
+                             alias y selectores DKIM) antes de cambiarlo de
+                             serie: la 0.16 antes de pasar a la 1.x, en
+                             /trabajo/resumen-016.json, o la 1.x antes de
+                             volver a la 0.16, en resumen-1.json.
   comprobar --url URL --nombre HOST [--resumen FICHERO]
                              Compara el motor (0.16 o 1.x) con lo anotado
-                             antes de migrar (resumen-015.json, del volcado
-                             de la 0.15, o resumen-016.json): dominios,
-                             buzones, alias, selectores DKIM, nombre del
-                             servidor y escuchas.
+                             antes del cambio (resumen-015.json, del volcado
+                             de la 0.15, resumen-016.json o resumen-1.json):
+                             dominios, buzones, alias, selectores DKIM,
+                             nombre del servidor y escuchas.
   tls --host HOST --nombre HOST [--ca FICHERO]
                              Certificado servido en 993 y 465 (TLS implícito)
                              y 587 (STARTTLS): cadena, nombre y huella.
@@ -387,7 +390,9 @@ def orden_recuperacion(args) -> int:
 
 def comparar(resumen: dict, estado: dict, nombre: str) -> tuple[list[str], list[str]]:
     """Problemas (impiden seguir) y avisos del motor nuevo frente a lo anotado
-    del anterior (el volcado de la 0.15 o el resumen de la 0.16)."""
+    del anterior (el volcado de la 0.15 o el resumen de la 0.16). Un resumen
+    «parcial» (la vuelta a la 0.16 sin una 1.x sana que resumir) no sabe qué
+    firmas DKIM había: no avisa de ninguna como nueva."""
     problemas: list[str] = []
     avisos: list[str] = []
     nombre = nombre.lower().rstrip('.')
@@ -407,7 +412,7 @@ def comparar(resumen: dict, estado: dict, nombre: str) -> tuple[list[str], list[
     for dominio, selector in sorted(antes - firmas):
         problemas.append(f'Falta la firma DKIM {selector} de {dominio}.')
     for dominio, selector in sorted(firmas - antes):
-        if dominio != nombre:
+        if dominio != nombre and not resumen.get('parcial'):
             avisos.append(f'Firma DKIM nueva {selector} en {dominio}: publica su registro antes de que la use '
                           '(la ficha del dominio en el panel la muestra).')
     if estado['nombre'].lower().rstrip('.') != nombre:
@@ -452,11 +457,12 @@ def estado_016(motor: Jmap) -> dict:
 
 
 def orden_resumir(args) -> int:
-    """Lo que tiene la 0.16 antes de pasar a la 1.x: lo que «comprobar
-    --resumen resumen-016.json» exige después en la 1.x."""
+    """Lo que tiene el motor antes de cambiarlo de serie (la 0.16 antes de
+    pasar a la 1.x, la 1.x antes de volver a la 0.16): lo que «comprobar
+    --resumen» exige después en el otro."""
     estado = estado_016(Jmap(args.url, leer_clave()))
     resumen = {clave: estado[clave] for clave in ('dominios', 'buzones', 'alias', 'dkim', 'nombre')}
-    escribir_json(TRABAJO / 'resumen-016.json', resumen)
+    escribir_json(TRABAJO / args.salida, resumen)
     return responder({'ok': True, 'dominios': len(resumen['dominios']), 'buzones': len(resumen['buzones']),
                       'alias': len(resumen['alias']), 'dkim': len(resumen['dkim'])})
 
@@ -538,10 +544,12 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument('--url', required=True)
     o = ordenes.add_parser('resumir')
     o.add_argument('--url', required=True)
+    o.add_argument('--salida', choices=['resumen-016.json', 'resumen-1.json'], default='resumen-016.json')
     o = ordenes.add_parser('comprobar')
     o.add_argument('--url', required=True)
     o.add_argument('--nombre', required=True)
-    o.add_argument('--resumen', choices=['resumen-015.json', 'resumen-016.json'], default='resumen-015.json')
+    o.add_argument('--resumen', choices=['resumen-015.json', 'resumen-016.json', 'resumen-1.json'],
+                   default='resumen-015.json')
     o = ordenes.add_parser('tls')
     o.add_argument('--host', required=True)
     o.add_argument('--nombre', required=True)

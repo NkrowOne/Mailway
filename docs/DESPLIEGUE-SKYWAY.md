@@ -1386,7 +1386,10 @@ avanza una serie cada vez: de la 0.15 a la 0.16 y, otro día, de la 0.16 a la
 comprueban todo antes de abrir los puertos del motor nuevo, vuelven solas
 atrás si algo falla, nunca modifican los datos del motor anterior y se pueden
 deshacer después (`sudo mailway revertir-motor`) hasta que se retira el
-anterior (`sudo mailway retirar-motor-anterior`).
+anterior (`sudo mailway retirar-motor-anterior`). Una vez confirmadas, el
+corte de la sesión SSH no las detiene (siguen hasta el final) y Ctrl+C las
+lleva a la vuelta atrás, que ni otro Ctrl+C ni la terminal perdida cortan: el
+registro de la orden se sigue escribiendo hasta el final.
 
 #### De la 0.15 a la 0.16
 
@@ -1605,9 +1608,15 @@ estaba, la 0.16 sobre sus volúmenes de siempre, el webmail, Bulwark y el
 extractor como estaban, el panel con sus ajustes confirmados en la 0.16 y
 fuera de mantenimiento. Los volúmenes del intento se conservan para
 revisarlos (la orden dice cómo borrarlos) y una migración nueva nunca los
-reutiliza. Si el fallo llega con la 1.x ya abierta (paso 6), el correo
-recibido desde ese momento queda en su volumen: lo avisa, con la hora. Si
-tampoco puede volver del todo (código 2), dice qué falta: con
+reutiliza. Si el fallo llega con la 1.x ya abierta (paso 6), lo que tiene,
+también el correo recibido desde que abrió, vuelve a la 0.16 con
+`stalwart-migrate rollback`, como al volver después (más abajo; tampoco
+vuelve su cola de salida): a unos volúmenes nuevos de la 0.16 que se
+comprueban sin puertos públicos antes de abrirlos; `deploy/.env` queda como
+estaba salvo esos dos volúmenes. Si eso no se puede, la 0.16 vuelve sobre sus
+volúmenes de siempre y avisa, con la hora, de que lo recibido desde entonces
+está en el volumen de la 1.x. Si tampoco puede volver del todo (código 2),
+dice qué falta: con
 `MAILWAY_MOTOR='stalwart-0.16'` en `deploy/.env`, `sudo bash
 deploy/instalar.sh --actualizar` y `sudo mailway comprobar`.
 
@@ -1620,10 +1629,13 @@ contraseñas de aplicación (stalwart-migrate copia las credenciales), las
 claves de API, los formularios y la configuración de los programas de correo
 siguen igual, y también Roundcube y Bulwark.
 
-**Registro.** `deploy/.migracion-motor/migracion-motor-<fecha>/`: `registro.log`
-y la salida de cada orden de stalwart-migrate (`stalwart-migrate-*.log`),
-sin secretos. Su informe de `prepare` (`prepare-report.txt`) queda en el
-volumen del estado.
+**Registro.** `deploy/.migracion-motor/migracion-motor-<fecha>/` (permisos
+700): `registro.log` y la salida completa de cada orden de stalwart-migrate
+(`stalwart-migrate-*.log`), que enmascara los secretos en sus informes. De
+esas salidas, la orden muestra (y copia en `registro.log`) solo el resumen y,
+si falla, las últimas líneas, y antes tapa cualquier valor con aspecto de
+secreto (contraseñas, tokens, claves). Su informe de `prepare`
+(`prepare-report.txt`) queda en el volumen del estado.
 
 **Los permisos nuevos de los roles.** La 1.x añade a sus roles por defecto los
 permisos de sus últimas versiones al arrancar
@@ -1638,14 +1650,31 @@ rollback` copia lo que tiene la 1.x, también el correo recibido y lo cambiado
 desde la migración, a unos volúmenes nuevos de la 0.16
 (`mailway-stalwart-etc-<fecha>` y `mailway-stalwart-data-<fecha>`) con los
 ajustes que tenía la 0.16, que guarda el estado de la migración. El correo se
-detiene mientras dura. No vuelven la cola de salida de la 1.x (por eso no
-empieza si tiene mensajes: espera a que salgan, o
-`MAILWAY_MIGRACION_COLA_MAX=<n>` para volver sin ellos) ni lo que solo existe
-en la 1.x, y los clientes de calendario y contactos vuelven a descargar sus
-datos. Si la 0.16 no arranca, vuelve sola a la 1.x. Se conservan los
-volúmenes de la 1.x y el estado de su migración, y los de la 0.16 de antes de
-migrar (la orden dice cómo borrarlos). Para pasar otra vez a la 1.x, se migra
-de nuevo.
+detiene mientras dura. No vuelven la cola de salida de la 1.x ni lo que solo
+existe en la 1.x, y los clientes de calendario y contactos vuelven a
+descargar sus datos. En orden:
+
+1. **La cola de salida de la 1.x**, que tiene que estar vacía: si tiene
+   mensajes, no empieza (espera a que salgan, o
+   `MAILWAY_MIGRACION_COLA_MAX=<n>` para volver sin ellos). Con la 1.x
+   parada o sin estar sana no se puede mirar, y no empieza salvo que se
+   indique `MAILWAY_MIGRACION_COLA_MAX` (con `0`, para volver igualmente).
+2. **Lo que tiene la 1.x** (dominios, buzones, alias y firmas DKIM), anotado
+   antes de pararla. Sin una 1.x sana, lo que tenía la 0.16 al migrar (si
+   sigue su carpeta de trabajo) o, si no, solo sus escuchas y su nombre.
+3. **Se paran el webmail, Bulwark, el extractor y la pasarela del motor**, se
+   mira la cola otra vez y, solo si sigue vacía, la 1.x. Si mientras tanto ha
+   entrado algún mensaje, no la para y vuelve a arrancar lo demás.
+4. **`stalwart-migrate rollback`** copia y verifica las cuentas.
+5. **La 0.16 devuelta arranca sin puertos públicos** y se comprueba que tiene
+   todo lo anotado en el paso 2, sus escuchas y su nombre. Solo entonces
+   cambia `deploy/.env` y abre los puertos.
+
+Si algo falla (también si a la 0.16 devuelta le falta algo o no arranca),
+vuelve sola a la 1.x sobre sus volúmenes, que solo se han leído, con
+`deploy/.env` como estaba. Se conservan los volúmenes de la 1.x y el estado
+de su migración, y los de la 0.16 de antes de migrar (la orden dice cómo
+borrarlos). Para pasar otra vez a la 1.x, se migra de nuevo.
 
 **Retirar la 0.16** (`sudo mailway retirar-motor-anterior`), cuando lleves
 unos días sin problemas: borra los volúmenes de la 0.16 y el estado de
@@ -1654,11 +1683,12 @@ stalwart-migrate, solo si ningún contenedor los usa, quita
 reciban los permisos nuevos. Pide escribir el nombre del volumen de datos de
 la 0.16 (sin terminal: `-y` y `MAILWAY_RETIRAR_VOLUMEN=<nombre>`). Sin ellos
 ya no hay vuelta a la 0.16. Dice también, sin borrarlos, los volúmenes de
-los intentos anteriores.
+los intentos anteriores. Si se corta después de borrarlos, la misma orden lo
+termina sin pedir nada (el resumen del instalador lo recuerda).
 
 | Variable | Por defecto | Uso |
 |---|---|---|
-| `MAILWAY_MIGRACION_COLA_MAX` | `50` (`0` al volver de la 1.x a la 0.16) | Mensajes en la cola de salida a partir de los cuales no empieza. |
+| `MAILWAY_MIGRACION_COLA_MAX` | `50` (`0` al volver de la 1.x a la 0.16) | Mensajes en la cola de salida a partir de los cuales no empieza. Al volver de la 1.x, indicarla permite además seguir sin una 1.x sana (sin mirar su cola). |
 | `MAILWAY_MIGRACION_MINUTOS` | `120` | Duración máxima del mantenimiento del panel (se quita al terminar). |
 | `MAILWAY_MIGRACION_DIR` | `deploy/.migracion-motor` | Carpeta de trabajo y registros (permisos 700). |
 | `MAILWAY_MIGRACION_CONSERVAR` | — | `1` conserva el volcado y el plan de la migración de la 0.15 para revisarlos. |
@@ -2413,9 +2443,17 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    respuestas de `prepare`; lo que la detiene antes de empezar (otra versión
    de la 0.16, un panel que no distingue la 1.x, un cambio de dominio a
    medias, la cola); la vuelta atrás según dónde falle; los roles sin los
-   permisos nuevos mientras se puede volver; y `--revertir-motor` (con
-   `stalwart-migrate rollback`, y de vuelta a la 1.x si la 0.16 no arranca) y
-   `--retirar-motor-anterior` con la 1.x. Además, `deploy/prueba-emparejado.sh` carga las funciones
+   permisos nuevos mientras se puede volver; la vuelta atrás con la 1.x ya
+   abierta (lo que tiene vuelve a la 0.16 con `stalwart-migrate rollback`,
+   y si no se puede, la 0.16 de antes con el aviso); `--revertir-motor` (con
+   `stalwart-migrate rollback`, la cola mirada otra vez antes de parar la
+   1.x, sin una 1.x sana solo con `MAILWAY_MIGRACION_COLA_MAX`, y de vuelta a
+   la 1.x si a la 0.16 devuelta le falta algo o no arranca) y
+   `--retirar-motor-anterior` con la 1.x (también terminar una retirada
+   cortada). Con el registro de verdad (su `tee`) y la orden en su propio
+   grupo de procesos, como en una terminal: Ctrl+C con el motor parado (de
+   la 0.15 y de la 0.16) o durante la vuelta atrás, el corte de la sesión
+   SSH y Ctrl+C en `--revertir-motor` no dejan nada parado. Además, `deploy/prueba-emparejado.sh` carga las funciones
    del instalador con `docker` y la API de Skyway simulados y comprueba el
    emparejado (correo de la cuenta, avisos de la puesta en marcha, que se
    repite con Skyway ya conectado y no toca otro panel), el paso del token de
@@ -2510,11 +2548,14 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    automático, buzones, uno suspendido, una contraseña de aplicación, un
    alias con un destino externo y un correo entregado; una migración que no
    empieza (sin cambiar nada); un intento que falla a propósito y vuelve
-   solo a la 0.16, sin tocar sus volúmenes y conservando los del intento; la
+   solo a la 0.16, sin tocar sus volúmenes y conservando los del intento;
+   otro que falla con la 1.x ya abierta y devuelve lo que tiene a unos
+   volúmenes nuevos de la 0.16, comprobados antes de abrirlos; la
    migración (el mismo correo con la misma contraseña y con la de
    aplicación, el suspendido sin entrar, el alias y las firmas DKIM iguales,
    y los roles sin los permisos nuevos); `--revertir-motor`, que devuelve a
-   la 0.16 también el correo recibido con la 1.x; otra migración; y
+   la 0.16 también el correo recibido con la 1.x y la comprueba antes de
+   abrirla; otra migración; y
    `--retirar-motor-anterior`, que borra los volúmenes de la 0.16 y el estado
    de la migración y reinicia la 1.x con los permisos nuevos.
 5. **Bulwark con contenedores reales**: `deploy/prueba-stack.py --bulwark`

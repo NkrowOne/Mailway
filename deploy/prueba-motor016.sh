@@ -97,7 +97,10 @@ export PRUEBA_REGISTRO=$REGISTRO PRUEBA_IMPREVISTOS=$IMPREVISTOS PRUEBA_ESTADO=$
 # una ejecución sin problemas). Anota cada llamada en el registro; lo que se
 # le pasa por la entrada estándar a curl, en curl.log, y las respuestas de
 # Mailway para stalwart-migrate, en answers.toml. Con un patrón de $E/fallar
-# que coincida, la llamada falla.
+# que coincida, la llamada falla. Con $E/senal («<señal> <patrón>»), la
+# llamada que coincide envía una vez esa señal a todo el grupo de procesos de
+# la orden ($E/grupo, ver ejecutar_en_grupo), como Ctrl+C en la terminal (INT)
+# o una sesión SSH que se corta (HUP); el doble la ignora y sigue.
 cat >"$TMP/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 E=$PRUEBA_ESTADO
@@ -113,6 +116,16 @@ if [ -f "$E/fallar" ]; then
       exit 1
     fi
   done <"$E/fallar"
+fi
+if [ -f "$E/senal" ]; then
+  read -r senal patron <"$E/senal"
+  # shellcheck disable=SC2053
+  if [[ $linea == $patron ]]; then
+    rm -f "$E/senal"
+    echo "SEÑAL $senal: $linea" >>"$PRUEBA_REGISTRO"
+    trap '' "$senal"
+    kill -s "$senal" -- "-$(cat "$E/grupo")"
+  fi
 fi
 marcha() { grep -qx -- "$1" "$E/en_marcha" 2>/dev/null; }
 poner() { marcha "$1" || echo "$1" >>"$E/en_marcha"; }
@@ -236,7 +249,11 @@ case "$linea" in
     case "$orden" in
       volcar) touch "$trabajo/settings.json" "$trabajo/principals.json" "$trabajo/resumen-015.json" ;;
       convertir) touch "$trabajo/export.json" ;;
-      resumir) touch "$trabajo/resumen-016.json" ;;
+      resumir)
+        salida=resumen-016.json
+        case "$linea" in *" --salida "*) salida=${linea##* --salida } && salida=${salida%% *} ;; esac
+        touch "$trabajo/$salida"
+        ;;
     esac
     respuesta=$(responder "$E/ayudante/$orden" "ayudante $orden") || { echo "ayudante sin respuesta: $orden" >>"$PRUEBA_IMPREVISTOS"; exit 1; }
     printf '%s\n' "$respuesta"
@@ -258,7 +275,7 @@ case "$linea" in
         prepare) printf '%s\n' 'Summary: 51 objects to write, 0 dropped, 48 warnings, 0 errors, 0 questions answered now.' 'Every question has an answer; run can start.' ;;
         run) echo 'run 1: ok ({"accounts_full":3,"errors":0})' ;;
         final) printf '%s\n' '2026-10-09T12:00:00Z  INFO migrate: run finished' 'run 2: ok ({"accounts_delta":1,"errors":0})' 'verify: 3 accounts checked, 0 mismatches, 0 not explained by earlier reports (ok)' ;;
-        rollback) echo 'rollback 1: ok ({"accounts":3,"errors":0})' ;;
+        rollback) printf '%s\n' 'run 1: ok ({"accounts_full":3,"errors":0})' 'verify: 3 accounts checked, 0 mismatches, 0 not explained by earlier reports (ok)' ;;
       esac
     fi
     ;;
@@ -403,6 +420,36 @@ ejecutar() {
     "$@"
   ) >"$SALIDA" 2>&1
   CODIGO=$?
+}
+
+# Como ejecutar, pero en su propio grupo de procesos y con el registro de
+# verdad (con su «tee»), como una orden en una terminal: Ctrl+C o el corte de
+# la sesión SSH llegan a todos sus procesos, también al tee (ver $E/senal en
+# el doble de docker). Espera a que termine todo el grupo (el tee escribe
+# hasta el final). Con un proceso muerto por una señal, CODIGO es 128 + n.
+ejecutar_en_grupo() {
+  local grupo t=0
+  rm -f "$E/grupo"
+  (
+    set -m
+    (
+      set +m
+      echo "$BASHPID" >"$E/grupo"
+      preparar_registro_motor() { preparar_registro_motor_real "$@"; }
+      set -e
+      trap al_salir EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+      "$@"
+    ) >"$SALIDA" 2>&1 </dev/null &
+    wait "$!"
+  ) 2>/dev/null
+  CODIGO=$?
+  grupo=$(cat "$E/grupo" 2>/dev/null || true)
+  while [ -n "$grupo" ] && kill -0 -- "-$grupo" 2>/dev/null && [ "$t" -lt 200 ]; do
+    command sleep 0.05
+    t=$((t + 1))
+  done
 }
 
 MAIL_HOSTNAME=mail.ejemplo.test
@@ -735,6 +782,8 @@ MAILWAY_MIGRACION_DIR=$MIGRACIONES
 SIN_CONFIRMAR=1
 # Sin descargas: los ficheros del script oficial y sus ruedas, vacíos.
 descargar_verificado() { printf 'descarga %s\n' "$1" >>"$REGISTRO"; : >"$3"; }
+# El de verdad, con «tee», para las pruebas de las señales (ejecutar_en_grupo).
+eval "preparar_registro_motor_real() $(declare -f preparar_registro_motor | tail -n +2)"
 # El registro de cada orden, sin «tee» (con él, la salida de la prueba
 # llegaría a destiempo): la carpeta de trabajo con su sello, como el de verdad.
 N_SELLO=0
@@ -1335,6 +1384,8 @@ comprobar "sobre los volúmenes nuevos" contiene "$REGISTRO" "-v $VOL_1_ETC:/etc
 comprobar "el temporal no publica puertos" no_contiene <(grep 'docker run -d --name mailway-mail-1' "$REGISTRO") " -p "
 comprobar "ni añade a los roles los permisos nuevos (la vuelta atrás no los entiende)" \
   contiene <(grep 'docker run -d --name mailway-mail-1-previo' "$REGISTRO") "-e STALWART_UPDATE_ROLE_PERMISSIONS=false"
+comprobar "la 1.x, con la barra final en su almacén (distinta de cualquier 0.16)" \
+  contiene "$REGISTRO" '\"path\":\"/var/lib/stalwart/\"}" >/etc-1/config.json'
 comprobar "respuestas: X-Forwarded-For" contiene "$E/answers.toml" 'source = "xForwardedFor"'
 comprobar "con un salto" contiene "$E/answers.toml" 'hops = 1'
 comprobar "los permisos nuevos, concedidos" contiene "$E/answers.toml" 'action = "grant"'
@@ -1469,21 +1520,76 @@ comprobar "el motor vuelve a la 0.16" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN
 comprobar "deploy/.env intacto" env_intacto
 comprobar "sin aviso de correo en la 1.x" no_contiene "$SALIDA" "ha llegado a abrir los puertos"
 
-echo "# Falla la comprobación final (la 1.x ya con puertos, sin el 587): vuelta atrás y deploy/.env como estaba"
+# Lo que devuelve stalwart-migrate rollback a la 0.16 en la vuelta atrás de una
+# migración que ya había abierto los puertos de la 1.x (con el sello de la orden).
+VOL_016_ETC_DEVUELTA=mailway-stalwart-etc-20261009-120001
+VOL_016_DATOS_DEVUELTA=mailway-stalwart-data-20261009-120001
+ESTADO_DEVUELTA=mailway-stalwart-rollback-20261009-120001
+# deploy/.env como estaba, salvo los volúmenes de la 0.16 (los devueltos).
+env_intacto_salvo_volumenes_016() {
+  cmp -s <(grep -v -e '^MAILWAY_STALWART_ETC_VOLUME=' -e '^MAILWAY_STALWART_DATA_VOLUME=' "$ENV_FILE") \
+    <(grep -v -e '^MAILWAY_STALWART_ETC_VOLUME=' -e '^MAILWAY_STALWART_DATA_VOLUME=' "$TMP/env-original")
+}
+
+echo "# Falla la comprobación final (la 1.x ya con puertos, sin el 587): lo recibido vuelve a la 0.16 con stalwart-migrate rollback"
 preparar_migracion_1
 respuesta_ajustes_1 "$ESCUCHAS_587_IMPLICITO_1" "10.203.53.0/24" xForwardedFor '{"mail.ejemplo.test":true}'
 migrar
 comprobar "termina con 1" igual "$CODIGO" 1
 comprobar "dice qué falla" contiene "$SALIDA" "El motor no escucha en 587 (STARTTLS)"
-comprobar "para la 1.x y arranca la 0.16" en_orden "$REGISTRO" "comprobar_instalacion" "docker stop -t 60 mailway-mail" "docker compose[stalwart-0.16] --env-file"
+comprobar "para la 1.x, le devuelve sus datos a la 0.16, la comprueba sin puertos y solo entonces la abre" en_orden "$REGISTRO" \
+  "comprobar_instalacion" "docker stop -t 120 mailway-mail" \
+  "docker volume create --label com.docker.compose.project=mailway --label com.docker.compose.volume=mailway-stalwart-etc $VOL_016_ETC_DEVUELTA" \
+  "docker volume create --label com.docker.compose.project=mailway --label com.docker.compose.volume=mailway-stalwart-data $VOL_016_DATOS_DEVUELTA" \
+  "docker volume create --label mailway.migracion=estado $ESTADO_DEVUELTA" \
+  "--log-format text rollback --yes --source /etc/stalwart-v1/config.json" \
+  "docker run -d --name mailway-mail-016-previo" \
+  "migracion.py comprobar --url http://mailway-mail:8080 --nombre mail.ejemplo.test --resumen resumen-016.json" \
+  "docker rm -f mailway-mail-016-previo" "docker compose[stalwart-0.16] --env-file"
+comprobar "con la 1.x del intento en solo lectura y el estado de la ida" contiene "$REGISTRO" \
+  "-v $VOL_1_ETC:/etc/stalwart-v1:ro -v $VOL_1_DATOS:/var/lib/stalwart-v1:ro -v $VOL_016_ETC_DEVUELTA:/etc/stalwart-rollback:ro -v $VOL_016_DATOS_DEVUELTA:/var/lib/stalwart-rollback -v $ESTADO_DEVUELTA:/var/lib/stalwart-migrate -v $VOL_ESTADO:/var/lib/stalwart-migrate-ida:ro"
+comprobar "la 0.16 temporal, con su imagen y sobre los volúmenes devueltos" contiene "$REGISTRO" \
+  "-v $VOL_016_ETC_DEVUELTA:/etc/stalwart -v $VOL_016_DATOS_DEVUELTA:/var/lib/stalwart --network mailway-internal --ip 10.203.53.10 --network-alias mailway-mail --label mailway.migracion=previo $PRUEBA_IMAGEN_016"
 comprobar "el panel vuelve a confirmar sus ajustes en la 0.16" despues_de "$REGISTRO" \
   "docker compose[stalwart-0.16] --env-file $ENV_FILE -f $TMP/deploy/docker-compose.mail.yml up -d mailway-mail" "motor.js provisionar"
+comprobar "el motor vuelve a la 0.16" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_016"
+comprobar "deploy/.env dice la 0.16 con los volúmenes devueltos" igual "$(valor_env MAILWAY_MOTOR)/$(valor_env MAILWAY_STALWART_DATA_VOLUME)" "stalwart-0.16/$VOL_016_DATOS_DEVUELTA"
+comprobar "y lo demás como estaba" env_intacto_salvo_volumenes_016
+comprobar "dice que lo recibido por la 1.x está en la 0.16" contiene "$SALIDA" "Lo que la 1.x recibió desde las"
+comprobar "salvo su cola de salida" contiene "$SALIDA" "Salvo su cola de salida, que no vuelve: lo que la 1.x no hubiera llegado a enviar se queda en su volumen ($VOL_1_DATOS)."
+comprobar "y que los volúmenes de antes ya no se usan" contiene "$SALIDA" "Los volúmenes de la 0.16 de antes de migrar (mailway-stalwart-etc, mailway-stalwart-data) ya no se usan"
+comprobar "sin el aviso de correo que se queda en la 1.x" no_contiene "$SALIDA" "no en la 0.16."
+comprobar "lo dice" contiene "$SALIDA" "ha vuelto a Stalwart 0.16, con lo que recibió la 1.x"
+comprobar "y qué hacer con lo del intento" contiene "$SALIDA" "docker volume rm $VOL_1_ETC $VOL_1_DATOS $VOL_ESTADO $ESTADO_DEVUELTA"
+comprobar "no se borra ningún volumen" sin_borrar_volumenes
+comprobar "sin las tareas de después" no_contiene "$REGISTRO" "motor.js tras-migrar"
+
+echo "# … y si stalwart-migrate rollback falla: la 0.16 sobre sus volúmenes de antes, con el aviso del correo de la 1.x"
+preparar_migracion_1
+respuesta_ajustes_1 "$ESCUCHAS_587_IMPLICITO_1" "10.203.53.0/24" xForwardedFor '{"mail.ejemplo.test":true}'
+echo '*stalwart-migrate:*rollback*' >"$E/fallar"
+migrar
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "lo dice" contiene "$SALIDA" "No se ha podido devolver a la 0.16 lo que tiene la 1.x: vuelve sobre sus volúmenes de antes de migrar."
+comprobar "no arranca la 0.16 temporal" no_contiene "$REGISTRO" "docker run -d --name mailway-mail-016-previo"
 comprobar "el motor vuelve a la 0.16" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_016"
 comprobar "deploy/.env exactamente como estaba" env_intacto
 comprobar "avisa del correo recibido mientras tanto" contiene "$SALIDA" "La 1.x ha llegado a abrir los puertos"
 comprobar "que está en su volumen" contiene "$SALIDA" "está en su volumen ($VOL_1_DATOS)"
+comprobar "y qué borrar, también lo del rollback fallido" contiene "$SALIDA" \
+  "docker volume rm $VOL_1_ETC $VOL_1_DATOS $VOL_ESTADO $VOL_016_ETC_DEVUELTA $VOL_016_DATOS_DEVUELTA $ESTADO_DEVUELTA"
 comprobar "no se borra ningún volumen" sin_borrar_volumenes
-comprobar "sin las tareas de después" no_contiene "$REGISTRO" "motor.js tras-migrar"
+
+echo "# … y si a la 0.16 devuelta le falta algo: no se abre; la 0.16 sobre sus volúmenes de antes"
+preparar_migracion_1
+respuesta_ajustes_1 "$ESCUCHAS_587_IMPLICITO_1" "10.203.53.0/24" xForwardedFor '{"mail.ejemplo.test":true}'
+printf '%s\n' '{"ok":false,"problemas":["Falta el buzón eva@ejemplo.test."],"avisos":[]}' >"$E/ayudante/comprobar.2"
+migrar
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "dice qué falta" contiene "$SALIDA" "A la 0.16 devuelta le falta algo: Falta el buzón eva@ejemplo.test."
+comprobar "fuera la 0.16 temporal" no_contiene "$E/en_marcha" "mailway-mail-016-previo"
+comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "avisa del correo que se queda en la 1.x" contiene "$SALIDA" "está en su volumen ($VOL_1_DATOS)"
 
 echo "# Tampoco vuelve la 0.16: código 2 y los pasos a mano"
 preparar_migracion_1
@@ -1527,6 +1633,8 @@ preparar_revertir_1() {
   printf '%s\n' '{"ok":true,"activo":true,"hasta":1760000000000}' >"$E/panel/mantenimiento-on"
   printf '%s\n' '{"ok":true,"activo":false,"hasta":null}' >"$E/panel/mantenimiento-off"
   printf '%s\n' "$PROVISION_OK" >"$E/panel/provisionar"
+  printf '%s\n' '{"ok":true,"dominios":3,"buzones":3,"alias":1,"dkim":4}' >"$E/ayudante/resumir"
+  printf '%s\n' '{"ok":true,"problemas":[],"avisos":[],"recuento":{"dominios":3,"buzones":3,"alias":1,"dkim":4}}' >"$E/ayudante/comprobar"
 }
 VOL_016_ETC_VUELTA=mailway-stalwart-etc-20261009-120001
 VOL_016_DATOS_VUELTA=mailway-stalwart-data-20261009-120001
@@ -1537,15 +1645,24 @@ preparar_revertir_1
 ejecutar como_orden revertir_motor
 comprobar "termina bien" igual "$CODIGO" 0
 comprobar "pasos en orden" en_orden "$REGISTRO" "run -i --rm --network mailway-internal curlimages/curl" \
-  "motor.js mantenimiento on --minutos 120" "docker stop -t 30 mailway-webmail" "docker stop -t 120 mailway-mail" \
+  "motor.js mantenimiento on --minutos 120" "migracion.py resumir --url http://mailway-mail:8080 --salida resumen-1.json" \
+  "docker stop -t 30 mailway-webmail" "docker stop -t 30 mailway-mail-gw" \
+  "run -i --rm --network mailway-internal curlimages/curl" "docker stop -t 120 mailway-mail" \
   "docker volume create --label com.docker.compose.project=mailway --label com.docker.compose.volume=mailway-stalwart-etc $VOL_016_ETC_VUELTA" \
   "docker volume create --label com.docker.compose.project=mailway --label com.docker.compose.volume=mailway-stalwart-data $VOL_016_DATOS_VUELTA" \
   "docker volume create --label mailway.migracion=estado $ESTADO_VUELTA" \
   "--log-format text rollback --yes --source /etc/stalwart-v1/config.json --path-map /var/lib/stalwart=/var/lib/stalwart-v1" \
+  "docker run -d --name mailway-mail-016-previo" \
+  "migracion.py comprobar --url http://mailway-mail:8080 --nombre mail.ejemplo.test --resumen resumen-1.json" \
+  "docker rm -f mailway-mail-016-previo" \
   "docker compose[stalwart-0.16] --env-file" "motor.js provisionar" "motor.js mantenimiento off" "comprobar_instalacion"
+comprobar "la 0.16 temporal sobre los volúmenes devueltos y sin puertos" contiene "$REGISTRO" \
+  "-v $VOL_016_ETC_VUELTA:/etc/stalwart -v $VOL_016_DATOS_VUELTA:/var/lib/stalwart"
 comprobar "la 1.x en solo lectura y el estado de la ida también" contiene "$REGISTRO" \
   "-v $VOL_1_ETC_IDA:/etc/stalwart-v1:ro -v $VOL_1_DATOS_IDA:/var/lib/stalwart-v1:ro -v $VOL_016_ETC_VUELTA:/etc/stalwart-rollback:ro -v $VOL_016_DATOS_VUELTA:/var/lib/stalwart-rollback -v $ESTADO_VUELTA:/var/lib/stalwart-migrate -v $ESTADO_IDA:/var/lib/stalwart-migrate-ida:ro"
 comprobar "con el estado de la ida" contiene "$REGISTRO" "--forward-state /var/lib/stalwart-migrate-ida"
+comprobar "la 0.16 devuelta, con una definición del almacén distinta de la de la 1.x (si no, otra vuelta no sería posible)" \
+  contiene "$REGISTRO" '\"path\":\"/var/lib/stalwart\"}" >/etc-016/config.json'
 comprobar "deploy/.env dice la 0.16" igual "$(valor_env MAILWAY_MOTOR)" stalwart-0.16
 comprobar "con los volúmenes nuevos" igual "$(valor_env MAILWAY_STALWART_DATA_VOLUME)" "$VOL_016_DATOS_VUELTA"
 comprobar "sin lo de la 1.x" igual "$(valor_env MAILWAY_STALWART1_DATA_VOLUME)$(valor_env MAILWAY_MOTOR_MIGRADO_1)$(valor_env MAILWAY_MIGRACION_ESTADO_VOLUME)$(valor_env MAILWAY_STALWART_PERMISOS_ROLES)" ""
@@ -1601,6 +1718,93 @@ comprobar "termina con 1" igual "$CODIGO" 1
 comprobar "lo explica" contiene "$SALIDA" "La 0.16 no arranca con los datos devueltos"
 comprobar "el motor sigue en la 1.x" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_1"
 comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "para la 0.16 antes de arrancar la 1.x" primera_tras_ultima "$REGISTRO" "docker compose[stalwart-1] --env-file" "docker stop -t 120 mailway-mail"
+comprobar "avisa, con la hora, de dónde queda lo que recibió la 0.16" contiene "$SALIDA" \
+  "La 0.16 ha llegado a abrir los puertos a las"
+comprobar "en su volumen" contiene "$SALIDA" "está en su volumen ($VOL_016_DATOS_VUELTA), no en la 1.x."
+
+# Sin la 1.x en marcha y sana (como si se hubiera caído).
+parar_1() {
+  grep -vx mailway-mail "$E/en_marcha" >"$E/en_marcha.n" || true
+  mv "$E/en_marcha.n" "$E/en_marcha"
+  echo mailway-mail >>"$E/parados"
+}
+RESUMEN_IDA="$MIGRACIONES/migracion-motor-${ESTADO_IDA#mailway-stalwart-migrate-}/resumen-016.json"
+# Un fichero de la carpeta de trabajo de la orden $1 (la única: cada
+# escenario empieza sin ninguna).
+de_la_orden() { local f; for f in "$MIGRACIONES"/"$1"-*/"$2"; do printf '%s\n' "$f" && return 0; done; }
+
+echo "# --revertir-motor sin la 1.x sana: no se puede mirar su cola; sin MAILWAY_MIGRACION_COLA_MAX, se niega"
+preparar_revertir_1
+parar_1
+ejecutar como_orden revertir_motor
+comprobar "se niega" igual "$CODIGO" 1
+comprobar "dice por qué y cómo seguir igualmente" contiene "$SALIDA" "para volver igualmente sin mirarla: MAILWAY_MIGRACION_COLA_MAX=0. No se ha cambiado nada."
+comprobar "sin mantenimiento" no_contiene "$REGISTRO" "mantenimiento on"
+comprobar "sin parar nada" no_contiene "$REGISTRO" "docker stop"
+comprobar "ni crear volúmenes" no_contiene "$REGISTRO" "docker volume create"
+comprobar "deploy/.env intacto" env_intacto
+
+echo "# … con MAILWAY_MIGRACION_COLA_MAX: sigue, y la 0.16 devuelta tiene que tener lo que tenía al migrar"
+preparar_revertir_1
+parar_1
+mkdir -p "$(dirname "$RESUMEN_IDA")"
+printf '%s\n' '{"dominios":["ejemplo.test"],"buzones":["ana@ejemplo.test"],"alias":[],"dkim":[],"nombre":"mail.ejemplo.test"}' >"$RESUMEN_IDA"
+MAILWAY_MIGRACION_COLA_MAX=0
+ejecutar como_orden revertir_motor
+unset MAILWAY_MIGRACION_COLA_MAX
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "avisa de que no ha mirado la cola" contiene "$SALIDA" "Se sigue porque se ha indicado MAILWAY_MIGRACION_COLA_MAX."
+comprobar "no pregunta nada a la 1.x" no_contiene "$REGISTRO" "migracion.py resumir"
+comprobar "ni mira su cola" no_contiene "$SALIDA" "Cola de salida de la 1.x:"
+comprobar "lo explica" contiene "$SALIDA" "al menos lo que tenía al migrar a la 1.x"
+comprobar "con el resumen de la ida" cmp -s "$(de_la_orden revertir-motor resumen-1.json)" "$RESUMEN_IDA"
+comprobar "que se exige a la 0.16 devuelta" en_orden "$REGISTRO" "docker run -d --name mailway-mail-016-previo" \
+  "migracion.py comprobar --url http://mailway-mail:8080 --nombre mail.ejemplo.test --resumen resumen-1.json" \
+  "docker compose[stalwart-0.16] --env-file"
+comprobar "deploy/.env dice la 0.16" igual "$(valor_env MAILWAY_MOTOR)" stalwart-0.16
+
+echo "# … y sin el resumen de la ida: un resumen parcial (las escuchas y el nombre)"
+preparar_revertir_1
+parar_1
+MAILWAY_MIGRACION_COLA_MAX=0
+ejecutar como_orden revertir_motor
+unset MAILWAY_MIGRACION_COLA_MAX
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "lo explica" contiene "$SALIDA" "solo se comprueba que arranca con sus escuchas y el nombre del servidor"
+comprobar "un resumen parcial, sin avisos de firmas nuevas" contiene "$(de_la_orden revertir-motor resumen-1.json)" \
+  '{"parcial":true,"dominios":[],"buzones":[],"alias":[],"dkim":[],"nombre":"mail.ejemplo.test"}'
+
+echo "# --revertir-motor: entran mensajes en la cola de la 1.x mientras se prepara la vuelta: no la para"
+preparar_revertir_1
+printf '200\n%s\n' '{"methodResponses":[["x:QueuedMessage/query",{"ids":["m1"],"total":3},"q"]]}' >"$E/jmap/QueuedMessage-query.2"
+ejecutar como_orden revertir_motor
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "mira la cola otra vez tras parar el webmail y la pasarela" en_orden "$REGISTRO" "docker stop -t 30 mailway-webmail" \
+  "docker stop -t 30 mailway-mail-gw" "run -i --rm --network mailway-internal curlimages/curl"
+comprobar "lo explica" contiene "$SALIDA" "Mientras se preparaba la vuelta han entrado mensajes en la cola de salida de la 1.x (3): no se para."
+comprobar "y cómo seguir igualmente" contiene "$SALIDA" "MAILWAY_MIGRACION_COLA_MAX=3"
+comprobar "no para la 1.x" no_contiene "$REGISTRO" "docker stop -t 120 mailway-mail"
+comprobar "ni crea volúmenes" no_contiene "$REGISTRO" "docker volume create"
+comprobar "la 1.x sigue en marcha" grep -qx mailway-mail "$E/en_marcha"
+comprobar "vuelven el webmail" grep -qx mailway-webmail "$E/en_marcha"
+comprobar "y la pasarela" grep -qx mailway-mail-gw "$E/en_marcha"
+comprobar "el panel sale del mantenimiento" contiene "$REGISTRO" "motor.js mantenimiento off"
+comprobar "deploy/.env intacto" env_intacto
+
+echo "# --revertir-motor: a la 0.16 devuelta le falta algo de la 1.x: no se abre; de vuelta a la 1.x"
+preparar_revertir_1
+printf '%s\n' '{"ok":false,"problemas":["Falta el buzón eva@ejemplo.test."],"avisos":[]}' >"$E/ayudante/comprobar"
+ejecutar como_orden revertir_motor
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "dice qué falta" contiene "$SALIDA" "A la 0.16 devuelta le falta algo: Falta el buzón eva@ejemplo.test."
+comprobar "y que no se abre" contiene "$SALIDA" "no tiene todo lo de la 1.x (arriba el motivo): no se abre."
+comprobar "la 0.16 nunca arranca con Compose" no_contiene <(grep -F 'compose[stalwart-0.16]' "$REGISTRO") " up -d"
+comprobar "fuera la 0.16 temporal" no_contiene "$E/en_marcha" "mailway-mail-016-previo"
+comprobar "el motor sigue en la 1.x" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_1"
+comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "sin aviso de correo en la 0.16 (no ha llegado a abrir)" no_contiene "$SALIDA" "ha llegado a abrir los puertos"
+comprobar "dice qué volúmenes ha creado" contiene "$SALIDA" "docker volume rm $VOL_016_ETC_VUELTA $VOL_016_DATOS_VUELTA $ESTADO_VUELTA"
 
 # ------------------------------------------- retirar la 0.16 con la 1.x --
 
@@ -1652,6 +1856,120 @@ comprobar "se niega" igual "$CODIGO" 1
 comprobar "dice qué contenedor" contiene "$SALIDA" "mailway-mail-016-viejo"
 comprobar "no borra nada" sin_borrar_volumenes
 rm -f "$E/usado"
+
+echo "# --retirar-motor-anterior con la 1.x cortado tras borrar los volúmenes: la misma orden lo termina"
+preparar_retirar_1
+MAILWAY_RETIRAR_VOLUMEN=mailway-stalwart-data-20261001-101010
+echo 'TERM volume rm *' >"$E/senal"
+ejecutar_en_grupo como_orden retirar_motor_anterior
+unset MAILWAY_RETIRAR_VOLUMEN
+comprobar "el corte llega justo al borrar" contiene "$REGISTRO" "SEÑAL TERM: volume rm"
+comprobar "y la corta" igual "$CODIGO" 143
+comprobar "los volúmenes de la 0.16 ya no están" sin_volumen mailway-stalwart-data-20261001-101010
+comprobar "pero deploy/.env aún los nombra (lo que pasaba)" igual "$(valor_env MAILWAY_STALWART_PERMISOS_ROLES)" false
+: >"$REGISTRO"
+ejecutar como_orden retirar_motor_anterior
+comprobar "otra vez, sin MAILWAY_RETIRAR_VOLUMEN: termina bien" igual "$CODIGO" 0
+comprobar "lo explica" contiene "$SALIDA" "una retirada anterior no terminó. Se termina."
+comprobar "no borra nada más" sin_borrar_volumenes
+comprobar "quita de deploy/.env lo de la 0.16 y la vuelta atrás" \
+  igual "$(valor_env MAILWAY_STALWART_ETC_VOLUME)$(valor_env MAILWAY_STALWART_DATA_VOLUME)$(valor_env MAILWAY_MIGRACION_ESTADO_VOLUME)$(valor_env MAILWAY_STALWART_PERMISOS_ROLES)" ""
+comprobar "conserva lo de la 1.x" igual "$(valor_env MAILWAY_STALWART1_DATA_VOLUME)" "$VOL_1_DATOS_IDA"
+comprobar "reinicia la 1.x para los permisos nuevos de los roles" contiene "$REGISTRO" "docker compose[stalwart-1] --env-file"
+comprobar "y lo dice" contiene "$SALIDA" "con los permisos nuevos en sus roles"
+comprobar "dice que queda la 0.15" contiene "$SALIDA" "Queda también el volumen de la 0.15 (mailway-mail-data)"
+ejecutar como_orden retirar_motor_anterior
+comprobar "la siguiente vez, ya la 0.15" contiene "$SALIDA" "MAILWAY_RETIRAR_VOLUMEN=mailway-mail-data"
+
+echo "# --retirar-motor-anterior con la 1.x sin el volumen de datos de la 0.16: no lo crea al medirlo"
+preparar_retirar_1
+grep -vx mailway-stalwart-data-20261001-101010 "$E/volumenes" >"$E/volumenes.n" && mv "$E/volumenes.n" "$E/volumenes"
+MAILWAY_RETIRAR_VOLUMEN=mailway-stalwart-data-20261001-101010
+ejecutar como_orden retirar_motor_anterior
+unset MAILWAY_RETIRAR_VOLUMEN
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "sin montarlo" no_contiene "$REGISTRO" "-v mailway-stalwart-data-20261001-101010:/v:ro"
+comprobar "sin tamaño" contiene "$SALIDA" "(datos: tamaño desconocido)"
+comprobar "borra lo que queda" contiene "$REGISTRO" "docker volume rm mailway-stalwart-etc-20261001-101010 $ESTADO_IDA"
+
+# ------------------------------------------ Ctrl+C y cortes de la sesión --
+#
+# Con el registro de verdad (su «tee», en el mismo grupo de procesos que la
+# orden): la señal le llega a él también. Si lo terminara, la vuelta atrás
+# escribiría en una tubería sin lector y SIGPIPE la cortaría a medias (código
+# 141) con el motor, el webmail y la pasarela parados.
+
+en_marcha_todo() { # ¿Están en marcha todos estos contenedores?
+  local c
+  for c in "$@"; do grep -qx -- "$c" "$E/en_marcha" || { echo "   (parado: $c)"; return 1; }; done
+}
+distinto() { [ "$1" != "$2" ]; }
+
+echo "# Ctrl+C con la 0.16 parada (migración a la 1.x): la vuelta atrás llega al final"
+preparar_migracion_1
+echo 'INT *--log-format text run --final --yes*' >"$E/senal"
+ejecutar_en_grupo como_orden migrar_motor
+comprobar "llega la señal" contiene "$REGISTRO" "SEÑAL INT:"
+comprobar "no la corta una salida rota (SIGPIPE)" distinto "$CODIGO" 141
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "vuelve a la 0.16" contiene "$SALIDA" "Vuelta atrás: Stalwart 0.16"
+comprobar "con Compose, tras la señal" primera_tras_ultima "$REGISTRO" "docker compose[stalwart-0.16] --env-file" "SEÑAL INT:"
+comprobar "el motor vuelve a la 0.16" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_016"
+comprobar "y todo lo demás" en_marcha_todo mailway-mail mailway-webmail mailway-mail-gw mailway-certs-dumper
+comprobar "el panel sale del mantenimiento" primera_tras_ultima "$REGISTRO" "motor.js mantenimiento off" "SEÑAL INT:"
+comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "lo dice hasta el final" contiene "$SALIDA" "ha vuelto a Stalwart 0.16"
+comprobar "y el registro de la orden también" contiene "$(de_la_orden migracion-motor registro.log)" "ha vuelto a Stalwart 0.16"
+
+echo "# … y otro Ctrl+C durante la vuelta atrás no la corta"
+preparar_migracion_1
+echo '*--log-format text run --final --yes*' >"$E/fallar"
+echo 'INT *compose\[stalwart-0.16\]* up -d mailway-mail' >"$E/senal"
+ejecutar_en_grupo como_orden migrar_motor
+comprobar "llega la señal" contiene "$REGISTRO" "SEÑAL INT:"
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "la vuelta atrás sigue tras la señal" primera_tras_ultima "$REGISTRO" "motor.js mantenimiento off" "SEÑAL INT:"
+comprobar "todo en marcha" en_marcha_todo mailway-mail mailway-webmail mailway-mail-gw mailway-certs-dumper
+comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "y el registro de la orden lo tiene" contiene "$(de_la_orden migracion-motor registro.log)" "ha vuelto a Stalwart 0.16"
+
+echo "# Ctrl+C con la 0.15 parada (migración a la 0.16): igual"
+preparar_migracion
+echo 'INT *:/origen:ro*' >"$E/senal"
+ejecutar_en_grupo como_orden migrar_motor
+comprobar "llega la señal" contiene "$REGISTRO" "SEÑAL INT:"
+comprobar "no la corta una salida rota (SIGPIPE)" distinto "$CODIGO" 141
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "vuelve a la 0.15" contiene "$SALIDA" "Vuelta atrás: Stalwart 0.15"
+comprobar "el motor vuelve a la 0.15" igual "$(cat "$E/imagen")" stalwartlabs/stalwart:v0.15.5
+comprobar "y todo lo demás" en_marcha_todo mailway-mail mailway-webmail mailway-certs-dumper
+comprobar "el panel sale del mantenimiento" primera_tras_ultima "$REGISTRO" "motor.js mantenimiento off" "SEÑAL INT:"
+comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "y el registro de la orden lo tiene" contiene "$(de_la_orden migracion-motor registro.log)" "Vuelta atrás: Stalwart 0.15"
+
+echo "# Se corta la sesión SSH durante la migración a la 1.x: sigue hasta el final"
+preparar_migracion_1
+echo 'HUP *--log-format text run --source*' >"$E/senal"
+ejecutar_en_grupo como_orden migrar_motor
+comprobar "llega la señal" contiene "$REGISTRO" "SEÑAL HUP:"
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "con la 1.x" igual "$(valor_env MAILWAY_MOTOR)" stalwart-1
+comprobar "lo dice" contiene "$SALIDA" "Migración terminada"
+comprobar "y el registro de la orden lo tiene" contiene "$(de_la_orden migracion-motor registro.log)" "Migración terminada"
+
+echo "# Ctrl+C durante stalwart-migrate rollback (--revertir-motor): de vuelta a la 1.x, entera"
+preparar_revertir_1
+echo 'INT *stalwart-migrate:*rollback*' >"$E/senal"
+ejecutar_en_grupo como_orden revertir_motor
+comprobar "llega la señal" contiene "$REGISTRO" "SEÑAL INT:"
+comprobar "no la corta una salida rota (SIGPIPE)" distinto "$CODIGO" 141
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "vuelve a la 1.x" contiene "$SALIDA" "Vuelta atrás: Stalwart 1.x"
+comprobar "con Compose, tras la señal" primera_tras_ultima "$REGISTRO" "docker compose[stalwart-1] --env-file" "SEÑAL INT:"
+comprobar "y todo lo demás" en_marcha_todo mailway-mail mailway-webmail mailway-mail-gw mailway-certs-dumper
+comprobar "el motor sigue en la 1.x" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_1"
+comprobar "deploy/.env exactamente como estaba" env_intacto
+comprobar "y el registro de la orden lo tiene" contiene "$(de_la_orden revertir-motor registro.log)" "el servidor sigue con Stalwart 1.x"
 
 # --------------------------------------------------------------- Bulwark --
 

@@ -572,11 +572,13 @@ jobs:
 
   # Un servidor con la 0.16 y datos de verdad (DKIM automático y una
   # contraseña de aplicación) pasa a la 1.x con stalwart-migrate: uno que no
-  # empieza, un intento que falla a propósito (vuelve solo a la 0.16), la
-  # migración (el mismo correo con la misma contraseña y la de aplicación;
-  # alias, DKIM y suspensiones; los roles sin los permisos nuevos mientras se
-  # puede volver), --revertir-motor (con el correo recibido en la 1.x), otra
-  # migración y --retirar-motor-anterior.
+  # empieza, un intento que falla a propósito (vuelve solo a la 0.16), otro
+  # que falla con la 1.x ya abierta (lo que tiene vuelve a la 0.16 con
+  # stalwart-migrate rollback, comprobado antes de abrirla), la migración (el
+  # mismo correo con la misma contraseña y la de aplicación; alias, DKIM y
+  # suspensiones; los roles sin los permisos nuevos mientras se puede volver),
+  # --revertir-motor (con el correo recibido en la 1.x), otra migración y
+  # --retirar-motor-anterior.
   migracion-1:
     name: Migración de Stalwart 0.16 a 1.x y vuelta atrás
     needs: estatica

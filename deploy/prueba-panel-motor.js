@@ -16,7 +16,10 @@
  * la prueba en el fichero de estado (MAILWAY_PRUEBA_ESTADO), donde esta
  * herramienta guarda también el mantenimiento y los hashes copiados. Con
  * `"fallar": {"provisionar": true}` la orden provisionar falla a propósito:
- * así la prueba comprueba la vuelta atrás automática de la migración.
+ * así la prueba comprueba la vuelta atrás automática de la migración. Con un
+ * número n, solo la n-ésima vez (las cuenta en `provisionados`): en la
+ * migración a la 1.x, 2 es la de la 1.x definitiva, ya con los puertos
+ * abiertos.
  *
  * Con Stalwart 0.16 y 1.x, «provisionar» aplica lo que el instalador
  * comprueba (nombre del servidor, X-Forwarded-For, la red interna exenta y la
@@ -269,7 +272,12 @@ async function provisionar(io) {
     suspensiones: { reaplicadas: 0, fallidas: [] },
     faltan: { dominios: [], buzones: [], alias: [] },
   };
-  if (estado.fallar.provisionar) {
+  const fallar = estado.fallar.provisionar;
+  if (typeof fallar === 'number') {
+    estado.provisionados = (estado.provisionados || 0) + 1;
+    guardarEstado(estado);
+  }
+  if (fallar === true || (typeof fallar === 'number' && estado.provisionados === fallar)) {
     resultado.errores.push('Fallo provocado por la prueba (fallar.provisionar).');
   } else {
     try {

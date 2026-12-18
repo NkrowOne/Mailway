@@ -416,6 +416,10 @@ tiene() { command -v "$1" >/dev/null 2>&1; }
 # volver), o solo el fin del mantenimiento si aún no se había tocado nada.
 al_salir() {
   local codigo=$?
+  # Una salida rota (el tee del registro de una orden del motor, si algo lo
+  # ha terminado) no puede cortar lo que queda: sin SIGPIPE, escribir en ella
+  # solo falla.
+  trap '' PIPE
   if [ -n "$ENV_TMP" ]; then rm -f "$ENV_TMP"; fi
   if [ -n "$ERR_TMP" ]; then rm -f "$ERR_TMP"; fi
   case "${MIG_FASE:-}" in
@@ -4394,8 +4398,13 @@ resumen() {
     info "  Para pasar a la 1.x (unos minutos sin correo; vuelve atrás sola si algo falla): sudo mailway migrar-motor"
     printf '\n'
   elif [ -n "$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)" ]; then
-    info "Motor de correo: Stalwart 1.x, migrado desde la 0.16 ($(leer_env MAILWAY_MOTOR_MIGRADO_1)). Hasta que se"
-    info "  retire la 0.16 (sudo mailway retirar-motor-anterior), se puede volver a ella: sudo mailway revertir-motor"
+    if docker volume inspect "$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)" >/dev/null 2>&1; then
+      info "Motor de correo: Stalwart 1.x, migrado desde la 0.16 ($(leer_env MAILWAY_MOTOR_MIGRADO_1)). Hasta que se"
+      info "  retire la 0.16 (sudo mailway retirar-motor-anterior), se puede volver a ella: sudo mailway revertir-motor"
+    else
+      info "Motor de correo: Stalwart 1.x. La retirada de la 0.16 no terminó (ya no se puede volver a ella):"
+      info "  termínala con sudo mailway retirar-motor-anterior"
+    fi
     printf '\n'
   fi
   if [ "$CERT_CONFIGURADO" = 0 ]; then
@@ -4633,12 +4642,16 @@ preparar_registro_motor() {
   mkdir "$MIG_DIR" || fallo "No se puede crear la carpeta de trabajo $MIG_DIR."
   umask "$umask_previa"
   MIG_REGISTRO="$MIG_DIR/registro.log"
-  # Si la terminal desaparece (una sesión SSH que se corta), tee sigue
-  # escribiendo el registro en lugar de terminar y llevarse la orden con él.
+  # tee está en el grupo de procesos de la orden: Ctrl+C (INT) y una sesión
+  # SSH que se corta (HUP) le llegan a él también. Si terminara, la vuelta
+  # atrás escribiría en una tubería sin lector y SIGPIPE la cortaría a medias,
+  # con el motor parado. Las ignora desde que nace (y las sigue ignorando tras
+  # exec); termina cuando la orden cierra su salida. Si la terminal
+  # desaparece, sigue escribiendo el registro (--output-error=warn).
   if tee --output-error=warn </dev/null >/dev/null 2>&1; then
-    exec > >(tee -a --output-error=warn "$MIG_REGISTRO") 2>&1
+    exec > >(trap '' INT TERM HUP; exec tee -a --output-error=warn "$MIG_REGISTRO") 2>&1
   else
-    exec > >(tee -a "$MIG_REGISTRO") 2>&1
+    exec > >(trap '' INT TERM HUP; exec tee -a "$MIG_REGISTRO") 2>&1
   fi
   # Sin colores: el registro se lee después con cualquier editor.
   C_TIT=""
@@ -4647,6 +4660,18 @@ preparar_registro_motor() {
   C_ER=""
   C_0=""
   info "Registro: $MIG_REGISTRO"
+}
+
+# Al empezar una vuelta atrás (desde al_salir): ni Ctrl+C, ni otra señal, ni
+# una salida rota la cortan. Si la salida ya no admite escritura (el tee del
+# registro ha terminado), lo que queda va directamente al registro.
+proteger_vuelta_atras() {
+  trap '' INT TERM HUP PIPE
+  set +e
+  if ! { printf '\n'; } 2>/dev/null && [ -n "${MIG_REGISTRO:-}" ]; then
+    exec >>"$MIG_REGISTRO" 2>&1
+    printf '\n'
+  fi
 }
 
 # Borra de la carpeta de trabajo lo que lleva secretos (volcado, plan, copia de
@@ -5008,11 +5033,12 @@ PY' >"$MIG_DIR/copia.txt" 2>&1 ||
 }
 
 # Arranca un motor temporal (la 0.16 o, con su imagen, la 1.x) sobre los
-# volúmenes nuevos, sin puertos publicados, en la red interna con la IP y el
-# alias del motor.
-#   arrancar_motor_temporal <nombre> <recuperacion|previo> [imagen]
+# volúmenes nuevos (MIG_ETC y MIG_DATOS, u otros), sin puertos publicados, en
+# la red interna con la IP y el alias del motor. No sale nunca (también lo usa
+# la vuelta atrás automática): devuelve 1 si no lo consigue, después de decirlo.
+#   arrancar_motor_temporal <nombre> <recuperacion|previo> [imagen] [volumen etc] [volumen datos]
 arrancar_motor_temporal() {
-  local nombre=$1 modo=$2 imagen=${3:-$IMAGEN_016}
+  local nombre=$1 modo=$2 imagen=${3:-$IMAGEN_016} etc=${4:-$MIG_ETC} datos=${5:-$MIG_DATOS}
   local -a extra=()
   docker rm -f "$nombre" >/dev/null 2>&1 || true
   if [ "$modo" = recuperacion ]; then
@@ -5022,21 +5048,25 @@ arrancar_motor_temporal() {
     # stalwart-migrate rollback ya no puede leer sus datos (la 0.16 lo ignora).
     extra=(-v mailway-mail-certs:/opt/stalwart/certs:ro -e STALWART_UPDATE_ROLE_PERMISSIONS=false)
   fi
-  STALWART_RECOVERY_ADMIN="admin:$STALWART_ADMIN_PASSWORD" docker run -d --name "$nombre" --hostname "$MAIL_HOSTNAME" \
+  if ! STALWART_RECOVERY_ADMIN="admin:$STALWART_ADMIN_PASSWORD" docker run -d --name "$nombre" --hostname "$MAIL_HOSTNAME" \
     -e STALWART_RECOVERY_ADMIN "${extra[@]}" \
-    -v "$MIG_ETC:/etc/stalwart" -v "$MIG_DATOS:/var/lib/stalwart" \
+    -v "$etc:/etc/stalwart" -v "$datos:/var/lib/stalwart" \
     --network mailway-internal --ip "$MAIL_INTERNAL_IP" --network-alias mailway-mail \
-    --label "mailway.migracion=$modo" "$imagen" >/dev/null ||
-    fallo "No se ha podido arrancar el motor temporal ($nombre, $imagen)."
+    --label "mailway.migracion=$modo" "$imagen" >/dev/null; then
+    aviso "No se ha podido arrancar el motor temporal ($nombre, $imagen)."
+    return 1
+  fi
   # El panel (junto a Skyway) llega al motor por la red de Traefik.
-  docker network connect --alias mailway-mail "$RED_BORDE" "$nombre" >/dev/null 2>&1 ||
-    fallo "No se ha podido conectar $nombre a la red $RED_BORDE."
+  if ! docker network connect --alias mailway-mail "$RED_BORDE" "$nombre" >/dev/null 2>&1; then
+    aviso "No se ha podido conectar $nombre a la red $RED_BORDE."
+    return 1
+  fi
 }
 
 recuperacion_016() {
   local codigo=0 linea
   titulo "Stalwart 0.16 en modo recuperación (sin puertos de correo)"
-  arrancar_motor_temporal "$CONTENEDOR_RECUPERACION" recuperacion
+  arrancar_motor_temporal "$CONTENEDOR_RECUPERACION" recuperacion || fallo "La 0.16 no puede preparar los datos sin su motor temporal (arriba el motivo)."
   # Al arrancar prepara los datos de la 0.15 (borra lo que ya no vale, migra
   # el modelo del antispam): no responde hasta terminar. Si el contenedor se
   # para, no se espera más.
@@ -5068,7 +5098,7 @@ recuperacion_016() {
 # comprueba todo antes de abrir.
 previo_016() {
   titulo "Primer arranque de la 0.16, aún sin puertos públicos"
-  arrancar_motor_temporal "$CONTENEDOR_PREVIO" previo
+  arrancar_motor_temporal "$CONTENEDOR_PREVIO" previo || fallo "La 0.16 no puede arrancar sin puertos públicos (arriba el motivo)."
   if ! esperar_motor_016 "$CONTENEDOR_PREVIO" 300 ready; then
     mostrar_registro_motor "$CONTENEDOR_PREVIO" 30
     fallo "La 0.16 no arranca con los datos migrados (registro arriba)."
@@ -5144,11 +5174,9 @@ definitivo_016() {
 # si no lo consigue todo (lo explica).
 volver_a_015() {
   local fallos=0 abierto=0
-  trap '' INT TERM
-  set +e
+  proteger_vuelta_atras
   if [ "$MIG_FASE" = abierto ]; then abierto=1; fi
   MIG_FASE=""
-  printf '\n'
   titulo "Vuelta atrás: Stalwart 0.15"
   docker rm -f "$CONTENEDOR_RECUPERACION" "$CONTENEDOR_PREVIO" >/dev/null 2>&1
   if [ -n "$MIG_ENV_ANTES" ] && [ -f "$MIG_ENV_ANTES" ]; then
@@ -5355,6 +5383,14 @@ retirar_motor_anterior() {
     listar_restos_migraciones
     return 0
   fi
+  if [ "$MOTOR" = "$MOTOR_1" ] && retirada_016_a_medias; then
+    tomar_cerrojo_motor
+    titulo "Retirar Stalwart 0.16: lo que quedó a medias"
+    info "Ya no queda ningún volumen de la 0.16, pero deploy/.env aún los nombra: una retirada anterior no terminó. Se termina."
+    terminar_retirada_016
+    listar_restos_migraciones
+    return 0
+  fi
   vol=$(volumen_015)
   if ! docker volume inspect "$vol" >/dev/null 2>&1; then
     info "No queda ningún volumen de la 0.15 ($vol)."
@@ -5455,11 +5491,23 @@ montajes_ida_1() {
   )
 }
 
+# Tapa lo que parezca un secreto en las líneas de stalwart-migrate que se
+# muestran (y pasan al registro de la orden): el valor de una clave cuyo nombre
+# habla de contraseñas, tokens, claves o credenciales, y cualquier clave
+# privada PEM. stalwart-migrate ya tapa los secretos de sus informes; esto es
+# por si un error repite un ajuste (un relé con su contraseña, por ejemplo).
+# Su salida completa se queda en la carpeta de trabajo (700).
+tapar_secretos() {
+  sed -E \
+    -e 's/((secret|password|passwd|token|credential|api[_-]?key|private[_-]?key|auth[a-z_]*)[a-z_]*[]"]?[[:space:]]*[:=][[:space:]]*)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:],;)}]+)/\1•••/Ig' \
+    -e 's/-----BEGIN [A-Z ]*PRIVATE KEY-----.*/••• (clave privada)/'
+}
+
 # stalwart-migrate en un contenedor efímero sin red ni capacidades, con los
 # montajes de MONTAJES_MIGRAR (corre con el usuario 2000, el del motor, dueño
 # de los volúmenes). No necesita la contraseña del motor: lee y escribe los
 # almacenes directamente. Su salida va a la carpeta de trabajo; se muestran
-# sus líneas de resumen y, si falla, las últimas.
+# sus líneas de resumen y, si falla, las últimas (sin secretos).
 #   herramienta_migrar <nombre del registro> <orden> [opciones]
 herramienta_migrar() {
   local nombre=$1 codigo=0 linea registro
@@ -5469,12 +5517,12 @@ herramienta_migrar() {
     "${MONTAJES_MIGRAR[@]}" "$IMAGEN_MIGRAR" --log-format text "$@" >"$registro" 2>&1 || codigo=$?
   while IFS= read -r linea; do
     info "  $linea"
-  done < <(grep -E '^(run [0-9]+:|verify:|rollback[^ ]*:|Summary:|Every question)' "$registro" | cut -c1-240 || true)
+  done < <(grep -E '^(run [0-9]+:|verify:|rollback[^ ]*:|Summary:|Every question)' "$registro" | tapar_secretos | cut -c1-240 || true)
   if [ "$codigo" != 0 ]; then
     aviso "stalwart-migrate ha terminado con el código $codigo. Sus últimas líneas:"
     while IFS= read -r linea; do
       info "  $linea"
-    done < <(grep -v -e hickory -e '^[[:space:]]*$' "$registro" | tail -n 25 | cut -c1-300 || true)
+    done < <(grep -v -e hickory -e '^[[:space:]]*$' "$registro" | tail -n 25 | tapar_secretos | cut -c1-300 || true)
     info "Su salida completa: $registro"
   fi
   return "$codigo"
@@ -5643,6 +5691,7 @@ preparar_copia_1() {
     fallo "No se ha podido crear el volumen $MIG_ESTADO."
   # config.json de la 1.x: RocksDB en /var/lib/stalwart, como una instalación
   # nueva (stalwart-migrate la ve en /var/lib/stalwart-v1 con --target-path-map).
+  # Con la barra final: distinta de la de cualquier 0.16 (ver devolver_a_016).
   respuestas_migracion_1 | docker run --rm -i --network none \
     -v "$MIG_ETC:/etc-1" -v "$MIG_DATOS:/datos-1" -v "$MIG_ESTADO:/estado" "$IMAGEN_PYTHON" sh -euc '
       cat >/estado/answers.toml
@@ -5699,7 +5748,7 @@ copia_final_1() {
 # comprueba que está todo lo de la 0.16 antes de abrir.
 previo_1() {
   titulo "Primer arranque de la 1.x, aún sin puertos públicos"
-  arrancar_motor_temporal "$CONTENEDOR_PREVIO_1" previo "$IMAGEN_1"
+  arrancar_motor_temporal "$CONTENEDOR_PREVIO_1" previo "$IMAGEN_1" || fallo "La 1.x no puede arrancar sin puertos públicos (arriba el motivo)."
   if ! esperar_motor_016 "$CONTENEDOR_PREVIO_1" 600 ready; then
     mostrar_registro_motor "$CONTENEDOR_PREVIO_1" 30
     fallo "La 1.x no arranca con los datos migrados (registro arriba)."
@@ -5778,35 +5827,181 @@ definitivo_1() {
   INTERNET_SOLO_AVISOS=0
 }
 
+# deploy/.env como estaba antes de la orden (su copia, MIG_ENV_ANTES), sin
+# salir nunca: lo usan las vueltas atrás. Devuelve 1 si no puede (lo dice y
+# conserva la copia).
+#   restaurar_env_antes <migrar|revertir>
+restaurar_env_antes() {
+  [ -n "$MIG_ENV_ANTES" ] && [ -f "$MIG_ENV_ANTES" ] || return 0
+  if cp -p "$MIG_ENV_ANTES" "$ENV_FILE.vuelta" && mv "$ENV_FILE.vuelta" "$ENV_FILE"; then
+    ok "deploy/.env como estaba antes de $1."
+    return 0
+  fi
+  aviso "No se ha podido devolver deploy/.env a como estaba: su copia está en $MIG_ENV_ANTES (cópiala a $ENV_FILE)."
+  MIG_ENV_CONSERVAR=1
+  return 1
+}
+
+# Volúmenes nuevos de la 0.16 a los que stalwart-migrate rollback devuelve lo
+# que tiene la 1.x, con el sello de la orden: nunca se reutiliza uno.
+VUELTA_ETC=""
+VUELTA_DATOS=""
+VUELTA_ESTADO=""
+nombres_vuelta_016() {
+  VUELTA_ETC="mailway-stalwart-etc-$MIG_SELLO"
+  VUELTA_DATOS="mailway-stalwart-data-$MIG_SELLO"
+  VUELTA_ESTADO="mailway-stalwart-rollback-$MIG_SELLO"
+}
+
+# stalwart-migrate rollback: copia lo que tiene la 1.x (también lo recibido
+# desde la migración) a unos volúmenes nuevos de la 0.16 (VUELTA_ETC y
+# VUELTA_DATOS, con su estado en VUELTA_ESTADO), con los ajustes de la 0.16 que
+# guarda el estado de la ida. La 1.x tiene que estar parada; sus volúmenes y
+# el estado de la ida solo se leen. No vuelven la cola de salida de la 1.x ni
+# lo que solo existe en ella. No sale nunca (también lo usa la vuelta atrás
+# automática): devuelve 1 si algo falla, después de decirlo.
+#   devolver_a_016 <volumen etc de la 1.x> <volumen de datos de la 1.x> <estado de la ida>
+devolver_a_016() {
+  local etc_1=$1 datos_1=$2 estado_ida=$3 v
+  nombres_vuelta_016
+  for v in "$VUELTA_ETC" "$VUELTA_DATOS" "$VUELTA_ESTADO"; do
+    if docker volume inspect "$v" >/dev/null 2>&1; then
+      aviso "Ya existe el volumen $v: no se reutiliza."
+      return 1
+    fi
+  done
+  for v in "mailway-stalwart-etc $VUELTA_ETC" "mailway-stalwart-data $VUELTA_DATOS"; do
+    if ! docker volume create --label com.docker.compose.project=mailway \
+      --label "com.docker.compose.volume=${v% *}" "${v#* }" >/dev/null; then
+      aviso "No se ha podido crear el volumen ${v#* }."
+      return 1
+    fi
+  done
+  if ! docker volume create --label mailway.migracion=estado "$VUELTA_ESTADO" >/dev/null; then
+    aviso "No se ha podido crear el volumen $VUELTA_ESTADO."
+    return 1
+  fi
+  # Destino nuevo y vacío, fuera de /var/lib/stalwart (donde la ida dejó la
+  # 0.16, que el estado recuerda); config.json, después, con la ruta de siempre.
+  if ! docker run --rm --network none -v "$VUELTA_ETC:/etc-016" -v "$VUELTA_DATOS:/datos-016" -v "$VUELTA_ESTADO:/estado" \
+    "$IMAGEN_PYTHON" sh -euc '
+      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart-rollback/\"}" >/etc-016/config-rollback.json
+      chown 2000:2000 /etc-016 /etc-016/config-rollback.json /datos-016 /estado'; then
+    aviso "No se han podido preparar los volúmenes nuevos de la 0.16."
+    return 1
+  fi
+  MONTAJES_MIGRAR=(
+    -v "$etc_1:/etc/stalwart-v1:ro" -v "$datos_1:/var/lib/stalwart-v1:ro"
+    -v "$VUELTA_ETC:/etc/stalwart-rollback:ro" -v "$VUELTA_DATOS:/var/lib/stalwart-rollback"
+    -v "$VUELTA_ESTADO:/var/lib/stalwart-migrate" -v "$estado_ida:/var/lib/stalwart-migrate-ida:ro"
+  )
+  info "stalwart-migrate vigila 30 segundos que la 1.x no cambia, copia sus datos y verifica las cuentas…"
+  if ! herramienta_migrar rollback rollback --yes --source /etc/stalwart-v1/config.json --path-map /var/lib/stalwart=/var/lib/stalwart-v1 \
+    --target /etc/stalwart-rollback/config-rollback.json --state /var/lib/stalwart-migrate \
+    --forward-state /var/lib/stalwart-migrate-ida --progress-interval 0; then
+    aviso "stalwart-migrate no ha podido devolver los datos a la 0.16 (detalle arriba)."
+    return 1
+  fi
+  if ! grep -Eq '^verify: .*\(ok\)$' "$MIG_DIR/stalwart-migrate-rollback.log"; then
+    aviso "stalwart-migrate no confirma la verificación de las cuentas devueltas (detalle en $MIG_DIR/stalwart-migrate-rollback.log)."
+    return 1
+  fi
+  # Sin la barra final, como la de una 0.16 migrada desde la 0.15: nunca igual
+  # que la de la 1.x (con ella). stalwart-migrate rollback se niega si la 1.x
+  # tiene la misma definición del almacén que la 0.16 de la que se migró («the
+  # rollback source is the v0.16 store the migration read from»): con la
+  # misma, volver otra vez a la 0.16 tras migrar de nuevo ya no sería posible.
+  if ! docker run --rm --network none -v "$VUELTA_ETC:/etc-016" "$IMAGEN_PYTHON" sh -euc '
+      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart\"}" >/etc-016/config.json
+      chown 2000:2000 /etc-016/config.json
+      chmod 0640 /etc-016/config.json'; then
+    aviso "No se ha podido escribir la configuración de la 0.16."
+    return 1
+  fi
+  ok "Datos de la 1.x copiados a la 0.16 ($VUELTA_DATOS) y verificados por stalwart-migrate."
+}
+
+# Antes de abrirle los puertos: la 0.16 devuelta arranca sin puertos públicos
+# (en la red interna, con la IP y el alias del motor) y el ayudante comprueba
+# que tiene todo lo anotado en el resumen ($1, en la carpeta de trabajo), sus
+# escuchas y el nombre del servidor. No sale nunca: devuelve 1 si no, después
+# de decirlo.
+#   comprobar_016_devuelta <resumen-016.json|resumen-1.json>
+comprobar_016_devuelta() {
+  local codigo=0
+  titulo "La 0.16 devuelta, aún sin puertos públicos"
+  arrancar_motor_temporal "$CONTENEDOR_PREVIO" previo "$IMAGEN_016" "$VUELTA_ETC" "$VUELTA_DATOS" || codigo=1
+  if [ "$codigo" = 0 ] && ! esperar_motor_016 "$CONTENEDOR_PREVIO" 600 ready; then
+    mostrar_registro_motor "$CONTENEDOR_PREVIO" 30
+    aviso "La 0.16 no arranca con los datos devueltos (registro arriba)."
+    codigo=1
+  fi
+  if [ "$codigo" = 0 ]; then
+    if ayudante comprobar --url http://mailway-mail:8080 --nombre "$MAIL_HOSTNAME" --resumen "$1"; then
+      ok "En la 0.16 devuelta está todo (dominios: $(hm_campo '.recuento.dominios'); buzones: $(hm_campo '.recuento.buzones'); alias: $(hm_campo '.recuento.alias'); firmas DKIM: $(hm_campo '.recuento.dkim')), con sus escuchas y el nombre del servidor."
+    else
+      aviso "A la 0.16 devuelta le falta algo: $(hm_campo '((.problemas // []) | join(" ")) + (.error // "")' | cut -c1-600)"
+      codigo=1
+    fi
+  fi
+  docker stop -t 60 "$CONTENEDOR_PREVIO" >/dev/null 2>&1 || true
+  docker rm -f "$CONTENEDOR_PREVIO" >/dev/null 2>&1 || true
+  return "$codigo"
+}
+
+# La 0.16 definitiva (Compose, con los puertos públicos) en marcha y sana.
+arrancar_016_definitiva() {
+  compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
+    [ "$(estado_contenedor mailway-mail)" = healthy ]
+}
+
 # Vuelta atrás automática (desde al_salir, ante cualquier fallo con la 0.16
 # parada): fuera el motor temporal y la 1.x, deploy/.env como estaba, la 0.16
 # sobre sus volúmenes (stalwart-migrate solo los ha leído), lo demás como
-# estaba y el panel con sus ajustes y fuera de mantenimiento. No se
-# interrumpe con Ctrl+C. Devuelve 1 si no lo consigue todo (lo explica).
+# estaba y el panel con sus ajustes y fuera de mantenimiento. Si la 1.x ya
+# había abierto los puertos, lo que haya recibido entretanto vuelve con
+# stalwart-migrate rollback a unos volúmenes nuevos de la 0.16, comprobados
+# antes de abrirlos; si no se puede, la 0.16 vuelve sobre los de antes y se
+# dice dónde se queda ese correo. No la cortan Ctrl+C ni una salida rota.
+# Devuelve 1 si no lo consigue todo (lo explica).
 volver_a_016() {
-  local fallos=0 abierto=0
-  trap '' INT TERM
-  set +e
+  local fallos=0 abierto=0 devuelta=0 etc_antes datos_antes restos v
+  proteger_vuelta_atras
   if [ "$MIG_FASE" = abierto ]; then abierto=1; fi
   MIG_FASE=""
-  printf '\n'
   titulo "Vuelta atrás: Stalwart 0.16"
-  docker rm -f "$CONTENEDOR_PREVIO_1" >/dev/null 2>&1
-  if [ -n "$MIG_ENV_ANTES" ] && [ -f "$MIG_ENV_ANTES" ]; then
-    if cp -p "$MIG_ENV_ANTES" "$ENV_FILE.vuelta" && mv "$ENV_FILE.vuelta" "$ENV_FILE"; then
-      ok "deploy/.env como estaba antes de migrar."
-    else
-      aviso "No se ha podido devolver deploy/.env a como estaba: su copia está en $MIG_ENV_ANTES (cópiala a $ENV_FILE)."
-      MIG_ENV_CONSERVAR=1
-      fallos=$((fallos + 1))
-    fi
-  fi
+  docker rm -f "$CONTENEDOR_PREVIO_1" "$CONTENEDOR_PREVIO" >/dev/null 2>&1
+  restaurar_env_antes migrar || fallos=$((fallos + 1))
   MOTOR=$MOTOR_016
   leer_env_motor
-  if [ "$abierto" = 1 ]; then docker stop -t 60 mailway-mail >/dev/null 2>&1; fi
-  if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
-    [ "$(estado_contenedor mailway-mail)" = healthy ]; then
-    ok "Stalwart 0.16 en marcha sobre sus volúmenes de siempre ($(volumen_016_etc), $(volumen_016_datos))."
+  etc_antes=$(volumen_016_etc)
+  datos_antes=$(volumen_016_datos)
+  if [ "$abierto" = 1 ]; then
+    # Con tiempo: RocksDB cerrada limpia antes de que stalwart-migrate la lea.
+    docker stop -t 120 mailway-mail >/dev/null 2>&1
+    info "La 1.x ha abierto los puertos a las $MIG_HORA_APERTURA: lo que haya recibido desde entonces vuelve a la 0.16 con stalwart-migrate rollback, a unos volúmenes nuevos."
+    if devolver_a_016 "$MIG_ETC" "$MIG_DATOS" "$MIG_ESTADO" && comprobar_016_devuelta resumen-016.json; then
+      fijar_en_env MAILWAY_STALWART_ETC_VOLUME "$VUELTA_ETC" MAILWAY_STALWART_DATA_VOLUME "$VUELTA_DATOS"
+      leer_env_motor
+      devuelta=1
+    else
+      aviso "No se ha podido devolver a la 0.16 lo que tiene la 1.x: vuelve sobre sus volúmenes de antes de migrar."
+    fi
+  fi
+  if arrancar_016_definitiva; then
+    ok "Stalwart 0.16 en marcha sobre sus volúmenes ($(volumen_016_etc), $(volumen_016_datos))."
+  elif [ "$devuelta" = 1 ]; then
+    aviso "La 0.16 no arranca con los datos devueltos: vuelve sobre sus volúmenes de antes de migrar. Revisa: docker logs mailway-mail"
+    devuelta=0
+    docker stop -t 60 mailway-mail >/dev/null 2>&1
+    restaurar_env_antes migrar || fallos=$((fallos + 1))
+    leer_env_motor
+    if arrancar_016_definitiva; then
+      ok "Stalwart 0.16 en marcha sobre sus volúmenes de siempre ($etc_antes, $datos_antes)."
+    else
+      aviso "La 0.16 no vuelve a estar sana. Revisa: docker logs mailway-mail"
+      fallos=$((fallos + 1))
+    fi
   else
     aviso "La 0.16 no vuelve a estar sana. Revisa: docker logs mailway-mail"
     fallos=$((fallos + 1))
@@ -5832,13 +6027,26 @@ volver_a_016() {
   desactivar_mantenimiento || fallos=$((fallos + 1))
   limpiar_trabajo_migracion
   printf '\n'
-  if [ "$abierto" = 1 ]; then
+  restos="$MIG_ETC $MIG_DATOS $MIG_ESTADO"
+  if [ "$devuelta" = 1 ]; then
+    ok "Lo que la 1.x recibió desde las $MIG_HORA_APERTURA está en la 0.16 ($VUELTA_DATOS)."
+    info "Salvo su cola de salida, que no vuelve: lo que la 1.x no hubiera llegado a enviar se queda en su volumen ($MIG_DATOS)."
+    info "Los volúmenes de la 0.16 de antes de migrar ($etc_antes, $datos_antes) ya no se usan: se conservan."
+    info "  Cuando ya no hagan falta: docker volume rm $etc_antes $datos_antes"
+    restos+=" $VUELTA_ESTADO"
+  elif [ "$abierto" = 1 ]; then
     aviso "La 1.x ha llegado a abrir los puertos a las $MIG_HORA_APERTURA: el correo que haya llegado desde entonces está en su volumen ($MIG_DATOS), no en la 0.16."
+    for v in "$VUELTA_ETC" "$VUELTA_DATOS" "$VUELTA_ESTADO"; do
+      if [ -n "$v" ] && docker volume inspect "$v" >/dev/null 2>&1; then restos+=" $v"; fi
+    done
   fi
-  info "Lo creado por este intento se conserva para revisarlo (volúmenes $MIG_ETC, $MIG_DATOS y $MIG_ESTADO) y nunca se reutiliza."
-  info "Para borrarlo cuando ya no haga falta: docker volume rm $MIG_ETC $MIG_DATOS $MIG_ESTADO"
+  info "Lo creado por este intento se conserva para revisarlo (volúmenes $restos) y nunca se reutiliza."
+  info "Para borrarlo cuando ya no haga falta: docker volume rm $restos"
   info "Registro completo: $MIG_REGISTRO"
-  if [ "$fallos" = 0 ]; then
+  if [ "$fallos" = 0 ] && [ "$devuelta" = 1 ]; then
+    aviso "La migración no se ha completado y el servidor ha vuelto a Stalwart 0.16, con lo que recibió la 1.x (motivo arriba)."
+    return 0
+  elif [ "$fallos" = 0 ]; then
     aviso "La migración no se ha completado y el servidor ha vuelto a Stalwart 0.16, con sus datos de siempre (motivo arriba)."
     return 0
   fi
@@ -5888,20 +6096,40 @@ migrar_motor_1() {
   info "Registro: $MIG_REGISTRO"
 }
 
+# Mensajes en la cola de salida de la 1.x (en COLA_1), por su gestión. Sale
+# con fallo si no se puede saber (con la 1.x ya en parte parada, al_salir lo
+# vuelve a arrancar todo).
+COLA_1=""
+cola_salida_1() {
+  local error
+  jmap_motor "$(jmap_cuerpo '[["x:QueuedMessage/query",{"calculateTotal":true,"limit":1},"q"]]')"
+  case "$RESP_CODE" in
+    401 | 403) fallo "La 1.x rechaza la contraseña de $ENV_FILE (STALWART_ADMIN_PASSWORD). No se reintenta: cada intento cuenta para su bloqueo automático." ;;
+  esac
+  error=$(jmap_error)
+  COLA_1=$(campo_json '.methodResponses[0][1].total // empty')
+  RESP_BODY=""
+  case "$error$COLA_1" in
+    '' | *[!0-9]*) fallo "La gestión de la 1.x no responde como se esperaba (${error:-sin el total de la cola}): no se puede saber si su cola de salida está vacía. Revisa: docker logs mailway-mail" ;;
+  esac
+}
+
 # --revertir-motor con la 1.x: stalwart-migrate rollback copia lo que tiene la
 # 1.x (también lo recibido desde la migración) a unos volúmenes nuevos de la
-# 0.16, con los ajustes de la 0.16 que guarda el estado de la migración. Los
-# volúmenes de la 1.x y los de la 0.16 de antes de migrar no se tocan. No
-# vuelven la cola de salida de la 1.x (se comprueba que esté vacía) ni lo que
-# solo existe en la 1.x.
+# 0.16, con los ajustes de la 0.16 que guarda el estado de la migración, y la
+# 0.16 devuelta se comprueba sin puertos públicos (con lo anotado de la 1.x
+# antes de pararla) antes de abrirla. Los volúmenes de la 1.x y los de la 0.16
+# de antes de migrar no se tocan. No vuelven la cola de salida de la 1.x (se
+# exige vacía, también justo antes de pararla, con el webmail, Bulwark y la
+# pasarela ya parados) ni lo que solo existe en la 1.x.
 revertir_motor_1() {
-  local panel_listo=0 cola datos libre necesario linea imagen v c error estado_ida etc_antes datos_antes etc_1 datos_1
-  local maximo=${MAILWAY_MIGRACION_COLA_MAX:-0}
+  local panel_listo=0 datos libre necesario linea imagen v c estado_ida etc_antes datos_antes etc_1 datos_1 resumen_ida
+  local maximo=${MAILWAY_MIGRACION_COLA_MAX:-0} sana_1=0
   [ -n "$MAILWAY_MOTOR_MIGRADO_1" ] && [ -n "$MAILWAY_MIGRACION_ESTADO_VOLUME" ] ||
     fallo "Esta instalación no viene de una migración desde la 0.16 (empezó con Stalwart 1.x), o ya se retiró la 0.16: no hay una 0.16 a la que volver."
   estado_ida=$MAILWAY_MIGRACION_ESTADO_VOLUME
   docker volume inspect "$estado_ida" >/dev/null 2>&1 ||
-    fallo "Ya no existe el estado de la migración a la 1.x ($estado_ida): sin él no se puede volver a la 0.16."
+    fallo "Ya no existe el estado de la migración a la 1.x ($estado_ida): sin él no se puede volver a la 0.16. Si se retiró a medias, termínalo: sudo mailway retirar-motor-anterior"
   case "$maximo" in '' | *[!0-9]*) fallo "MAILWAY_MIGRACION_COLA_MAX debe ser un número de mensajes." ;; esac
   etc_antes=$(volumen_016_etc)
   datos_antes=$(volumen_016_datos)
@@ -5912,31 +6140,29 @@ revertir_motor_1() {
   preparar_registro_motor revertir-motor
   titulo "Vuelta a Stalwart 0.16"
 
-  # La cola de salida se queda en la 1.x: con mensajes, se perderían.
+  # La cola de salida se queda en la 1.x: con mensajes, se perderían. Sin la
+  # 1.x sana no se puede mirar: solo se sigue si se ha dicho cuántos se aceptan.
   if [ "$(estado_contenedor mailway-mail)" = healthy ]; then
+    sana_1=1
     docker image inspect "$IMAGEN_CURL" >/dev/null 2>&1 || docker pull -q "$IMAGEN_CURL" >/dev/null ||
       fallo "No se ha podido descargar la imagen $IMAGEN_CURL."
-    jmap_motor "$(jmap_cuerpo '[["x:QueuedMessage/query",{"calculateTotal":true,"limit":1},"q"]]')"
-    case "$RESP_CODE" in
-      401 | 403) fallo "La 1.x rechaza la contraseña de $ENV_FILE (STALWART_ADMIN_PASSWORD). No se reintenta: cada intento cuenta para su bloqueo automático." ;;
-    esac
-    error=$(jmap_error)
-    cola=$(campo_json '.methodResponses[0][1].total // empty')
-    RESP_BODY=""
-    case "$error$cola" in
-      '' | *[!0-9]*) fallo "La gestión de la 1.x no responde como se esperaba (${error:-sin el total de la cola}): no se puede saber si su cola de salida está vacía. Revisa: docker logs mailway-mail" ;;
-    esac
-    if [ "$cola" -gt "$maximo" ]; then
-      fallo "Hay $cola mensajes en la cola de salida de la 1.x y la vuelta a la 0.16 no se los lleva. Espera a que salgan (Resumen → Tu servicio en el panel) o, para volver igualmente sin ellos: MAILWAY_MIGRACION_COLA_MAX=$cola."
+    cola_salida_1
+    if [ "$COLA_1" -gt "$maximo" ]; then
+      fallo "Hay $COLA_1 mensajes en la cola de salida de la 1.x y la vuelta a la 0.16 no se los lleva. Espera a que salgan (Resumen → Tu servicio en el panel) o, para volver igualmente sin ellos: MAILWAY_MIGRACION_COLA_MAX=$COLA_1."
     fi
-    ok "Cola de salida de la 1.x: $cola mensajes."
+    ok "Cola de salida de la 1.x: $COLA_1 mensajes."
+  elif [ -n "${MAILWAY_MIGRACION_COLA_MAX:-}" ]; then
+    aviso "La 1.x no está en marcha y sana: no se puede mirar su cola de salida, que no vuelve a la 0.16. Se sigue porque se ha indicado MAILWAY_MIGRACION_COLA_MAX."
   else
-    aviso "La 1.x no está en marcha y sana: no se puede mirar su cola de salida, que no vuelve a la 0.16."
+    fallo "La 1.x no está en marcha y sana: no se puede mirar su cola de salida, que no vuelve a la 0.16 (lo que tenga se quedaría en ella). Corrígelo antes (sudo mailway comprobar) o, para volver igualmente sin mirarla: MAILWAY_MIGRACION_COLA_MAX=0. No se ha cambiado nada."
   fi
   for imagen in "$IMAGEN_PYTHON" "$IMAGEN_016" "$IMAGEN_MIGRAR"; do
     docker image inspect "$imagen" >/dev/null 2>&1 || docker pull -q "$imagen" >/dev/null ||
       fallo "No se ha podido descargar la imagen $imagen."
   done
+  # Solo un volumen que existe: medir uno que no existe lo crearía vacío.
+  docker volume inspect "$datos_1" >/dev/null 2>&1 ||
+    fallo "No existe el volumen de datos de la 1.x ($datos_1): revisa MAILWAY_STALWART1_DATA_VOLUME en $ENV_FILE."
   linea=$(docker run --rm --network none -v "$datos_1:/v:ro" "$IMAGEN_PYTHON" \
     sh -c 'du -sk /v | cut -f1; df -Pk /v | awk "NR == 2 {print \$4}"' 2>/dev/null | tr '\n' ' ' || true)
   read -r datos libre <<<"$linea"
@@ -5945,20 +6171,18 @@ revertir_motor_1() {
   if [ "$libre" -lt "$necesario" ]; then
     fallo "No hay espacio suficiente: los datos de la 1.x ocupan $((datos / 1024)) MiB y la copia necesita unos $((necesario / 1024)) MiB libres; hay $((libre / 1024)) MiB."
   fi
-  MIG_ETC="mailway-stalwart-etc-$MIG_SELLO"
-  MIG_DATOS="mailway-stalwart-data-$MIG_SELLO"
-  MIG_ESTADO="mailway-stalwart-rollback-$MIG_SELLO"
-  for v in "$MIG_ETC" "$MIG_DATOS" "$MIG_ESTADO"; do
+  nombres_vuelta_016
+  for v in "$VUELTA_ETC" "$VUELTA_DATOS" "$VUELTA_ESTADO"; do
     if docker volume inspect "$v" >/dev/null 2>&1; then
       fallo "Ya existe el volumen $v: espera un segundo y vuelve a intentarlo."
     fi
   done
-  MOTOR=$MOTOR_016 MAILWAY_STALWART_ETC_VOLUME=$MIG_ETC MAILWAY_STALWART_DATA_VOLUME=$MIG_DATOS compose config -q ||
+  MOTOR=$MOTOR_016 MAILWAY_STALWART_ETC_VOLUME=$VUELTA_ETC MAILWAY_STALWART_DATA_VOLUME=$VUELTA_DATOS compose config -q ||
     fallo "El compose con Stalwart 0.16 no es válido (arriba el motivo): no se ha cambiado nada."
 
   info "stalwart-migrate copia a unos volúmenes nuevos de la 0.16 lo que tiene ahora la 1.x, también el correo recibido desde la migración ($MAILWAY_MOTOR_MIGRADO_1), con los ajustes que tenía la 0.16."
   aviso "No vuelven: la cola de salida de la 1.x ni lo que solo existe en ella (ajustes nuevos de la 1.x). Los clientes de calendario y contactos vuelven a descargar sus datos."
-  info "Ventana sin correo mientras dura la copia. Los volúmenes de la 1.x ($etc_1, $datos_1) solo se leen."
+  info "Ventana sin correo mientras dura la copia y se comprueba la 0.16 devuelta. Los volúmenes de la 1.x ($etc_1, $datos_1) solo se leen."
   if [ "$SIN_CONFIRMAR" = 0 ]; then
     [ "$INTERACTIVO" = 1 ] || fallo "Sin terminal no se puede confirmar: añade -y (sudo mailway revertir-motor -y)."
     confirmar "¿Volver a Stalwart 0.16?" n || fallo "Cancelado: no se ha cambiado nada."
@@ -5975,60 +6199,62 @@ revertir_motor_1() {
     aviso "El panel ($PANEL_MOTOR) no está en marcha o no tiene la herramienta del motor: al terminar, repite con él en marcha sudo mailway update -y --reaplicar."
   fi
 
+  # Lo que tiene la 1.x, para exigirlo a la 0.16 devuelta antes de abrirla.
+  # Sin la 1.x sana, lo que tenía la 0.16 al migrar (el resumen de la ida, si
+  # sigue en su carpeta de trabajo) o, si no, solo sus escuchas y su nombre.
+  if [ "$sana_1" = 1 ]; then
+    ayudante resumir --url http://mailway-mail:8080 --salida resumen-1.json ||
+      fallo "No se ha podido anotar lo que tiene la 1.x: $(hm_campo '.error // "sin detalle"'). No se ha cambiado nada del motor."
+    ok "En la 1.x: dominios: $(hm_campo '.dominios'); buzones: $(hm_campo '.buzones'); alias: $(hm_campo '.alias'); firmas DKIM: $(hm_campo '.dkim'). La 0.16 devuelta tendrá que tenerlo todo."
+  else
+    resumen_ida="$(dirname "$MIG_DIR")/migracion-motor-${estado_ida#mailway-stalwart-migrate-}/resumen-016.json"
+    if [ -f "$resumen_ida" ] && cp "$resumen_ida" "$MIG_DIR/resumen-1.json"; then
+      aviso "Sin la 1.x sana no se puede anotar lo que tiene: la 0.16 devuelta tendrá que tener al menos lo que tenía al migrar a la 1.x."
+    else
+      printf '{"parcial":true,"dominios":[],"buzones":[],"alias":[],"dkim":[],"nombre":"%s"}\n' "$MAIL_HOSTNAME" >"$MIG_DIR/resumen-1.json"
+      aviso "Sin la 1.x sana no se puede anotar lo que tiene: de la 0.16 devuelta solo se comprueba que arranca con sus escuchas y el nombre del servidor."
+    fi
+  fi
+
   titulo "Ventana sin correo: copia de la 1.x a la 0.16"
   # Desde aquí, cualquier fallo vuelve a la 1.x (al_salir).
   MIG_ENV_ANTES="$MIG_DIR/env-antes"
   cp -p "$ENV_FILE" "$MIG_ENV_ANTES"
   MIG_FASE=revirtiendo
   if en_marcha mailway-certs-dumper; then MIG_EXTRACTOR=1; fi
+  # Primero lo que envía correo con la 1.x desde la web (webmail, Bulwark y la
+  # pasarela); después, con la cola mirada otra vez justo antes, la 1.x, que
+  # hasta entonces acepta envíos por 465 y 587.
   for c in mailway-webmail mailway-bulwark-gw mailway-bulwark mailway-certs-dumper mailway-mail-gw; do
     if en_marcha "$c"; then docker stop -t 30 "$c" >/dev/null; fi
   done
+  if [ "$sana_1" = 1 ]; then
+    cola_salida_1
+    if [ "$COLA_1" -gt "$maximo" ]; then
+      fallo "Mientras se preparaba la vuelta han entrado mensajes en la cola de salida de la 1.x ($COLA_1): no se para. Espera a que salgan y vuelve a intentarlo (o, para volver igualmente sin ellos: MAILWAY_MIGRACION_COLA_MAX=$COLA_1)."
+    fi
+  fi
   docker stop -t 120 mailway-mail >/dev/null 2>&1 || true
-  ok "Webmail, pasarelas y motor 1.x parados ($(date '+%H:%M'))."
-  for v in "mailway-stalwart-etc $MIG_ETC" "mailway-stalwart-data $MIG_DATOS"; do
-    docker volume create --label com.docker.compose.project=mailway \
-      --label "com.docker.compose.volume=${v% *}" "${v#* }" >/dev/null ||
-      fallo "No se ha podido crear el volumen ${v#* }."
-  done
-  docker volume create --label mailway.migracion=estado "$MIG_ESTADO" >/dev/null ||
-    fallo "No se ha podido crear el volumen $MIG_ESTADO."
-  # Destino nuevo y vacío, fuera de /var/lib/stalwart (donde la ida dejó la
-  # 0.16, que el estado recuerda); config.json, después, con la ruta de siempre.
-  docker run --rm --network none -v "$MIG_ETC:/etc-016" -v "$MIG_DATOS:/datos-016" -v "$MIG_ESTADO:/estado" \
-    "$IMAGEN_PYTHON" sh -euc '
-      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart-rollback/\"}" >/etc-016/config-rollback.json
-      chown 2000:2000 /etc-016 /etc-016/config-rollback.json /datos-016 /estado' ||
-    fallo "No se han podido preparar los volúmenes nuevos de la 0.16."
-  MONTAJES_MIGRAR=(
-    -v "$etc_1:/etc/stalwart-v1:ro" -v "$datos_1:/var/lib/stalwart-v1:ro"
-    -v "$MIG_ETC:/etc/stalwart-rollback:ro" -v "$MIG_DATOS:/var/lib/stalwart-rollback"
-    -v "$MIG_ESTADO:/var/lib/stalwart-migrate" -v "$estado_ida:/var/lib/stalwart-migrate-ida:ro"
-  )
-  info "stalwart-migrate vigila 30 segundos que la 1.x no cambia, copia sus datos y verifica una muestra de cuentas…"
-  herramienta_migrar rollback rollback --yes --source /etc/stalwart-v1/config.json --path-map /var/lib/stalwart=/var/lib/stalwart-v1 \
-    --target /etc/stalwart-rollback/config-rollback.json --state /var/lib/stalwart-migrate \
-    --forward-state /var/lib/stalwart-migrate-ida --progress-interval 0 ||
-    fallo "stalwart-migrate no ha podido devolver los datos a la 0.16 (detalle arriba)."
-  docker run --rm --network none -v "$MIG_ETC:/etc-016" "$IMAGEN_PYTHON" sh -euc '
-      printf "%s\n" "{\"@type\":\"RocksDb\",\"path\":\"/var/lib/stalwart/\"}" >/etc-016/config.json
-      chown 2000:2000 /etc-016/config.json
-      chmod 0640 /etc-016/config.json' ||
-    fallo "No se ha podido escribir la configuración de la 0.16."
-  ok "Datos de la 1.x copiados a la 0.16 ($MIG_DATOS)."
+  ok "Webmail, pasarelas y motor 1.x parados ($(date '+%H:%M')); cola de salida de la 1.x: ${COLA_1:-sin mirar}."
+  devolver_a_016 "$etc_1" "$datos_1" "$estado_ida" ||
+    fallo "No se han podido devolver los datos de la 1.x a la 0.16 (arriba el motivo)."
+  comprobar_016_devuelta resumen-1.json ||
+    fallo "La 0.16 devuelta no arranca o no tiene todo lo de la 1.x (arriba el motivo): no se abre."
 
-  fijar_en_env MAILWAY_MOTOR "$MOTOR_016" MAILWAY_STALWART_ETC_VOLUME "$MIG_ETC" MAILWAY_STALWART_DATA_VOLUME "$MIG_DATOS" \
+  fijar_en_env MAILWAY_MOTOR "$MOTOR_016" MAILWAY_STALWART_ETC_VOLUME "$VUELTA_ETC" MAILWAY_STALWART_DATA_VOLUME "$VUELTA_DATOS" \
     MAILWAY_STALWART1_ETC_VOLUME "" MAILWAY_STALWART1_DATA_VOLUME "" MAILWAY_MOTOR_MIGRADO_1 "" \
     MAILWAY_MIGRACION_ESTADO_VOLUME "" MAILWAY_STALWART_PERMISOS_ROLES ""
   MOTOR=$MOTOR_016
   leer_env_motor
-  if ! { compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
-    [ "$(estado_contenedor mailway-mail)" = healthy ]; }; then
+  # Desde aquí la 0.16 tiene los puertos públicos: si aún falla, la vuelta a
+  # la 1.x dice desde qué hora (lo recibido se queda en sus volúmenes).
+  MIG_HORA_APERTURA=$(date '+%H:%M')
+  if ! arrancar_016_definitiva; then
     mostrar_registro_motor mailway-mail 30
     fallo "La 0.16 no arranca con los datos devueltos (registro arriba)."
   fi
   MIG_FASE=""
-  ok "Stalwart 0.16 en marcha sobre los volúmenes nuevos ($MIG_ETC, $MIG_DATOS)."
+  ok "Stalwart 0.16 en marcha sobre los volúmenes nuevos ($VUELTA_ETC, $VUELTA_DATOS) desde las $MIG_HORA_APERTURA."
   compose_q up -d --remove-orphans || aviso "Compose no ha podido arrancar el webmail."
   if [ "$MIG_EXTRACTOR" = 1 ]; then arrancar_extractor || aviso "No se ha podido arrancar el extractor del certificado."; fi
   esperar_sano mailway-webmail 180 || aviso "El webmail aún no está sano. Revisa: docker logs mailway-webmail"
@@ -6046,34 +6272,29 @@ revertir_motor_1() {
   titulo "Comprobación"
   comprobar_instalacion || aviso "La comprobación tiene incidencias (arriba)."
   info "Se conservan, sin tocarlos: los volúmenes de la 1.x ($etc_1, $datos_1) y el estado de su migración ($estado_ida),"
-  info "los de la 0.16 de antes de migrar ($etc_antes, $datos_antes) y el estado de esta vuelta ($MIG_ESTADO)."
+  info "los de la 0.16 de antes de migrar ($etc_antes, $datos_antes) y el estado de esta vuelta ($VUELTA_ESTADO)."
   info "Para pasar otra vez a la 1.x, migra de nuevo (a unos volúmenes nuevos): sudo mailway migrar-motor"
-  info "Cuando ya no hagan falta: docker volume rm $etc_1 $datos_1 $estado_ida $etc_antes $datos_antes $MIG_ESTADO"
+  info "Cuando ya no hagan falta: docker volume rm $etc_1 $datos_1 $estado_ida $etc_antes $datos_antes $VUELTA_ESTADO"
   info "Registro: $MIG_REGISTRO"
 }
 
 # Vuelta atrás de --revertir-motor (desde al_salir, ante cualquier fallo con
-# la 1.x parada y la 0.16 aún sin confirmar): deploy/.env como estaba y la 1.x
-# sobre sus volúmenes, que solo se han leído. No se interrumpe con Ctrl+C.
-# Devuelve 1 si no lo consigue todo (lo explica).
+# la 1.x parada o a punto de pararse y la 0.16 aún sin confirmar): fuera la
+# 0.16 (la temporal o la definitiva), deploy/.env como estaba y la 1.x sobre
+# sus volúmenes, que solo se han leído; lo demás como estaba. Si la 0.16 llegó
+# a abrir los puertos, lo dice con la hora: lo que recibiera se queda en sus
+# volúmenes nuevos. No la cortan Ctrl+C ni una salida rota. Devuelve 1 si no lo
+# consigue todo (lo explica).
 volver_a_1() {
-  local fallos=0
-  trap '' INT TERM
-  set +e
+  local fallos=0 restos="" v
+  proteger_vuelta_atras
   MIG_FASE=""
-  printf '\n'
   titulo "Vuelta atrás: Stalwart 1.x"
-  if [ -n "$MIG_ENV_ANTES" ] && [ -f "$MIG_ENV_ANTES" ]; then
-    if cp -p "$MIG_ENV_ANTES" "$ENV_FILE.vuelta" && mv "$ENV_FILE.vuelta" "$ENV_FILE"; then
-      ok "deploy/.env como estaba antes de revertir."
-    else
-      aviso "No se ha podido devolver deploy/.env a como estaba: su copia está en $MIG_ENV_ANTES (cópiala a $ENV_FILE)."
-      MIG_ENV_CONSERVAR=1
-      fallos=$((fallos + 1))
-    fi
-  fi
+  docker rm -f "$CONTENEDOR_PREVIO" >/dev/null 2>&1
+  restaurar_env_antes revertir || fallos=$((fallos + 1))
   MOTOR=$MOTOR_1
   leer_env_motor
+  if [ -n "$MIG_HORA_APERTURA" ]; then docker stop -t 120 mailway-mail >/dev/null 2>&1; fi
   if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 240 &&
     [ "$(estado_contenedor mailway-mail)" = healthy ]; then
     ok "Stalwart 1.x en marcha sobre sus volúmenes ($(volumen_1_etc), $(volumen_1_datos))."
@@ -6093,8 +6314,16 @@ volver_a_1() {
   desactivar_mantenimiento || fallos=$((fallos + 1))
   limpiar_trabajo_migracion
   printf '\n'
-  info "Lo creado por este intento se conserva para revisarlo (volúmenes $MIG_ETC, $MIG_DATOS y $MIG_ESTADO) y nunca se reutiliza."
-  info "Para borrarlo cuando ya no haga falta: docker volume rm $MIG_ETC $MIG_DATOS $MIG_ESTADO"
+  if [ -n "$MIG_HORA_APERTURA" ]; then
+    aviso "La 0.16 ha llegado a abrir los puertos a las $MIG_HORA_APERTURA: el correo que haya llegado desde entonces está en su volumen ($VUELTA_DATOS), no en la 1.x."
+  fi
+  for v in "$VUELTA_ETC" "$VUELTA_DATOS" "$VUELTA_ESTADO"; do
+    if [ -n "$v" ] && docker volume inspect "$v" >/dev/null 2>&1; then restos+=" $v"; fi
+  done
+  if [ -n "$restos" ]; then
+    info "Lo creado por este intento se conserva para revisarlo (volúmenes${restos}) y nunca se reutiliza."
+    info "Para borrarlo cuando ya no haga falta: docker volume rm${restos}"
+  fi
   info "Registro completo: $MIG_REGISTRO"
   if [ "$fallos" = 0 ]; then
     aviso "La vuelta a la 0.16 no se ha completado y el servidor sigue con Stalwart 1.x, con sus datos (motivo arriba)."
@@ -6114,12 +6343,39 @@ quedan_volumenes_016() {
   return 1
 }
 
+# ¿Una retirada de la 0.16 que no terminó? Con la 1.x, deploy/.env aún nombra
+# lo de la 0.16 (sus volúmenes, el estado de la migración o los roles sin los
+# permisos nuevos), pero ya no queda ninguno de sus volúmenes.
+retirada_016_a_medias() {
+  [ -n "${MAILWAY_STALWART_ETC_VOLUME}${MAILWAY_STALWART_DATA_VOLUME}${MAILWAY_MIGRACION_ESTADO_VOLUME}${MAILWAY_STALWART_PERMISOS_ROLES}" ] &&
+    ! quedan_volumenes_016
+}
+
+# Lo que sigue a borrar los volúmenes de la 0.16: deploy/.env sin ellos ni la
+# vuelta atrás, y la 1.x reiniciada para que sus roles reciban los permisos
+# nuevos. Se puede repetir: si un corte lo deja a medias (los volúmenes ya
+# borrados), la misma orden lo termina.
+terminar_retirada_016() {
+  fijar_en_env MAILWAY_STALWART_ETC_VOLUME "" MAILWAY_STALWART_DATA_VOLUME "" MAILWAY_MIGRACION_ESTADO_VOLUME "" \
+    MAILWAY_STALWART_PERMISOS_ROLES ""
+  leer_env_motor
+  info "Se reinicia la 1.x para que sus roles reciban los permisos nuevos…"
+  if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 180; then
+    ok "Stalwart 1.x en marcha, con los permisos nuevos en sus roles."
+  else
+    aviso "La 1.x no vuelve a estar sana tras reiniciarla. Revisa: docker logs mailway-mail y sudo mailway comprobar"
+  fi
+  if docker volume inspect "$(volumen_015)" >/dev/null 2>&1; then
+    info "Queda también el volumen de la 0.15 ($(volumen_015)): la misma orden lo retira."
+  fi
+}
+
 # --retirar-motor-anterior con la 1.x: borra los volúmenes de la 0.16 y el
 # estado de stalwart-migrate (sin ellos ya no se puede volver a la 0.16) y
 # reinicia la 1.x para que sus roles reciban los permisos nuevos, que no
 # llevaban mientras se podía volver atrás.
 retirar_016_anterior() {
-  local v usado tamano respuesta="" datos
+  local v usado tamano="" respuesta="" datos
   local -a lista=()
   datos=$(volumen_016_datos)
   for v in "$(volumen_016_etc)" "$datos" ${MAILWAY_MIGRACION_ESTADO_VOLUME:+"$MAILWAY_MIGRACION_ESTADO_VOLUME"}; do
@@ -6135,7 +6391,10 @@ retirar_016_anterior() {
     [ -z "$usado" ] || fallo "El volumen $v lo usa el contenedor $(printf '%s' "$usado" | tr '\n' ' '): no se borra nada."
   done
   tomar_cerrojo_motor
-  tamano=$(docker run --rm --network none -v "$datos:/v:ro" "$IMAGEN_PYTHON" du -sh /v 2>/dev/null | cut -f1 || true)
+  # Solo si existe: montar uno que no existe lo crearía vacío.
+  if docker volume inspect "$datos" >/dev/null 2>&1; then
+    tamano=$(docker run --rm --network none -v "$datos:/v:ro" "$IMAGEN_PYTHON" du -sh /v 2>/dev/null | cut -f1 || true)
+  fi
   titulo "Retirar Stalwart 0.16"
   info "Volúmenes: ${lista[*]} (datos: ${tamano:-tamaño desconocido}). Migración a la 1.x: ${MAILWAY_MOTOR_MIGRADO_1:-sin fecha registrada}."
   info "Sin ellos ya no se puede volver a la 0.16. Si quieres guardar antes una copia de los datos:"
@@ -6149,19 +6408,8 @@ retirar_016_anterior() {
     [ "$respuesta" = "$datos" ] || fallo "No coincide: no se ha borrado nada."
   fi
   docker volume rm "${lista[@]}" >/dev/null || fallo "Docker no ha podido borrar todos los volúmenes (${lista[*]})."
-  fijar_en_env MAILWAY_STALWART_ETC_VOLUME "" MAILWAY_STALWART_DATA_VOLUME "" MAILWAY_MIGRACION_ESTADO_VOLUME "" \
-    MAILWAY_STALWART_PERMISOS_ROLES ""
-  leer_env_motor
   ok "Stalwart 0.16 retirado (${lista[*]})."
-  info "Se reinicia la 1.x para que sus roles reciban los permisos nuevos…"
-  if compose_q up -d mailway-mail && esperar_motor_016 mailway-mail 300 ready && esperar_sano mailway-mail 180; then
-    ok "Stalwart 1.x en marcha, con los permisos nuevos en sus roles."
-  else
-    aviso "La 1.x no vuelve a estar sana tras reiniciarla. Revisa: docker logs mailway-mail y sudo mailway comprobar"
-  fi
-  if docker volume inspect "$(volumen_015)" >/dev/null 2>&1; then
-    info "Queda también el volumen de la 0.15 ($(volumen_015)): la misma orden lo retira."
-  fi
+  terminar_retirada_016
 }
 
 # ------------------------------------------------------------ diagnóstico --

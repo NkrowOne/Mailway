@@ -187,6 +187,12 @@ updates:
   # sitio, sin migración: llegan en un PR propio que no se fusiona solo (el
   # grupo no es «parches-…»), para revisar sus notas (ajustes que cambian de
   # nombre, permisos nuevos) antes de fusionarlo.
+  #
+  # stalwart-migrate (la herramienta de la migración 0.16 → 1.x, en el mismo
+  # compose) nunca se fusiona sola, ni siquiera un parche: solo lee una 0.16
+  # concreta (MIGRAR_1_DESDE de deploy/instalar.sh) y «revertir-motor» usa
+  # el estado que escribió la versión de la ida. Su grupo va primero porque
+  # Dependabot asigna cada imagen al primer grupo que la admite.
   - package-ecosystem: docker-compose
     directory: /deploy/motor/stalwart-1
     schedule:
@@ -195,14 +201,21 @@ updates:
       time: '04:00'
       timezone: Europe/Madrid
     groups:
+      motor-1-migracion:
+        patterns: ['stalwartlabs/stalwart-migrate']
       parches-motor-1:
+        exclude-patterns: ['stalwartlabs/stalwart-migrate']
         update-types: [patch]
       motor-1-menores:
+        exclude-patterns: ['stalwartlabs/stalwart-migrate']
         update-types: [minor]
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
+  # Un parche de la 0.16 cambia la versión que lee stalwart-migrate: la CI
+  # falla si MIGRAR_1_DESDE no coincide con este compose, así que solo se
+  # fusiona junto con un stalwart-migrate que la lea (a mano).
   - package-ecosystem: docker-compose
     directory: /deploy/motor/stalwart-0.16
     schedule:
