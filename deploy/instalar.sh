@@ -4646,12 +4646,15 @@ preparar_registro_motor() {
   # SSH que se corta (HUP) le llegan a él también. Si terminara, la vuelta
   # atrás escribiría en una tubería sin lector y SIGPIPE la cortaría a medias,
   # con el motor parado. Las ignora desde que nace (y las sigue ignorando tras
-  # exec); termina cuando la orden cierra su salida. Si la terminal
-  # desaparece, sigue escribiendo el registro (--output-error=warn).
+  # exec); termina cuando la orden cierra su salida. INT, además, con su
+  # propio -i: con bash 5.3 y el tee de uutils (Ubuntu 26.04) el INT ignorado
+  # no llegaba a tee y lo terminaba (comprobado en deploy/prueba-motor016.sh).
+  # Si la terminal desaparece, sigue escribiendo el registro
+  # (--output-error=warn).
   if tee --output-error=warn </dev/null >/dev/null 2>&1; then
-    exec > >(trap '' INT TERM HUP; exec tee -a --output-error=warn "$MIG_REGISTRO") 2>&1
+    exec > >(trap '' INT TERM HUP; exec tee -i -a --output-error=warn "$MIG_REGISTRO") 2>&1
   else
-    exec > >(trap '' INT TERM HUP; exec tee -a "$MIG_REGISTRO") 2>&1
+    exec > >(trap '' INT TERM HUP; exec tee -i -a "$MIG_REGISTRO") 2>&1
   fi
   # Sin colores: el registro se lee después con cualquier editor.
   C_TIT=""
