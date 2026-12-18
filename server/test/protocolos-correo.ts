@@ -21,6 +21,38 @@ export interface DestinoCorreo {
 
 export type ResultadoAcceso = 'ok' | 'rechazado';
 
+/*
+ * Ritmo de las conexiones SMTP. Stalwart trae de serie un limitador de 5
+ * conexiones por segundo y por IP (queue.limiter.inbound.ip en 0.15, «Sender
+ * IP throttle» en 0.16) y cierra la sexta sin saludar. Todas las de una
+ * prueba le llegan desde la misma IP, así que, sin esto, que una prueba pase
+ * depende de cuántas conexiones dejó la anterior en ese mismo segundo: en una
+ * máquina rápida, «conexión cerrada sin respuesta».
+ *
+ * Aquí se deja pasar como mucho 3 en cualquier tramo de 1,1 s: las otras dos
+ * quedan para las que abre el propio panel (/v1/send, «Configura tu correo»),
+ * que no pasan por este fichero. IMAP no cuenta para ese limitador.
+ */
+const MAX_SMTP_POR_TRAMO = 3;
+const TRAMO_SMTP_MS = 1100;
+const aperturasSmtp: number[] = [];
+let colaSmtp: Promise<void> = Promise.resolve();
+
+/** Espera, si hace falta, a que quepa otra conexión SMTP sin pasar del ritmo. De una en una y en orden. */
+function turnoSmtp(): Promise<void> {
+  const turno = colaSmtp.then(async () => {
+    for (;;) {
+      const ahora = Date.now();
+      while (aperturasSmtp.length > 0 && ahora - aperturasSmtp[0]! >= TRAMO_SMTP_MS) aperturasSmtp.shift();
+      if (aperturasSmtp.length < MAX_SMTP_POR_TRAMO) break;
+      await new Promise((resolver) => setTimeout(resolver, aperturasSmtp[0]! + TRAMO_SMTP_MS - ahora));
+    }
+    aperturasSmtp.push(Date.now());
+  });
+  colaSmtp = turno;
+  return turno;
+}
+
 /** Conversación por líneas sobre un socket (IMAP o SMTP). */
 export class Conversacion {
   private texto = '';
@@ -214,6 +246,7 @@ export class ClienteCorreo {
    * EHLO lo anuncie). Devuelve la conversación ya cifrada y el EHLO cifrado.
    */
   private async abrirEnvio(modo: 465 | 587): Promise<{ c: Conversacion; ehlo: string }> {
+    await turnoSmtp();
     const c =
       modo === 465
         ? new Conversacion(await this.conectarTls(this.destino.puertos.smtps))
@@ -354,6 +387,7 @@ export class ClienteCorreo {
    * Internet que entrega a un dominio de esta instancia.
    */
   async smtpEntregar(opciones: { de: string; para: string; asunto: string }): Promise<void> {
+    await turnoSmtp();
     const c = new Conversacion(await this.conectarPlano(this.destino.puertos.smtp));
     try {
       await c.esperar(/^220 [^\r\n]*\r\n/m);

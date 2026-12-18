@@ -788,15 +788,9 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
 
     const fuera = (n: number) =>
       Array.from({ length: n }, (_, i) => `d${i}-${crypto.randomBytes(3).toString('hex')}@externo-${sufijo}.example.org`);
-    /**
-     * Respuesta del motor a cada RCPT TO de una conexión nueva. Con una pausa
-     * antes: Stalwart trae de serie un limitador de 5 conexiones por segundo
-     * y por IP, y todas las de la prueba le llegan desde la misma.
-     */
-    const destinatarios = async (usuario: string, clave: string, n: number) => {
-      await esperar(400);
-      return correo.smtpDestinatarios({ usuario, clave, destinatarios: fuera(n) });
-    };
+    /** Respuesta del motor a cada RCPT TO de una conexión nueva. */
+    const destinatarios = (usuario: string, clave: string, n: number) =>
+      correo.smtpDestinatarios({ usuario, clave, destinatarios: fuera(n) });
     const codigos = async (usuario: string, clave: string, n: number) =>
       (await destinatarios(usuario, clave, n)).map((r) => r.codigo);
 
@@ -869,7 +863,6 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
       'clave de API',
     );
     claveApi = clave.info.id;
-    await esperar(400);
     const porApi = esperarOk(
       await ctx.app.inject({
         method: 'POST',
@@ -889,7 +882,6 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
     // El correo que ENTRA no se autentica: el límite no lo toca.
     for (let i = 0; i < 7; i++) {
       await correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: lia.email, asunto: `Entrante ${i} ${sufijo}` });
-      await esperar(400);
     }
 
     // Subir el plan vale en cuanto se concilia: 6 + 2 = 8 destinatarios.
