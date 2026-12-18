@@ -8,7 +8,9 @@
  *    formulario: la zona viaja en el enlace hasta plugin.mailway_llave_ir, se
  *    guarda en la sesión y se aplica al entrar. Se pone al cargar (no al
  *    pulsar) para que también valga al abrir el enlace en otra pestaña. Sin
- *    JavaScript se entra igual, con la hora del servidor.
+ *    JavaScript se entra igual, con la hora del servidor. También lleva en el
+ *    enlace la casilla «Recordarme durante 7 días» (_mwrecordar=1) mientras
+ *    está marcada.
  *
  * 2. Aviso «Accede sin contraseña» en la bandeja (rcmail.env.mailway_llave_aviso,
  *    que el servidor solo pone cuando toca): una tarjeta que entra deslizando
@@ -73,10 +75,48 @@
     enlace.href += (enlace.href.indexOf('?') === -1 ? '?' : '&') + '_timezone=' + encodeURIComponent(zona);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', ponerZona);
-  } else {
+  /* -------------------- 1 bis. «Recordarme» en el enlace -------------------- */
+
+  // La casilla «Recordarme durante 7 días» (mailway_sesion) es del formulario,
+  // y el botón de la llave es un enlace: lleva _mwrecordar=1 mientras está
+  // marcada. Se actualiza al cambiarla, al pulsar el botón (el navegador lee
+  // el enlace después) y al cargar (puede volver marcada al ir atrás).
+  function ponerRecordar() {
+    var enlace = document.getElementById('mailway-llave');
+    var casilla = document.getElementById('mwrecordar');
+    if (!enlace || !casilla || !window.URL) {
+      return;
+    }
+
+    function actualizar() {
+      var url;
+      try {
+        url = new URL(enlace.href);
+      } catch (e) {
+        return;
+      }
+      if (casilla.checked) {
+        url.searchParams.set('_mwrecordar', '1');
+      } else {
+        url.searchParams.delete('_mwrecordar');
+      }
+      enlace.href = url.toString();
+    }
+
+    casilla.addEventListener('change', actualizar);
+    enlace.addEventListener('click', actualizar);
+    actualizar();
+  }
+
+  function alCargar() {
     ponerZona();
+    ponerRecordar();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', alCargar);
+  } else {
+    alCargar();
   }
 
   var rc = window.rcmail;

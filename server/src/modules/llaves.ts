@@ -50,8 +50,9 @@ import proveedores from './llaves-proveedores.json';
  * en el motor una contraseña de aplicación temporal solo para esa sesión del
  * webmail y la entrega UNA vez, a cambio de un código de un solo uso, al
  * complemento mailway_llave de Roundcube (de servidor a servidor, con el
- * secreto compartido). Caduca a las 12 horas, al salir del webmail, al
- * cambiar la contraseña del buzón o al borrar la llave.
+ * secreto compartido). Caduca a las 12 horas (7 días si el titular marcó
+ * «Recordarme» en la pantalla de acceso), al salir del webmail, al cambiar la
+ * contraseña del buzón o al borrar la llave.
  *
  * Alta desde el webmail: quien ya está dentro de Roundcube añade una llave
  * sin volver a escribir su contraseña (ver «Alta de una llave desde el
@@ -70,6 +71,8 @@ const DESAFIO_MS = 5 * 60_000;
 const CODIGO_WEBMAIL_MS = 2 * 60_000;
 /** Vida máxima de una sesión del webmail abierta con llave. */
 export const SESION_WEBMAIL_MS = 12 * 3600_000;
+/** Vida de una sesión del webmail abierta con llave y «Recordarme»: la elige el titular en la pantalla de acceso de Roundcube. */
+export const SESION_WEBMAIL_RECORDAR_MS = 7 * 24 * 3600_000;
 /** Sesiones del webmail con llave abiertas a la vez por buzón; al pasar, se cierra la más antigua. */
 const MAX_SESIONES_WEBMAIL = 10;
 /** Fallos de comprobación de llaves por IP en la ventana (los dos tipos juntos). */
@@ -733,7 +736,10 @@ function codigoNoValido(): HttpError {
 }
 
 /** Entrega (una vez) el usuario y la contraseña temporal a cambio del código. */
-export function canjearCodigo(codigo: string): { usuario: string; contrasena: string; sesion: string; expira: number; mailboxId: string } {
+export function canjearCodigo(
+  codigo: string,
+  recordar = false,
+): { usuario: string; contrasena: string; sesion: string; expira: number; mailboxId: string } {
   if (!CODIGO_RE.test(codigo)) throw codigoNoValido();
   const fila = db
     .prepare('SELECT * FROM webmail_passkey_sessions WHERE code_hash = ?')
@@ -745,12 +751,21 @@ export function canjearCodigo(codigo: string): { usuario: string; contrasena: st
   if (!buzon?.activo) throw codigoNoValido();
   // El secreto sale una sola vez y se borra: la base no guarda una contraseña
   // del buzón recuperable más tiempo del imprescindible.
-  db.prepare('UPDATE webmail_passkey_sessions SET exchanged_at = ?, secret_enc = NULL, code_hash = NULL WHERE id = ?').run(now(), fila.id);
+  // «Recordarme» alarga la vida solo aquí: el código es de un solo uso y va
+  // ligado al estado del navegador en Roundcube, así que solo ese Roundcube
+  // puede pedirlo.
+  const t = now();
+  const expira = recordar ? t + SESION_WEBMAIL_RECORDAR_MS : fila.expires_at;
+  db.prepare('UPDATE webmail_passkey_sessions SET exchanged_at = ?, expires_at = ?, secret_enc = NULL, code_hash = NULL WHERE id = ?').run(
+    t,
+    expira,
+    fila.id,
+  );
   return {
     usuario: fila.login,
     contrasena: decryptSecret(fila.secret_enc),
     sesion: fila.id,
-    expira: fila.expires_at,
+    expira,
     mailboxId: fila.mailbox_id,
   };
 }
@@ -980,7 +995,7 @@ function aUsuario(fila: FilaUsuario): AuthedUser {
   return { id: fila.id, email: fila.email, name: fila.name, role: fila.role, clientId: fila.client_id };
 }
 
-const codigoSchema = z.object({ codigo: z.string().min(1).max(128) });
+const codigoSchema = z.object({ codigo: z.string().min(1).max(128), recordar: z.boolean().optional() });
 const salirSchema = z.object({ sesion: z.string().min(1).max(64) });
 
 /** Rutas /api/webmail/*: el secreto compartido con Roundcube (X-Mailway-Token). */
@@ -1078,13 +1093,13 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
 
   app.post('/api/webmail/llave', async (req, reply) => {
     exigirTokenWebmail(req);
-    const { codigo } = codigoSchema.parse(req.body ?? {});
-    const { mailboxId, ...datos } = canjearCodigo(codigo);
+    const { codigo, recordar } = codigoSchema.parse(req.body ?? {});
+    const { mailboxId, ...datos } = canjearCodigo(codigo, recordar === true);
     const buzon = buzonWebmail(mailboxId);
     if (buzon) {
       db.prepare(
         `INSERT INTO audit_log (user_id, client_id, action, detail, ip, created_at) VALUES (NULL, ?, ?, ?, ?, ?)`,
-      ).run(buzon.clientId, 'webmail.login_passkey', JSON.stringify({ email: buzon.email }), req.ip || '', now());
+      ).run(buzon.clientId, 'webmail.login_passkey', JSON.stringify(recordar ? { email: buzon.email, recordar: true } : { email: buzon.email }), req.ip || '', now());
     }
     reply.header('Cache-Control', 'no-store');
     return datos;

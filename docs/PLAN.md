@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.9.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.10.0. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -883,6 +883,13 @@ controles táctiles de 44 px y un paso a la vez.
   y las carpetas primero en el menú del móvil.
 - **Bulwark 1.22.2** con «Mountain View» de partida, el acento petróleo de
   Mailway y más rutas cerradas en su pasarela.
+
+### Hecho en la 1.10
+
+- **«Recordarme durante 7 días» en Roundcube**: casilla sin marcar en la
+  pantalla de acceso; marcada, la sesión dura 7 días desde el acceso, también
+  con el navegador cerrado (con contraseña y con llave de acceso). Sin
+  marcarla, nada cambia: 30 minutos sin actividad.
 
 ### Límites conocidos
 

@@ -220,6 +220,55 @@ acceso normal fallido sigue igual. No depende del panel. En una sesión iniciada
 llave de acceso, el aviso de la pantalla de acceso lo pone `mailway_llave`
 (ver más abajo).
 
+### «Recordarme durante 7 días»
+
+El mismo complemento pone en la pantalla de acceso, entre la contraseña y
+«Acceder», la casilla «Recordarme durante 7 días», **sin marcar** (un equipo
+compartido no debe quedarse con el correo abierto).
+
+- **Sin marcarla**, nada cambia: la sesión se cierra tras 30 minutos sin
+  actividad (`session_lifetime` de `mailway.php`) y sus cookies mueren al
+  cerrar el navegador.
+- **Marcada**, la sesión dura **7 días desde el acceso** (no 7 días sin
+  usarla: una vez por semana se vuelve a escribir la contraseña), también con
+  el navegador cerrado. Pasado el plazo, se cierra y la pantalla de acceso
+  dice «Tu sesión ha caducado. Vuelve a acceder.», también desde las
+  peticiones AJAX y los marcos. Salir la cierra, y una contraseña cambiada o
+  un buzón suspendido la cierran en la siguiente petición, como sin la
+  casilla.
+- **Cómo**, sin tocar Roundcube: `rcube_session` usa una sola duración para
+  la caducidad de la fila de la sesión en la base y para las franjas de la
+  cookie de autenticación (`roundcube_sessauth`, que vale en la franja actual
+  y las dos anteriores, de media duración cada una). En cada petición de una
+  sesión recordada, antes de que `index.php` compruebe esa cookie (gancho
+  `startup`), se le da la duración de 7 días; al acceder (`login_after`), se
+  le da y se vuelve a enviar la cookie con la franja de esa duración. Las
+  dos cookies (`roundcube_sessid` y `roundcube_sessauth`) se envían con la
+  fecha de caducidad de la sesión y con los mismos atributos que las de
+  Roundcube (ruta, dominio, `SameSite`, `Secure`, `HttpOnly`), y se vuelven a
+  enviar en cada petición (gancho `ready`): Roundcube renueva la de
+  autenticación al cambiar de franja y la manda sin fecha. Un acceso nuevo
+  encima de una sesión recordada nace con la duración normal salvo que se
+  vuelva a marcar la casilla.
+- **Con llave de acceso** el botón es un enlace, no el formulario:
+  `mailway_llave.js` le añade `_mwrecordar=1` mientras la casilla está
+  marcada, `mailway_llave` lo guarda con el estado del viaje y, a la vuelta,
+  pide al panel la contraseña temporal de 7 días (`recordar: true` en el
+  canje) y abre la sesión recordada hasta un minuto antes de que caduque.
+- **Bulwark** tiene su propio «Recordarme» (ver `deploy/bulwark/README.md`).
+
+La prueba `pruebas/mailway_sesion.php` (imagen real de Roundcube, IMAP falso
+y panel simulado) cubre la casilla, las dos duraciones (fila de la base y
+cookies), el navegador cerrado, la cookie de autenticación renovada al
+cambiar de franja, el cierre a los 7 días (página y AJAX), salir, un acceso
+nuevo sin marcar encima de uno recordado, la contraseña cambiada y la
+entrada con llave con y sin la casilla:
+
+```bash
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_sesion.php
+```
+
 ## Adjuntar archivos e imágenes (`mailway_adjuntos`)
 
 Complemento funcional de la redacción con Elastic, aparte de la capa visual.
@@ -444,7 +493,8 @@ del panel, que es quien conoce las llaves del titular.
   estado tiene que coincidir con el guardado, que vale una sola vez y 15
   minutos. Solo entonces se canjea el código (`POST /api/webmail/llave`) por
   el usuario del motor y una contraseña de aplicación temporal (12 horas como
-  mucho) y se entra por el camino normal de Roundcube, como con OAuth: purga
+  mucho; 7 días con «Recordarme», ver `mailway_sesion`) y se entra por el
+  camino normal de Roundcube, como con OAuth: purga
   de la sesión previa, `authenticate`, `rcmail::login` contra el mismo IMAP
   que el formulario, id de sesión nuevo, cookie de autenticación, registro del
   acceso, `login_after` y redirección al correo, con la zona horaria del

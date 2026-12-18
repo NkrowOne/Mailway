@@ -339,6 +339,56 @@ test('webmail: la llave abre Roundcube con una contraseña temporal que se canje
   }
 });
 
+test('webmail: «Recordarme» alarga la sesión a 7 días solo al canjear; sin él son 12 horas', async () => {
+  const { ctx, buzon } = await buzonDePrueba('recordar');
+  setInstanceSettings({ webmailUrl: 'https://webmail.mailway.test', panelUrl: '' });
+  const anterior = config.webmailToken;
+  config.webmailToken = 'secreto-webmail-llaves';
+  const cabeceras = { 'x-mailway-token': 'secreto-webmail-llaves' };
+  try {
+    const cookie = await entrarEnMiBuzon(ctx.app, buzon.email, buzon.password);
+    const aut = new Autenticador();
+    await registrarEn(ctx.app, '/api/portal', cookie, aut);
+    const nuevoCodigo = async () => {
+      const estado = crypto.randomBytes(24).toString('base64url');
+      const entrada = await entrarCon(ctx.app, '/api/portal', aut, { webmail: 'webmail.mailway.test', estado });
+      assert.equal(entrada.statusCode, 200, entrada.body);
+      return new URL(entrada.json().webmailUrl).searchParams.get('_codigo')!;
+    };
+    const canjear = (payload: unknown) =>
+      ctx.app.inject({ method: 'POST', url: '/api/webmail/llave', headers: cabeceras, payload: payload as object });
+
+    // a) Con «Recordarme»: 7 días desde el canje, y la fila guarda lo mismo.
+    const c1 = await nuevoCodigo();
+    const r1 = await canjear({ codigo: c1, recordar: true });
+    assert.equal(r1.statusCode, 200, r1.body);
+    const d1 = r1.json() as { sesion: string; expira: number };
+    const siete = 7 * 24 * 3600_000;
+    assert.ok(Math.abs(d1.expira - (Date.now() + siete)) < 10_000, `expira ${d1.expira}`);
+    const f1 = db.prepare('SELECT expires_at FROM webmail_passkey_sessions WHERE id = ?').get(d1.sesion) as { expires_at: number };
+    assert.equal(f1.expires_at, d1.expira);
+
+    // b) Sin «Recordarme»: 12 horas.
+    const c2 = await nuevoCodigo();
+    const r2 = await canjear({ codigo: c2 });
+    assert.equal(r2.statusCode, 200, r2.body);
+    const d2 = r2.json() as { sesion: string; expira: number };
+    assert.ok(Math.abs(d2.expira - (Date.now() + 12 * 3600_000)) < 10_000, `expira ${d2.expira}`);
+    const f2 = db.prepare('SELECT expires_at FROM webmail_passkey_sessions WHERE id = ?').get(d2.sesion) as { expires_at: number };
+    assert.equal(f2.expires_at, d2.expira);
+
+    // c) Un tipo incorrecto se rechaza antes de canjear: el código sigue valiendo.
+    const c3 = await nuevoCodigo();
+    const mal = await canjear({ codigo: c3, recordar: 'si' });
+    assert.equal(mal.statusCode, 400, mal.body);
+    const bien = await canjear({ codigo: c3 });
+    assert.equal(bien.statusCode, 200, bien.body);
+  } finally {
+    config.webmailToken = anterior;
+    setInstanceSettings({ webmailUrl: '' });
+  }
+});
+
 test('webmail: cambiar la contraseña, borrar la llave o caducar cierra las sesiones abiertas con llave', async () => {
   const { ctx, buzon } = await buzonDePrueba('cierre');
   setInstanceSettings({ webmailUrl: 'https://webmail.mailway.test', panelUrl: '' });

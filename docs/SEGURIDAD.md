@@ -180,6 +180,16 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
 - Cambiar la contraseña cierra las demás sesiones de «Mi buzón» y borra la
   contraseña guardada en los enlaces de configuración.
 - Suspender el buzón o su cliente corta las sesiones abiertas del portal.
+- **Sesión de Roundcube**: 30 minutos sin actividad y cookies que mueren al
+  cerrar el navegador. Con «Recordarme durante 7 días» (casilla sin marcar por
+  defecto, `mailway_sesion`), 7 días fijos desde el acceso, con las cookies
+  `roundcube_sessid` y `roundcube_sessauth` persistentes y los mismos
+  atributos (`HttpOnly`, `Secure` por HTTPS, ruta y `SameSite` de la sesión).
+  Durante esos días Roundcube conserva la contraseña cifrada en su sesión,
+  como siempre; una contraseña cambiada o un buzón suspendido cierran la
+  sesión en la siguiente petición, igual que salir. Nada amplía el plazo:
+  pasado, se vuelve a escribir la contraseña. Bulwark tiene su propio
+  «Recordarme» (sección 7).
 
 ### 3.5 Llaves de acceso (passkeys)
 
@@ -261,7 +271,9 @@ instancia). Tras comprobar la llave, el panel:
   canjearlo; hasta entonces está cifrado con la clave maestra.
 
 La contraseña temporal se retira del motor al salir del webmail, a las
-12 horas, al cambiar o restablecer la contraseña del buzón, al borrar la llave
+12 horas (a los 7 días si el titular marcó «Recordarme durante 7 días»: solo
+la puede pedir el canje, de servidor a servidor, y Roundcube la recorta a ese
+plazo diga lo que diga el panel), al cambiar o restablecer la contraseña del buzón, al borrar la llave
 con la que se abrió, al suspender el buzón o su cliente y al abrir más de 10
 a la vez (la más antigua). El vigilante reintenta las retiradas que fallaron
 con el motor caído. Como mucho, quien robara la cookie de Roundcube tendría

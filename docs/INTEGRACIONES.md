@@ -1573,10 +1573,12 @@ rutas con el mismo secreto:
 - `GET /api/webmail/llave/portal?host=` → `{ portal }`: origen de «Mi buzón» al
   que mandar al titular desde ese webmail; `404` si el nombre no es un webmail
   Roundcube de la instancia (el botón no aparece).
-- `POST /api/webmail/llave` `{ codigo }` → `{ usuario, contrasena, sesion, expira }`:
+- `POST /api/webmail/llave` `{ codigo, recordar? }` → `{ usuario, contrasena, sesion, expira }`:
   canjea el código de un solo uso (2 minutos) de la vuelta desde «Mi buzón»
   por el usuario del motor y una contraseña de aplicación temporal (12 horas
-  como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
+  como mucho; con `recordar: true`, 7 días desde el canje: el titular marcó
+  «Recordarme durante 7 días» en la pantalla de acceso de Roundcube);
+  `404 passkey_code_invalid` si no existe, caducó o ya se usó.
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
 - `POST /api/webmail/llave/estado` `{ host, user }` → `{ ofrecer, tieneLlave, portal }`:
