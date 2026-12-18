@@ -224,7 +224,8 @@ services:
       - ./roundcube/mailway_theme:/var/www/html/plugins/mailway_theme:ro
       # Nombre visible y foto del buzón desde el panel (ver roundcube/README.md).
       - ./roundcube/mailway_perfil:/var/www/html/plugins/mailway_perfil:ro
-      # Cierre de sesión con aviso si la contraseña cambia por fuera (ver roundcube/README.md).
+      # Cierre de sesión con aviso si la contraseña cambia por fuera y «Recordarme
+      # durante 7 días» en la pantalla de acceso (ver roundcube/README.md).
       - ./roundcube/mailway_sesion:/var/www/html/plugins/mailway_sesion:ro
       # Cambio de dominio: entrar con la dirección vieja o la nueva y conservar
       # contactos, firmas y preferencias (ver roundcube/README.md).

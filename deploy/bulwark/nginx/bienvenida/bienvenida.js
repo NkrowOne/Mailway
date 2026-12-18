@@ -24,10 +24,11 @@
  *   sin actividad en una sesión sin «Recordarme», se cierra la sesión y se
  *   vuelve al acceso con un aviso, como en Roundcube (ver «Sesión con el
  *   servidor de correo»).
- * - Nubimio, la empresa que da el servicio: una línea bajo el formulario de
- *   acceso y, en Configuración, su bloque con la guía de la bandeja (la misma
- *   bienvenida, a petición), «Cambiar contraseña» (el «Mi buzón» del
- *   cliente, que da el panel), soporte y su web.
+ * - Nubimio, la empresa que da el servicio: «Ofrecido por nubimio_» bajo el
+ *   formulario de acceso y al pie de las carpetas y, en Configuración, su
+ *   bloque con la guía de la bandeja (la misma bienvenida, a petición),
+ *   «Cambiar contraseña» y «Llaves de acceso» (el «Mi buzón» del cliente, que
+ *   da el panel), soporte y su web.
  * - Roundcube: mientras se ofrezca, «Usar Roundcube» en Configuración y en la
  *   pantalla de acceso lleva a Roundcube en /roundcube/
  *   (/_mailway/usar-roundcube, que lo recuerda con una cookie). Si se ofrece
@@ -38,7 +39,14 @@
  *   selector de cuentas, la barra y Configuración, ni la copia de la lista de
  *   cuentas (ver «Una sesión, un buzón»).
  * - Textos: el aviso para activar las notificaciones en segundo plano, en una
- *   frase (ver «Textos de Bulwark, más cortos»).
+ *   frase, y «Recordarme durante 7 días» (ver «Textos de Bulwark, más
+ *   cortos»).
+ * - Lo que tenía Roundcube (ver «Lo que tenía Roundcube, en Bulwark»): el
+ *   nombre y la dirección junto al avatar, «Correo» para volver desde el
+ *   calendario, los contactos o Configuración, «Ofrecido por nubimio_» al pie
+ *   de las carpetas, «Insertar imagen» en el redactor y «Usar llave de
+ *   acceso» en la pantalla de acceso. Los colores del modo oscuro van aparte,
+ *   en tema.css.
  *
  * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
  * claro u oscuro y el color del webmail de cada cliente, y lo firma el
@@ -839,6 +847,10 @@
     '.acceso a:hover{opacity:1;text-decoration:none}',
     '.acceso a.roundcube:hover{text-decoration:underline}',
     '.acceso .nubimio{height:11px}',
+    '.carpetas{padding:10px 16px 12px}',
+    '.carpetas a{display:inline-flex;align-items:center;gap:6px;opacity:.8}',
+    '.carpetas a:hover{opacity:1;text-decoration:none}',
+    '.carpetas .nubimio{height:11px}',
     '.ajustes{padding:10px 12px 12px;border-top:1px solid var(--color-border,rgba(0,0,0,.08))}',
     '.ajustes .logo{display:inline-block;margin-bottom:6px}',
     '.ajustes .nubimio{height:13px}',
@@ -856,7 +868,7 @@
     return anfitrion;
   }
 
-  /** Bajo el formulario de acceso: «Correo gestionado por nubimio_». */
+  /** Bajo el formulario de acceso: «Ofrecido por nubimio_», como en Roundcube. */
   /*
    * La pantalla de acceso llega pintada desde el servidor y React la recorre
    * después («hidratación»). Un nodo añadido antes dentro de lo que pinta
@@ -890,7 +902,7 @@
       }
     }
     if (!pie || !hidratado(pie)) return;
-    var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Correo gestionado por', logoNubimio()]);
+    var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Ofrecido por', logoNubimio()]);
     pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [
       enlace,
       CON_ROUNDCUBE ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
@@ -943,7 +955,7 @@
   }
 
   /*
-   * «Cambiar contraseña», entre la guía y el soporte: Bulwark no cambia
+   * «Cambiar contraseña» y «Llaves de acceso», entre la guía y el soporte: Bulwark no cambia
    * contraseñas (sin su pestaña Seguridad), se hace en «Mi buzón», que
    * conserva las contraseñas de aplicación y cierra las sesiones del portal.
    * Al cambiarla, esta sesión se cierra sola (ver «Sesión con el servidor de
@@ -955,6 +967,12 @@
     if (!enlaces) return;
     enlaces.insertBefore(
       el('a', { class: 'contrasena', href: miBuzonUrl, target: '_blank', rel: 'noopener', texto: 'Cambiar contraseña' }),
+      enlaces.querySelector('a.soporte'),
+    );
+    // Las llaves de acceso (passkeys) se crean en «Mi buzón», en su sección;
+    // con ellas se accede también aquí («Usar llave de acceso»).
+    enlaces.insertBefore(
+      el('a', { class: 'llaves', href: miBuzonUrl.split('#')[0] + '#llaves-acceso', target: '_blank', rel: 'noopener', texto: 'Llaves de acceso' }),
       enlaces.querySelector('a.soporte'),
     );
   }
@@ -986,9 +1004,9 @@
 
   /** Si cambia el tema, el logotipo de los bloques pasa a su tinta o a su claro. */
   function temaNubimio() {
-    ['mailway-nubimio-acceso', 'mailway-nubimio-ajustes'].forEach(function (id) {
-      var anfitrion = document.getElementById(id);
-      var svg = anfitrion && anfitrion.shadowRoot && anfitrion.shadowRoot.querySelector('svg.nubimio');
+    var anfitriones = [].slice.call(document.querySelectorAll('#mailway-nubimio-acceso, #mailway-nubimio-ajustes, .mailway-nubimio-carpetas'));
+    anfitriones.forEach(function (anfitrion) {
+      var svg = anfitrion.shadowRoot && anfitrion.shadowRoot.querySelector('svg.nubimio');
       if (svg) svg.classList.toggle('en-oscuro', oscuro());
     });
   }
@@ -1079,11 +1097,23 @@
     'Receive system notifications for new mail when this site is closed. Delivered via the Bulwark push relay; the relay never sees mail content.':
       'Get notified when new mail arrives, even with your mail closed.',
   };
+  // «Recordarme» dura 7 días como mucho (organisation.session.maxHours de la
+  // política de Mailway, server/src/modules/bulwark.ts), como en Roundcube:
+  // se dice. Solo la casilla de la pantalla de acceso.
+  var TEXTOS_ACCESO = {
+    'Recordarme': 'Recordarme durante 7 días',
+    'Remember me': 'Remember me for 7 days',
+  };
+  Object.keys(TEXTOS_ACCESO).forEach(function (corto) {
+    TEXTOS_CORTOS[corto] = TEXTOS_ACCESO[corto];
+  });
   var TEXTOS_LARGOS = Object.keys(TEXTOS_CORTOS);
   var textosPendientes = [];
 
   function acortarTexto(nodo) {
     if (!Object.prototype.hasOwnProperty.call(TEXTOS_CORTOS, nodo.nodeValue)) return;
+    if (Object.prototype.hasOwnProperty.call(TEXTOS_ACCESO, nodo.nodeValue) &&
+      !(nodo.parentElement && nodo.parentElement.closest('form') && pantallaDeAcceso())) return;
     if (hidratado(nodo.parentElement)) nodo.nodeValue = TEXTOS_CORTOS[nodo.nodeValue];
     else if (textosPendientes.indexOf(nodo) === -1) textosPendientes.push(nodo);
   }
@@ -1555,4 +1585,360 @@
       return enviarXhr.apply(this, arguments);
     };
   }
+
+  /* ===================== Lo que tenía Roundcube, en Bulwark ==================== */
+
+  /*
+   * Lo que el titular ya tenía en Roundcube (mailway_theme, mailway_llave,
+   * mailway_adjuntos) y echaba en falta en Bulwark, pintado igual que lo
+   * demás: cada añadido en su Shadow DOM, con los colores de Bulwark, y solo
+   * dentro de lo que React ya ha recorrido (ver hidratado). Si una versión de
+   * Bulwark cambia el sitio en que va, no se pinta; nada más.
+   */
+
+  /** Iconos de línea (Tabler, como los de Bulwark; licencia MIT), en línea. */
+  function icono(trazos) {
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + trazos + '</svg>';
+  }
+  var ICONO_CORREO = icono('<path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="m3 7 9 6 9-6"/>');
+  var ICONO_IMAGEN = icono('<path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6z"/>' +
+    '<path d="m3 16 5-5c.928-.893 2.072-.893 3 0l5 5"/><path d="m14 14 1-1c.928-.893 2.072-.893 3 0l3 3"/>');
+  var ICONO_LLAVE = icono('<path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1-4.069 0' +
+    'l-.301-.301-6.558 6.558a2 2 0 0 1-1.239.578L5.172 21H4a1 1 0 0 1-.993-.883L3 20v-1.172a2 2 0 0 1 .467-1.284' +
+    'l.119-.13L4 17h2v-2h2v-2l2.144-2.144-.301-.301a2.877 2.877 0 0 1 0-4.069l2.643-2.643a2.877 2.877 0 0 1 4.069 0z"/>' +
+    '<path d="M15 9h.01"/>');
+
+  var CSS_EXTRA = [
+    ':host{all:initial;display:block}',
+    '*{box-sizing:border-box}',
+    '.letra{font-family:var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);-webkit-font-smoothing:antialiased}',
+    'button,a{font:inherit;color:inherit;text-decoration:none;cursor:pointer}',
+    ':focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0d5c5e));outline-offset:2px}',
+    // Nombre y correo junto al avatar (Mountain View, escritorio).
+    '.cuenta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;max-width:220px;',
+    'padding:0 4px 0 8px;line-height:1.25;cursor:pointer;user-select:none}',
+    '.cuenta .nombre{font-size:13px;font-weight:500;color:var(--color-foreground,#111)}',
+    '.cuenta .correo{font-size:12px;color:var(--color-muted-foreground,#555)}',
+    '.cuenta span{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
+    // «Correo», para volver desde el calendario, los contactos o Configuración.
+    '.volver{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 12px;border-radius:9999px;',
+    'border:1px solid var(--color-border,rgba(0,0,0,.12));background:var(--color-background,#fff);',
+    'color:var(--color-foreground,#111);font-size:14px;font-weight:500;white-space:nowrap}',
+    '.volver:hover{background:var(--mv-nav-hover,var(--color-muted,#f1f5f9))}',
+    '.volver svg{flex:none;color:var(--color-primary,#0d5c5e)}',
+    // «Insertar imagen», en la barra del redactor, como «Adjuntar».
+    '.imagen{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:6px;background:none;color:inherit;padding:0}',
+    '.imagen:hover{background:var(--color-accent,#eef);color:var(--color-accent-foreground,inherit)}',
+    '@media (max-width:767px){.imagen{width:44px;height:44px}}',
+    // «Usar llave de acceso», debajo de «Iniciar sesión».
+    '.llave{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;',
+    'padding:8px 16px;border-radius:6px;border:1px solid var(--color-border,rgba(0,0,0,.15));',
+    'background:var(--color-background,#fff);color:var(--color-foreground,#111);font-size:14px;font-weight:500}',
+    '.llave:hover{background:var(--color-muted,#f1f5f9)}',
+    '.llave svg{flex:none}',
+    '@media (forced-colors:active){.volver,.llave{border-color:ButtonText}}',
+  ].join('');
+
+  function anfitrion(id, etiqueta, clase) {
+    var nodo = el(etiqueta || 'div', { id: id, translate: 'no' });
+    if (clase) nodo.className = clase;
+    var sombra = nodo.attachShadow({ mode: 'open' });
+    sombra.appendChild(el('style', { texto: CSS_EXTRA }));
+    return nodo;
+  }
+
+  /* ------------------------ Nombre y correo a la vista --------------------- */
+
+  /*
+   * En Mountain View (escritorio) Bulwark solo enseña el avatar con las
+   * iniciales; el nombre y la dirección están en su «title». Como en el menú
+   * de Roundcube, se ven al lado: el nombre del titular (el de su identidad)
+   * y su dirección; sin nombre, solo la dirección. Es un rótulo: un clic abre
+   * el selector de cuentas de Bulwark, que es quien lo anuncia a los lectores
+   * de pantalla («Cambiar cuenta»). En el móvil, el cajón ya los enseña.
+   */
+  var ESCRITORIO_ANCHO = '(min-width: 64rem)';
+
+  function nombreYCorreo() {
+    var barra = document.querySelector(BARRA_SUPERIOR);
+    var selector = barra && barra.querySelector('[data-testid="account-switcher"]');
+    var existente = document.getElementById('mailway-cuenta');
+    if (!selector || !hidratado(selector.parentElement) || !consulta(ESCRITORIO_ANCHO)) {
+      if (existente) existente.remove();
+      return;
+    }
+    var lineas = String(selector.getAttribute('title') || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var correo = lineas.filter(function (l) { return l.indexOf('@') > 0; })[0] || '';
+    var nombre = lineas.filter(function (l) { return l !== correo; })[0] || '';
+    if (!correo) {
+      if (existente) existente.remove();
+      return;
+    }
+    var clave = nombre + '\n' + correo;
+    if (existente && existente.getAttribute('data-cuenta') === clave && existente.nextElementSibling === selector) return;
+    if (existente) existente.remove();
+    var nodo = anfitrion('mailway-cuenta');
+    nodo.setAttribute('data-cuenta', clave);
+    nodo.style.minWidth = '0';
+    nodo.style.alignSelf = 'stretch';
+    nodo.style.display = 'flex';
+    var rotulo = el('div', { class: 'cuenta letra', 'aria-hidden': 'true', title: correo, onclick: function () { selector.click(); } }, [
+      nombre ? el('span', { class: 'nombre', texto: nombre }) : null,
+      el('span', { class: nombre ? 'correo' : 'nombre', texto: correo }),
+    ]);
+    nodo.shadowRoot.appendChild(rotulo);
+    selector.insertAdjacentElement('beforebegin', nodo);
+  }
+
+  /* ------------------------------ Botón «Correo» ---------------------------- */
+
+  /*
+   * En Mountain View, el calendario, los contactos y Configuración se abren
+   * desde la barra superior, pero para regresar al correo solo está el nombre
+   * del webmail (el enlace a la raíz), que no lo parece. Fuera del correo,
+   * junto a ese nombre, un botón «Correo» que vuelve con la navegación de
+   * Bulwark (una carga completa cerraría la sesión que no se recuerda). En el
+   * móvil ya está «Correo» en la barra inferior.
+   */
+  function enElCorreo() {
+    return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?(?:mail(?:\/|$)|$)/i.test(location.pathname);
+  }
+
+  function volverAlCorreo() {
+    var barra = document.querySelector(BARRA_SUPERIOR);
+    var marca = barra && barra.firstElementChild;
+    var existente = document.getElementById('mailway-volver');
+    if (!marca || enElCorreo() || pantallaDeAcceso() || !visible(barra) || !hidratado(marca)) {
+      if (existente) existente.remove();
+      return;
+    }
+    if (existente && existente.parentElement === marca) return;
+    if (existente) existente.remove();
+    var nodo = anfitrion('mailway-volver');
+    nodo.style.display = 'flex';
+    nodo.style.alignItems = 'center';
+    var boton = el('button', {
+      type: 'button',
+      class: 'volver letra',
+      title: 'Ir al correo',
+      onclick: function () {
+        var correo = enlaceAlCorreo();
+        if (correo) correo.click();
+        else location.assign('/');
+      },
+    });
+    boton.innerHTML = ICONO_CORREO;
+    boton.appendChild(document.createTextNode('Correo'));
+    nodo.shadowRoot.appendChild(boton);
+    marca.appendChild(nodo);
+  }
+
+  /* --------------------------- Ofrecido por nubimio_ ------------------------ */
+
+  /*
+   * Al pie de la columna de carpetas (escritorio) y del cajón del móvil, como
+   * en Roundcube: «Ofrecido por nubimio_», discreto, fuera de la lista que se
+   * desplaza. Lo que da el servicio, también con marca blanca.
+   */
+  function nubimioEnCarpetas() {
+    var listas = document.querySelectorAll('nav[data-folder-nav]');
+    for (var i = 0; i < listas.length; i++) {
+      var lista = listas[i];
+      var siguiente = lista.nextElementSibling;
+      if (siguiente && siguiente.classList.contains('mailway-nubimio-carpetas')) continue;
+      if (!hidratado(lista.parentElement)) continue;
+      var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Ofrecido por', logoNubimio()]);
+      var bloque = bloqueNubimio('', 'carpetas', [enlace]);
+      bloque.removeAttribute('id');
+      bloque.className = 'mailway-nubimio-carpetas';
+      bloque.style.flex = 'none';
+      lista.insertAdjacentElement('afterend', bloque);
+    }
+  }
+
+  /* ------------------------------ Insertar imagen --------------------------- */
+
+  /*
+   * Bulwark pone en el texto las imágenes que se pegan o se arrastran, pero
+   * su barra solo ofrece «Adjuntar» (y la imagen desde una dirección web).
+   * Como «Insertar imagen» → «Desde tu ordenador» de Roundcube: junto a
+   * «Adjuntar», un botón que abre el selector de imágenes y las pone en el
+   * texto por el mismo camino que una imagen pegada (un evento «paste» con
+   * los archivos, que Bulwark sube y convierte en cid: al enviar). Solo con
+   * el editor con formato: en texto sin formato no hay dónde ponerlas.
+   */
+  var TIPOS_IMAGEN = 'image/png,image/jpeg,image/gif,image/webp';
+
+  function editorDe(nodo) {
+    for (var n = nodo; n && n !== document.body; n = n.parentElement) {
+      var editor = n.querySelector('.ProseMirror[contenteditable="true"]');
+      if (editor) return editor;
+    }
+    return null;
+  }
+
+  function pegarImagenes(editor, archivos) {
+    var datos;
+    try {
+      datos = new DataTransfer();
+      for (var i = 0; i < archivos.length; i++) datos.items.add(archivos[i]);
+    } catch (e) {
+      return;
+    }
+    editor.focus();
+    var evento;
+    try {
+      evento = new ClipboardEvent('paste', { clipboardData: datos, bubbles: true, cancelable: true });
+    } catch (e) {
+      evento = null;
+    }
+    if (!evento || !evento.clipboardData) {
+      // Sin ese evento (navegadores antiguos), como se arrastran.
+      evento = new DragEvent('drop', { dataTransfer: datos, bubbles: true, cancelable: true });
+    }
+    editor.dispatchEvent(evento);
+  }
+
+  function insertarImagenEnRedactores() {
+    var pies = document.querySelectorAll('[data-composer-footer]');
+    for (var i = 0; i < pies.length; i++) {
+      var pie = pies[i];
+      var clip = pie.querySelector('button > svg.tabler-icon-paperclip');
+      var adjuntar = clip && clip.parentElement;
+      var editor = editorDe(pie);
+      var existente = pie.querySelector('.mailway-imagen');
+      if (!adjuntar || !editor || !hidratado(adjuntar.parentElement)) {
+        if (existente) existente.remove();
+        continue;
+      }
+      if (existente) continue;
+      var nodo = anfitrion('', 'span', 'mailway-imagen');
+      nodo.removeAttribute('id');
+      nodo.style.display = 'inline-flex';
+      nodo.style.color = window.getComputedStyle(adjuntar).color;
+      var entrada = el('input', { type: 'file', accept: TIPOS_IMAGEN, multiple: '', hidden: '', tabindex: '-1', 'aria-hidden': 'true' });
+      entrada.addEventListener('change', function (e) {
+        var campo = e.target;
+        var archivos = [].slice.call(campo.files || []).filter(function (f) { return TIPOS_IMAGEN.indexOf(f.type) !== -1; });
+        var destino = editorDe(campo.getRootNode().host);
+        if (archivos.length > 0 && destino) pegarImagenes(destino, archivos);
+        campo.value = '';
+      });
+      var boton = el('button', {
+        type: 'button',
+        class: 'imagen',
+        title: 'Insertar imagen',
+        'aria-label': 'Insertar imagen',
+        onclick: function (e) {
+          e.currentTarget.getRootNode().querySelector('input[type="file"]').click();
+        },
+      });
+      boton.innerHTML = ICONO_IMAGEN;
+      nodo.shadowRoot.appendChild(boton);
+      nodo.shadowRoot.appendChild(entrada);
+      adjuntar.insertAdjacentElement('afterend', nodo);
+    }
+  }
+
+  /* ------------------------------ Llave de acceso --------------------------- */
+
+  /*
+   * «Usar llave de acceso» debajo de «Iniciar sesión», como en Roundcube.
+   * Lo lleva la pasarela (/_mailway/llave, ver mailway.js): al «Mi buzón» del
+   * cliente, donde se comprueba la llave, y de vuelta con la sesión abierta.
+   * Solo si el panel la ofrece para este webmail (?disponible=1). Con
+   * «Recordarme» marcada, la sesión dura 7 días, como con la contraseña.
+   */
+  var LLAVE = '/_mailway/llave';
+  var llaveDisponible = null;
+  var llavePreguntada = false;
+  var avisoLlaveMostrado = false;
+
+  function casillaRecordarme() {
+    var campo = document.querySelector('input#password');
+    var formulario = campo && campo.closest('form');
+    return formulario ? formulario.querySelector('input[type="checkbox"]') : null;
+  }
+
+  function enlaceLlave() {
+    var casilla = casillaRecordarme();
+    return LLAVE + (casilla && casilla.checked ? '?recordar=1' : '');
+  }
+
+  /*
+   * La traducción de Bulwark trata de usted al pedir la contraseña («Ingrese
+   * su contraseña») y de tú en el resto («Inicia sesión en tu cuenta»): de
+   * tú, como Roundcube. Es un atributo que React no vuelve a escribir
+   * mientras no cambie el suyo.
+   */
+  var MARCADORES = { 'Ingrese su contraseña': 'Escribe tu contraseña' };
+
+  function marcadoresDeAcceso() {
+    var campo = document.querySelector('input#password');
+    var actual = campo && campo.getAttribute('placeholder');
+    if (actual && Object.prototype.hasOwnProperty.call(MARCADORES, actual) && hidratado(campo)) {
+      campo.setAttribute('placeholder', MARCADORES[actual]);
+    }
+  }
+
+  function botonLlave() {
+    marcadoresDeAcceso();
+    if (!pantallaDeAcceso()) {
+      llavePreguntada = false;
+      llaveDisponible = null;
+      avisoLlaveMostrado = false;
+      return;
+    }
+    // La vuelta de la llave con un fallo: aviso junto al acceso, una vez.
+    if (!avisoLlaveMostrado && /(?:^|[?&])mwllave=error(?:&|$)/.test(location.search)) {
+      avisoLlaveMostrado = true;
+      mostrarAviso('No se ha podido acceder con tu llave', 'Vuelve a intentarlo o accede con tu contraseña.');
+      try {
+        var limpia = new URL(location.href);
+        limpia.searchParams.delete('mwllave');
+        history.replaceState(history.state, '', limpia.pathname + limpia.search + limpia.hash);
+      } catch (e) {
+        /* se queda en la dirección */
+      }
+    }
+    if (!llavePreguntada) {
+      llavePreguntada = true;
+      fetch(LLAVE + '?disponible=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (datos) { llaveDisponible = Boolean(datos && datos.disponible === true); })
+        .catch(function () { llaveDisponible = false; });
+    }
+    if (llaveDisponible !== true || document.getElementById('mailway-llave')) return;
+    var campo = document.querySelector('input#password');
+    var formulario = campo && campo.closest('form');
+    var enviar = formulario && formulario.querySelector('button[type="submit"]');
+    if (!enviar || !hidratado(enviar.parentElement)) return;
+    var nodo = anfitrion('mailway-llave');
+    var enlace = el('a', {
+      class: 'llave letra',
+      href: enlaceLlave(),
+      onclick: function (e) {
+        var casilla = casillaRecordarme();
+        e.currentTarget.setAttribute('href', enlaceLlave());
+        // Como al enviar el formulario: la sesión sin «Recordarme» se cierra
+        // tras 30 minutos sin actividad (ver «Sesión con el servidor de correo»).
+        guardar('sessionStorage', RECORDAR, casilla && !casilla.checked ? '0' : '1');
+        guardar('localStorage', ACTIVIDAD, String(Date.now()));
+        cerrarAviso();
+      },
+    });
+    enlace.innerHTML = ICONO_LLAVE;
+    enlace.appendChild(document.createTextNode('Usar llave de acceso'));
+    nodo.shadowRoot.appendChild(enlace);
+    enviar.insertAdjacentElement('afterend', nodo);
+  }
+
+  setInterval(function () {
+    nombreYCorreo();
+    volverAlCorreo();
+    nubimioEnCarpetas();
+    insertarImagenEnRedactores();
+    botonLlave();
+  }, 500);
 })();

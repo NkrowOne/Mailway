@@ -180,6 +180,16 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
 - Cambiar la contraseña cierra las demás sesiones de «Mi buzón» y borra la
   contraseña guardada en los enlaces de configuración.
 - Suspender el buzón o su cliente corta las sesiones abiertas del portal.
+- **Sesión de Roundcube**: 30 minutos sin actividad y cookies que mueren al
+  cerrar el navegador. Con «Recordarme durante 7 días» (casilla sin marcar por
+  defecto, `mailway_sesion`), 7 días fijos desde el acceso, con las cookies
+  `roundcube_sessid` y `roundcube_sessauth` persistentes y los mismos
+  atributos (`HttpOnly`, `Secure` por HTTPS, ruta y `SameSite` de la sesión).
+  Durante esos días Roundcube conserva la contraseña cifrada en su sesión,
+  como siempre; una contraseña cambiada o un buzón suspendido cierran la
+  sesión en la siguiente petición, igual que salir. Nada amplía el plazo:
+  pasado, se vuelve a escribir la contraseña. Bulwark tiene su propio
+  «Recordarme» (sección 7).
 
 ### 3.5 Llaves de acceso (passkeys)
 
@@ -241,30 +251,43 @@ contraseña sigue valiendo. Código en `server/src/modules/llaves.ts`
   «Llaves de acceso», y en la pestaña «Usuarios» del cliente). Añadirlas sigue
   siendo solo de cada persona con su sesión.
 
-**Webmail (Roundcube) con llave.** Roundcube entra en IMAP con usuario y
-contraseña. El botón «Usar llave de acceso» del acceso al webmail
-(complemento `mailway_llave`) guarda un estado aleatorio en la sesión de
-Roundcube y lleva al titular a `/mi-buzon/correo-web` del «Mi buzón» que
+**Webmail (Roundcube y Bulwark) con llave.** Los dos webmail entran en el
+motor con usuario y contraseña. El botón «Usar llave de acceso» del acceso al
+webmail (en Roundcube, el complemento `mailway_llave`; en Bulwark, su
+pasarela, `deploy/bulwark/nginx/mailway.js`) guarda un estado aleatorio en
+ese navegador y lleva al titular a `/mi-buzon/correo-web` del «Mi buzón» que
 corresponde a ese webmail (el panel de marca blanca del cliente o el de la
-instancia). Tras comprobar la llave, el panel:
+instancia; Bulwark lo indica con `webmail=bulwark`). Tras comprobar la llave,
+el panel:
 
-- solo continúa si el webmail es uno de Roundcube del cliente del titular o el
-  general de la instancia, y si llega el estado (`400 passkey_state` si no);
+- solo continúa si el webmail es de ese tipo y del titular: con Roundcube,
+  uno de Roundcube de su cliente o el general de la instancia; con Bulwark,
+  uno propio de su cliente servido por Bulwark (nunca el de otro cliente ni
+  el general, que es Roundcube). Roundcube dentro de Bulwark (`/roundcube/`)
+  no ofrece la llave: el panel no le da su «Mi buzón». Sin el estado,
+  `400 passkey_state`;
 - crea en el motor una **contraseña de aplicación temporal** solo para esa
   sesión (no aparece entre las del titular ni cuenta para su máximo) y
-  devuelve la vuelta al webmail con un **código de un solo uso de 2 minutos**
-  y el mismo estado;
-- el complemento comprueba que el estado coincide con el que guardó (sin eso,
-  un enlace preparado por otra persona haría entrar a la víctima en el buzón
-  de quien lo preparó) y canjea el código de servidor a servidor, con
-  `X-Mailway-Token`. El secreto sale una sola vez y se borra de la base al
-  canjearlo; hasta entonces está cifrado con la clave maestra.
+  devuelve la vuelta a ese mismo nombre (en Bulwark, `/_mailway/llave`) con
+  un **código de un solo uso de 2 minutos** y el mismo estado;
+- el complemento o la pasarela comprueba que el estado coincide con el que
+  guardó (sin eso, un enlace preparado por otra persona haría entrar a la
+  víctima en el buzón de quien lo preparó) y canjea el código de servidor a
+  servidor, con `X-Mailway-Token`. La pasarela de Bulwark, que atiende los
+  webmail de todos sus clientes, dice además por qué nombre le llegó
+  (`host`): el código **solo se canjea en el webmail para el que se abrió**,
+  y en otro responde como un código que no vale y no lo gasta. El secreto
+  sale una sola vez y se borra de la base al canjearlo; hasta entonces está
+  cifrado con la clave maestra. El acceso se anota como
+  `webmail.login_passkey` (con `webmail: "bulwark"` en Bulwark).
 
 La contraseña temporal se retira del motor al salir del webmail, a las
-12 horas, al cambiar o restablecer la contraseña del buzón, al borrar la llave
+12 horas (a los 7 días si el titular marcó «Recordarme durante 7 días»: solo
+la puede pedir el canje, de servidor a servidor, y Roundcube la recorta a ese
+plazo diga lo que diga el panel), al cambiar o restablecer la contraseña del buzón, al borrar la llave
 con la que se abrió, al suspender el buzón o su cliente y al abrir más de 10
 a la vez (la más antigua). El vigilante reintenta las retiradas que fallaron
-con el motor caído. Como mucho, quien robara la cookie de Roundcube tendría
+con el motor caído. Como mucho, quien robara la cookie del webmail tendría
 una contraseña que caduca sola y que el titular puede cortar cambiando la
 suya.
 
@@ -830,8 +853,9 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   ráfagas de 40 por IP real (calculada como la del motor), y 180 por minuto
   en toda la instancia, solo en `POST` y `PUT` de `/api/auth/*`.
 - **Sesión y correo seguro**: «Recordarme» va a la vista y sin marcar
-  (`LOGIN_SHOW_REMEMBER_ME`); sin ella, Bulwark recuerda cada acceso 30 días
-  con la contraseña cifrada en la cookie. La política fija con candado el
+  (`LOGIN_SHOW_REMEMBER_ME`; sin ella, Bulwark recordaría cada acceso, con la
+  contraseña cifrada en la cookie) y la política corta la sesión recordada a
+  los 7 días (`organisation.session`; Bulwark la deja en 30). La política fija con candado el
   contenido remoto a petición (píxeles de seguimiento), las respuestas solo
   con las identidades del buzón y los favicons apagados. Sin complementos:
   su marco necesitaría `'unsafe-eval'` y los privilegiados (S/MIME, PGP)

@@ -20,7 +20,7 @@ import { esDeOtroMotor } from './credenciales';
 import { loginParaMotor } from './direcciones';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings } from './settings';
-import { motorCorreoWebEnServicio } from './webmailmotor';
+import { motorCorreoWebEnServicio, type MotorCorreoWeb } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
 import proveedores from './llaves-proveedores.json';
 
@@ -45,13 +45,15 @@ import proveedores from './llaves-proveedores.json';
  * Se exige verificación del usuario (PIN, huella o cara): sin ella, quien
  * tuviera el dispositivo un momento entraría sin saber nada.
  *
- * Webmail (Roundcube): entra en IMAP con usuario y contraseña, y una llave
- * no es una contraseña. Tras comprobar la llave en «Mi buzón», el panel crea
- * en el motor una contraseña de aplicación temporal solo para esa sesión del
- * webmail y la entrega UNA vez, a cambio de un código de un solo uso, al
- * complemento mailway_llave de Roundcube (de servidor a servidor, con el
- * secreto compartido). Caduca a las 12 horas, al salir del webmail, al
- * cambiar la contraseña del buzón o al borrar la llave.
+ * Webmail (Roundcube y Bulwark): entran en el motor con usuario y contraseña,
+ * y una llave no es una contraseña. Tras comprobar la llave en «Mi buzón», el
+ * panel crea en el motor una contraseña de aplicación temporal solo para esa
+ * sesión del webmail y la entrega UNA vez, a cambio de un código de un solo
+ * uso, al complemento mailway_llave de Roundcube o a la pasarela de Bulwark
+ * (deploy/bulwark/nginx/mailway.js), de servidor a servidor y con el secreto
+ * compartido. Caduca a las 12 horas (7 días si el titular marcó «Recordarme»
+ * en la pantalla de acceso), al salir del webmail, al cambiar la contraseña
+ * del buzón o al borrar la llave.
  *
  * Alta desde el webmail: quien ya está dentro de Roundcube añade una llave
  * sin volver a escribir su contraseña (ver «Alta de una llave desde el
@@ -70,6 +72,8 @@ const DESAFIO_MS = 5 * 60_000;
 const CODIGO_WEBMAIL_MS = 2 * 60_000;
 /** Vida máxima de una sesión del webmail abierta con llave. */
 export const SESION_WEBMAIL_MS = 12 * 3600_000;
+/** Vida de una sesión del webmail abierta con llave y «Recordarme»: la elige el titular en la pantalla de acceso del webmail. */
+export const SESION_WEBMAIL_RECORDAR_MS = 7 * 24 * 3600_000;
 /** Sesiones del webmail con llave abiertas a la vez por buzón; al pasar, se cierra la más antigua. */
 const MAX_SESIONES_WEBMAIL = 10;
 /** Fallos de comprobación de llaves por IP en la ventana (los dos tipos juntos). */
@@ -596,9 +600,8 @@ function portalDelCliente(clientId: string | null): string | null {
   return instancia || null;
 }
 
-/** Webmail Roundcube propios de un cliente en servicio (con Bulwark no hay ninguno). */
-function webmailsRoundcubeDelCliente(clientId: string): string[] {
-  if (motorCorreoWebEnServicio(clientId) === 'bulwark') return [];
+/** Webmail propios activos de un cliente (sus nombres de tipo «webmail»), vaya cada uno a Roundcube o a Bulwark. */
+function webmailsPropiosDelCliente(clientId: string): string[] {
   return (
     db
       .prepare("SELECT hostname FROM client_domains WHERE client_id = ? AND kind = 'webmail' AND status = 'active'")
@@ -607,41 +610,61 @@ function webmailsRoundcubeDelCliente(clientId: string): string[] {
 }
 
 /**
- * «Mi buzón» al que el webmail de este nombre manda a entrar con llave, o
- * null si el nombre no es un webmail Roundcube de esta instancia. El de un
- * cliente lleva a su panel de marca blanca (si lo tiene); el general, al de
- * la instancia.
+ * Webmail propios de un cliente que sirve ahora `correoWeb`: todos los suyos
+ * si es el que usa de verdad (motorCorreoWebEnServicio, lo mismo que decide
+ * adónde los manda Traefik) y ninguno si no. Así Roundcube dentro de Bulwark
+ * (en /roundcube/ del mismo nombre) no ofrece la llave: su vuelta sería la de
+ * Bulwark.
  */
-export function portalParaWebmail(host: string): string | null {
+function webmailsDelCliente(clientId: string, correoWeb: MotorCorreoWeb): string[] {
+  return motorCorreoWebEnServicio(clientId) === correoWeb ? webmailsPropiosDelCliente(clientId) : [];
+}
+
+/**
+ * «Mi buzón» al que el webmail de este nombre manda a entrar con llave, o
+ * null si el nombre no es un webmail de `correoWeb` de esta instancia. El de
+ * un cliente lleva a su panel de marca blanca (si lo tiene); el general, que
+ * siempre es Roundcube, al de la instancia.
+ */
+export function portalParaWebmail(host: string, correoWeb: MotorCorreoWeb = 'roundcube'): string | null {
   const nombre = host.trim().toLowerCase();
   if (!nombre) return null;
   const fila = db
     .prepare("SELECT client_id FROM client_domains WHERE hostname = ? AND kind = 'webmail' AND status = 'active'")
     .get(nombre) as { client_id: string } | undefined;
-  if (fila) return webmailsRoundcubeDelCliente(fila.client_id).includes(nombre) ? portalDelCliente(fila.client_id) : null;
-  if (nombre === hostDe(getInstanceSettings().webmailUrl)) return portalDelCliente(null);
+  if (fila) return webmailsDelCliente(fila.client_id, correoWeb).includes(nombre) ? portalDelCliente(fila.client_id) : null;
+  if (correoWeb === 'roundcube' && nombre === hostDe(getInstanceSettings().webmailUrl)) return portalDelCliente(null);
   return null;
 }
 
-/** Webmail Roundcube por los que puede entrar el titular: los de su cliente y el general. */
-function webmailsDelTitular(buzon: BuzonWebmail): Set<string> {
-  const hosts = new Set(webmailsRoundcubeDelCliente(buzon.clientId));
-  const general = hostDe(getInstanceSettings().webmailUrl);
-  if (general) hosts.add(general);
+/**
+ * Webmail de `correoWeb` por los que puede entrar el titular: los de su
+ * cliente y, con Roundcube, el general. Nunca los de otro cliente.
+ */
+function webmailsDelTitular(buzon: BuzonWebmail, correoWeb: MotorCorreoWeb = 'roundcube'): Set<string> {
+  const hosts = new Set(webmailsDelCliente(buzon.clientId, correoWeb));
+  if (correoWeb === 'roundcube') {
+    const general = hostDe(getInstanceSettings().webmailUrl);
+    if (general) hosts.add(general);
+  }
   return hosts;
+}
+
+/** ¿Es `host` un webmail propio del cliente servido ahora por Bulwark? */
+function esWebmailBulwark(clientId: string, host: string): boolean {
+  return webmailsDelCliente(clientId, 'bulwark').includes(host.toLowerCase());
 }
 
 /**
  * Origen de «Mi buzón» desde el que su webmail ofrece entrar con llave (las
  * llaves registradas en otro nombre no sirven allí), o null si el titular no
- * entra por Roundcube.
+ * tiene webmail. Con webmail propios, Roundcube o Bulwark, el «Mi buzón» de
+ * su cliente; si no, el de la instancia (el webmail general).
  */
 export function portalCorreoWebDe(mailboxId: string): string | null {
   const buzon = buzonWebmail(mailboxId);
   if (!buzon) return null;
-  if (motorCorreoWebEnServicio(buzon.clientId) === 'bulwark') return null;
-  const propios = webmailsRoundcubeDelCliente(buzon.clientId);
-  if (propios.length > 0) return portalDelCliente(buzon.clientId);
+  if (webmailsPropiosDelCliente(buzon.clientId).length > 0) return portalDelCliente(buzon.clientId);
   return getInstanceSettings().webmailUrl ? portalDelCliente(null) : null;
 }
 
@@ -649,17 +672,20 @@ export function portalCorreoWebDe(mailboxId: string): string | null {
  * Abre una sesión del webmail para el titular que acaba de comprobar su llave:
  * crea la contraseña de aplicación temporal en el motor y devuelve la URL de
  * vuelta al webmail con el código de un solo uso. Null si ese webmail no es
- * suyo (el titular entra igualmente en «Mi buzón»).
+ * suyo o no es de `correoWeb` (el titular entra igualmente en «Mi buzón»).
  */
 export async function abrirSesionWebmail(
   mailboxId: string,
   llaveId: string,
   destino: string,
   estado: string,
+  correoWeb: MotorCorreoWeb = 'roundcube',
 ): Promise<string | null> {
   const host = destino.trim().toLowerCase();
   const buzon = buzonWebmail(mailboxId);
-  if (!buzon || !buzon.activo || !webmailsDelTitular(buzon).has(host)) return null;
+  // El estado vuelve en la URL: solo el formato que genera el webmail.
+  if (!ESTADO_RE.test(estado)) return null;
+  if (!buzon || !buzon.activo || !webmailsDelTitular(buzon, correoWeb).has(host)) return null;
   exigirSinMantenimiento();
   // Las más antiguas por encima del máximo se cierran: cada una es una
   // contraseña viva en el motor.
@@ -712,7 +738,15 @@ export async function abrirSesionWebmail(
   // El estado vuelve tal cual: el webmail lo guardó antes de mandar aquí al
   // titular y solo canjea el código si coincide (sin él, un enlace preparado
   // por otro haría entrar a la víctima en el buzón de quien lo preparó).
-  return `https://${host}/?_task=login&_action=plugin.mailway_llave&_codigo=${codigo}&_estado=${estado}`;
+  // Código y estado son base64url: codificarlos no los cambia.
+  const c = encodeURIComponent(codigo);
+  const e = encodeURIComponent(estado);
+  if (correoWeb === 'bulwark') {
+    // La pasarela de Bulwark (deploy/bulwark/nginx/mailway.js) atiende esta
+    // ruta delante de Bulwark: comprueba el estado y canjea el código.
+    return `https://${host}/_mailway/llave?codigo=${c}&estado=${e}`;
+  }
+  return `https://${host}/?_task=login&_action=plugin.mailway_llave&_codigo=${c}&_estado=${e}`;
 }
 
 interface FilaSesionWebmail {
@@ -726,14 +760,24 @@ interface FilaSesionWebmail {
   expires_at: number;
   exchanged_at: number | null;
   revoked_at: number | null;
+  webmail_host: string;
 }
 
 function codigoNoValido(): HttpError {
   return new HttpError(404, 'El código para acceder a tu correo no es válido o ha caducado. Vuelve a intentarlo.', 'passkey_code_invalid');
 }
 
-/** Entrega (una vez) el usuario y la contraseña temporal a cambio del código. */
-export function canjearCodigo(codigo: string): { usuario: string; contrasena: string; sesion: string; expira: number; mailboxId: string } {
+/**
+ * Entrega (una vez) el usuario y la contraseña temporal a cambio del código.
+ * Con `host` (la pasarela de Bulwark lo manda; Roundcube, no), el código solo
+ * vale en el webmail para el que se abrió la sesión: en otro es como si no
+ * existiera, y sigue sin gastar.
+ */
+export function canjearCodigo(
+  codigo: string,
+  recordar = false,
+  host?: string,
+): { usuario: string; contrasena: string; sesion: string; expira: number; mailboxId: string; webmailHost: string } {
   if (!CODIGO_RE.test(codigo)) throw codigoNoValido();
   const fila = db
     .prepare('SELECT * FROM webmail_passkey_sessions WHERE code_hash = ?')
@@ -741,17 +785,30 @@ export function canjearCodigo(codigo: string): { usuario: string; contrasena: st
   if (!fila || fila.exchanged_at || fila.revoked_at || !fila.secret_enc || (fila.code_expires_at ?? 0) <= now()) {
     throw codigoNoValido();
   }
+  // Antes de gastarlo: un código que llega por otro nombre no se consume, así
+  // que quien lo intercepte y lo pruebe allí no deja al titular sin entrar.
+  if (host !== undefined && host.trim().toLowerCase() !== fila.webmail_host.toLowerCase()) throw codigoNoValido();
   const buzon = buzonWebmail(fila.mailbox_id);
   if (!buzon?.activo) throw codigoNoValido();
   // El secreto sale una sola vez y se borra: la base no guarda una contraseña
   // del buzón recuperable más tiempo del imprescindible.
-  db.prepare('UPDATE webmail_passkey_sessions SET exchanged_at = ?, secret_enc = NULL, code_hash = NULL WHERE id = ?').run(now(), fila.id);
+  // «Recordarme» alarga la vida solo aquí: el código es de un solo uso y va
+  // ligado al estado del navegador en el webmail, así que solo ese webmail
+  // puede pedirlo.
+  const t = now();
+  const expira = recordar ? t + SESION_WEBMAIL_RECORDAR_MS : fila.expires_at;
+  db.prepare('UPDATE webmail_passkey_sessions SET exchanged_at = ?, expires_at = ?, secret_enc = NULL, code_hash = NULL WHERE id = ?').run(
+    t,
+    expira,
+    fila.id,
+  );
   return {
     usuario: fila.login,
     contrasena: decryptSecret(fila.secret_enc),
     sesion: fila.id,
-    expira: fila.expires_at,
+    expira,
     mailboxId: fila.mailbox_id,
+    webmailHost: fila.webmail_host,
   };
 }
 
@@ -872,15 +929,15 @@ export interface AltaWebmail {
 /**
  * Origen https de «Mi buzón» donde el titular añade, desde el webmail `host`,
  * una llave que le sirva para entrar en ese mismo webmail, o null si desde ahí
- * no se puede: buzón inexistente o suspendido, titular que no entra por
- * Roundcube (su cliente usa Bulwark: el mismo criterio que
- * portalCorreoWebDe), un nombre que no es uno de sus webmail Roundcube (los de
- * su cliente o el general, como en abrirSesionWebmail) o un «Mi buzón» sin
- * https, donde WebAuthn no funciona.
+ * no se puede: buzón inexistente o suspendido, titular de un cliente con
+ * Bulwark (allí «Llaves de acceso» lleva a «Mi buzón», que tiene su acceso),
+ * un nombre que no es uno de sus webmail Roundcube (los de su cliente o el
+ * general, como en abrirSesionWebmail) o un «Mi buzón» sin https, donde
+ * WebAuthn no funciona.
  */
 export function portalAltaDesdeWebmail(mailboxId: string, host: string): string | null {
   const buzon = buzonWebmail(mailboxId);
-  if (!buzon?.activo || portalCorreoWebDe(mailboxId) === null) return null;
+  if (!buzon?.activo || motorCorreoWebEnServicio(buzon.clientId) === 'bulwark') return null;
   const nombre = host.trim().toLowerCase();
   if (!webmailsDelTitular(buzon).has(nombre)) return null;
   // El «Mi buzón» al que ese webmail manda a entrar con llave: el del cliente
@@ -980,10 +1037,20 @@ function aUsuario(fila: FilaUsuario): AuthedUser {
   return { id: fila.id, email: fila.email, name: fila.name, role: fila.role, clientId: fila.client_id };
 }
 
-const codigoSchema = z.object({ codigo: z.string().min(1).max(128) });
+const codigoSchema = z.object({
+  codigo: z.string().min(1).max(128),
+  recordar: z.boolean().optional(),
+  /** Nombre del webmail que canjea (la pasarela de Bulwark): debe ser aquel para el que se abrió la sesión. */
+  host: z.string().max(253).optional(),
+});
+/** Qué webmail pregunta: sin `webmail`, Roundcube (complemento mailway_llave); con `bulwark`, su pasarela. */
+const portalWebmailSchema = z.object({
+  host: z.string().min(1).max(253),
+  webmail: z.enum(['roundcube', 'bulwark']).optional(),
+});
 const salirSchema = z.object({ sesion: z.string().min(1).max(64) });
 
-/** Rutas /api/webmail/*: el secreto compartido con Roundcube (X-Mailway-Token). */
+/** Rutas /api/webmail/*: el secreto compartido con Roundcube y la pasarela de Bulwark (X-Mailway-Token). */
 export function exigirTokenWebmail(req: FastifyRequest): void {
   // Sin secreto compartido las rutas no existen, como las demás del webmail.
   if (!config.webmailToken) throw notFound('Ruta no encontrada.');
@@ -993,10 +1060,10 @@ export function exigirTokenWebmail(req: FastifyRequest): void {
 }
 
 /**
- * Rutas del panel (usuarios del panel) y del webmail (Roundcube). Las de
- * «Mi buzón» están en portal.ts, junto a su sesión, y también las del alta
- * desde el webmail, que comprueban la contraseña del buzón con su límite de
- * fallos.
+ * Rutas del panel (usuarios del panel) y del webmail (Roundcube y Bulwark).
+ * Las de «Mi buzón» están en portal.ts, junto a su sesión, y también las del
+ * alta desde Roundcube, que comprueban la contraseña del buzón con su límite
+ * de fallos.
  */
 export function registerLlavesRoutes(app: FastifyInstance): void {
   /* --------------------------- Panel: entrar ----------------------------- */
@@ -1065,12 +1132,12 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  /* ------------------- Webmail (Roundcube, servidor) --------------------- */
+  /* --------------- Webmail (Roundcube y Bulwark, servidor) --------------- */
 
   app.get('/api/webmail/llave/portal', async (req, reply) => {
     exigirTokenWebmail(req);
-    const { host } = z.object({ host: z.string().min(1).max(253) }).parse(req.query);
-    const portal = portalParaWebmail(host);
+    const { host, webmail } = portalWebmailSchema.parse(req.query);
+    const portal = portalParaWebmail(host, webmail ?? 'roundcube');
     if (!portal) throw notFound('Este webmail no admite llaves de acceso.');
     reply.header('Cache-Control', 'no-store');
     return { portal };
@@ -1078,13 +1145,18 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
 
   app.post('/api/webmail/llave', async (req, reply) => {
     exigirTokenWebmail(req);
-    const { codigo } = codigoSchema.parse(req.body ?? {});
-    const { mailboxId, ...datos } = canjearCodigo(codigo);
+    const { codigo, recordar, host } = codigoSchema.parse(req.body ?? {});
+    const { mailboxId, webmailHost, ...datos } = canjearCodigo(codigo, recordar === true, host);
     const buzon = buzonWebmail(mailboxId);
     if (buzon) {
+      const detalle = {
+        email: buzon.email,
+        ...(recordar ? { recordar: true } : {}),
+        ...(esWebmailBulwark(buzon.clientId, webmailHost) ? { webmail: 'bulwark' } : {}),
+      };
       db.prepare(
         `INSERT INTO audit_log (user_id, client_id, action, detail, ip, created_at) VALUES (NULL, ?, ?, ?, ?, ?)`,
-      ).run(buzon.clientId, 'webmail.login_passkey', JSON.stringify({ email: buzon.email }), req.ip || '', now());
+      ).run(buzon.clientId, 'webmail.login_passkey', JSON.stringify(detalle), req.ip || '', now());
     }
     reply.header('Cache-Control', 'no-store');
     return datos;

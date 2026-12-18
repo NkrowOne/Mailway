@@ -1504,8 +1504,8 @@ Cada llave: `{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }`
 |---|---|
 | `POST /api/auth/llave/opciones`, `POST /api/portal/llave/opciones` | `{}` → `{ desafio, opciones }` para entrar (sin indicar la cuenta). |
 | `POST /api/auth/llave/entrar` | `{ desafio, respuesta }` → `{ user }`, como `/api/auth/login`. |
-| `POST /api/portal/llave/entrar` | `{ desafio, respuesta, webmail?, estado? }` → `{ ok, email, webmailUrl? }`. Con `webmail` (host de un Roundcube del titular) y `estado`, `webmailUrl` vuelve al webmail ya identificado (sección 6.3). |
-| `GET /api/auth/llaves`, `GET /api/portal/llaves` | `{ llaves, hostActual }`; «Mi buzón» añade `portalCorreoWeb`: el origen de «Mi buzón» cuyas llaves sirven para el webmail (`null` si el titular no entra por Roundcube). |
+| `POST /api/portal/llave/entrar` | `{ desafio, respuesta, webmail?, estado?, correoWeb? }` → `{ ok, email, webmailUrl? }`. Con `webmail` (host de un webmail del titular) y `estado`, `webmailUrl` vuelve al webmail ya identificado (sección 6.3). `correoWeb` (`roundcube`, por defecto, o `bulwark`) dice cuál es: con `bulwark`, solo un webmail propio de su cliente servido por Bulwark; con Roundcube, los suyos de Roundcube o el general. Un nombre que no es de ese tipo entra en «Mi buzón» sin `webmailUrl`. |
+| `GET /api/auth/llaves`, `GET /api/portal/llaves` | `{ llaves, hostActual }`; «Mi buzón» añade `portalCorreoWeb`: el origen de «Mi buzón» cuyas llaves sirven para el webmail, sea Roundcube o Bulwark (`null` si el titular no tiene webmail). |
 | `POST /api/auth/llaves/opciones`, `POST /api/portal/llaves/opciones` | `{}` → `{ desafio, opciones }` para registrar una llave. |
 | `POST /api/auth/llaves`, `POST /api/portal/llaves` | `{ desafio, respuesta, nombre? }` → `{ llave }`. Sin nombre, el del gestor (por su AAGUID). |
 | `PATCH /api/auth/llaves/:id`, `PATCH /api/portal/llaves/:id` | `{ nombre }` → `{ llave }`. |
@@ -1572,11 +1572,20 @@ rutas con el mismo secreto:
 
 - `GET /api/webmail/llave/portal?host=` → `{ portal }`: origen de «Mi buzón» al
   que mandar al titular desde ese webmail; `404` si el nombre no es un webmail
-  Roundcube de la instancia (el botón no aparece).
-- `POST /api/webmail/llave` `{ codigo }` → `{ usuario, contrasena, sesion, expira }`:
+  Roundcube de la instancia (el botón no aparece). Un webmail propio de un
+  cliente con Bulwark también da `404` aquí: Roundcube dentro de Bulwark
+  (`/roundcube/`) no ofrece la llave.
+- `POST /api/webmail/llave` `{ codigo, recordar?, host? }` → `{ usuario, contrasena, sesion, expira }`:
   canjea el código de un solo uso (2 minutos) de la vuelta desde «Mi buzón»
   por el usuario del motor y una contraseña de aplicación temporal (12 horas
-  como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
+  como mucho; con `recordar: true`, 7 días desde el canje: el titular marcó
+  «Recordarme durante 7 días» en la pantalla de acceso del webmail);
+  `404 passkey_code_invalid` si no existe, caducó o ya se usó. Con `host`
+  (hasta 253 caracteres; Roundcube no lo manda), el código solo vale si es el
+  webmail para el que se abrió la sesión (sin distinguir mayúsculas): en otro
+  da el mismo `404` y el código **no se gasta**. La Actividad lo anota como
+  `webmail.login_passkey` (`{ email, recordar?, webmail? }`, con
+  `webmail: "bulwark"` si ese nombre es un webmail de Bulwark).
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
 - `POST /api/webmail/llave/estado` `{ host, user }` → `{ ofrecer, tieneLlave, portal }`:
@@ -1616,6 +1625,31 @@ rutas con el mismo secreto:
   enlace «Cambiar contraseña» de Configuración.
   `POST /api/webmail/bienvenida/vista` `{ host, user }` →
   `{ ok, marcada }`: no se vuelve a mostrar en ningún dispositivo.
+
+**Llave de acceso en Bulwark.** La pasarela de Bulwark
+(`deploy/bulwark/nginx/mailway.js`) usa las mismas rutas con el mismo secreto:
+
+- `GET /api/webmail/llave/portal?host=<nombre>&webmail=bulwark` → `{ portal }`
+  si `<nombre>` es un webmail propio activo de un cliente servido ahora por
+  Bulwark (el «Mi buzón» de su panel de marca blanca o el de la instancia);
+  `404` en cualquier otro caso, también en la dirección general, que siempre
+  es Roundcube. `webmail` admite `roundcube` (lo mismo que sin él) o
+  `bulwark`; otro valor, `400`.
+- El navegador va a
+  `${portal}/mi-buzon/correo-web?destino=<nombre>&estado=<estado>&webmail=bulwark`.
+  `estado`: de 16 a 64 caracteres base64url (`^[A-Za-z0-9_-]{16,64}$`), que
+  la pasarela guarda en ese navegador; `destino`: el nombre, sin puerto.
+- Tras la llave, «Mi buzón» devuelve a
+  `https://<nombre>/_mailway/llave?codigo=<codigo>&estado=<estado>`
+  (`codigo`: 43 caracteres base64url, `^[A-Za-z0-9_-]{43}$`, 2 minutos, un
+  solo uso). La pasarela comprueba que el estado es el suyo y canjea el código
+  con `POST /api/webmail/llave` `{ codigo, host: "<nombre>", recordar? }`. Al
+  salir, `POST /api/webmail/llave/salir`, como Roundcube.
+
+Las llaves que sirven son las registradas en ese «Mi buzón»: en Bulwark,
+«Llaves de acceso» lleva a `${portal}/mi-buzon#llaves-acceso`, la tarjeta de
+llaves de «Mi buzón» (tras acceder, si hace falta). El alta desde el propio
+correo (`/api/webmail/llave/estado` y `/alta`) es solo de Roundcube.
 
 ---
 

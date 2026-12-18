@@ -1,0 +1,40 @@
+/*
+ * «Recordarme durante 7 días» en la pantalla de acceso (mailway_sesion.php):
+ * un párrafo propio entre la tabla de los campos y «Acceder». La casilla es la
+ * de Elastic (custom-checkbox), en claro y en oscuro, también sin
+ * mailway_theme.
+ */
+#login-form p.mailway-recordar {
+  margin: 0.25rem 0 0;
+  text-align: left;
+}
+
+/* Las etiquetas del formulario de acceso recortan lo que sobresale, y la
+   casilla de Elastic se pinta a la izquierda de la etiqueta (::before y
+   ::after): sin esto, solo se vería el texto. */
+#login-form p.mailway-recordar .custom-control-label {
+  overflow: visible;
+  white-space: normal;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Con mailway_theme: los campos ya dejan 16px debajo; la casilla, con la
+   tinta de las etiquetas, y «Acceder» algo más cerca que sin ella. */
+html.mailway #login-form p.mailway-recordar {
+  margin: 0;
+}
+
+html.mailway #login-form p.mailway-recordar .custom-control-label {
+  color: var(--mw-tinta-2);
+  font-size: 14px;
+}
+
+html.mailway #login-form p.mailway-recordar + p.formbuttons {
+  margin-top: 20px;
+}
+
+/* El foco, con el anillo petróleo del tema (Elastic lo pone azul). */
+html.mailway #login-form p.mailway-recordar .custom-control-input:focus ~ .custom-control-label::before {
+  box-shadow: 0 0 0 3px var(--mw-anillo);
+}

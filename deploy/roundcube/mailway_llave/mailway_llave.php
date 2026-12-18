@@ -21,6 +21,11 @@
  *    guardado, el código se canjea (POST /api/webmail/llave) por el usuario del
  *    motor y una contraseña de aplicación temporal (12 horas como mucho), y se
  *    entra con ellos por el camino normal de Roundcube.
+ *    Con «Recordarme durante 7 días» marcada (la casilla de mailway_sesion;
+ *    mailway_llave.js la lleva en el enlace del botón como _mwrecordar=1), se
+ *    guarda con el estado, el canje la pide al panel (recordar: true, y la
+ *    contraseña temporal pasa a durar 7 días) y, ya dentro, la sesión dura lo
+ *    mismo que con contraseña (mailway_sesion::recordar).
  * 4. Al salir o al cerrarse la sesión (gancho session_destroy) se pide al panel
  *    que retire esa contraseña temporal (POST /api/webmail/llave/salir). Antes
  *    de que caduque, la propia sesión se cierra con un aviso claro.
@@ -108,8 +113,11 @@ class mailway_llave extends rcube_plugin
      */
     private const MARGEN_MS = 60 * 1000;
 
-    /** El panel da contraseñas temporales de 12 horas como mucho. */
+    /** El panel da contraseñas temporales de 12 horas como mucho… */
     private const MAX_SESION_MS = 12 * 3600 * 1000;
+
+    /** …y de 7 días con «Recordarme» (la vida de una sesión recordada de mailway_sesion). */
+    private const MAX_SESION_RECORDAR_MS = 7 * 86400 * 1000;
 
     /** Cuánto se recuerda la respuesta del panel para cada nombre. */
     private const CACHE_PORTAL = 300;
@@ -173,7 +181,7 @@ class mailway_llave extends rcube_plugin
     /** @var array<string, string|null> Portal por nombre en esta petición. */
     private array $portales = [];
 
-    /** @var array{usuario: string, contrasena: string, sesion: string, expira: int}|null Entrada en curso. */
+    /** @var array{usuario: string, contrasena: string, sesion: string, expira: int, recordar?: bool}|null Entrada en curso. */
     private ?array $entrada = null;
 
     public function init()
@@ -291,6 +299,12 @@ class mailway_llave extends rcube_plugin
         unset($args[self::AVISO]);
         if ($this->entrada !== null) {
             $_SESSION[self::SESION] = ['sesion' => $this->entrada['sesion'], 'expira' => $this->entrada['expira']];
+            // Hasta un poco antes de que caduque la contraseña temporal, que es
+            // cuando vigilarCaducidad() la cierra: así las cookies no duran más
+            // que la sesión.
+            if (!empty($this->entrada['recordar']) && class_exists('mailway_sesion', false)) {
+                mailway_sesion::recordar(intdiv($this->entrada['expira'] - self::MARGEN_MS, 1000));
+            }
             $this->entrada = null;
             self::borrarCookieFin();
         }
@@ -546,6 +560,10 @@ class mailway_llave extends rcube_plugin
             'estado' => $estado,
             'hora' => time(),
             'zona' => self::zonaValida($zona) ? $zona : '',
+            // «Recordarme» de la pantalla de acceso (mailway_llave.js la pone en
+            // el enlace). Se guarda aquí, en la sesión de este navegador: la
+            // vuelta del panel no puede pedirla.
+            'recordar' => rcube_utils::get_input_string(self::campoRecordar(), rcube_utils::INPUT_GET) === '1',
         ];
 
         $rcmail->output->redirect($portal . '/mi-buzon/correo-web?' . http_build_query(
@@ -585,12 +603,13 @@ class mailway_llave extends rcube_plugin
             $this->volverAlAcceso($rcmail, 'enlace');
         }
 
-        $canje = $this->canjear($codigo);
+        $recordar = ($ida['recordar'] ?? false) === true;
+        $canje = $this->canjear($codigo, $recordar);
         if (!is_array($canje)) {
             $this->volverAlAcceso($rcmail, $canje);
         }
 
-        $this->entrada = $canje;
+        $this->entrada = $canje + ['recordar' => $recordar];
         if ($ida['zona'] !== '') {
             // rcmail::login la lee de la petición, como la del formulario.
             $_GET['_timezone'] = $ida['zona'];
@@ -939,11 +958,12 @@ class mailway_llave extends rcube_plugin
      *
      * @return array{usuario: string, contrasena: string, sesion: string, expira: int}|string
      */
-    private function canjear(string $codigo)
+    private function canjear(string $codigo, bool $recordar = false)
     {
         // Más margen que en las consultas: el panel crea la contraseña temporal
         // en el motor antes de contestar.
-        $respuesta = $this->pedir('POST', '/api/webmail/llave', ['json' => ['codigo' => $codigo]], 10, 2);
+        $cuerpo = ['codigo' => $codigo] + ($recordar ? ['recordar' => true] : []);
+        $respuesta = $this->pedir('POST', '/api/webmail/llave', ['json' => $cuerpo], 10, 2);
         if ($respuesta === null) {
             return 'fallo';
         }
@@ -956,7 +976,7 @@ class mailway_llave extends rcube_plugin
 
             return 'fallo';
         }
-        $datos = self::validarCanje($respuesta['datos'], self::ahoraMs());
+        $datos = self::validarCanje($respuesta['datos'], self::ahoraMs(), $recordar);
         if ($datos === null) {
             self::registrarError('La respuesta del panel al canjear el código no es válida.');
 
@@ -968,7 +988,8 @@ class mailway_llave extends rcube_plugin
 
     /**
      * Retira la contraseña temporal. Lo mejor posible: plazo corto y, si el
-     * panel no contesta, la contraseña caduca sola (12 horas como mucho). Salir
+     * panel no contesta, la contraseña caduca sola (12 horas como mucho; 7 días
+     * con «Recordarme»). Salir
      * nunca espera más de eso.
      */
     private function salir(string $sesion): void
@@ -1144,12 +1165,13 @@ class mailway_llave extends rcube_plugin
 
     /**
      * Respuesta de POST /api/webmail/llave, validada. La caducidad se recorta a
-     * 12 horas aunque el panel diga otra cosa. null si no tiene la forma
+     * 12 horas (7 días si se pidió «Recordarme») aunque el panel diga otra
+     * cosa. null si no tiene la forma
      * esperada o ya ha caducado.
      *
      * @return array{usuario: string, contrasena: string, sesion: string, expira: int}|null
      */
-    public static function validarCanje($datos, int $ahoraMs): ?array
+    public static function validarCanje($datos, int $ahoraMs, bool $recordar = false): ?array
     {
         if (!is_array($datos)) {
             return null;
@@ -1180,7 +1202,8 @@ class mailway_llave extends rcube_plugin
             'usuario' => $usuario,
             'contrasena' => $contrasena,
             'sesion' => $sesion,
-            'expira' => (int) min($expira, $ahoraMs + self::MAX_SESION_MS),
+            // Nunca más de lo que se ha pedido, diga lo que diga el panel.
+            'expira' => (int) min($expira, $ahoraMs + ($recordar ? self::MAX_SESION_RECORDAR_MS : self::MAX_SESION_MS)),
         ];
     }
 
@@ -1278,6 +1301,12 @@ class mailway_llave extends rcube_plugin
     {
         return is_array($ida) && is_string($ida['estado'] ?? null) && is_string($ida['zona'] ?? null)
             && time() - (int) ($ida['hora'] ?? 0) <= self::VIDA_IDA;
+    }
+
+    /** Nombre del campo «Recordarme» (el de mailway_sesion; el mismo aunque no esté cargado). */
+    private static function campoRecordar(): string
+    {
+        return class_exists('mailway_sesion', false) ? mailway_sesion::CAMPO_RECORDAR : '_mwrecordar';
     }
 
     /** Caché compartida (tabla cache_shared de Roundcube), o null si no hay base. */
