@@ -367,7 +367,7 @@ services:
   # (/api/traefik/config) hacia http://mailway-bulwark-gw:8080.
   # --------------------------------------------------------------------------
   mailway-bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.17.2@sha256:395232a8b62c371619c3692f63c42ee26bd0258faa5d60d4c9132948c8418729
+    image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
     container_name: mailway-bulwark
     restart: unless-stopped
     profiles: ['bulwark']

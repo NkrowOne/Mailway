@@ -110,13 +110,15 @@ updates:
   # los servidores raíz y el ancla de DNSSEC al día) y Bulwark
   # (deploy/docker-compose.*.yml).
   #
-  # Bulwark solo recibe parches (1.13.x), en un PR propio que no se fusiona
+  # Bulwark solo recibe parches (1.22.x), en un PR propio que no se fusiona
   # solo (el grupo no es «parches-…»): publica versiones cada semana y su
   # pasarela solo cierra las rutas que conoce, así que cada versión pasa por
   # la lista «Actualizar Bulwark» de deploy/bulwark/README.md (CHANGELOG,
   # rutas nuevas, README, prueba.sh y su prueba del servidor). La CI ensaya
   # la imagen nueva (deploy/bulwark/prueba.sh y la pila con Bulwark). Una
-  # versión menor (1.14) se sube a mano, con la misma lista.
+  # versión menor se sube a mano, con la misma lista, pero no la 1.23 ni las
+  # posteriores: exigen Stalwart 1.0.3 o posterior y el motor de Mailway es
+  # la serie 0.16 (la 1.22.2 es la última que funciona con ella).
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule:
@@ -140,6 +142,12 @@ updates:
         update-types: ['version-update:semver-minor', 'version-update:semver-major']
       - dependency-name: 'ghcr.io/bulwarkmail/webmail'
         update-types: ['version-update:semver-minor', 'version-update:semver-major']
+      # Ni siquiera a mano mientras el motor sea Stalwart 0.16: Bulwark 1.23
+      # necesita Stalwart 1.0.3 o posterior. Se quita al cambiar de serie.
+      - dependency-name: 'bulwarkmail/webmail'
+        versions: ['>= 1.23.0']
+      - dependency-name: 'ghcr.io/bulwarkmail/webmail'
+        versions: ['>= 1.23.0']
       # El extractor de certificados (python:3.14.x-alpine) solo recibe
       # parches: una versión menor de Python (3.15) no aporta nada al script y
       # cambia la imagen entera. Se sube a mano cuando la 3.14 deje de recibir

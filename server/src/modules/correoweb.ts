@@ -19,6 +19,7 @@ import {
   marcaPorHostBulwark,
   necesitaSincronizarBulwark,
   nombreRecursoBulwark,
+  PALETA_MAILWAY,
   politicaBulwark,
   recursoMarcaBulwark,
   sincronizarBulwark,
@@ -483,6 +484,9 @@ export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb 
           avisoLegalUrl: datos.avisoLegalUrl || undefined,
           colorTema: datos.colorTema || undefined,
           colorFondo: datos.colorFondo || undefined,
+          // El acento petróleo de Mailway en botones, enlaces y selección,
+          // en claro y en oscuro: la paleta va por nombre, sin complementos.
+          paleta: PALETA_MAILWAY,
         };
         // Se valida por cliente: un dato que Bulwark descartaría deja a ese
         // cliente con la marca de la instancia, no a todos sin la suya.

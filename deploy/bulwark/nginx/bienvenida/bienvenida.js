@@ -45,9 +45,10 @@
  * servicio con su logotipo (Ajustes → Bulwark), no el cliente.
  *
  * Los elementos que resalta son los mismos que usa el recorrido de Bulwark
- * (data-tour) y, en su diseño de móvil, que no los marca, la barra inferior,
- * el buscador y el botón del menú por sus propios atributos. Si una versión
- * de Bulwark los cambia, el paso se muestra sin resaltar nada.
+ * (data-tour) y, donde no los marca (su diseño de móvil y la barra superior
+ * de Mountain View), la barra inferior, el buscador, el botón del menú, el
+ * menú «Apps» y «Configuración» por sus propios atributos. Si una versión de
+ * Bulwark los cambia, el paso se muestra sin resaltar nada.
  */
 (function () {
   'use strict';
@@ -63,8 +64,10 @@
 
   var RUTA = '/_mailway/bienvenida';
   var SESION_VISTA = 'mailway.bienvenida.cerrada';
-  // Por debajo de este ancho Bulwark pasa a su diseño de móvil (su «md»).
-  var ANCHO_MOVIL = 768;
+  // Por debajo de este ancho Bulwark pasa a su diseño de móvil: su
+  // PHONE_BELOW, 600 px en rem (37.5rem desde la 1.21; en la 1.17 era su
+  // «md», 768 px). La misma consulta que la suya, que mide en rem.
+  var MOVIL = '(width < 37.5rem)';
   // Separación entre la tarjeta, los bordes y lo que resalta.
   var HUECO = 12;
 
@@ -78,7 +81,7 @@
     return consulta('(prefers-reduced-motion: reduce)');
   }
   function disenoMovil() {
-    return window.innerWidth < ANCHO_MOVIL;
+    return consulta(MOVIL);
   }
 
   /* ------------------------------- Utilidades ------------------------------- */
@@ -351,6 +354,17 @@
     return 'nav[data-mobile-navigation] a[href$="/' + destino + '"]';
   }
 
+  // Mountain View en escritorio (el diseño de partida de Mailway) cambia la
+  // barra lateral de navegación por una barra superior: «Configuración» (la
+  // rueda) y el menú «Apps» (la cuadrícula: correo, calendario, contactos y
+  // las apps fijas, como «Mi buzón»). Sus enlaces tampoco llevan data-tour.
+  var BARRA_SUPERIOR = 'header[data-mv-topbar]';
+  var MENU_APPS = BARRA_SUPERIOR + ' button[aria-haspopup="menu"]:has(> svg.tabler-icon-grid-dots)';
+  var AJUSTES_ARRIBA = BARRA_SUPERIOR + ' a[href$="/settings"]';
+  function conBarraSuperior() {
+    return visible(document.querySelector(BARRA_SUPERIOR));
+  }
+
   /*
    * Cada paso dice qué resaltar como una lista de grupos de selectores: de
    * cada grupo se toma el primero que se vea, y se resalta lo que ocupan
@@ -410,10 +424,14 @@
       var grupos = [];
       if (f.calendario) grupos.push(['[data-tour="nav-calendar"]', enBarra('calendar')]);
       if (f.contactos) grupos.push(['[data-tour="nav-contacts"]', enBarra('contacts')]);
+      // En Mountain View los dos están en el mismo menú: se resalta una vez.
+      grupos[0].push(MENU_APPS);
       pasos.push({
         titulo: ambos ? 'Calendario y contactos' : f.calendario ? 'Tu calendario' : 'Tus contactos',
         texto: function (movil) {
-          var lineas = [(ambos ? 'Están' : 'Está') + ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.'];
+          var lineas = [(ambos ? 'Están' : 'Está') + (!movil && conBarraSuperior()
+            ? ' en el menú «Apps», arriba a la derecha, junto a «Configuración».'
+            : ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.')];
           if (f.contactos) {
             lineas.push('Tus contactos y grupos de Roundcube se importarán en «Contactos».');
           }
@@ -431,7 +449,7 @@
         ];
       },
       enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
-      objetivo: [['[data-tour="nav-settings"]', enBarra('settings')]],
+      objetivo: [['[data-tour="nav-settings"]', enBarra('settings'), AJUSTES_ARRIBA]],
       principal: 'Empezar',
       final: true,
     });
@@ -793,7 +811,9 @@
    *    «Usar Roundcube» mientras se ofrezca;
    *  - en Configuración, junto a la tarjeta «Acerca de» de Bulwark, su bloque
    *    con la guía de la bandeja (la misma bienvenida, a petición), soporte,
-   *    «Usar Roundcube» mientras se ofrezca y su web.
+   *    «Usar Roundcube» mientras se ofrezca y su web. Desde la 1.21 esa
+   *    tarjeta está en la página «Acerca de», la última de la lista; en la
+   *    1.17 iba al pie de la barra lateral de Configuración.
    * Cada uno en su propio Shadow DOM dentro del sitio de Bulwark; si una
    * versión de Bulwark cambia ese sitio, no se pinta nada.
    */
@@ -856,10 +876,15 @@
     var formulario = document.querySelector('input#password').closest('form');
     // El pie de Bulwark (empresa del cliente y sus enlaces) va justo después
     // de la tarjeta del formulario; la línea de Nubimio, al final de ese pie.
+    // En la 1.22 es .login-footer (en la 1.17, un div «mt-6 … items-center»).
     var pie = null;
     for (var nodo = formulario; nodo && nodo !== document.body; nodo = nodo.parentElement) {
       var siguiente = nodo.nextElementSibling;
-      if (siguiente && siguiente.classList.contains('mt-6') && siguiente.classList.contains('items-center')) {
+      if (
+        siguiente &&
+        (siguiente.classList.contains('login-footer') ||
+          (siguiente.classList.contains('mt-6') && siguiente.classList.contains('items-center')))
+      ) {
         pie = siguiente;
         break;
       }
@@ -873,7 +898,8 @@
   }
 
   /**
-   * En Configuración, después de «Acerca de»: guía, «Cambiar contraseña»,
+   * En Configuración, después de la tarjeta «Acerca de» (en su página desde la
+   * 1.21): guía, «Cambiar contraseña»,
    * soporte, «Usar Roundcube» y web de Nubimio. El enlace a «Mi
    * buzón» se añade en cuanto el panel lo da (puede llegar después de pintar
    * el bloque).
@@ -934,12 +960,14 @@
   }
 
   /**
-   * El enlace «Correo» de Bulwark: el de la barra lateral (escritorio) o el
-   * de la barra inferior (móvil, sin ancla data-tour: el que lleva a la raíz
-   * o a la de su idioma). Primero el que se ve.
+   * El enlace «Correo» de Bulwark: el de la barra lateral (escritorio), el de
+   * la barra inferior (móvil) o el nombre del webmail en la barra superior
+   * (Mountain View); estos dos, sin ancla data-tour: el que lleva a la raíz o
+   * a la de su idioma. Primero el que se ve.
    */
   function enlaceAlCorreo() {
-    var candidatos = [].slice.call(document.querySelectorAll('a[data-tour="nav-mail"], nav[data-mobile-navigation] a[href]'))
+    var candidatos = [].slice.call(document.querySelectorAll(
+      'a[data-tour="nav-mail"], nav[data-mobile-navigation] a[href], ' + BARRA_SUPERIOR + ' a[href]'))
       .filter(function (a) {
         if (a.getAttribute('data-tour') === 'nav-mail') return true;
         try {
@@ -1323,10 +1351,14 @@
     return new Response('{"status":401}', { status: 401, statusText: 'Unauthorized', headers: { 'Content-Type': 'application/json' } });
   }
 
-  /** El acceso en el idioma de la página (/es/login), como lo calcula Bulwark. */
+  /**
+   * El acceso, como lo calcula Bulwark: con el idioma de la dirección si lo
+   * lleva (/es/login, hasta la 1.21.1) y, si no, /login (desde la 1.21.2 su
+   * imagen no pone el idioma en la dirección).
+   */
   function rutaDeAcceso() {
     var m = location.pathname.match(/^\/([a-z]{2}(?:-[A-Z]{2})?)(?=\/|$)/);
-    return '/' + (m ? m[1] : document.documentElement.lang || 'es') + '/login';
+    return m ? '/' + m[1] + '/login' : '/login';
   }
 
   function olvidarSesion() {

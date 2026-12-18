@@ -849,7 +849,25 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 - **Peticiones a terceros**: sin telemetría, comprobación de versiones,
   conectores ni indexación (`bulwark.env`). La pasarela corta `/api/favicon`
   (el servidor pediría el icono de cada dominio que escribe a un buzón: el
-  remitente sabría cuándo se lee su correo) y `/api/translate` (MyMemory).
+  remitente sabría cuándo se lee su correo), `/api/bimi` (desde la 1.19.1, el
+  logotipo BIMI del remitente, por la misma razón), `/api/remote-content`
+  (desde la 1.22, las imágenes remotas descargadas por el servidor; la
+  política lo apaga con `remoteContentProxyEnabled: false`) y
+  `/api/translate` (MyMemory).
+- **Accesos que no pasan por la comprobación por cliente**: la pasarela da
+  404 a las formas de acceder que Mailway no usa, también las de Bulwark
+  1.20 y 1.21 que traspasan el acceso a sus aplicaciones de móvil y
+  escritorio (`/api/auth/handoff`, `desktop-handoff`, `desktop-oauth` y
+  `discover-server`: guardan la contraseña o la comprueban contra el motor
+  para entregarla a la aplicación); `DESKTOP_BROWSER_SIGN_IN=false` en
+  `bulwark.env`. El directorio de Bulwark solo enseña direcciones del mismo
+  dominio y oculta `configuration@` (`directorySameDomainOnly` y
+  `directoryHiddenLocalparts` de la política); es un filtro de lo que enseña
+  Bulwark, no de lo que el motor responde por JMAP.
+- **Administración de Bulwark**: desde la 1.22, su acceso de administración
+  da una cookie `admin_device` que el panel guarda en memoria y reenvía, con
+  lo que tiene su propio cupo de intentos; se pierde al reiniciar el panel y
+  no es un secreto que haya que proteger aparte de la contraseña.
   Quien activa las notificaciones del navegador las recibe por el relé de
   notificaciones de Bulwark (`notifications.relay.bulwarkmail.org`), que ve la
   suscripción y los identificadores de lo que cambia, no el contenido; con
