@@ -305,6 +305,51 @@ export class ClienteCorreo {
   }
 
   /**
+   * Autentica en el 465, como un programa de correo, y pide los destinatarios
+   * uno a uno sin llegar a enviar nada (RSET al final). Devuelve la respuesta
+   * del motor a cada RCPT TO: así se ve dónde corta el límite de envío por
+   * buzón («452 4.4.5 Rate limit exceeded»).
+   */
+  async smtpDestinatarios(opciones: {
+    usuario: string;
+    clave: string;
+    destinatarios: string[];
+  }): Promise<{ codigo: number; texto: string }[]> {
+    // Si el motor corta (su limitador de conexiones por IP lo hace sin
+    // saludar), el error dice de quién era la conexión y en qué paso iba.
+    let paso = 'la conexión';
+    const conContexto = (err: unknown) =>
+      new Error(`SMTP de ${opciones.usuario}, en ${paso}: ${err instanceof Error ? err.message : String(err)}`);
+    const { c } = await this.abrirEnvio(465).catch((err) => {
+      throw conContexto(err);
+    });
+    try {
+      paso = 'AUTH';
+      if ((await this.auth(c, opciones.usuario, opciones.clave)) !== 'ok') {
+        throw new Error(`el motor rechaza la contraseña de ${opciones.usuario}`);
+      }
+      const orden = async (linea: string): Promise<{ codigo: number; texto: string }> => {
+        paso = linea.split(':')[0]!;
+        c.enviar(linea);
+        const r = await c.esperar(/^\d{3} [^\r\n]*\r\n/m, 60_000).catch((err) => {
+          throw conContexto(err);
+        });
+        const final = /^(\d{3}) ([^\r\n]*)/m.exec(r);
+        return { codigo: Number(final?.[1] ?? 0), texto: (final?.[2] ?? r).trim() };
+      };
+      const mail = await orden(`MAIL FROM:<${opciones.usuario}>`);
+      if (mail.codigo !== 250) throw new Error(`SMTP rechaza el remitente ${opciones.usuario}: ${mail.codigo} ${mail.texto}`);
+      const respuestas: { codigo: number; texto: string }[] = [];
+      for (const destinatario of opciones.destinatarios) respuestas.push(await orden(`RCPT TO:<${destinatario}>`));
+      await orden('RSET');
+      c.enviar('QUIT');
+      return respuestas;
+    } finally {
+      c.cerrar();
+    }
+  }
+
+  /**
    * Entrega un mensaje por el 25 sin autenticar, como un servidor de
    * Internet que entrega a un dominio de esta instancia.
    */

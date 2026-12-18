@@ -210,7 +210,7 @@ un acceso para el correo de la persona y lleva su navegador a `url`.
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/plans` | `{ plans }`, cada uno con `clientCount`. |
-| `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `notes`. Los dos límites de envío se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
+| `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `smtpDailyLimit` (1–1000000; opcional al crear, 1000 por defecto), `notes`. Los dos límites de la API se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)); `smtpDailyLimit` son los destinatarios al día de cada buzón por SMTP y correo web, que aplica el motor («Límite de envío por buzón», más abajo). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
 | `GET /api/clients` | Clientes con `plan` y `usage` (`{ domains, mailboxes, aliases, apiKeys, messagesLast30d }`). |
 | `POST /api/clients` | `{ name, planId, contactEmail?, notes?, user?: { email, name, password? } }` → `{ client, user?, password? }` (`password` solo si se generó). |
 | `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `roundcube` o `bulwark`, dos opciones equivalentes; sección 7.4. |
@@ -861,6 +861,22 @@ configurar su PTR si lo es.
 
 **Webmail.** El vigilante solo da por disponible el webmail con una respuesta
 HTTP 2xx o 3xx; un 404, un 403 o un 5xx abren el aviso `webmail_down`.
+
+**Límite de envío por buzón.** El motor admite a cada buzón autenticado (SMTP
+465/587, Roundcube y, por JMAP, Bulwark) los destinatarios al día de su plan
+(`smtpDailyLimit`) más el cupo diario de la API del plan, porque `/v1/send`
+se autentica como el buzón; al superarlo responde `452 4.4.5 Rate limit
+exceeded` hasta la medianoche UTC. El panel lo lleva al motor solo, en segundo
+plano, tras cambiar un plan, el plan de un cliente o un dominio, y el
+vigilante lo repite si no llegó. `GET /api/engine/send-limits` devuelve
+`{ configured, upToDate, checkedAt, defaultDaily, domains, limits, errors,
+warnings }` (`upToDate`: lo último aplicado en el motor es lo que piden hoy
+los planes; `defaultDaily`: el tope de un dominio que el panel no conoce;
+`limits`: los topes distintos en uso) y `POST /api/engine/send-limits` lo
+aplica ya: `{ applied, changed, errors, warnings }` (`503 engine_maintenance`
+durante el mantenimiento del motor). Si el motor lo rechaza se abre el aviso
+`engine_send_limit`. Detalle en
+[SEGURIDAD.md](SEGURIDAD.md#límite-de-envío-por-buzón).
 
 **Puerto 25 y cola de salida.** Entregabilidad mide el puerto 25 de salida
 (conexión TCP a los servidores de entrada de Gmail y Outlook; basta con que

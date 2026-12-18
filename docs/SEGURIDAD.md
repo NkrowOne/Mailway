@@ -963,42 +963,74 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
 - La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
   de Traefik, donde ya estaba.
 
-### Envío SMTP de un buzón comprometido (riesgo pendiente)
+### Límite de envío por buzón
 
-Nada limita cuánto envía por SMTP (587/465) un buzón autenticado: ni
-`engineops.ts` ni los compose definen un límite por remitente, y el cupo de
-`/v1/send` solo cubre la API. Un buzón con la contraseña robada puede enviar
-miles de mensajes de spam y llevar la IP del servidor a las listas negras
-(el vigilante avisa de la cola llena, `queue_backed_up`, pero no sabe qué
-buzón la llena: `getQueueSummary()` solo devuelve el total y la antigüedad).
+Un buzón con la contraseña robada (la suya o una de aplicación) no puede
+enviar sin tope: el motor admite a cada buzón autenticado un número de
+destinatarios al día, y al superarlo responde `452 4.4.5 Rate limit
+exceeded`, un rechazo temporal que no devuelve nada ni pierde el mensaje en
+el programa de correo. Sin esto, el cupo de `/v1/send` solo cubría la API y
+bastaba una contraseña para llevar la IP del servidor, que comparten todos
+los clientes, a las listas de bloqueo.
 
-No se ha aplicado ningún ajuste al motor: en este entorno no hay un Stalwart
-en marcha con el que probarlo, y un ajuste mal escrito rompe la entrega de
-todo el correo. Lo que habría que probar en `.github/workflows/stack.yml`
-(`prueba-stack.py`, con un Stalwart real de cada serie) antes de añadirlo a
-los ajustes recomendados:
+- **De dónde sale el tope.** Cada plan tiene «Envíos por buzón al día»
+  (`smtpDailyLimit`, de 1 a 1 000 000; 1000 por defecto) y vale para todos
+  los buzones de los dominios de sus clientes. Quien se autentica con un
+  dominio que el panel no conoce (o que aún no ha llevado al motor) tiene el
+  tope del «resto», 1000: nadie envía sin límite.
+- **Qué cuenta.** Destinatarios, no mensajes (un mensaje admite 100), de todo
+  lo que envía el buzón autenticado: SMTP por el 465 y el 587, Roundcube (que
+  envía por SMTP como el buzón) y JMAP, que es lo que usa Bulwark. El contador
+  es del buzón, no de la conexión ni de la credencial, y empieza de nuevo a
+  medianoche UTC (una ventana fija de un día, como el cupo de la API). El
+  correo que entra por el 25 no se autentica y no cuenta.
+- **Cómo se aplica** (`engine/limiteenvio.ts`). Un limitador de entrada del
+  motor con la clave `authenticated_as` lleva un contador por usuario; como
+  su condición menciona `rcpt`, el motor lo evalúa en cada `RCPT TO`. Los
+  limitadores son reglas globales, así que el tope de cada dominio va en una
+  búsqueda en memoria del motor (`mailway-envio`: dominio → tope) y hay un
+  limitador por cada tope distinto, más el del «resto». El dominio sale del
+  usuario autenticado, nunca del remitente del sobre, que elige quien envía.
+  Con Stalwart 0.15 son ajustes (`lookup.mailway-envio.*` y
+  `queue.limiter.inbound.mailway-envio-*`); con 0.16, objetos
+  `x:MemoryLookupKeyValue` y `x:MtaInboundThrottle`. Los limitadores de serie
+  de Stalwart no se tocan.
+- **La API suma su cupo.** `/v1/send` se autentica en el SMTP del motor como
+  el buzón remitente y el motor no distingue esos envíos. Por eso el tope del
+  motor es el del plan **más** el cupo diario de la API del plan
+  (`topeDelPlan()`): la API nunca choca con el motor antes que con su propio
+  cupo, y un buzón comprometido envía por SMTP, como mucho, esa suma. Si el
+  buzón remitente ya gastó su tope por SMTP, `/v1/send` falla y lo dice
+  (`status: "failed"`, «ha alcanzado su límite de envío de hoy»). Con la API
+  sin límite diario (0) no hay cupo que sumar: el tope es el del plan y acota
+  también lo que ese buzón envía por API.
+- **Planes que ya existían.** Reciben 1000. La excepción son los que tienen
+  la API sin límite diario: sus buzones pueden estar enviando por API más que
+  eso, así que la migración les deja 1 000 000, el máximo de Stalwart, que en
+  la práctica no limita. **Conviene bajarlo** en Planes: hasta entonces, los
+  buzones de esos planes siguen sin un tope real.
+- **Cuándo llega al motor** (`modules/limiteenvio.ts`). Al arrancar el panel,
+  tras cambiar un plan, el plan de un cliente o un dominio (en segundo plano:
+  ninguna ruta lo espera) y desde el vigilante, que lo repite en cuanto lo
+  aplicado no coincide con lo que pide la base y lo comprueba en el motor
+  cada hora. Nunca durante el mantenimiento del motor; en un cambio de
+  versión lo deja la provisión antes de abrir los puertos, porque la
+  migración oficial no lo traslada. Si el motor no lo acepta se abre el aviso
+  `engine_send_limit`. `GET /api/engine/send-limits` enseña el estado y
+  `POST` lo aplica ya (administración).
+- **Lo que no hace.** No limita las ráfagas (solo el total del día), no
+  separa los envíos por API de los del buzón en el contador del motor y no
+  sabe qué buzón llena la cola: el aviso `queue_backed_up` sigue diciendo
+  solo el total. Un cliente con muchos buzones comprometidos a la vez puede
+  enviar el tope de cada uno.
 
-- **Stalwart 0.15** (`POST /api/settings`, con `assert_empty`): un limitador
-  de entrada por usuario autenticado,
-
-  ```
-  queue.limiter.inbound.mailway-remitente.enable = true
-  queue.limiter.inbound.mailway-remitente.key.0000 = "authenticated_as"
-  queue.limiter.inbound.mailway-remitente.match = "!is_empty(authenticated_as)"
-  queue.limiter.inbound.mailway-remitente.rate = "500/1d"
-  ```
-
-  (y otro igual con `rate = "60/1m"` para las ráfagas). Falta comprobar en
-  qué fase lo evalúa el motor (por mensaje o por destinatario) y qué responde
-  al superarlo (`452`/`451`, nunca un `5xx` que devuelva el correo).
-- **Stalwart 0.16** (JMAP): el mismo limitador en el objeto de los
-  limitadores de entrada del MTA (por analogía con `x:MtaStageAuth`, que ya
-  usa el driver; el nombre exacto del objeto y de sus propiedades está sin
-  comprobar), con la clave `authenticatedAs` y la misma condición.
-- La prueba: autenticar un buzón en 587 y enviar hasta pasar el límite (el
-  siguiente se rechaza con `4xx`), comprobar que otro buzón sigue enviando,
-  que el correo entrante sin autenticar no se ve afectado y que
-  `/v1/send` (que también autentica) respeta el cupo del plan antes que este.
+Lo comprueban `server/test/limiteenvio.test.ts` (qué se escribe y cuándo) y,
+con Stalwart 0.15 y 0.16 reales, `server/test/panel-motor-real.test.ts`
+(trabajo «contrato» de `.github/workflows/stack.yml`): el motor corta en el
+destinatario siguiente al tope, también en otra conexión, con una contraseña
+de aplicación, por JMAP y por la API; otro buzón del mismo dominio y el de
+otro plan siguen enviando, el correo entrante no se ve afectado y subir el
+plan vale en cuanto se concilia.
 
 ## 8. Rutas públicas
 
@@ -1262,6 +1294,9 @@ seguridad:
   certificado.
 - Revisa **Actividad** y **Avisos** con regularidad y configura al menos un
   canal de aviso.
+- Ajusta «Envíos por buzón al día» de cada plan a lo que de verdad envían sus
+  buzones, sobre todo en los planes con la API sin límite diario, que tras
+  actualizar quedan con el máximo (sección 7, «Límite de envío por buzón»).
 - Activa la actualización automática (`sudo mailway auto-update on`): los
   parches de seguridad llegan probados y, si algo falla al aplicarlos, el
   servidor vuelve solo a la versión anterior.

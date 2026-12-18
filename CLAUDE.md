@@ -56,7 +56,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     `autoconfig` (rutas públicas y estado de los nombres), `whitelabel`
     (marca blanca, webmail automático de cada dominio y `/api/traefik/config`), `transactional` (claves y
     `/v1/send`), `engineops` (ajustes recomendados, TLS y ACME del motor),
-    `alerts`, `watchdog`, `dashboard`, `suspensiones` (corrección única, al
+    `alerts`, `watchdog`, `dashboard`, `limiteenvio` (límite de envío por
+    buzón de cada plan, en el motor), `suspensiones` (corrección única, al
     arrancar o desde el vigilante, de lo que dejó la suspensión anterior:
     buzones con `roles: []` y alias sin sus destinos), `nombreservidor` (lo
     que arrastra cambiar el nombre del servidor), `ipservidor` (IP de salida
@@ -224,6 +225,11 @@ prueba que lo reproduce.
   `engine/antispam.ts` y lo aplica el vigilante cada hora
   (`modules/antispam.ts`), nunca en los ajustes recomendados; el motor
   resuelve con `mailway-dns` (unbound, `deploy/dns/`) y dos de respaldo.
+  El límite de envío por buzón (destinatarios al día de cada buzón
+  autenticado, `smtpDailyLimit` del plan más su cupo diario de API) se define
+  en `engine/limiteenvio.ts` y lo concilia `modules/limiteenvio.ts` al
+  arrancar, desde el vigilante y, con `programarLimiteEnvio()`, tras cada
+  cambio que lo altera (un plan, el plan de un cliente, un dominio).
 - **Contraseñas de buzón**: se verifican en local contra la copia del hash
   `$6$` (`comprobarContrasenaBuzon` en `modules/credenciales.ts`), nunca
   pidiendo al motor que autentique: los fallos alimentarían su bloqueo

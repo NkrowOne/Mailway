@@ -559,6 +559,20 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     migración. Lo que sale mal queda en Avisos y en Ajustes → Servidor de
     correo.
 
+    **Límite de envío por buzón.** La cuota de envío era solo de la API: un
+    buzón que entra por SMTP con su contraseña enviaba sin tope. Cada plan
+    dice cuántos destinatarios al día admite cada buzón (`smtpDailyLimit`) y
+    el motor lo aplica con un limitador por usuario autenticado, evaluado en
+    cada destinatario; el tope de cada dominio va en una búsqueda en memoria
+    del motor, porque los limitadores son reglas globales. El tope del motor
+    es el del plan más el cupo diario de la API del plan: `/v1/send` se
+    autentica como el buzón y el motor no distingue sus envíos.
+    `engine/limiteenvio.ts` lo define para las dos series y
+    `modules/limiteenvio.ts` lo concilia al arrancar, tras cada cambio de
+    plan o de dominio y desde el vigilante. Tampoco entra en los ajustes
+    recomendados: depende de los planes y de los dominios, no de la
+    instalación. Detalle en [SEGURIDAD.md](SEGURIDAD.md#límite-de-envío-por-buzón).
+
 ## 4. Modelo de datos
 
 SQLite en `/data/mailway.db`. Migraciones incrementales en
@@ -590,6 +604,7 @@ edita una ya publicada.
 | `023-correo-web-nuevo-principal` | Los ajustes de correo web guardados con `paraNuevos: roundcube` (que entonces se escribía al guardar cualquier ajuste) pasan una vez a `bulwark`. Los clientes que ya existen no cambian. El valor predeterminado actual, sin nada guardado, es `roundcube`; solo un `bulwark` guardado lo cambia. |
 | `028-accesos-de-un-solo-uso` | `sso_accesos`: accesos de un solo uso al panel de un cliente para el «Abrir mi correo» del Área de clientes (usuario, cliente, hash del token, quién lo pidió, creación, caducidad a 120 s y uso). Las filas duran una hora: cuentan para el tope de 30 por usuario y hora. |
 | `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
+| `030-limite-de-envio-por-buzon` | `plans.smtp_daily_limit`: destinatarios al día que el motor admite a cada buzón del plan por SMTP y correo web (1000 por defecto). Los planes que ya existían reciben 1000, salvo los que tienen la API sin límite diario, que reciben 1 000 000 (el máximo del motor) para no cortar sus envíos por API. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -603,7 +618,8 @@ crean solo lo que falta (`CREATE TABLE IF NOT EXISTS`, una columna solo si
 se vuelven a ejecutar.
 
 ```
-plans              límites por plan (dominios, buzones, alias, cuota, API/día, API/minuto)
+plans              límites por plan (dominios, buzones, alias, cuota, API/día, API/minuto,
+                   envíos por buzón al día)
 clients            cliente → plan, suspensión, notas internas (solo la administración),
                    external_ref (p. ej. skyway:project:<id>), webmail_motor
                    (roundcube | bulwark)

@@ -34,6 +34,7 @@ import { registerSsoRoutes } from './modules/sso';
 import { opcionesRegistro } from './core/registro';
 import { registerEngineOpsRoutes } from './modules/engineops';
 import { registerAntispamRoutes } from './modules/antispam';
+import { registerLimiteEnvioRoutes } from './modules/limiteenvio';
 import { registerFormRoutes } from './modules/forms';
 import { registerSetupEmailRoutes } from './modules/envioconfiguracion';
 import { registerCorreoWebRoutes } from './modules/correoweb';
@@ -214,6 +215,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerSsoRoutes(app);
   registerEngineOpsRoutes(app);
   registerAntispamRoutes(app);
+  registerLimiteEnvioRoutes(app);
   registerFormRoutes(app);
   registerSetupEmailRoutes(app);
   registerCorreoWebRoutes(app);

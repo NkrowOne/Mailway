@@ -441,13 +441,20 @@ export function forgetApiKey(keyId: string): void {
 }
 
 /**
- * Traduce los errores de certificado a un mensaje accionable: el texto de
- * Node («self-signed certificate», «Hostname/IP does not match…») no dice qué hacer.
+ * Traduce a un mensaje accionable los errores del SMTP que no dicen qué
+ * hacer: los de certificado («self-signed certificate», «Hostname/IP does not
+ * match…») y el del límite de envío por buzón del motor.
  */
 export function describeSmtpError(err: unknown, host: string): string {
   const message = err instanceof Error ? err.message : String(err);
   if (/certificate|self[- ]signed|altname|does not match/i.test(message)) {
     return `el certificado TLS del servidor de correo no es válido para ${host || 'el nombre configurado'}. El administrador debe completar la emisión del certificado del servidor de correo (${message.slice(0, 200)})`;
+  }
+  // «452 4.4.5 Rate limit exceeded»: el límite de envío por buzón del motor
+  // (modules/limiteenvio.ts). Solo se llega aquí si el buzón remitente ya
+  // había gastado el suyo por SMTP o desde el correo web.
+  if (/rate limit exceeded/i.test(message)) {
+    return `el buzón remitente ha alcanzado su límite de envío de hoy en el servidor de correo (cuentan también sus envíos por SMTP y desde el correo web). El contador se reinicia a medianoche UTC (${message.slice(0, 200)})`;
   }
   return message.slice(0, 500);
 }

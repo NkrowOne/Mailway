@@ -30,6 +30,14 @@ import {
   SELECTOR_REMITENTE,
 } from './antispam';
 import {
+  BUSQUEDA_ENVIO,
+  busquedaEnvio016,
+  DESCRIPCION_LIMITADOR_016,
+  limitadoresEnvio016,
+  type SendLimitsInput,
+  type SendLimitsResult,
+} from './limiteenvio';
+import {
   fusionarDirecciones,
   type AcmeInput,
   type AntispamResult,
@@ -95,6 +103,8 @@ import {
 
 /** Página de consultas y lecturas: `getMaxResults` por defecto de Stalwart. */
 const TAM_PAGINA = 500;
+/** Objetos por petición al escribir muchos de golpe (aplicarConjunto). */
+const TAM_LOTE_CONJUNTO = 200;
 /** Mensajes de la cola cuya fecha de alta se mira para la antigüedad. */
 const MUESTRA_COLA = 500;
 /**
@@ -433,6 +443,19 @@ function cubre(a: Red, b: Red): boolean {
 
 /* ---------------------------- Correo no deseado ---------------------------- */
 
+/** Entrada de una búsqueda en memoria del motor (`x:MemoryLookupKeyValue`). */
+interface EntradaBusqueda {
+  id: string;
+  namespace?: string;
+  key?: string;
+  value?: string;
+}
+/** Altas (por clave), cambios (por id) y bajas (ids) de un tipo de objeto. */
+interface CambiosDeConjunto {
+  create: Record<string, unknown>;
+  update: Record<string, unknown>;
+  destroy: string[];
+}
 interface ObjetoSpam {
   id: string;
   name?: string;
@@ -1852,6 +1875,136 @@ export class Stalwart016Engine implements MailEngine {
       }
     }
     return { changed, rulesRequested, errors, warnings };
+  }
+
+  /* ---------------------------- Límite de envío ----------------------------- */
+
+  /**
+   * Límite de envío por buzón (engine/limiteenvio.ts): las entradas de la
+   * búsqueda `mailway-envio` (`x:MemoryLookupKeyValue`, dominio → tope) y un
+   * `x:MtaInboundThrottle` por cada tope, que se reconocen por su
+   * descripción. Solo se escribe lo que difiere; lo de Mailway que sobra se
+   * borra y los limitadores de serie de Stalwart no se tocan.
+   *
+   * Los limitadores se aplican con `ReloadSettings`, pero las búsquedas en
+   * memoria necesitan su propia acción, `ReloadLookupStores` (comprobado con
+   * 0.16.27: sin ella el motor sigue con las entradas de antes).
+   */
+  async applySendLimits(input: SendLimitsInput, opts: { reload?: boolean } = {}): Promise<SendLimitsResult> {
+    const errors: string[] = [];
+
+    const entradasDeseadas = busquedaEnvio016(input);
+    const entradas = await this.listarTodos<EntradaBusqueda>('MemoryLookupKeyValue', ['namespace', 'key', 'value'], {
+      namespace: BUSQUEDA_ENVIO,
+    });
+    const busqueda: CambiosDeConjunto = { create: {}, update: {}, destroy: [] };
+    const vistas = new Set<string>();
+    for (const entrada of entradas) {
+      // El filtro lo aplica el motor; si un día lo ignorase, aquí no se toca
+      // la búsqueda de nadie más.
+      if (entrada.namespace !== BUSQUEDA_ENVIO) continue;
+      const valor = typeof entrada.key === 'string' ? entradasDeseadas.get(entrada.key) : undefined;
+      if (valor === undefined || vistas.has(entrada.key!)) {
+        busqueda.destroy.push(entrada.id);
+        continue;
+      }
+      vistas.add(entrada.key!);
+      if (entrada.value !== valor) busqueda.update[entrada.id] = { value: valor };
+    }
+    let n = 0;
+    for (const [dominio, valor] of entradasDeseadas) {
+      if (!vistas.has(dominio)) busqueda.create[`b${n++}`] = { namespace: BUSQUEDA_ENVIO, key: dominio, value: valor };
+    }
+
+    const limitadoresDeseados = limitadoresEnvio016(input);
+    const actuales = await this.listarTodos<ObjetoSpam & { description?: string }>('MtaInboundThrottle', [
+      'description',
+      'enable',
+      'key',
+      'match',
+      'rate',
+    ]);
+    const limitadores: CambiosDeConjunto = { create: {}, update: {}, destroy: [] };
+    const vistos = new Set<string>();
+    for (const actual of actuales) {
+      const descripcion = actual.description;
+      if (typeof descripcion !== 'string' || !descripcion.startsWith(DESCRIPCION_LIMITADOR_016)) continue;
+      const deseado = limitadoresDeseados.get(descripcion);
+      if (!deseado || vistos.has(descripcion)) {
+        limitadores.destroy.push(actual.id);
+        continue;
+      }
+      vistos.add(descripcion);
+      if (!coincide(actual, { ...deseado })) limitadores.update[actual.id] = { ...deseado };
+    }
+    n = 0;
+    for (const [descripcion, deseado] of limitadoresDeseados) {
+      if (!vistos.has(descripcion)) limitadores.create[`l${n++}`] = { ...deseado };
+    }
+
+    // Primero los limitadores nuevos y la búsqueda; lo que sobra, al final.
+    const cambioLimitadores = await this.aplicarConjunto(
+      'MtaInboundThrottle',
+      limitadores,
+      'un limitador del envío por buzón',
+      errors,
+    );
+    const cambioBusqueda = await this.aplicarConjunto(
+      'MemoryLookupKeyValue',
+      busqueda,
+      'un dominio del límite de envío por buzón',
+      errors,
+    );
+    const changed = cambioLimitadores || cambioBusqueda;
+    if (cambioBusqueda || opts.reload) {
+      const res = await this.uno<ResultadoSet>('x:Action/set', { create: { r: { '@type': 'ReloadLookupStores' } } });
+      if (!res.created?.r) {
+        errors.push(errorDeObjeto(res.notCreated?.r ?? { type: 'desconocido' }, 'la recarga de las búsquedas').message);
+      }
+    }
+    if (changed || opts.reload) errors.push(...(await this.recargar()));
+    return { changed, errors, warnings: [] };
+  }
+
+  /**
+   * Altas, cambios y bajas de un tipo de objeto, por lotes (una búsqueda con
+   * un dominio por entrada puede tener miles). Los rechazos del motor van a
+   * `errors` y lo demás se aplica; devuelve si ha escrito algo.
+   */
+  private async aplicarConjunto(
+    objeto: string,
+    cambios: CambiosDeConjunto,
+    que: string,
+    errors: string[],
+  ): Promise<boolean> {
+    type Operacion = ['create' | 'update', string, unknown] | ['destroy', string];
+    const operaciones: Operacion[] = [
+      ...Object.entries(cambios.create).map(([clave, valor]): Operacion => ['create', clave, valor]),
+      ...Object.entries(cambios.update).map(([id, valor]): Operacion => ['update', id, valor]),
+      ...cambios.destroy.map((id): Operacion => ['destroy', id]),
+    ];
+    let cambiado = false;
+    for (let i = 0; i < operaciones.length; i += TAM_LOTE_CONJUNTO) {
+      const lote = operaciones.slice(i, i + TAM_LOTE_CONJUNTO);
+      const argumentos = { create: {} as Record<string, unknown>, update: {} as Record<string, unknown>, destroy: [] as string[] };
+      for (const op of lote) {
+        if (op[0] === 'destroy') argumentos.destroy.push(op[1]);
+        else argumentos[op[0]][op[1]] = op[2];
+      }
+      const res = await this.uno<ResultadoSet>(`x:${objeto}/set`, argumentos);
+      for (const op of lote) {
+        try {
+          if (op[0] === 'create') idCreado(res, op[1], que);
+          else if (op[0] === 'update') comprobarActualizado(res, op[1], que);
+          else comprobarBorrado(res, op[1], que);
+          cambiado = true;
+        } catch (err) {
+          if (!(err instanceof ErrorDeObjetoJmap)) throw err;
+          errors.push(err.message);
+        }
+      }
+    }
+    return cambiado;
   }
 
   /**

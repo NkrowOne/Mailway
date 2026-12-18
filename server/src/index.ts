@@ -10,6 +10,7 @@ import { revertirPropiedadSimulada } from './modules/demo';
 import { adoptarEntornoAlArrancar } from './modules/entorno';
 import { liberarIdempotenciaInterrumpida } from './modules/transactional';
 import { startWatchdog } from './modules/watchdog';
+import { programarLimiteEnvio } from './modules/limiteenvio';
 
 async function main(): Promise<void> {
   const app = await buildApp();
@@ -77,6 +78,10 @@ async function main(): Promise<void> {
   // contenedor: lo que nadie ha tocado en Ajustes pasa a los valores nuevos.
   // Después de escuchar: aplicar los ajustes recomendados habla con el motor.
   void adoptarEntornoAlArrancar({ info: (msg) => app.log.info(msg), warn: (msg) => app.log.warn(msg) });
+
+  // Límite de envío por buzón de cada plan, en el motor: ya, sin esperar a la
+  // primera vuelta del vigilante (que lo repite si el motor aún no responde).
+  programarLimiteEnvio();
 
   startWatchdog({ warn: (msg) => app.log.warn(msg) });
 

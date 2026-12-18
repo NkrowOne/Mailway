@@ -1041,6 +1041,20 @@ const migrations: Migracion[] = [
       ALTER TABLE messages ADD COLUMN recipients INTEGER NOT NULL DEFAULT 1;
     `,
   },
+  {
+    // Límite de envío por buzón (modules/limiteenvio.ts): destinatarios a los
+    // que el motor admite al día a cada buzón del plan cuando envía con su
+    // contraseña o con una de aplicación. Los planes que ya existían reciben
+    // 1000, salvo los que tienen la API sin límite diario: sus buzones pueden
+    // estar enviando por API más que eso y el motor no distingue esos envíos
+    // (la API se autentica como el buzón), así que conservan el máximo que
+    // admite Stalwart hasta que la administración lo baje.
+    id: '030-limite-de-envio-por-buzon',
+    sql: `
+      ALTER TABLE plans ADD COLUMN smtp_daily_limit INTEGER NOT NULL DEFAULT 1000;
+      UPDATE plans SET smtp_daily_limit = 1000000 WHERE api_daily_limit = 0;
+    `,
+  },
 ];
 
 /**

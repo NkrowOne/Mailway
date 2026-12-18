@@ -323,6 +323,12 @@ gastan** cupo diario ni la ventana por minuto.
   plan de 100, dos envíos de 90 destinatarios: el segundo recibe el `429`. El
   límite por minuto sigue contando peticiones.
 - Un límite diario 0 en el plan significa «sin límite diario».
+- Aparte, el servidor de correo limita lo que envía al día **cada buzón**
+  (sus programas de correo y el correo web, con el tope de su plan). Los
+  envíos por API tienen su cupo sumado a ese tope y no lo gastan antes que el
+  suyo; pero si el buzón remitente de la clave ya agotó el tope por SMTP, el
+  envío responde `status: "failed"` con el motivo («ha alcanzado su límite de
+  envío de hoy») hasta la medianoche UTC.
 - El contador diario se reinicia a medianoche UTC. El uso del día de cada clave
   (en destinatarios) aparece en la pestaña **API de envío** del panel
   (`usedToday` en la API); el cupo del plan suma, en cambio, los destinatarios

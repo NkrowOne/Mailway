@@ -33,6 +33,7 @@ import {
 import { lookupA, lookupAaaa, lookupMx, lookupTxt, type MxRecord } from '../core/dns';
 import { canonicalIpv6 } from '../core/hostnames';
 import { exigirSinMantenimiento } from './mantenimiento';
+import { programarLimiteEnvio } from './limiteenvio';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { dominiosPropiosDe, eliminarDominioPropio } from './whitelabel';
 import { cambioAbiertoDeDominio, loginParaMotor, nombreEnMotor } from './direcciones';
@@ -597,6 +598,8 @@ export async function altaDeDominioSinCerrojo(input: {
   }
   // El administrador decide a quién sirven esos registros: la reserva pasa al cliente nuevo.
   if (reserva && reserva.client_id !== clientId) moverReservaDominio(domain, clientId);
+  // Sus buzones reciben en el motor el tope de envío del plan del cliente.
+  programarLimiteEnvio();
   return nuevoId;
 }
 
@@ -1000,6 +1003,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
 
     await engine.deleteDomain(domain.domain);
     db.prepare('DELETE FROM domains WHERE id = ?').run(id);
+    programarLimiteEnvio();
     for (const propio of propios) {
       eliminarDominioPropio(propio.id);
       audit(req, 'whitelabel.domain_deleted', { id: propio.id, hostname: propio.hostname, withMailDomain: domain.domain }, domain.clientId);
