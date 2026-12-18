@@ -63,9 +63,11 @@ Qué cambia:
   `apple-touch-icon.png`, los mismos del panel), salvo que el operador haya
   configurado el suyo (`skin_logo` con `[favicon]` o `favicon`).
 - El logotipo es la tesela de Mailway (`logo.svg`) en el acceso y en el
-  menú; en el menú va en su recuadro (tesela blanca con borde fino y una
-  regla debajo) para que no se confunda con «Redactar», el botón petróleo
-  que tiene debajo. Si el operador puso su logotipo en `skin_logo`, se
+  menú; en el carril del menú va en su recuadro (tesela blanca con borde
+  fino y una regla debajo) para que no se confunda con «Redactar», el botón
+  petróleo que tiene debajo. En el cajón del teléfono va sola, sin
+  recuadro, y a su lado el nombre del titular (el de su identidad principal)
+  y su dirección; sin nombre, solo la dirección. Si el operador puso su logotipo en `skin_logo`, se
   respeta tal cual (y el acceso queda en su versión sencilla).
 - La pantalla de acceso es una portada en dos columnas: panel de marca en
   petróleo (logotipo y nombre del servicio centrados y una bandeja de
