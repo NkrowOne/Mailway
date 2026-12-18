@@ -968,6 +968,8 @@ const accesoPortalSchema = accesoSchema.extend({
   /** Host del webmail desde el que vino el titular (página /mi-buzon/correo-web). */
   webmail: z.string().trim().toLowerCase().min(1).max(253).optional(),
   estado: z.string().max(64).optional(),
+  /** Qué webmail es: Roundcube (sin indicarlo) o Bulwark (`webmail=bulwark` en la página, desde su pasarela). */
+  correoWeb: z.enum(['roundcube', 'bulwark']).optional(),
 });
 
 const validezEnlaceSchema = z
@@ -1493,7 +1495,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     auditTitular(req, titular.clientId, 'portal.login', { email: titular.email, via: 'llave' });
     const webmailUrl =
       cuerpo.webmail !== undefined
-        ? await abrirSesionWebmail(titular.id, llaveId, cuerpo.webmail, cuerpo.estado!)
+        ? await abrirSesionWebmail(titular.id, llaveId, cuerpo.webmail, cuerpo.estado!, cuerpo.correoWeb ?? 'roundcube')
         : null;
     return { ok: true, email: titular.email, ...(webmailUrl ? { webmailUrl } : {}) };
   });

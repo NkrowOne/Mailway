@@ -255,7 +255,8 @@ compartido no debe quedarse con el correo abierto).
   marcada, `mailway_llave` lo guarda con el estado del viaje y, a la vuelta,
   pide al panel la contraseña temporal de 7 días (`recordar: true` en el
   canje) y abre la sesión recordada hasta un minuto antes de que caduque.
-- **Bulwark** tiene su propio «Recordarme» (ver `deploy/bulwark/README.md`).
+- **Bulwark** tiene su propio «Recordarme», también de 7 días como máximo (ver
+  `deploy/bulwark/README.md`).
 
 La prueba `pruebas/mailway_sesion.php` (imagen real de Roundcube, IMAP falso
 y panel simulado) cubre la casilla, las dos duraciones (fila de la base y

@@ -1,0 +1,61 @@
+/*
+ * Los colores de Mailway en Bulwark. La pasarela (nginx.conf) enlaza esta
+ * hoja en el <head> de cada página, detrás de las de Bulwark: sus variables
+ * --color-* (y las --mv-* de Mountain View) valen lo que dice aquí, sin
+ * tocar su código y sin destello mientras carga.
+ *
+ * Modo oscuro: el de Roundcube (roundcube/mailway_theme/mailway.css), un
+ * gris verdoso suave en lugar del casi negro de Bulwark (#0a0a0a). Los
+ * mismos papeles: la mesa detrás (barra superior y carpetas), la hoja de la
+ * bandeja y la lectura encima, tarjetas y menús un punto más claros, textos
+ * con contraste AA y la selección en petróleo apagado. Los botones
+ * principales siguen la paleta de cada webmail (la de Mailway o la del
+ * cliente, que Bulwark pone en --brand-dark-*).
+ *
+ * Solo con el tema de Bulwark: si el titular elige otro en Configuración →
+ * Apariencia (Bulwark lo pone en <style id="active-theme">), manda el suyo.
+ * El modo claro no cambia.
+ */
+
+html.dark:not(:has(#active-theme)) {
+  --color-border: rgb(255 255 255 / 0.1);
+  --color-input: rgb(255 255 255 / 0.16);
+  --color-ring: #86cbc1;
+  --color-background: #212a29;
+  --color-foreground: #e1e8e5;
+  --color-secondary: #273130;
+  --color-secondary-foreground: #e1e8e5;
+  --color-muted: #2e3937;
+  --color-muted-foreground: #b4c0bd;
+  --color-destructive: #ee9aa4;
+  --color-destructive-foreground: #171f1e;
+  --color-popover: #273130;
+  --color-popover-foreground: #e1e8e5;
+
+  --color-sidebar: #1a2120;
+  --color-sidebar-foreground: #e1e8e5;
+  --color-sidebar-border: rgb(255 255 255 / 0.08);
+  --color-sidebar-accent: #273130;
+  --color-sidebar-accent-foreground: #e1e8e5;
+
+  --color-card: #273130;
+  --color-card-foreground: #e1e8e5;
+
+  --color-note: #3a3020;
+  --color-note-foreground: #e1e8e5;
+  --color-note-border: #5c4b2c;
+
+  --color-selection: #2c4340;
+  --color-selection-foreground: #e1e8e5;
+}
+
+/* Mountain View: la mesa más honda que la hoja, como en Roundcube (Bulwark
+   la saca del fondo de la hoja y quedaría casi igual). */
+html.dark[data-interface-layout="mountain-view"]:not(:has(#active-theme)) {
+  --mv-canvas: #1a2120;
+  --mv-search-bg: #273130;
+  --mv-nav-hover: #232c2b;
+  --mv-nav-selected: #2c4340;
+  --mv-compose-bg: #2b6f69;
+  --mv-compose-fg: #f1f8f6;
+}
