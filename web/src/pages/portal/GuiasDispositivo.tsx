@@ -383,6 +383,9 @@ function GuiaOtros(props: GuiasDispositivoProps) {
         conexion={props.conexion}
         notaContrasena={props.notaContrasena}
       />
+
+      <div className="regla-cabecera" aria-hidden />
+
       <Subtitulo>Calendario y contactos (CalDAV y CardDAV)</Subtitulo>
       <p className="max-w-[70ch] text-base text-tinta-2">
         Para los programas de calendario y de contactos, con el mismo usuario y la misma contraseña. La mayoría
