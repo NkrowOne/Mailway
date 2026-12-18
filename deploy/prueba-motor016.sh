@@ -156,6 +156,12 @@ case "$linea" in
   # Como Docker de verdad: por un contenedor que no existe escribe una línea
   # vacía (además del error) y sale con 1.
   "inspect -f {{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}} "*)
+    # $E/arrancando: el motor recién arrancado dice «starting» esas veces.
+    if [ "${linea##* }" = mailway-mail ] && [ -s "$E/arrancando" ] && [ "$(cat "$E/arrancando")" -gt 0 ]; then
+      echo $(($(cat "$E/arrancando") - 1)) >"$E/arrancando"
+      echo starting
+      exit 0
+    fi
     if marcha "${linea##* }"; then echo healthy; elif grep -qx -- "${linea##* }" "$E/parados" 2>/dev/null; then echo exited; else
       echo
       echo "Error response from daemon: No such object: ${linea##* }" >&2
@@ -1351,6 +1357,25 @@ preparar_migracion_1() {
 VOL_1_ETC=mailway-stalwart1-etc-20261009-120001
 VOL_1_DATOS=mailway-stalwart1-data-20261009-120001
 VOL_ESTADO=mailway-stalwart-migrate-20261009-120001
+
+echo "# De la 0.16 a la 1.x con el motor recién arrancado: espera a que esté sano y migra"
+preparar_migracion_1
+echo 5 >"$E/arrancando"
+migrar
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "ha esperado al motor" igual "$(cat "$E/arrancando")" 0
+rm -f "$E/arrancando"
+
+echo "# De la 0.16 a la 1.x con el motor que no termina de arrancar: no empieza"
+preparar_migracion_1
+echo 1000 >"$E/arrancando"
+migrar
+comprobar "se niega" igual "$CODIGO" 1
+comprobar "dice qué falla" contiene "$SALIDA" "El motor 0.16 no está en marcha y sano"
+comprobar "sin entrar en mantenimiento" no_contiene "$REGISTRO" "motor.js mantenimiento on"
+comprobar "sin parar nada" no_contiene "$REGISTRO" "docker stop"
+comprobar "deploy/.env intacto" env_intacto
+rm -f "$E/arrancando"
 
 echo "# De la 0.16 a la 1.x: pasos en orden, la 1.x con sus volúmenes y la 0.16 intacta"
 preparar_migracion_1

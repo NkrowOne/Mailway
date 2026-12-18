@@ -1215,6 +1215,9 @@ print(json.dumps({
 
     def migrar_sin_requisitos(self, imagen: str = 'stalwart:v0.15') -> None:
         """Lo que la comprobación final exige sin depender del motor se mira antes: si falla, no empieza."""
+        # El paso anterior puede haber reiniciado el motor: con él aún
+        # arrancando, la migración se negaría por eso y no por lo que se prueba.
+        self.motor_sano()
         antes = self.env.read_bytes()
         volumenes = set(docker('volume', 'ls', '-q').stdout.split())
         self.env.write_bytes(antes + b"MAILWAY_ADOPCION_PENDIENTE='servidor'\n")

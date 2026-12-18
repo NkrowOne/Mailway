@@ -808,6 +808,18 @@ estado_contenedor() {
   printf '%s' "${estado:-ausente}"
 }
 
+# ¿Está sano el motor? Si acaba de arrancar (su comprobación de salud aún
+# dice «starting»: tras una actualización o un reinicio), espera a que
+# termine, como mucho 2 minutos, antes de darlo por enfermo.
+motor_sano_tras_arrancar() {
+  local t=0
+  while [ "$(estado_contenedor mailway-mail)" = starting ] && [ "$t" -lt 120 ]; do
+    sleep 3
+    t=$((t + 3))
+  done
+  [ "$(estado_contenedor mailway-mail)" = healthy ]
+}
+
 esperar_sano() {
   local contenedor=$1 max=$2 t=0 estado
   while [ "$t" -lt "$max" ]; do
@@ -4798,7 +4810,7 @@ comprobaciones_migracion() {
     *stalwart:v0.15*) ;;
     *) fallo "El contenedor mailway-mail no ejecuta Stalwart 0.15: no hay nada que migrar (o la migración está incompleta; revisa sudo mailway comprobar)." ;;
   esac
-  [ "$(estado_contenedor mailway-mail)" = healthy ] ||
+  motor_sano_tras_arrancar ||
     fallo "El motor 0.15 no está en marcha y sano: corrígelo antes de migrar (sudo mailway comprobar)."
   docker image inspect "$IMAGEN_CURL" >/dev/null 2>&1 || docker pull -q "$IMAGEN_CURL" >/dev/null ||
     fallo "No se ha podido descargar la imagen $IMAGEN_CURL."
@@ -5551,7 +5563,7 @@ comprobaciones_migracion_1() {
     fi
     fallo "La 0.16 en marcha es la $version y stalwart-migrate ${IMAGEN_MIGRAR##*:} solo migra la $MIGRAR_1_DESDE: esta versión de Mailway aún no sabe pasarla a la 1.x. Actualiza Mailway (sudo mailway update -y) y vuelve a intentarlo. No se ha cambiado nada."
   fi
-  [ "$(estado_contenedor mailway-mail)" = healthy ] ||
+  motor_sano_tras_arrancar ||
     fallo "El motor 0.16 no está en marcha y sano: corrígelo antes de migrar (sudo mailway comprobar)."
   # UNA sola petición autenticada (cada contraseña incorrecta cuenta para el
   # bloqueo automático), la de la cola de salida, que hace falta igualmente.
