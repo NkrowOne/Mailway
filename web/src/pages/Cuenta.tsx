@@ -6,6 +6,8 @@ import { Input } from '../ui/Field';
 import { AvisoError, Hoja, Membrete } from '../ui/kit';
 import { useToast } from '../ui/toast';
 import { AnclaLlavesAcceso, HojaLlavesAcceso } from '../components/LlavesAcceso';
+import { Casilla } from '../components/gestion/comun';
+import { claveLlaves } from '../lib/llaves';
 
 const LONGITUD_MINIMA = 10;
 
@@ -26,6 +28,8 @@ export default function Cuenta() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [repeat, setRepeat] = useState('');
+  // Si otra persona conocía la contraseña, pudo añadirse una llave de acceso.
+  const [cerrarLlaves, setCerrarLlaves] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [intentado, setIntentado] = useState(false);
@@ -40,11 +44,18 @@ export default function Cuenta() {
     setBusy(true);
     setError('');
     try {
-      await api.post('/api/auth/password', { currentPassword, newPassword });
-      toast('ok', 'Contraseña actualizada. Se han cerrado las demás sesiones abiertas.');
+      await api.post('/api/auth/password', { currentPassword, newPassword, cerrarLlaves });
+      toast(
+        'ok',
+        cerrarLlaves
+          ? 'Contraseña actualizada. Se han cerrado las demás sesiones abiertas y se han eliminado tus llaves de acceso.'
+          : 'Contraseña actualizada. Se han cerrado las demás sesiones abiertas.',
+      );
+      if (cerrarLlaves) void queryClient.invalidateQueries({ queryKey: claveLlaves('/api/auth') });
       setCurrentPassword('');
       setNewPassword('');
       setRepeat('');
+      setCerrarLlaves(false);
       setIntentado(false);
       // Si el servidor cerró también esta sesión, la aplicación lo detecta
       // aquí y lleva a la portada de acceso en lugar de fallar más tarde.
@@ -135,6 +146,12 @@ export default function Cuenta() {
                 }
               />
             </div>
+            <Casilla
+              checked={cerrarLlaves}
+              onChange={setCerrarLlaves}
+              label="Eliminar también mis llaves de acceso"
+              help="Hazlo si crees que otra persona conocía tu contraseña: podría haberse añadido una llave. Después puedes volver a añadir las tuyas."
+            />
             {error && <AvisoError>{error}</AvisoError>}
             <p className="text-sm text-tinta-3">
               Al cambiarla se cierran las demás sesiones abiertas con esta cuenta.

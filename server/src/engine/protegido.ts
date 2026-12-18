@@ -22,6 +22,7 @@ import type {
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
+import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
 
 /**
  * Guardián del modo mantenimiento (modules/mantenimiento.ts): delante del
@@ -155,6 +156,10 @@ export class MotorProtegido implements MailEngine {
   async applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult> {
     exigirSinMantenimiento();
     return this.motor.applyAntispam(opts);
+  }
+  async applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult> {
+    exigirSinMantenimiento();
+    return this.motor.applySendLimits(input, opts);
   }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();

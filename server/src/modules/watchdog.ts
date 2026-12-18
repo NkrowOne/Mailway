@@ -15,6 +15,7 @@ import { checkEngineHostname, checkEngineTls } from './engineops';
 import { revisarIpPublica } from './ipservidor';
 import { mantenimientoActivo } from './mantenimiento';
 import { aplicarAntispam } from './antispam';
+import { aplicarLimiteEnvio, limiteEnvioAlDia } from './limiteenvio';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import { getSetting, setSetting } from './settings';
@@ -634,6 +635,25 @@ async function checkAntispam(): Promise<void> {
 }
 
 /**
+ * Límite de envío por buzón (modules/limiteenvio.ts). Si lo que pide la base
+ * ya no es lo último que quedó aplicado (un plan o un dominio cambiaron y su
+ * conciliación no llegó al motor, o falló), se aplica en esta vuelta, con dos
+ * minutos entre intentos; si está al día, se comprueba en el motor una vez
+ * por hora, por si alguien lo cambió allí.
+ */
+async function checkLimiteEnvio(): Promise<void> {
+  if (!engineConfigured()) return;
+  if (limiteEnvioAlDia()) {
+    if (!due('limite_envio', HOUR)) return;
+  } else if (!due('limite_envio_intento', 2 * MINUTE)) {
+    return;
+  }
+  markRun('limite_envio_intento');
+  await aplicarLimiteEnvio();
+  markRun('limite_envio');
+}
+
+/**
  * Cambios de dominio, cada 2 minutos:
  * - avanza la preparación de los que esperan al DNS de dominio2.es (la
  *   propiedad, la pre-recepción y las compuertas para pasar), también con el
@@ -703,6 +723,7 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
       // Lo que escribe en el motor también espera al final del mantenimiento.
       await paso('recepción en otro proveedor', checkRecepcionExterna, log);
       await paso('correo no deseado', checkAntispam, log);
+      await paso('límite de envío por buzón', checkLimiteEnvio, log);
       await paso('cambios de dominio', () => tickCambiosDeDominio(log), log);
       // Contraseñas temporales del webmail con llave que ya no deben valer.
       await paso('webmail con llave', retirarSesionesWebmailPendientes, log);

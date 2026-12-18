@@ -1,3 +1,5 @@
+import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+
 /**
  * Contrato que debe cumplir cualquier motor de correo gestionado por Mailway.
  *
@@ -193,6 +195,18 @@ export interface MailEngine {
    * si ha escrito algo. Nunca cambia los umbrales ni desactiva el filtro.
    */
   applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult>;
+
+  /* ---------------------------- Límite de envío ----------------------------- */
+
+  /**
+   * Deja en el motor el límite de envío por buzón (engine/limiteenvio.ts):
+   * destinatarios al día de cada buzón autenticado, según su dominio, y un
+   * tope para los dominios que no se indican. Solo escribe lo que difiere y
+   * recarga si ha escrito algo; no toca los limitadores que no son de Mailway.
+   * `reload` recarga aunque no haya nada que escribir: para cuando la vez
+   * anterior se escribió y la recarga falló (lo guardado aún no se aplica).
+   */
+  applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult>;
 
   /* ----------------------------- Cambio de dominio ---------------------------- */
 

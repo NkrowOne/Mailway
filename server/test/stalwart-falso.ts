@@ -336,6 +336,10 @@ export function fakeStalwart(password: string, user = 'admin'): StalwartFalso {
     if (url.pathname === '/api/reload' && method === 'GET') {
       return { data: { errors: fake.reloadErrors, warnings: {} } };
     }
+    // Las búsquedas en memoria (`lookup.*`) tienen su propia recarga.
+    if (url.pathname === '/api/reload/lookup' && method === 'GET') {
+      return { data: { errors: {}, warnings: {} } };
+    }
     return undefined;
   }
 

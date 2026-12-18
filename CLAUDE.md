@@ -37,7 +37,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     contraseña de aplicación temporal y su alta desde Roundcube con un código
     de un solo uso), `restablecimientos`
     (enlace por correo para restablecer la contraseña del panel de un usuario
-    de un cliente), `domains`
+    de un cliente), `sso` (acceso de un solo uso al panel de un cliente, que
+    pide Skyway para el Área de clientes de Nubimio: 120 s, un uso, nunca
+    para la administración), `domains`
     (DNS y propiedad), `zonefile`, `deliverability`, `cloudflare`,
     `mailboxes` (buzones, altas masivas, alias), `direcciones` (usuario del
     motor de cada buzón, cambios abiertos y su conciliador),
@@ -54,7 +56,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     `autoconfig` (rutas públicas y estado de los nombres), `whitelabel`
     (marca blanca, webmail automático de cada dominio y `/api/traefik/config`), `transactional` (claves y
     `/v1/send`), `engineops` (ajustes recomendados, TLS y ACME del motor),
-    `alerts`, `watchdog`, `dashboard`, `suspensiones` (corrección única, al
+    `alerts`, `watchdog`, `dashboard`, `limiteenvio` (límite de envío por
+    buzón de cada plan, en el motor), `suspensiones` (corrección única, al
     arrancar o desde el vigilante, de lo que dejó la suspensión anterior:
     buzones con `roles: []` y alias sin sus destinos), `nombreservidor` (lo
     que arrastra cambiar el nombre del servidor), `ipservidor` (IP de salida
@@ -84,8 +87,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     cliente de Cloudflare, cerrojos (`locks.ts`), errores, avisos,
     sha512-crypt, imágenes (`imagenes.ts`: tipo y dimensiones por el
     contenido), prueba del puerto 25 (`puerto25.ts`), detección de la IP
-    pública (`ippublica.ts`) y tope de elementos del cuerpo de las
-    peticiones (`elementos.ts`).
+    pública (`ippublica.ts`), tope de elementos del cuerpo de las
+    peticiones (`elementos.ts`) y registro de peticiones sin los tokens que
+    viajan en la ruta (`registro.ts`).
   - `src/tools/reset-password.ts`: restablecer la contraseña de un usuario
     del panel desde la terminal; `src/tools/emparejar.ts`: emparejado con
     Skyway (administrador, puesta en marcha con el entorno y token «Skyway»;
@@ -221,6 +225,11 @@ prueba que lo reproduce.
   `engine/antispam.ts` y lo aplica el vigilante cada hora
   (`modules/antispam.ts`), nunca en los ajustes recomendados; el motor
   resuelve con `mailway-dns` (unbound, `deploy/dns/`) y dos de respaldo.
+  El límite de envío por buzón (destinatarios al día de cada buzón
+  autenticado, `smtpDailyLimit` del plan más su cupo diario de API) se define
+  en `engine/limiteenvio.ts` y lo concilia `modules/limiteenvio.ts` al
+  arrancar, desde el vigilante y, con `programarLimiteEnvio()`, tras cada
+  cambio que lo altera (un plan, el plan de un cliente, un dominio).
 - **Contraseñas de buzón**: se verifican en local contra la copia del hash
   `$6$` (`comprobarContrasenaBuzon` en `modules/credenciales.ts`), nunca
   pidiendo al motor que autentique: los fallos alimentarían su bloqueo

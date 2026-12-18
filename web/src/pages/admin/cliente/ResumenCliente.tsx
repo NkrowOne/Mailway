@@ -355,6 +355,13 @@ function CambiarPlan({
     },
     { concepto: 'Envíos por API al día', uso: '—', antes: texto(actual.apiDailyLimit), despues: texto(nuevo.apiDailyLimit), fuera: false },
     { concepto: 'Envíos por API por minuto', uso: '—', antes: String(actual.apiPerMinuteLimit), despues: String(nuevo.apiPerMinuteLimit), fuera: false },
+    {
+      concepto: 'Envíos por buzón al día',
+      uso: '—',
+      antes: actual.smtpDailyLimit.toLocaleString('es-ES'),
+      despues: nuevo.smtpDailyLimit.toLocaleString('es-ES'),
+      fuera: false,
+    },
   ];
   const excede = filas.some((f) => f.fuera);
 

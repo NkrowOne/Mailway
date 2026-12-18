@@ -78,6 +78,8 @@ export interface Plan {
   mailboxQuotaMb: number;
   apiDailyLimit: number;
   apiPerMinuteLimit: number;
+  /** Destinatarios al día de cada buzón por SMTP y correo web. */
+  smtpDailyLimit: number;
   notes: string;
   /** Clientes que usan el plan (solo en GET /api/plans). */
   clientCount?: number;

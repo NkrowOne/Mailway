@@ -26,6 +26,7 @@ import {
   type UpdateMailboxPatch,
 } from './types';
 import { normalizarDominiosRemotos } from './recepcion';
+import { normalizarLimites, type SendLimitsInput, type SendLimitsResult } from './limiteenvio';
 
 /**
  * Principal del motor de demostración, con el modelo de Stalwart: un número
@@ -124,6 +125,10 @@ export class DemoEngine implements MailEngine {
   remoteDomains: string[] = [];
   /** El filtro de correo no deseado ya tiene lo de Mailway (applyAntispam). */
   antispamAplicado = false;
+  /** Lo último que se pidió con applySendLimits (dominios en orden), o null si nunca. */
+  limitesEnvio: SendLimitsInput | null = null;
+  /** Veces que applySendLimits habría recargado el motor. */
+  recargasLimiteEnvio = 0;
   /**
    * Simula las identidades de envío de Stalwart 0.16 (getIdentities). Sin
    * ella el motor de demostración no tiene identidades, como 0.15: el panel
@@ -180,6 +185,8 @@ export class DemoEngine implements MailEngine {
     this.remoteDomains = [];
     this.antispamAplicado = false;
     this.identidadesJmap = false;
+    this.limitesEnvio = null;
+    this.recargasLimiteEnvio = 0;
   }
 
   private fallo(metodo: string, nombre?: string): void {
@@ -538,6 +545,16 @@ export class DemoEngine implements MailEngine {
     const changed = !this.antispamAplicado;
     this.antispamAplicado = true;
     return { changed, rulesRequested: changed || Boolean(opts.updateRules), errors: [], warnings: [] };
+  }
+
+  async applySendLimits(input: SendLimitsInput, opts: { reload?: boolean } = {}): Promise<SendLimitsResult> {
+    this.fallo('applySendLimits');
+    const limites = normalizarLimites(input);
+    const nuevos = { defaultDaily: limites.porDefecto, domains: Object.fromEntries(limites.dominios) };
+    const changed = JSON.stringify(this.limitesEnvio) !== JSON.stringify(nuevos);
+    this.limitesEnvio = nuevos;
+    if (changed || opts.reload) this.recargasLimiteEnvio += 1;
+    return { changed, errors: [], warnings: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */
