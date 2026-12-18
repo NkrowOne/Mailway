@@ -18,16 +18,16 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
     "@fastify/static": "^10.1.12",
-    "@simplewebauthn/server": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.12.9",
-    "nodemailer": "^10.6.6",
+    "fastify": "^5.12.10",
+    "nodemailer": "^10.6.7",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.8",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.5.4"
   }
 }
