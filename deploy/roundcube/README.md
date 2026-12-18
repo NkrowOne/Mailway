@@ -350,25 +350,33 @@ correo sigue conociendo cada buzón por su usuario anterior (`ana@dominio.es`)
 hasta que su titular pulsa «Actualizar mis dispositivos». El complemento
 `mailway_cuentas` hace que el webmail funcione igual mientras tanto:
 
-- **Al entrar** (gancho `authenticate`) pregunta al panel qué usuario
+- **Al acceder** (gancho `authenticate`) pregunta al panel qué usuario
   corresponde a lo que se ha tecleado —la dirección vieja, la nueva o el
   usuario— con `POST <MAILWAY_PANEL_INTERNAL_URL>/api/webmail/cuenta` y la
-  cabecera `X-Mailway-Token`, el mismo canal que el complemento de contraseña.
-  Entra con ese usuario y, si el buzón ya lo cambió, traslada al nuevo la fila
-  de `users` del anterior: los contactos, las identidades, las respuestas y
-  las preferencias van con ella porque el `user_id` no cambia.
-- **Nunca borra nada.** Si ya había una fila con el usuario vigente (alguien
-  entró con él antes), se aparta renombrándola a
-  `<usuario>#apartado-<user_id>`: conserva sus datos y, si hiciera falta, se
-  recuperan a mano desde esa fila.
-- **Tras entrar** (gancho `login_after`) pasa a la dirección vigente la
-  identidad que aún tenía la anterior, conservando el nombre, la firma y las
+  cabecera `X-Mailway-Token`, el mismo canal que el complemento de contraseña,
+  y accede con ese usuario. Ahí no toca la base de Roundcube: ese gancho se
+  ejecuta con cualquier intento, también con una contraseña errónea.
+- **Con la contraseña ya comprobada** (gancho `login_after`, que Roundcube
+  solo ejecuta cuando el servidor de correo la ha aceptado), si el buzón
+  cambió de usuario, traslada al vigente la fila de `users` del anterior: los
+  contactos, las identidades, las respuestas y las preferencias van con ella
+  porque el `user_id` no cambia. Para entonces Roundcube ya ha creado una
+  fila vacía para el usuario vigente, así que el complemento la aparta y pasa
+  la sesión a la fila trasladada: el titular ve sus datos desde ese mismo
+  acceso.
+- **Nunca borra nada.** La fila que ya había con el usuario vigente (la que
+  Roundcube acaba de crear, o la de alguien que accedió con él antes) se
+  aparta renombrándola a `<usuario>#apartado-<user_id>`: conserva sus datos
+  y, si hiciera falta, se recuperan a mano desde esa fila.
+- **Después**, en el mismo gancho, pasa a la dirección vigente la identidad
+  que aún tenía la anterior, conservando el nombre, la firma y las
   respuestas.
 
-El traslado se hace antes de comprobar la contraseña: solo ocurre cuando el
-panel dice que el usuario vigente del buzón es otro y lleva al mismo estado
-que la siguiente entrada legítima, así que quien no conoce la contraseña solo
-puede adelantarlo (ver `docs/SEGURIDAD.md`).
+Con una contraseña errónea el complemento no toca la base de Roundcube: no
+se traslada ni se aparta ninguna fila, se teclee la dirección que se teclee.
+Si el traslado falla, el acceso sigue adelante con la fila que Roundcube
+tenía, el error queda en el registro y el siguiente acceso lo vuelve a
+intentar.
 
 No necesita configuración propia: lee `MAILWAY_PANEL_INTERNAL_URL` y
 `MAILWAY_WEBMAIL_TOKEN`, que los compose ya pasan al webmail. Sin alguna de
@@ -382,14 +390,22 @@ abierta pide volver a entrar; al hacerlo, el complemento traslada la fila.
 
 La prueba `pruebas/mailway_cuentas.php` usa la biblioteca y el esquema SQLite
 de la imagen real de Roundcube, con el panel simulado dentro del mismo
-contenedor y sin red. Además de los ganchos por separado, entra por el
+contenedor y sin red. Además de los ganchos por separado, accede por el
 `index.php` de la imagen con la configuración `mailway.php` y un IMAP falso,
-como lo haría un navegador:
+como lo haría un navegador, y comprueba que una contraseña errónea deja la
+tabla `users` idéntica y que la sesión que guarda Roundcube es la de la fila
+trasladada:
 
 ```sh
 docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \
   roundcube/roundcubemail:1.7.7-apache php /opt/mailway-rc/pruebas/mailway_cuentas.php
 ```
+
+`deploy/prueba-cambio-dominio.py` repite lo mismo de punta a punta, con un
+Roundcube y un Stalwart 0.15 de verdad: el webmail se levanta con la imagen,
+el entorno y los montajes de `docker-compose.mail.yml`, frente a un panel
+simulado, y se accede por HTTP antes y después de «Actualizar mis
+dispositivos», con la contraseña errónea y con la correcta.
 
 Para desactivarlo, retira `mailway_cuentas` de `ROUNDCUBEMAIL_PLUGINS` y
 recrea solo el webmail. No cambia el esquema de Roundcube.

@@ -1191,24 +1191,27 @@ seguridad:
   desacompasa por error el correo de la web y los despliegues que lleva
   Skyway. Por lo mismo, Skyway no adopta un cambio que se lleva desde el panel
   ni el de otro proyecto: pedir el mismo cambio da `409 migration_exists`.
-- **El complemento del webmail traslada la fila de Roundcube antes de
-  comprobar la contraseña.** Al entrar, `mailway_cuentas` pregunta al panel
+- **El complemento del webmail solo traslada la fila de Roundcube con la
+  contraseña ya comprobada.** Al acceder, `mailway_cuentas` pregunta al panel
   (con el token del webmail, nunca con la contraseña) cuál es el usuario
-  vigente de lo que se ha tecleado y, si es otro, pasa a él la fila de
-  `users` del usuario anterior. Lo hace en `authenticate`, antes de que IMAP
-  compruebe la contraseña, porque es el único gancho con el usuario tecleado.
-  El riesgo es bajo: el traslado solo ocurre cuando el panel dice que el usuario
-  vigente de ese buzón es otro, lleva al mismo estado que la siguiente entrada
-  legítima y nunca borra datos (la fila que estorba se aparta con
-  `#apartado-<id>`, no se elimina). Un anónimo solo puede adelantarlo.
-  **Pendiente** (auditoría de la 1.8): aplazar el traslado a `login_after`, ya
-  autenticado, no es un cambio seguro sin un Roundcube real con el que
-  probarlo: para entonces `rcmail::login()` ya ha creado (o encontrado) la
-  fila del usuario vigente y ha guardado su `user_id` en la sesión, así que
-  trasladar la anterior dejaría esa sesión con la fila vacía apartada. Hay que
-  rehacerlo con `prueba-stack.py` (entrada con la dirección anterior, con la
-  nueva y con una contraseña incorrecta, comprobando que la incorrecta no
-  traslada nada y que las buenas conservan contactos e identidades).
+  vigente de lo que se ha tecleado y accede con él. Ese gancho
+  (`authenticate`) se ejecuta con cualquier intento, también con una
+  contraseña errónea, así que ahí no escribe nada en la base de Roundcube. El
+  traslado de la fila de `users` del usuario anterior va en `login_after`, que
+  Roundcube solo ejecuta cuando el servidor de correo ha aceptado la
+  contraseña: quien conoce una dirección pero no su contraseña no mueve ni
+  aparta ninguna fila. Para entonces `rcmail::login()` ya ha encontrado (o
+  creado vacía) la fila del usuario vigente y ha abierto la sesión con ella;
+  por eso el complemento aparta esa (`#apartado-<id>`, nunca se borra nada),
+  traslada la anterior y pasa la sesión a la trasladada, y el titular ve sus
+  contactos y su identidad en ese mismo acceso. Solo actúa si el usuario de
+  la sesión es el que dio el panel, y si el traslado falla se accede igual y
+  lo reintenta el siguiente acceso. Lo comprueban
+  `deploy/roundcube/pruebas/mailway_cuentas.php` (los ganchos, con la imagen
+  real de Roundcube) y `deploy/prueba-cambio-dominio.py`, con un Roundcube y
+  un Stalwart 0.15 reales: con una contraseña errónea, tecleando la dirección
+  nueva o la anterior, `users`, `identities` y `contacts` quedan idénticas; con
+  la correcta, la fila pasa al usuario vigente con sus contactos y su firma.
   `POST /api/webmail/cuenta` exige el token del webmail (`404` si no está
   configurado, `401` si no coincide) y no cuenta fallos de contraseña porque no
   las comprueba.
