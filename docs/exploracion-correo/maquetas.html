@@ -475,6 +475,7 @@ border:1px solid rgb(23 31 30/.14);border-radius:16px;overflow:hidden;box-shadow
   <div class="wrap">
     <h2>Hoy hay dos correos web, y ninguno se siente como Gmail</h2>
     <p class="sub">Roundcube lleva una capa de Mailway sobre Elastic que lo ha puesto al día en color y tipografía, pero su estructura sigue siendo la de Elastic. Bulwark trae casi todo lo que falta, con su aspecto propio y una versión antigua.</p>
+    <p class="small" style="margin-top:8px">Capturas con contenedores reales y Stalwart 0.16.25. Bulwark está compilado del código de su 1.17.2, la versión que fija Mailway, porque su imagen no se pudo descargar en este entorno.</p>
     <div class="shots" id="capturas"></div>
     <ul class="problemas" id="problemas">
       <li><b>Un carril con muchos trabajos</b><span>Redactar, Correo, Contactos y Configuración arriba; Modo oscuro, Acerca de y Cerrar sesión abajo. Cambiar de herramienta, ajustar y salir pesan lo mismo, con etiquetas de 10 px.</span></li>
@@ -483,7 +484,7 @@ border:1px solid rgb(23 31 30/.14);border-radius:16px;overflow:hidden;box-shadow
       <li><b>Barras llenas aunque no haya nada marcado</b><span>Ocho iconos sin texto en el lector, en gris cuando no hay selección. Las conversaciones están a tres pasos, dentro de «Lista de opciones».</span></li>
       <li><b>Una invitación es un adjunto</b><span>Roundcube enseña <code>invitacion.ics (~380 B)</code>: sin fecha a la vista ni botones para responder Sí, Quizá o No.</span></li>
       <li><b>Sin cuenta a la que acudir</b><span>La dirección es texto con un «⋮» al lado y «Cerrar sesión» está en el carril. En el móvil, «Redactar» sale dos veces: en el cajón y flotando.</span></li>
-      <li><b>Bulwark con otra cara</b><span>Se ve con su tema propio (acento azul) y su diseño por defecto; «Mountain View», el que se parece a Gmail, está apagado. Su español trata de usted y las etiquetas de partida se llaman «Red», «Orange»…</span></li>
+      <li><b>Bulwark con otra cara</b><span>Se ve con su tema propio (acento azul) y su diseño por defecto; «Mountain View», el que se parece a Gmail, está apagado. Su español trata de usted, deja textos en inglés («Inbox», «(No title)») y las etiquetas de partida se llaman «Red», «Orange»…</span></li>
       <li><b>Bulwark va cinco versiones por detrás</b><span>Mailway fija la 1.17.2. La 1.22.2 es la última que funciona con Stalwart 0.16 y trae favoritos, búsquedas guardadas y la conversación entera al leer.</span></li>
     </ul>
   </div>
@@ -778,6 +779,8 @@ window.CAPTURAS = [
   ['capturas/rc-invitacion.webp', 'Roundcube hoy: una invitación de calendario es un adjunto invitacion.ics, sin fecha a la vista ni botones para responder.'],
   ['capturas/bw-bandeja.webp', 'Bulwark 1.17.2 hoy, con su diseño por defecto y su tema azul. Trata de usted («Elija una conversación») y las etiquetas de partida están en inglés.'],
   ['capturas/bw-invitacion.webp', 'Bulwark 1.17.2 hoy: la invitación sí es una tarjeta con Aceptar, Quizás y Rechazar, y hay respuesta rápida bajo el mensaje.'],
+  ['capturas/bw-calendario.webp', 'Bulwark 1.17.2 hoy: el calendario ya funciona (mes, semana, día y agenda), pero se llama «Stalwart Calendar (ana@…)» y va en el azul de Bulwark.'],
+  ['capturas/bw-suscripcion.webp', 'Bulwark 1.17.2 hoy: «Suscripción iCal» por URL, con nombre, color e intervalo. Es la puerta para ver Google u Outlook dentro de Mailway.'],
 ];
 </script>
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>

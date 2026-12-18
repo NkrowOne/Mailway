@@ -32,7 +32,9 @@ Bulwark). El panel de gestión queda fuera.
 ## Qué falla hoy
 
 Capturas tomadas con contenedores reales (Roundcube 1.7.7 con
-`mailway_theme`; Bulwark 1.17.2 con Stalwart 0.16.25).
+`mailway_theme`; Bulwark 1.17.2 con Stalwart 0.16.25). Bulwark está compilado
+del código de su 1.17.2 porque su imagen no se pudo descargar en el entorno de
+la exploración.
 
 - **Un carril con muchos trabajos** (Roundcube): cambiar de herramienta,
   ajustar, cambiar el tema y salir pesan lo mismo.
@@ -46,7 +48,10 @@ Capturas tomadas con contenedores reales (Roundcube 1.7.7 con
   `invitacion.ics`; no se puede responder Sí, Quizá o No.
 - **En el móvil, «Redactar» sale dos veces** (cajón y botón flotante).
 - **Bulwark con su aspecto propio** (acento azul) y cinco versiones por
-  detrás.
+  detrás. Su español trata de usted y deja textos en inglés («Inbox»,
+  «(No title)», etiquetas de partida «Red», «Orange»…); el calendario se llama
+  «Stalwart Calendar (dirección)». El lector enseña solo el último mensaje de
+  la conversación (la 1.21 lo cambia).
 
 ## Propuesta
 
