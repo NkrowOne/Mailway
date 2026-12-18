@@ -786,9 +786,8 @@ html.mailway #layout-menu {
   }
 
   /* El logotipo de Mailway (solo el nuestro: el de un operador conserva los
-     límites de arriba) va en su recuadro: tesela blanca con borde fino,
-     como un sello, y una regla debajo que lo separa del carril. Así no se
-     confunde con «Redactar», el botón petróleo macizo que tiene debajo. */
+     límites de arriba) va solo, sin recuadro, como en el cajón del
+     teléfono, con una regla debajo que lo separa de «Redactar». */
   html.mailway #layout-menu .popover-header {
     margin: 0 10px 6px;
     border-bottom: 1px solid var(--mw-regla);
@@ -796,14 +795,14 @@ html.mailway #layout-menu {
 
   html.mailway #layout-menu .popover-header img[src*="mailway_theme/logo.svg"] {
     box-sizing: content-box;
-    width: min(28px, calc(var(--mw-carril) - 36px));
-    height: min(28px, calc(var(--mw-carril) - 36px));
+    width: min(36px, calc(var(--mw-carril) - 28px));
+    height: min(36px, calc(var(--mw-carril) - 28px));
     max-width: none;
     max-height: none;
-    padding: 5px;
-    border: 1px solid var(--mw-regla-fuerte);
-    border-radius: 12px;
-    background-color: var(--mw-hoja);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
   }
 
   html.mailway #taskmenu .special-buttons {
@@ -3820,8 +3819,8 @@ html.mailway .floating-action-buttons a.button .inner {
     max-height: 40px;
   }
 
-  /* En el cajón del teléfono, la tesela sola, sin el recuadro del carril, y
-     al lado el nombre y la dirección del titular (mailway_theme.php). */
+  /* En el cajón del teléfono, la tesela sola, sin recuadro, y al lado el
+     nombre y la dirección del titular (mailway_theme.php). */
   html.mailway.layout-phone #layout-menu .popover-header img[src*="mailway_theme/logo.svg"] {
     box-sizing: content-box;
     flex: none;
