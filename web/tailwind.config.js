@@ -13,10 +13,14 @@ export default {
         tinta: 'rgb(var(--tinta) / <alpha-value>)',
         'tinta-2': 'rgb(var(--tinta-2) / <alpha-value>)',
         'tinta-3': 'rgb(var(--tinta-3) / <alpha-value>)',
-        // Verde petróleo: identidad, acción principal y orientación.
-        petroleo: 'rgb(var(--petroleo) / <alpha-value>)',
-        'petroleo-hondo': 'rgb(var(--petroleo-hondo) / <alpha-value>)',
-        'petroleo-claro': 'rgb(var(--petroleo-claro) / <alpha-value>)',
+        // Tinta de Nubimio como color de identidad: acción principal, enlaces
+        // y navegación activa. El cian del cursor no es un color de la
+        // interfaz: solo existe como `cursor` (guion del logotipo y marca de
+        // «aquí estás»), nunca como texto.
+        marca: 'rgb(var(--marca) / <alpha-value>)',
+        'marca-hondo': 'rgb(var(--marca-hondo) / <alpha-value>)',
+        'marca-claro': 'rgb(var(--marca-claro) / <alpha-value>)',
+        cursor: 'rgb(var(--cursor) / <alpha-value>)',
         // Estados: el único color que califica un dato.
         normal: 'rgb(var(--normal) / <alpha-value>)',
         vigilar: 'rgb(var(--vigilar) / <alpha-value>)',
@@ -29,6 +33,7 @@ export default {
         DEFAULT: 'var(--regla)',
         regla: 'var(--regla)',
         'regla-fuerte': 'var(--regla-fuerte)',
+        campo: 'var(--campo)',
       },
       fontFamily: {
         ui: ['"Figtree Variable"', 'system-ui', 'sans-serif'],

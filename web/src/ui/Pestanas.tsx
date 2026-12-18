@@ -61,12 +61,12 @@ export function Pestanas<T extends string>({
             aria-controls={panelId}
             tabIndex={seleccionado ? 0 : -1}
             onClick={() => onCambio(o.id)}
-            // Como la navegación activa: fondo petróleo tenue y texto petróleo.
+            // Como la navegación activa: fondo de tinta tenue y texto de tinta.
             className={`rounded-lg border px-3 py-1.5 text-base transition-colors duration-100 ${
               tactil ? 'min-h-11 sm:min-h-0' : ''
             } ${
               seleccionado
-                ? 'border-[rgb(var(--petroleo)/0.3)] bg-petroleo-claro font-semibold text-petroleo'
+                ? 'border-[rgb(var(--marca)/0.3)] bg-marca-claro font-semibold text-marca'
                 : 'border-regla-fuerte bg-hoja text-tinta-2 hover:bg-hoja-2 hover:text-tinta'
             }`}
           >

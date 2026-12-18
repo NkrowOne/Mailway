@@ -29,7 +29,7 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 
-VERSION_INSTALADOR="1.10.0"
+VERSION_INSTALADOR="1.11.0"
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="$RAIZ/deploy"
 ENV_FILE="${MAILWAY_ENV_FILE:-$DEPLOY_DIR/.env}"
@@ -178,6 +178,13 @@ HERRAMIENTA_CON_AVISOS=0
 ADOPTAR_EN_PANEL=""
 COMENTARIO_ADOPCION="# Cambio de nombres o de IP confirmado que el panel aún no ha adoptado: el instalador lo retoma en cada ejecución."
 MAIL_HOSTNAME_ANTERIOR=""
+# Nombre anterior del webmail general que sigue respondiendo con una
+# redirección al nuevo (WEBMAIL_HOSTNAME_ANTERIOR de deploy/.env; ver
+# confirmar_cambio_de_nombres y las rutas «mailway-webmail-anterior» de los
+# compose). WEBMAIL_ANTERIOR_DECIDIDO=1 cuando esta ejecución ya lo ha
+# decidido (recoger_datos); si no, escribir_env conserva el de deploy/.env.
+WEBMAIL_ANTERIOR=""
+WEBMAIL_ANTERIOR_DECIDIDO=0
 # IP con la que el servidor sale a Internet (vacía si no se ha detectado).
 IP_DETECTADA=""
 
@@ -964,12 +971,26 @@ detectar_ip() {
 }
 
 # Nombre de un servicio de la plataforma: el indicado (variable o deploy/.env)
-# si cuelga directamente del dominio base, o <prefijo>.<dominio>. Un solo
-# nivel: el panel deduce de él el dominio de la autoconfiguración.
+# o, sin él, <prefijo>.<dominio>. El servidor de correo cuelga directamente
+# del dominio base (un solo nivel: el panel deduce de él el dominio de la
+# autoconfiguración, y su MX, su PTR y su certificado van con él). El webmail
+# y el panel pueden estar en otro dominio (webmail.nubimio.com y
+# mailway.nubimio.com con el servidor en mail.otrodominio.es): nada se deduce
+# de sus nombres; solo tienen que ser nombres válidos. El de la ejecución
+# anterior se conserva si cuelga del dominio base o de otro dominio; si
+# colgaba del dominio base anterior (<dominio anterior>) y este cambia, pasa
+# al nuevo con los demás.
+#   elegir_host <variable> <prefijo> <indicado> <nombre de la variable> <anterior> [<dominio anterior>]
 elegir_host() {
-  local __var=$1 prefijo=$2 indicado=$3 variable=$4 previo=$5 host
+  local __var=$1 prefijo=$2 indicado=$3 variable=$4 previo=$5 dominio_prev=${6:-} host
+  if [ -z "$indicado" ] && [ "$prefijo" != mail ] && [ -n "$dominio_prev" ] && [ "$dominio_prev" != "$DOMINIO" ]; then
+    case "$previo" in "$dominio_prev" | *".$dominio_prev") previo="" ;; esac
+  fi
   host=$(printf '%s' "${indicado:-$previo}" | tr '[:upper:]' '[:lower:]')
-  if [ -n "$host" ] && { [ "${host#*.}" != "$DOMINIO" ] || ! host_valido "$host"; }; then
+  if [ -n "$host" ] && ! host_valido "$host"; then
+    if [ -n "$indicado" ]; then aviso "Se ignora $variable=«$indicado»: no es un nombre válido."; fi
+    host=""
+  elif [ "$prefijo" = mail ] && [ -n "$host" ] && [ "${host#*.}" != "$DOMINIO" ]; then
     if [ -n "$indicado" ]; then
       aviso "Se ignora $variable=«$indicado»: debe ser un nombre directamente bajo $DOMINIO."
     fi
@@ -1005,8 +1026,8 @@ recoger_datos() {
   panel_prev=$(leer_env PANEL_HOSTNAME)
   panel_prev=${panel_prev:-$PANEL_EXISTENTE_HOST}
   elegir_host MAIL_HOSTNAME mail "${MAILWAY_MAIL_HOST:-}" MAILWAY_MAIL_HOST "$mail_prev"
-  elegir_host WEBMAIL_HOSTNAME webmail "${MAILWAY_WEBMAIL_HOST:-}" MAILWAY_WEBMAIL_HOST "$webmail_prev"
-  elegir_host PANEL_HOSTNAME panel "${MAILWAY_PANEL_HOST:-}" MAILWAY_PANEL_HOST "$panel_prev"
+  elegir_host WEBMAIL_HOSTNAME webmail "${MAILWAY_WEBMAIL_HOST:-}" MAILWAY_WEBMAIL_HOST "$webmail_prev" "${mail_prev#*.}"
+  elegir_host PANEL_HOSTNAME panel "${MAILWAY_PANEL_HOST:-}" MAILWAY_PANEL_HOST "$panel_prev" "${mail_prev#*.}"
   if [ -n "$PANEL_EXISTENTE_HOST" ] && [ "$PANEL_HOSTNAME" != "$PANEL_EXISTENTE_HOST" ]; then
     info "El panel también se publicará en $PANEL_HOSTNAME (hoy está en $PANEL_EXISTENTE_HOST, que se conserva)."
   fi
@@ -1017,6 +1038,7 @@ recoger_datos() {
   info "Servidor de correo: $MAIL_HOSTNAME"
   info "Webmail:            $WEBMAIL_HOSTNAME"
   info "Panel:              $PANEL_HOSTNAME"
+  elegir_webmail_anterior
   confirmar_cambio_de_nombres "$mail_prev" "$webmail_prev" "$panel_prev"
 
   local marca_def
@@ -1057,6 +1079,23 @@ recoger_datos() {
     TRAEFIK_ACME_VOLUME=""
     SKYWAY_DIR=""
   fi
+}
+
+# El nombre anterior del webmail general que aún se redirige al nuevo (de
+# deploy/.env). Se olvida si ya no sirve: es el nombre actual (se ha vuelto
+# atrás), coincide con otro de la plataforma o no es válido. Con
+# MAILWAY_WEBMAIL_ANTERIOR=0 se retira a propósito (fin de la transición).
+elegir_webmail_anterior() {
+  WEBMAIL_ANTERIOR_DECIDIDO=1
+  WEBMAIL_ANTERIOR=$(leer_env WEBMAIL_HOSTNAME_ANTERIOR | tr '[:upper:]' '[:lower:]')
+  if [ "${MAILWAY_WEBMAIL_ANTERIOR:-}" = 0 ]; then
+    if [ -n "$WEBMAIL_ANTERIOR" ]; then info "Se retira la redirección de $WEBMAIL_ANTERIOR (MAILWAY_WEBMAIL_ANTERIOR=0)."; fi
+    WEBMAIL_ANTERIOR=""
+  fi
+  case "$WEBMAIL_ANTERIOR" in
+    "" | "$WEBMAIL_HOSTNAME" | "$MAIL_HOSTNAME" | "$PANEL_HOSTNAME") WEBMAIL_ANTERIOR="" ;;
+    *) host_valido "$WEBMAIL_ANTERIOR" || WEBMAIL_ANTERIOR="" ;;
+  esac
 }
 
 # Añade un campo a lo que el panel debe adoptar del entorno (identidad.js).
@@ -1141,7 +1180,12 @@ confirmar_cambio_de_nombres() {
     info "  - El DNS inverso (PTR) de la IP debe pasar a $MAIL_HOSTNAME (panel del proveedor del servidor)."
   fi
   if [ "$cambia_webmail" = 1 ]; then
-    info "  - El webmail pasa a $WEBMAIL_HOSTNAME y $webmail_prev deja de responder."
+    if [ "$webmail_prev" = "$MAIL_HOSTNAME" ] || [ "$webmail_prev" = "$PANEL_HOSTNAME" ]; then
+      info "  - El webmail pasa a $WEBMAIL_HOSTNAME."
+    else
+      info "  - El webmail pasa a $WEBMAIL_HOSTNAME y $webmail_prev sigue respondiendo con una redirección al nuevo"
+      info "    (mientras su registro A apunte aquí; se retira con MAILWAY_WEBMAIL_ANTERIOR=0)."
+    fi
   fi
   if [ "$cambia_panel" = 1 ]; then
     if [ "$CON_SKYWAY" = 1 ]; then
@@ -1162,7 +1206,14 @@ confirmar_cambio_de_nombres() {
     MAIL_HOSTNAME_ANTERIOR=$mail_prev
     anadir_adopcion servidor
   fi
-  if [ "$cambia_webmail" = 1 ]; then anadir_adopcion webmail; fi
+  if [ "$cambia_webmail" = 1 ]; then
+    anadir_adopcion webmail
+    # El nombre de antes sigue respondiendo y lleva al nuevo (compose,
+    # «mailway-webmail-anterior»), salvo que lo ocupe otro servicio.
+    if [ "$webmail_prev" != "$MAIL_HOSTNAME" ] && [ "$webmail_prev" != "$PANEL_HOSTNAME" ] && host_valido "$webmail_prev"; then
+      WEBMAIL_ANTERIOR=$webmail_prev
+    fi
+  fi
   if [ "$cambia_panel" = 1 ]; then anadir_adopcion panel; fi
   ok "Se cambian los nombres de la plataforma."
 }
@@ -1705,7 +1756,9 @@ migrar_usuarios_webmail() {
 
 escribir_env() {
   titulo "Configuración (deploy/.env)"
-  local tmp claves clave linea umask_previa
+  local tmp claves clave linea umask_previa webmail_anterior=$WEBMAIL_ANTERIOR
+  # Sin recoger_datos en esta ejecución, el que ya hubiera en deploy/.env.
+  if [ "$WEBMAIL_ANTERIOR_DECIDIDO" = 0 ]; then webmail_anterior=$(leer_env WEBMAIL_HOSTNAME_ANTERIOR); fi
   # Sin elegir_resolutor en esta ejecución, se conservan los de deploy/.env.
   DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
   DNS_RESPALDO=${DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
@@ -1722,6 +1775,10 @@ escribir_env() {
     if [ "$CON_SKYWAY" = 1 ]; then linea_env MAILWAY_INSTALACION skyway; else linea_env MAILWAY_INSTALACION autonoma; fi
     linea_env MAIL_HOSTNAME "$MAIL_HOSTNAME"
     linea_env WEBMAIL_HOSTNAME "$WEBMAIL_HOSTNAME"
+    if [ -n "$webmail_anterior" ]; then
+      printf '# Nombre anterior del webmail: redirige a WEBMAIL_HOSTNAME. Para retirarlo: MAILWAY_WEBMAIL_ANTERIOR=0 con --actualizar.\n'
+      linea_env WEBMAIL_HOSTNAME_ANTERIOR "$webmail_anterior"
+    fi
     linea_env PANEL_HOSTNAME "$PANEL_HOSTNAME"
     linea_env MAILWAY_PUBLIC_IP "$IP_PUBLICA"
     linea_env MAILWAY_BRAND "$MARCA"
@@ -1786,7 +1843,7 @@ escribir_env() {
   } >"$tmp"
 
   # Las claves añadidas a mano se conservan.
-  claves=" MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
+  claves=" MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME WEBMAIL_HOSTNAME_ANTERIOR PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
   claves+=" MAILWAY_ADMIN_EMAIL MAILWAY_MOTOR MAILWAY_STALWART_ETC_VOLUME MAILWAY_STALWART_DATA_VOLUME MAILWAY_MOTOR_MIGRADO"
   claves+=" MAILWAY_STALWART1_ETC_VOLUME MAILWAY_STALWART1_DATA_VOLUME MAILWAY_MOTOR_MIGRADO_1 MAILWAY_MIGRACION_ESTADO_VOLUME"
   claves+=" MAILWAY_STALWART_PERMISOS_ROLES"
@@ -1937,7 +1994,12 @@ configurar_cloudflare() {
 
   local nombre
   for nombre in "$MAIL_HOSTNAME" "$WEBMAIL_HOSTNAME" "$PANEL_HOSTNAME"; do
-    cf_registro A "$nombre" "$IP_PUBLICA" s
+    # El webmail y el panel pueden estar en otro dominio (elegir_host): su
+    # registro se crea en la zona de ese dominio, que este token puede no ver.
+    case "$nombre" in
+      "$CF_ZONA_NOMBRE" | *".$CF_ZONA_NOMBRE") cf_registro A "$nombre" "$IP_PUBLICA" s ;;
+      *) aviso "$nombre no está en la zona $CF_ZONA_NOMBRE: crea a mano su registro A hacia $IP_PUBLICA (sin proxy)." ;;
+    esac
   done
   # Autoconfiguración de programas de correo para el propio dominio base.
   # Suelen existir ya (p. ej. autodiscover hacia Microsoft 365): sin

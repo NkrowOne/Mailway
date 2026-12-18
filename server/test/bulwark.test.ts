@@ -143,9 +143,10 @@ test('marcaPorHostBulwark: rechaza lo que Bulwark descartaría o no debe publica
 test('marcaPorHostBulwark: la paleta de Mailway pasa tal cual y Bulwark la conserva', () => {
   const marca = marcaPorHostBulwark([{ ...CLIENTE_B, paleta: PALETA_MAILWAY }]);
   assert.deepEqual(marca, [{ host: 'webmail.b-cliente.test', appName: 'Correo B', palette: PALETA_MAILWAY }]);
-  // El acento petróleo de DESIGN.md en claro, con su tinta y su fondo tenue.
-  assert.equal(PALETA_MAILWAY.light.primary, '#0d5c5e');
-  assert.equal(PALETA_MAILWAY.light.accent, '#e2f0ed');
+  // La paleta de Nubimio: tinta y pozo en claro, papel y noche en oscuro.
+  assert.equal(PALETA_MAILWAY.light.primary, '#131928');
+  assert.equal(PALETA_MAILWAY.light.accent, '#e9eaf0');
+  assert.equal(PALETA_MAILWAY.dark.primary, '#f4f4f7');
   // Los cuatro colores en los dos modos.
   for (const modo of ['light', 'dark'] as const) {
     assert.deepEqual(Object.keys(PALETA_MAILWAY[modo]), [...TOKENS_PALETA_BULWARK], modo);
@@ -158,7 +159,7 @@ test('marcaPorHostBulwark: la paleta de Mailway pasa tal cual y Bulwark la conse
     {
       ...CLIENTE_B,
       paleta: {
-        dark: { 'accent-foreground': '#A3D9D1', primary: '#86CBC1', accent: '#2a3f3c', 'primary-foreground': '#171f1e' },
+        dark: { 'accent-foreground': '#F4F4F7', primary: '#F4F4F7', accent: '#242c41', 'primary-foreground': '#131928' },
         light: { accent: '#E2F0ED', primary: '#0D5C5E', 'accent-foreground': '#0d5c5e', 'primary-foreground': '#FFF' },
       },
     },
@@ -947,7 +948,9 @@ test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   // Con su tamaño (64×64): la pantalla de acceso de Bulwark solo le pone un
   // máximo (LOGIN_LOGO_MAX_*) y un SVG sin tamaño propio se queda en 0×0.
   const logo = leer('deploy/bulwark/marca/mailway/logo.svg');
-  assert.match(logo, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="64" height="64" viewBox="0 0 64 64">/);
+  assert.match(logo, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="64" height="64" viewBox="0 0 512 512">/);
+  // El de Nubimio (kit de marca): el círculo noche y el guion cian.
+  assert.ok(logo.includes('fill="#131928"') && logo.includes('fill="#0bb5d8"'));
   assert.equal(logo.replace(' width="64" height="64"', ''), leer('deploy/roundcube/mailway_theme/logo.svg'));
 });
 

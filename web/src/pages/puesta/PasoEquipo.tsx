@@ -443,8 +443,8 @@ function Equipo({
                   <label
                     key={f.id}
                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
-                      text-tinta-2 shadow-boton transition-colors hover:bg-hoja-2 has-[:checked]:border-[rgb(var(--petroleo)/0.45)]
-                      has-[:checked]:bg-petroleo-claro has-[:checked]:text-petroleo has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petroleo
+                      text-tinta-2 shadow-boton transition-colors hover:bg-hoja-2 has-[:checked]:border-[rgb(var(--marca)/0.45)]
+                      has-[:checked]:bg-marca-claro has-[:checked]:text-marca has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marca
                       sm:min-h-9"
                   >
                     <input
@@ -560,8 +560,8 @@ function Equipo({
 
 const control =
   'h-10 w-full min-w-0 rounded-lg border bg-hoja px-3 text-base text-tinta shadow-boton placeholder:text-tinta-3 ' +
-  'transition duration-150 hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--petroleo))] focus:outline-none ' +
-  'focus:ring-[3px] focus:ring-petroleo/15';
+  'transition duration-150 hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--marca))] focus:outline-none ' +
+  'focus:ring-[3px] focus:ring-marca/15';
 
 /*
   La fila cabe en una línea a partir de 42rem de ancho de la hoja (consulta de
@@ -649,7 +649,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                   <span className={`rotulo [@container(min-width:40rem)]:sr-only`}>Dirección</span>
                   <span
                     className={`flex min-h-10 min-w-0 items-stretch rounded-lg border bg-hoja shadow-boton transition duration-150
-                      focus-within:border-[rgb(var(--petroleo))] focus-within:ring-[3px] focus-within:ring-petroleo/15 ${
+                      focus-within:border-[rgb(var(--marca))] focus-within:ring-[3px] focus-within:ring-marca/15 ${
                         invalido('local') ? 'border-[rgb(var(--fuera)/0.6)]' : 'border-regla-fuerte'
                       }`}
                   >

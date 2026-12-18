@@ -32,7 +32,7 @@ interface Paso {
 }
 
 /** Enlace dentro de la pista de un paso: por encima del enlace que ocupa la fila. */
-const enlacePista = 'relative z-10 text-petroleo underline underline-offset-2 hover:text-tinta';
+const enlacePista = 'relative z-10 text-marca underline underline-offset-2 hover:text-tinta';
 
 
 /**
@@ -227,7 +227,7 @@ export default function InicioCliente() {
                   <span
                     aria-hidden
                     className={`valor shrink-0 text-sm ${
-                      paso.done ? 'text-normal' : esSiguiente ? 'text-petroleo' : 'text-tinta-3'
+                      paso.done ? 'text-normal' : esSiguiente ? 'text-marca' : 'text-tinta-3'
                     }`}
                   >
                     {i + 1}

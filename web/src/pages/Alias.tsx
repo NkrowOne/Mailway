@@ -275,7 +275,7 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                           // A los alias de su ficha: se sigue en la misma tarea, con su contexto.
                           <Link
                             to={rutaCliente(alias.clientId, 'alias')}
-                            className="min-w-0 break-words text-sm text-tinta-2 hover:text-petroleo hover:underline"
+                            className="min-w-0 break-words text-sm text-tinta-2 hover:text-marca hover:underline"
                           >
                             {alias.clientName}
                           </Link>

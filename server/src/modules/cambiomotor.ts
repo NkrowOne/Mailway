@@ -27,6 +27,7 @@ import {
 import { estadoMantenimiento } from './mantenimiento';
 import { aplicarLimiteEnvio } from './limiteenvio';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
+import { COLORES_CORREO } from './envioconfiguracion';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
   cifrarCredencialSmtp,
@@ -766,6 +767,7 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
     '',
   ].join('\n');
   const e = escaparHtml;
+  const c = COLORES_CORREO;
   const fuente = 'font-family:Arial,Helvetica,sans-serif;';
   const html = `<!doctype html>
 <html lang="es">
@@ -774,11 +776,11 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(NOMBRE_REMITENTE_CONFIGURACION)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f3f5f5;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f5f5;">
+<body style="margin:0;padding:0;background-color:${c.papel};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
 <tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dde4e4;border-radius:8px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:#1c2727;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
+<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
 <p style="margin:0 0 16px 0;">Hola:</p>
 <p style="margin:0 0 12px 0;">${e(explicacion)}</p>
 <ul style="margin:0 0 16px 0;padding-left:20px;">${lista.map((l) => `<li>${e(l)}</li>`).join('')}</ul>
@@ -789,8 +791,8 @@ ${
   datos.urlMiBuzon
     ? `<tr><td align="center" style="padding:0 32px 32px 32px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="#0d5c5e" style="border-radius:6px;background-color:#0d5c5e;">
-<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Accede a «Mi buzón»</a>
+<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
+<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Accede a «Mi buzón»</a>
 </td>
 </tr></table>
 </td></tr>`

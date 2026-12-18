@@ -7,7 +7,6 @@ import {
   esCredencialIncorrecta,
   TEXTO_CREDENCIALES_INCORRECTAS,
   type BloqueVariables,
-  type SetupStatus,
 } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import {
@@ -93,14 +92,6 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
   const [verContrasena, setVerContrasena] = useState(false);
   const [error, setError] = useState(aviso ?? '');
   const [busy, setBusy] = useState(false);
-  // La marca de la instancia, para que el titular reconozca a su proveedor.
-  const estado = useQuery({
-    queryKey: ['setup'],
-    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
-    retry: false,
-  });
-  const marca = estado.data?.instance?.brandName || 'Correo';
-
   async function entrar(e: FormEvent) {
     e.preventDefault();
     if (!email.trim() || !password) {
@@ -132,14 +123,13 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
 
   return (
     <MarcoAccesoPortal
-      marca={marca}
       pie={
         <>
           <p>Si no recuerdas tu contraseña, pide a quien administra tu correo que la restablezca.</p>
           {/* Una cuenta del panel (administración o cliente) no entra aquí. */}
           <p>
             ¿Gestionas el correo de tu empresa o el servicio?{' '}
-            <a href="/login" className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta">
+            <a href="/login" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
               Accede al panel de gestión
             </a>
             .
@@ -149,7 +139,7 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
     >
       <form onSubmit={entrar} noValidate className="flex flex-col gap-4 px-5 pb-7 pt-4 sm:px-8">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-petroleo-claro px-2.5 py-1 text-sm font-semibold text-petroleo">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
             <Inbox className="h-4 w-4" aria-hidden />
             Tu correo
           </span>
@@ -222,7 +212,6 @@ function InicioBuzon({ me }: { me: PortalMe }) {
 
   return (
     <MarcoPortal
-      marca={me.brandName}
       titulo="Mi buzón"
       meta={
         <div className="flex items-center gap-3">
@@ -324,7 +313,7 @@ function AvisoContrasenasInvalidadas({ cuantas }: { cuantas: number }) {
         contraseña principal no ha cambiado.
       </p>
       <p className="mt-2">
-        <a href="#contrasenas-aplicacion" className="font-semibold text-petroleo underline underline-offset-2">
+        <a href="#contrasenas-aplicacion" className="font-semibold text-marca underline underline-offset-2">
           Crea una contraseña nueva para cada dispositivo
         </a>{' '}
         y escríbela en él en lugar de la anterior.
@@ -354,7 +343,7 @@ function NotaLlavesCorreoWeb({ lista }: { lista: ListaLlaves }) {
       Las llaves que añadas aquí no sirven para acceder a tu correo en el navegador. Para eso, añádelas desde{' '}
       <a
         href={`${correoWeb.origen}/mi-buzon`}
-        className="font-medium text-petroleo underline underline-offset-2 [overflow-wrap:anywhere] hover:text-tinta"
+        className="font-medium text-marca underline underline-offset-2 [overflow-wrap:anywhere] hover:text-tinta"
       >
         {correoWeb.host}/mi-buzon
       </a>

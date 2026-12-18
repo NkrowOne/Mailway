@@ -276,7 +276,7 @@ function FichaDominio({ id }: { id: string }) {
         {noExiste ? (
           <p role="alert" className="text-base text-tinta-2">
             <span className="text-fuera">No se ha encontrado el dominio.</span>{' '}
-            <Link className="text-petroleo underline" to="/dominios">
+            <Link className="text-marca underline" to="/dominios">
               Volver a Dominios
             </Link>
           </p>
@@ -351,7 +351,7 @@ function FichaDominio({ id }: { id: string }) {
                 {etiquetaMigracion(migracion, isAdmin)} ·{' '}
                 <button
                   type="button"
-                  className="text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                  className="text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                   onClick={() =>
                     document.getElementById(ANCLA_CAMBIO)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }

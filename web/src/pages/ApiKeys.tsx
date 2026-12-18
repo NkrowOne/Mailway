@@ -426,7 +426,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                 href={DOCS_API}
                 target="_blank"
                 rel="noreferrer"
-                className="text-sm text-petroleo underline underline-offset-2 hover:text-tinta"
+                className="text-sm text-marca underline underline-offset-2 hover:text-tinta"
               >
                 Documentación completa
               </a>

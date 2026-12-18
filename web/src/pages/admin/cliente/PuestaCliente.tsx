@@ -204,7 +204,7 @@ function DialogoReinicio({
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-regla bg-hoja-2 px-3 py-2.5">
             <input
               type="checkbox"
-              className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--petroleo))]"
+              className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--marca))]"
               checked={contrasenasApp}
               onChange={(e) => setContrasenasApp(e.target.checked)}
             />

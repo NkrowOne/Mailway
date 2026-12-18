@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FingerprintPattern, Mail } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { api, type SetupStatus } from '../../lib/api';
 import type { MotorCorreoWeb } from '../../lib/correoweb';
 import {
   entrarConLlave,
@@ -70,14 +68,6 @@ export default function EntrarCorreoWeb() {
   // La llave se comprobó, pero el servidor no dio el paso al webmail:
   // repetirlo no cambiaría nada, queda la contraseña.
   const [sinPaso, setSinPaso] = useState(false);
-  // La marca de la instancia, para que el titular reconozca a su proveedor.
-  const setup = useQuery({
-    queryKey: ['setup'],
-    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
-    retry: false,
-  });
-  const marca = setup.data?.instance?.brandName || 'Correo';
-
   useEffect(() => {
     document.title = 'Accede a tu correo';
   }, []);
@@ -124,7 +114,7 @@ export default function EntrarCorreoWeb() {
       Las llaves de acceso se añaden en{' '}
       <a
         href={`/mi-buzon#${ANCLA_LLAVES}`}
-        className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta"
+        className="font-medium text-marca underline underline-offset-2 hover:text-tinta"
       >
         «Mi buzón»
       </a>
@@ -134,7 +124,7 @@ export default function EntrarCorreoWeb() {
 
   if (!destino) {
     return (
-      <MarcoAccesoPortal marca={marca} pie={pie}>
+      <MarcoAccesoPortal pie={pie}>
         <div className="flex flex-col gap-4 px-5 pb-7 pt-4 sm:px-8">
           <div className="text-center">
             <h1 className="text-2xl font-semibold text-tinta">El enlace no es válido</h1>
@@ -150,10 +140,10 @@ export default function EntrarCorreoWeb() {
   const puedeEntrar = disponible && estado !== null && !sinPaso;
 
   return (
-    <MarcoAccesoPortal marca={marca} pie={pie}>
+    <MarcoAccesoPortal pie={pie}>
       <div className="flex flex-col gap-4 px-5 pb-7 pt-4 sm:px-8">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-petroleo-claro px-2.5 py-1 text-sm font-semibold text-petroleo">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
             <Mail className="h-4 w-4" aria-hidden />
             Tu correo
           </span>

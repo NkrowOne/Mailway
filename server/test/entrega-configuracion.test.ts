@@ -714,9 +714,23 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   assert.match(con.text, /El enlace es personal y es válido hasta el 15 de octubre de 2026 a las 10:30\. Como incluye tu contraseña, no lo reenvíes a nadie\./);
   assert.match(con.text, /Te lo envía Luis desde Acme\.\n$/);
   assert.match(con.html, /Configurar mi correo<\/a>/);
-  assert.match(con.html, /#0d5c5e/);
+  // La paleta de Nubimio: botón de tinta con texto blanco, sin el petróleo de antes.
+  assert.match(con.html, /bgcolor="#131928"/);
+  assert.doesNotMatch(con.html, /#0d5c5e/i);
   assert.ok(con.html.includes('href="https://panel.acme.test/conectar/abc_DEF-123"'));
   assert.doesNotMatch(con.text + con.html, /mailway/i, 'marca blanca: sin el nombre de la plataforma');
+  assert.doesNotMatch(con.text + con.html, /Ofrecido por/, 'sin el nombre del servicio, sin pie');
+
+  // El nombre del servicio (Ajustes) firma al pie; el de la plataforma
+  // («Mailway», el que hay por defecto) y el del propio cliente, no.
+  const base = { email: 'ana@acme.test', displayName: 'Ana', url: 'https://panel.acme.test/conectar/x', expiresAt: caduca, hasPassword: false, clientName: 'Acme', senderName: null };
+  const nubimio = componerCorreoConfiguracion({ ...base, brandName: ' Nubimio ' });
+  assert.match(nubimio.text, /Te lo envía Acme\.\n\nOfrecido por Nubimio\.\n$/);
+  assert.match(nubimio.html, />Ofrecido por Nubimio\.<\/p>/);
+  for (const brandName of ['Mailway', 'acme', '']) {
+    const sinPie = componerCorreoConfiguracion({ ...base, brandName });
+    assert.doesNotMatch(sinPie.text + sinPie.html, /Ofrecido por/, brandName);
+  }
 
   const sin = componerCorreoConfiguracion({
     email: 'eva@acme.test',

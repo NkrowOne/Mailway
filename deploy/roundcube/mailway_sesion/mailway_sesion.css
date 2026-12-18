@@ -34,7 +34,7 @@ html.mailway #login-form p.mailway-recordar + p.formbuttons {
   margin-top: 20px;
 }
 
-/* El foco, con el anillo petróleo del tema (Elastic lo pone azul). */
+/* El foco, con el anillo del tema (Elastic lo pone azul). */
 html.mailway #login-form p.mailway-recordar .custom-control-input:focus ~ .custom-control-label::before {
   box-shadow: 0 0 0 3px var(--mw-anillo);
 }

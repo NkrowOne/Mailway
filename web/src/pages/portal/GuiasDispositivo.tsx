@@ -106,7 +106,7 @@ export function GuiasDispositivo(props: GuiasDispositivoProps) {
               className={`flex min-h-11 flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center text-base
                 transition-colors duration-100 ${
                   seleccionada
-                    ? 'border-[rgb(var(--petroleo)/0.35)] bg-petroleo-claro font-semibold text-petroleo'
+                    ? 'border-[rgb(var(--marca)/0.35)] bg-marca-claro font-semibold text-marca'
                     : 'border-regla-fuerte bg-hoja text-tinta-2 hover:bg-hoja-2 hover:text-tinta'
                 }`}
             >

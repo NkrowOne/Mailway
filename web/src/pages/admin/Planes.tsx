@@ -161,7 +161,7 @@ export default function Planes() {
                   .filter((c) => c.planId === toDelete.id)
                   .map((c) => (
                     <li key={c.id} className="regla-fila px-3 py-2 last:border-b-0">
-                      <Link to={`/clientes/${c.id}`} className="text-base text-tinta hover:text-petroleo hover:underline">
+                      <Link to={`/clientes/${c.id}`} className="text-base text-tinta hover:text-marca hover:underline">
                         {c.name}
                       </Link>
                     </li>

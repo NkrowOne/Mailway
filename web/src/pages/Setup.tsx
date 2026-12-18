@@ -267,10 +267,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
       <div className="mx-auto w-full max-w-2xl">
         <Membrete
           title={
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Logotipo />
-              Mailway
-            </span>
+            <Logotipo tamano="grande" />
           }
           meta="Primera puesta en marcha. Completa cada paso para pasar al siguiente."
         />
@@ -290,14 +287,14 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                   >
                     <span
                       className={`valor flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-full text-sm font-semibold ${
-                        actual ? 'bg-petroleo text-white' : hecho ? 'bg-petroleo-claro text-petroleo' : 'bg-hoja-3 text-tinta-3'
+                        actual ? 'bg-marca text-white' : hecho ? 'bg-marca-claro text-marca' : 'bg-hoja-3 text-tinta-3'
                       }`}
                     >
                       {i + 1}
                     </span>
                     <span
                       className={`min-w-0 flex-1 basis-32 text-base ${
-                        actual ? 'font-semibold text-petroleo' : hecho ? 'text-tinta' : 'text-tinta-3'
+                        actual ? 'font-semibold text-marca' : hecho ? 'text-tinta' : 'text-tinta-3'
                       }`}
                     >
                       {apartado.rotulo}
@@ -306,7 +303,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                       {hecho ? (
                         <Marca veredicto="normal">Hecho</Marca>
                       ) : actual ? (
-                        <span className="text-sm font-medium text-petroleo">En curso</span>
+                        <span className="text-sm font-medium text-marca">En curso</span>
                       ) : (
                         <span className="text-sm text-tinta-3">Pendiente</span>
                       )}

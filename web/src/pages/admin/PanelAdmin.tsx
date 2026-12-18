@@ -226,7 +226,7 @@ export default function PanelAdmin() {
           <div className="border-t border-regla px-4 py-2.5">
             <Link
               to="/entregabilidad"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-petroleo hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-marca hover:underline"
             >
               Ver el informe de entregabilidad <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
@@ -237,7 +237,7 @@ export default function PanelAdmin() {
           title="Recomendaciones"
           meta="Qué conviene revisar"
           actions={
-            <Link to="/entregabilidad" className="text-sm text-petroleo hover:underline">
+            <Link to="/entregabilidad" className="text-sm text-marca hover:underline">
               Ver todas
             </Link>
           }
@@ -336,7 +336,7 @@ export default function PanelAdmin() {
         <Hoja
           title="Actividad reciente"
           actions={
-            <Link to="/actividad" className="text-sm text-petroleo hover:underline">
+            <Link to="/actividad" className="text-sm text-marca hover:underline">
               Ver todo
             </Link>
           }
@@ -467,8 +467,8 @@ function ResumenNumero({
 }) {
   return (
     <Link to={to} className="group min-w-0 px-4 py-4 transition-colors hover:bg-hoja-2 sm:px-5">
-      <span className="flex items-center gap-2 text-sm text-tinta-2 group-hover:text-petroleo">
-        <span className="text-tinta-3 group-hover:text-petroleo [&>svg]:h-4 [&>svg]:w-4" aria-hidden>
+      <span className="flex items-center gap-2 text-sm text-tinta-2 group-hover:text-marca">
+        <span className="text-tinta-3 group-hover:text-marca [&>svg]:h-4 [&>svg]:w-4" aria-hidden>
           {icon}
         </span>
         {label}
@@ -489,7 +489,7 @@ function FilaRegistro({ to, label, valor, icon }: { to: string; label: string; v
         className="flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-3"
       >
         <span className="flex items-center gap-3 text-base text-tinta-2">
-          <span className="text-petroleo [&>svg]:h-4 [&>svg]:w-4" aria-hidden>
+          <span className="text-marca [&>svg]:h-4 [&>svg]:w-4" aria-hidden>
             {icon}
           </span>
           {label}

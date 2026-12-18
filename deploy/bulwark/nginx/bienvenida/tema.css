@@ -4,13 +4,13 @@
  * --color-* (y las --mv-* de Mountain View) valen lo que dice aquí, sin
  * tocar su código y sin destello mientras carga.
  *
- * Modo oscuro: el de Roundcube (roundcube/mailway_theme/mailway.css), un
- * gris verdoso suave en lugar del casi negro de Bulwark (#0a0a0a). Los
- * mismos papeles: la mesa detrás (barra superior y carpetas), la hoja de la
- * bandeja y la lectura encima, tarjetas y menús un punto más claros, textos
- * con contraste AA y la selección en petróleo apagado. Los botones
- * principales siguen la paleta de cada webmail (la de Mailway o la del
- * cliente, que Bulwark pone en --brand-dark-*).
+ * Modo oscuro: el de Roundcube (roundcube/mailway_theme/mailway.css), la
+ * noche de Nubimio en lugar del casi negro de Bulwark (#0a0a0a). Los mismos
+ * papeles: la mesa detrás (barra superior y carpetas), la hoja de la bandeja
+ * y la lectura encima, tarjetas y menús un punto más claros, textos con
+ * contraste AA y la selección en un azul noche apagado. El foco, en el cian
+ * del cursor. Los botones principales siguen la paleta de cada webmail (la
+ * de Mailway o la del cliente, que Bulwark pone en --brand-dark-*).
  *
  * Solo con el tema de Bulwark: si el titular elige otro en Configuración →
  * Apariencia (Bulwark lo pone en <style id="active-theme">), manda el suyo.
@@ -20,42 +20,42 @@
 html.dark:not(:has(#active-theme)) {
   --color-border: rgb(255 255 255 / 0.1);
   --color-input: rgb(255 255 255 / 0.16);
-  --color-ring: #86cbc1;
-  --color-background: #212a29;
-  --color-foreground: #e1e8e5;
-  --color-secondary: #273130;
-  --color-secondary-foreground: #e1e8e5;
-  --color-muted: #2e3937;
-  --color-muted-foreground: #b4c0bd;
-  --color-destructive: #ee9aa4;
-  --color-destructive-foreground: #171f1e;
-  --color-popover: #273130;
-  --color-popover-foreground: #e1e8e5;
+  --color-ring: #0bb5d8;
+  --color-background: #1b2234;
+  --color-foreground: #f4f4f7;
+  --color-secondary: #20283b;
+  --color-secondary-foreground: #f4f4f7;
+  --color-muted: #242c41;
+  --color-muted-foreground: #a7aebe;
+  --color-destructive: #ff7a6e;
+  --color-destructive-foreground: #131928;
+  --color-popover: #20283b;
+  --color-popover-foreground: #f4f4f7;
 
-  --color-sidebar: #1a2120;
-  --color-sidebar-foreground: #e1e8e5;
+  --color-sidebar: #131928;
+  --color-sidebar-foreground: #f4f4f7;
   --color-sidebar-border: rgb(255 255 255 / 0.08);
-  --color-sidebar-accent: #273130;
-  --color-sidebar-accent-foreground: #e1e8e5;
+  --color-sidebar-accent: #20283b;
+  --color-sidebar-accent-foreground: #f4f4f7;
 
-  --color-card: #273130;
-  --color-card-foreground: #e1e8e5;
+  --color-card: #20283b;
+  --color-card-foreground: #f4f4f7;
 
   --color-note: #3a3020;
-  --color-note-foreground: #e1e8e5;
+  --color-note-foreground: #f4f4f7;
   --color-note-border: #5c4b2c;
 
-  --color-selection: #2c4340;
-  --color-selection-foreground: #e1e8e5;
+  --color-selection: #2d364b;
+  --color-selection-foreground: #f4f4f7;
 }
 
 /* Mountain View: la mesa más honda que la hoja, como en Roundcube (Bulwark
    la saca del fondo de la hoja y quedaría casi igual). */
 html.dark[data-interface-layout="mountain-view"]:not(:has(#active-theme)) {
-  --mv-canvas: #1a2120;
-  --mv-search-bg: #273130;
-  --mv-nav-hover: #232c2b;
-  --mv-nav-selected: #2c4340;
-  --mv-compose-bg: #2b6f69;
-  --mv-compose-fg: #f1f8f6;
+  --mv-canvas: #131928;
+  --mv-search-bg: #20283b;
+  --mv-nav-hover: #20283b;
+  --mv-nav-selected: #2d364b;
+  --mv-compose-bg: #f4f4f7;
+  --mv-compose-fg: #131928;
 }

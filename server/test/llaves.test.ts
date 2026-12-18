@@ -5,7 +5,7 @@ import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { anotarApiDelMotor, olvidarApiDelMotorParaPruebas } from '../src/engine/apiconocida';
 import { retirarSesionesWebmailPendientes } from '../src/modules/llaves';
-import { setInstanceSettings } from '../src/modules/settings';
+import { panelHostsAnteriores, setInstanceSettings, setJsonSetting } from '../src/modules/settings';
 import { Autenticador, ORIGEN } from './autenticador';
 import {
   adminContext,
@@ -236,6 +236,70 @@ test('panel: sin sesión no se gestionan llaves y solo en los nombres del panel'
     assert.equal(sinTls.json().code, 'passkey_host');
   } finally {
     setInstanceSettings({ panelUrl: '' });
+  }
+});
+
+test('panel: tras cambiar el panel de nombre, las llaves del anterior siguen valiendo allí y las nuevas van al actual', async () => {
+  const { app, adminCookie } = await adminContext();
+  const ANTERIOR = 'panel.mailway.test';
+  const NUEVO = 'mailway.nubimio.test';
+  const https = (host: string, extra: Record<string, string> = {}) => ({ host, 'x-forwarded-proto': 'https', ...extra });
+  const pedir = (url: string, host: string, payload: object, extra: Record<string, string> = {}) =>
+    app.inject({ method: 'POST', url, headers: https(host, extra), payload, remoteAddress: nuevaIp() });
+  const acceder = async (aut: Autenticador, host: string) => {
+    const ip = nuevaIp();
+    const op = await app.inject({ method: 'POST', url: '/api/auth/llave/opciones', headers: https(host), payload: {}, remoteAddress: ip });
+    if (op.statusCode !== 200) return op;
+    const { desafio, opciones } = op.json();
+    return app.inject({
+      method: 'POST',
+      url: '/api/auth/llave/entrar',
+      headers: https(host),
+      payload: { desafio, respuesta: aut.acceso(opciones, `https://${host}`) },
+      remoteAddress: ip,
+    });
+  };
+
+  setInstanceSettings({ panelUrl: `https://${ANTERIOR}` });
+  try {
+    const aut = new Autenticador();
+    const op = await pedir('/api/auth/llaves/opciones', ANTERIOR, {}, { cookie: adminCookie });
+    assert.equal(op.statusCode, 200, op.body);
+    const { desafio, opciones } = op.json();
+    const reg = await pedir(
+      '/api/auth/llaves',
+      ANTERIOR,
+      { desafio, respuesta: aut.registro(opciones, `https://${ANTERIOR}`) },
+      { cookie: adminCookie },
+    );
+    assert.equal(reg.statusCode, 200, reg.body);
+    assert.equal((await acceder(aut, ANTERIOR)).statusCode, 200);
+
+    // El instalador (o Ajustes) pasa el panel a otro dominio.
+    setInstanceSettings({ panelUrl: `https://${NUEVO}` });
+    assert.deepEqual(panelHostsAnteriores(), [ANTERIOR]);
+
+    // En el nombre anterior, mientras siga llevando al panel, se accede con ella...
+    const enAnterior = await acceder(aut, ANTERIOR);
+    assert.equal(enAnterior.statusCode, 200, enAnterior.body);
+    // ...pero ya no se registran llaves allí: quedarían ligadas a un nombre en retirada.
+    const altaAnterior = await pedir('/api/auth/llaves/opciones', ANTERIOR, {}, { cookie: adminCookie });
+    assert.equal(altaAnterior.statusCode, 400);
+    assert.equal(altaAnterior.json().code, 'passkey_host');
+    const lista = await app.inject({ method: 'GET', url: '/api/auth/llaves', headers: https(ANTERIOR, { cookie: adminCookie }) });
+    assert.equal(lista.json().altaAqui, false);
+    // En el nombre nuevo, la llave del anterior no existe (WebAuthn la liga a su nombre).
+    const enNuevo = await acceder(aut, NUEVO);
+    assert.equal(enNuevo.statusCode, 401, enNuevo.body);
+    // Un nombre cualquiera sigue fuera.
+    assert.equal((await acceder(aut, 'otro-nombre.example')).json().code, 'passkey_host');
+
+    // Volver al nombre anterior lo saca de la lista de anteriores.
+    setInstanceSettings({ panelUrl: `https://${ANTERIOR}` });
+    assert.deepEqual(panelHostsAnteriores(), [NUEVO]);
+  } finally {
+    setInstanceSettings({ panelUrl: '' });
+    setJsonSetting('panel_hosts_anteriores', []);
   }
 });
 

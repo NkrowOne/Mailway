@@ -86,7 +86,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
               <Link
                 to={rutaCliente(id, 'usuarios')}
                 state={{ anadirUsuario: true }}
-                className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
               >
                 O crea el usuario con una contraseña
               </Link>
@@ -122,7 +122,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 {NOMBRE_MOTOR[data.webmailMotor]}{' '}
                 <Link
                   to={rutaCliente(id, 'marca-blanca')}
-                  className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                  className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                 >
                   Cambiar
                 </Link>
@@ -191,7 +191,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
               domainList.length > 0 ? (
                 <Link
                   to={rutaCliente(id, 'dominios')}
-                  className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                  className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                 >
                   Ver los dominios
                 </Link>
@@ -244,7 +244,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                   <li className="px-4 py-2.5">
                     <Link
                       to={rutaCliente(id, 'dominios')}
-                      className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                      className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                     >
                       Ver los {domainList.length} dominios
                     </Link>

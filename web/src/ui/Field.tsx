@@ -41,9 +41,9 @@ export function FieldWrap({ label, help, error, children }: FieldWrapProps) {
 // Control de formulario: borde visible, esquinas suaves y anillo petróleo al
 // enfocarlo.
 const controlBase =
-  'h-10 w-full min-w-0 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta shadow-boton ' +
+  'h-10 w-full min-w-0 rounded-lg border border-campo bg-hoja px-3 text-base text-tinta shadow-boton ' +
   'placeholder:text-tinta-3 transition duration-150 ' +
-  'hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--petroleo))] focus:outline-none focus:ring-[3px] focus:ring-petroleo/15 ' +
+  'hover:border-tinta-2 focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15 ' +
   'disabled:bg-hoja-2 disabled:opacity-60 ' +
   // Un campo con error lleva el filete del veredicto, no solo el texto de debajo.
   'aria-[invalid=true]:border-[rgb(var(--fuera)/0.6)]';
@@ -172,7 +172,7 @@ export function InputColor({ label, help, error, value, onChange, placeholder, d
         <div className="flex min-w-0 items-center gap-2">
           <span
             className={`relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-regla-fuerte shadow-boton
-              focus-within:border-[rgb(var(--petroleo))] focus-within:ring-[3px] focus-within:ring-petroleo/15
+              focus-within:border-[rgb(var(--marca))] focus-within:ring-[3px] focus-within:ring-marca/15
               ${color ? '' : 'bg-hoja-2'} ${disabled ? 'opacity-60' : ''}`}
             style={color ? { backgroundColor: color } : undefined}
           >

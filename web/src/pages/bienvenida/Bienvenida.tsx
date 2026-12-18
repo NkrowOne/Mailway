@@ -244,9 +244,8 @@ function Acogida({
   return (
     <div className="min-h-screen bg-mesa">
       <div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-6 sm:px-8 sm:pb-16 sm:pt-10">
-        <header className="flex items-center gap-3">
+        <header>
           <Logotipo />
-          <span className="min-w-0 break-words text-md font-semibold text-tinta">{datos.brandName}</span>
         </header>
 
         <main className="mt-8 grid animate-aparecer items-start gap-8 sm:mt-12 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
@@ -268,7 +267,7 @@ function Acogida({
                 <li key={paso.titulo} className="flex gap-3">
                   <span
                     aria-hidden
-                    className="valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-petroleo-claro text-sm font-semibold text-petroleo"
+                    className="valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-marca-claro text-sm font-semibold text-marca"
                   >
                     {i + 1}
                   </span>
@@ -393,9 +392,8 @@ export function Portada({ marca, children }: { marca?: string; children: ReactNo
     <div className="flex min-h-screen flex-col items-center justify-center bg-mesa px-4 py-10">
       <main className="w-full max-w-[28rem] animate-aparecer">
         {marca && (
-          <div className="mb-6 flex items-center justify-center gap-3">
-            <Logotipo />
-            <span className="min-w-0 break-words text-lg font-semibold text-tinta">{marca}</span>
+          <div className="mb-6 flex justify-center">
+            <Logotipo tamano="grande" />
           </div>
         )}
         <section className="hoja-panel overflow-hidden rounded-2xl border border-regla bg-hoja">{children}</section>
@@ -440,7 +438,7 @@ function Desenlace({
       nota: (
         <>
           ¿Ya has creado tu acceso?{' '}
-          <Link to={IR_A_LOGIN} className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta">
+          <Link to={IR_A_LOGIN} className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
             Accede al panel
           </Link>
           .

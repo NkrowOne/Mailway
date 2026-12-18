@@ -1139,6 +1139,28 @@ puede responder
 fallida. Los servicios conectados en modo *API* (`MAILWAY_API_KEY`) no
 necesitan nada: las claves de API siguen funcionando.
 
+### 3.6 Gestión desde Skyway y el Área de clientes de Nubimio
+
+El Área de clientes de Nubimio no habla con Mailway: se lo pide a Skyway, y
+Skyway llama a Mailway con su token de gestión de administración, sin sesión
+del panel. Estas cuatro operaciones funcionan con ese token tal como están
+(lo comprueba `server/test/gestion-skyway.test.ts`), así que no hay una marca
+nueva en `features`. Antes de cada una, Skyway comprueba que el cliente, el
+buzón o el dominio son del proyecto (sección 3): Mailway no lo sabe, porque el
+token de administración lo puede todo.
+
+| Qué | Petición | Respuesta y notas |
+|---|---|---|
+| Cambiar el plan de un cliente | `PATCH /api/clients/:id` `{ "planId": "plan_…" }` | `{ client, suspension }`. `409 plan_below_usage` si el cliente usa más de lo que da el plan nuevo. Ajusta el límite de envío de sus buzones en segundo plano. Actividad: `client.updated` con `planFrom` y `planTo`. |
+| Suspender o reactivar un buzón | `PATCH /api/mailboxes/:id` `{ "status": "suspended" }` o `{ "status": "active" }` | `{ mailbox }`. Suspendido, no accede pero sigue recibiendo correo. Reactivar el buzón de un cliente suspendido da `409 client_suspended`. Durante el mantenimiento del motor, `503 engine_maintenance` (reintentar más tarde). Actividad: `mailbox.updated`. |
+| Leer la actividad de un cliente | `GET /api/audit?clientId=…&limit=…&before=…` | `{ entries, nextBefore }` (sección 2.8). Con el token de administración llega todo, también el correo y la IP de quien administra: Skyway decide qué enseña al cliente. |
+| Crear una clave de envío | `POST /api/apikeys` `{ "clientId", "name", "senderMailboxId", "dailyLimit"? }` | `{ key, info, snippets }`. `key` (`mw_…`) solo aparece en esta respuesta. El buzón remitente tiene que ser de ese cliente (`400` si no) y estar activo (`400 sender_suspended`). `dailyLimit` solo puede acotar el del plan. Actividad: `apikey.created`. |
+
+Las cuatro quedan en la actividad del cliente, con la cuenta de
+administración dueña del token como autor y `detail.via: "token:<nombre>"`
+(por ejemplo, `token:Skyway`), así que lo hecho desde el Área de clientes
+también aparece en la «Actividad» del panel del cliente.
+
 ---
 
 ## 4. Cloudflare

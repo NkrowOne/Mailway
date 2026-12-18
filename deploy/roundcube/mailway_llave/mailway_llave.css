@@ -58,7 +58,7 @@ html.mailway #login-form .mailway-llave-icono {
 /* ------------------------------------------------------------------ */
 
 /* Una tarjeta flotante del tema (DESIGN.md: hoja blanca, 12 px de radio,
-   sombra flotante, un solo acento petróleo) que entra deslizando desde
+   sombra flotante, un solo acento, la tinta de la marca) que entra deslizando desde
    arriba: a la derecha en el escritorio, sobre el panel de lectura, y a lo
    ancho en el móvil y la tableta. Los colores son las variables de
    mailway_theme (claro y oscuro); sin el tema, los valores de respaldo.
@@ -83,11 +83,11 @@ html.mailway #login-form .mailway-llave-icono {
   max-width: calc(100vw - 32px);
   margin: 0;
   padding: 18px 18px 16px;
-  border: 1px solid var(--mw-regla, rgb(23 31 30 / 0.1));
+  border: 1px solid var(--mw-regla, rgb(19 25 40 / 0.1));
   border-radius: var(--mw-radio-tarjeta, 12px);
   background-color: var(--mw-hoja, #fff);
-  box-shadow: var(--mw-sombra-flotante, 0 12px 32px -8px rgb(23 31 30 / 0.18), 0 2px 6px rgb(23 31 30 / 0.06));
-  color: var(--mw-tinta, #171f1e);
+  box-shadow: var(--mw-sombra-flotante, 0 12px 32px -8px rgb(19 25 40 / 0.18), 0 2px 6px rgb(19 25 40 / 0.06));
+  color: var(--mw-tinta, #131928);
   font-family: var(--mw-letra, inherit);
   font-size: 14px;
   line-height: 1.5;
@@ -126,7 +126,7 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso {
   color: #c5d1d3;
 }
 
-/* La llave en una tesela petróleo tenue, como las del panel. */
+/* La llave en una tesela de tono tenue, como las del panel. */
 .mailway-llave-aviso-icono {
   display: flex;
   flex: none;
@@ -135,8 +135,8 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background-color: var(--mw-acento-tenue, #e2f0ed);
-  color: var(--mw-acento, #0d5c5e);
+  background-color: var(--mw-acento-tenue, #e9eaf0);
+  color: var(--mw-acento, #131928);
 }
 
 .mailway-llave-aviso-icono svg {
@@ -164,7 +164,7 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso {
 .mailway-llave-aviso .mailway-llave-aviso-texto {
   margin: 4px 0 0;
   padding: 0;
-  color: var(--mw-tinta-2, #485452);
+  color: var(--mw-tinta-2, #4b5264);
   font-size: 14px;
   line-height: 1.5;
   text-wrap: pretty;
@@ -182,7 +182,7 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-aviso-texto {
   margin-top: 14px;
 }
 
-/* Los botones del panel: principal petróleo y secundario con borde. */
+/* Los botones del panel: principal de tinta y secundario con borde. */
 .mailway-llave-aviso .mailway-llave-boton {
   display: inline-flex;
   align-items: center;
@@ -206,8 +206,8 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-aviso-texto {
 }
 
 .mailway-llave-aviso .mailway-llave-principal {
-  border-color: var(--mw-relleno, #0d5c5e);
-  background-color: var(--mw-relleno, #0d5c5e);
+  border-color: var(--mw-relleno, #131928);
+  background-color: var(--mw-relleno, #131928);
   color: var(--mw-sobre-acento, #fff);
 }
 
@@ -217,14 +217,14 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-aviso-texto {
 }
 
 .mailway-llave-aviso .mailway-llave-secundario {
-  border-color: var(--mw-regla-fuerte, rgb(23 31 30 / 0.2));
+  border-color: var(--mw-regla-fuerte, rgb(19 25 40 / 0.2));
   background-color: var(--mw-hoja, #fff);
-  color: var(--mw-tinta, #171f1e);
+  color: var(--mw-tinta, #131928);
   font-weight: 500;
 }
 
 .mailway-llave-aviso .mailway-llave-secundario:hover {
-  background-color: var(--mw-hoja-2, #f7f9f8);
+  background-color: var(--mw-hoja-2, #f8f8fa);
 }
 
 html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-secundario {
@@ -243,7 +243,7 @@ html.dark-mode:not(.mailway) .mailway-llave-aviso .mailway-llave-secundario {
 }
 
 .mailway-llave-aviso .mailway-llave-boton:focus-visible {
-  outline: 2px solid var(--mw-acento, #0d5c5e);
+  outline: 2px solid var(--mw-acento, #131928);
   outline-offset: 2px;
 }
 

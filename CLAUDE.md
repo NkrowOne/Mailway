@@ -265,7 +265,7 @@ prueba que lo reproduce.
   `programarSincronizacionBulwark()`: la sincronización va en segundo plano
   y ninguna ruta la espera. Imágenes de marca: PNG, JPEG o WebP comprobados
   por su contenido, nunca SVG.
-- **Web**: seguir `DESIGN.md` (tarjetas blancas, un solo acento petróleo,
+- **Web**: seguir `DESIGN.md` (tarjetas blancas, la marca de Nubimio: tinta y el cian solo como cursor,
   sin adornos de instrumento). Estados de carga (`Cargando`), vacío (`Vacio`,
   con el icono de la vista) y error (`AvisoError`) en cada vista; tablas
   regladas con flex, nunca `<table>`; enlaces con aspecto de botón mediante

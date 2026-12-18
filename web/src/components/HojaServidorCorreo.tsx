@@ -484,7 +484,7 @@ function EmisionCertificado({
       ) : instancia.length === 0 ? (
         <p className="text-sm text-tinta-2">
           No hay ninguna cuenta de Cloudflare de la instancia.{' '}
-          <Link to="/conexiones" className="font-semibold text-petroleo underline underline-offset-2">
+          <Link to="/conexiones" className="font-semibold text-marca underline underline-offset-2">
             Conectar una cuenta en Conexiones
           </Link>{' '}
           con los permisos «Zone · Zone · Read» y «Zone · DNS · Edit» sobre la zona de {estado.hostname.expected}.

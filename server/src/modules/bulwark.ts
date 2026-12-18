@@ -103,29 +103,31 @@ export interface PaletaBulwark {
 }
 
 /**
- * El petróleo de Mailway (DESIGN.md y la capa de Roundcube,
- * deploy/roundcube/mailway_theme/mailway.css) en Bulwark, sin complementos ni
- * temas: la paleta por nombre que Bulwark admite. En claro, el petróleo con
- * texto blanco y la selección en petróleo tenue con texto petróleo (como la
- * navegación activa del panel). En oscuro, Bulwark usa el mismo color para
- * los botones y para textos y no leídos sobre su fondo casi negro: el
- * aguamarina del modo oscuro de Roundcube, con texto en tinta, es el que
- * mantiene el contraste AA en los dos usos; el acento, el petróleo tenue
- * oscuro con aguamarina claro. Bulwark no expone el anillo de foco ni la
- * selección del modo oscuro: esos siguen siendo los suyos.
+ * La paleta de Nubimio, la empresa que da el correo (la misma que la capa de
+ * Roundcube, deploy/roundcube/mailway_theme/mailway.css), en Bulwark, sin
+ * complementos ni temas: la paleta por nombre que Bulwark admite. En claro,
+ * la tinta (#131928) con texto blanco en los botones y la selección en el
+ * pozo (#e9eaf0) con texto en tinta. En oscuro, Bulwark usa el mismo color
+ * para los botones y para textos y no leídos sobre su fondo casi negro: el
+ * papel (#f4f4f7) con texto en tinta es el que mantiene el contraste AA en los
+ * dos usos; el acento, la noche (#242c41) con texto en papel. El cian de su
+ * marca no va aquí: es solo el cursor del logotipo y, sobre claro, no llega
+ * al contraste de un texto. Bulwark no expone el anillo de foco ni la
+ * selección del modo oscuro: esos siguen siendo los suyos. Un cliente con
+ * colores propios (colorTema, colorFondo) los conserva.
  */
 export const PALETA_MAILWAY: Readonly<Required<PaletaBulwark>> = Object.freeze({
   light: Object.freeze({
-    primary: '#0d5c5e',
+    primary: '#131928',
     'primary-foreground': '#ffffff',
-    accent: '#e2f0ed',
-    'accent-foreground': '#0d5c5e',
+    accent: '#e9eaf0',
+    'accent-foreground': '#131928',
   }),
   dark: Object.freeze({
-    primary: '#86cbc1',
-    'primary-foreground': '#171f1e',
-    accent: '#2a3f3c',
-    'accent-foreground': '#a3d9d1',
+    primary: '#f4f4f7',
+    'primary-foreground': '#131928',
+    accent: '#242c41',
+    'accent-foreground': '#f4f4f7',
   }),
 });
 

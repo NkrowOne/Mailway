@@ -32,6 +32,9 @@
 
   var ACCION = 'plugin.mailway_guia';
   var NUBIMIO_WEB = 'https://www.nubimio.com';
+  // Sin «Ofrecido por» en el webmail general de la instancia, que ya es de
+  // Nubimio (mailway_theme.php lo dice con ofrecido: false).
+  var conFirma = true;
   var CURVA = 'cubic-bezier(.2,.8,.2,1)';
 
   /* ------------------------------- Utilidades ------------------------------- */
@@ -424,7 +427,7 @@
           el('p', { id: 'mwg-texto', class: 'mwg-texto', texto: 'Un recorrido de un minuto por lo esencial: escribir, buscar, ordenar y personalizar tu correo.' }),
           el('div', { class: 'mwg-pie' }, [boton('Omitir', 'mwg-secundario', function () { cerrar(); }), principal]),
         ]));
-        globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));
+        if (conFirma) globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));
         anuncio.textContent = '';
         return principal;
       }
@@ -724,6 +727,7 @@
   rcmail.addEventListener('init', function () {
     var datos = rcmail.env.mailway_guia;
     if (!datos || typeof datos !== 'object' || rcmail.env.task !== 'mail' || !document.getElementById('messagelist')) return;
+    conFirma = datos.ofrecido !== false;
     limpiarDireccion();
 
     // Cuando la lista ha llegado (la pide Roundcube después de cargar la

@@ -120,7 +120,7 @@ export default function ConectarPagina() {
             Si ya tienes la contraseña de tu buzón, también puedes acceder a{' '}
             <a
               href="/mi-buzon"
-              className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta"
+              className="font-medium text-marca underline underline-offset-2 hover:text-tinta"
             >
               «Mi buzón»
             </a>{' '}
@@ -145,7 +145,6 @@ export default function ConectarPagina() {
 
   return (
     <MarcoPortal
-      marca={datos.brandName}
       titulo="Configurar tu correo"
       meta={
         <>

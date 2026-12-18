@@ -133,16 +133,13 @@ export default function Login({
   return (
     <div className="min-h-screen bg-hoja lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10 sm:py-8 lg:px-14 xl:px-20">
-        <div className="flex items-center gap-3">
-          <Logotipo />
-          <span className="min-w-0 break-words text-lg font-semibold text-tinta">{brand}</span>
-        </div>
+        <Logotipo tamano="grande" />
 
         {/* En el móvil, el formulario arriba (sin un hueco vacío encima); en
             pantallas mayores, centrado en la columna. */}
         <div className="flex flex-1 items-start pb-10 pt-12 sm:items-center sm:py-14">
           <div className="w-full max-w-[24rem] animate-aparecer lg:mx-auto">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-petroleo-claro px-2.5 py-1 text-sm font-semibold text-petroleo">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
               <LayoutDashboard className="h-4 w-4" aria-hidden />
               Panel de gestión
             </span>
@@ -190,7 +187,7 @@ export default function Login({
             <div className="mt-8 flex flex-col gap-3 border-t border-regla pt-6 text-sm text-tinta-3">
               <p>
                 ¿Buscas tu buzón de correo?{' '}
-                <Link to="/mi-buzon" className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta">
+                <Link to="/mi-buzon" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
                   Accede a «Mi buzón»
                 </Link>
                 .
@@ -204,13 +201,9 @@ export default function Login({
       {/* Solo en escritorio: el formulario manda en el móvil. */}
       <aside
         aria-hidden
-        className="relative hidden overflow-hidden lg:flex lg:items-center lg:justify-center"
-        style={{
-          background:
-            'radial-gradient(120% 80% at 85% 0%, rgb(122 211 200 / 0.28), transparent 55%), radial-gradient(90% 70% at 0% 100%, rgb(6 43 41 / 0.55), transparent 60%), linear-gradient(160deg, #0f6a6c, #0d5c5e 45%, #083f41)',
-        }}
+        className="relative hidden overflow-hidden bg-tinta lg:flex lg:items-center lg:justify-center"
       >
-        <IlustracionPanel className="w-[min(82%,34rem)] drop-shadow-[0_30px_60px_rgb(3_30_29_/_0.45)]" />
+        <IlustracionPanel className="w-[min(82%,34rem)]" />
       </aside>
     </div>
   );

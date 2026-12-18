@@ -1,25 +1,27 @@
 ---
 name: Mailway
-description: Panel de correo multi-cliente claro, cercano y sobrio, con tarjetas blancas, un único color de identidad (verde petróleo) y estados fáciles de entender.
+description: Panel de correo multi-cliente claro, cercano y sobrio, con la marca de Nubimio (tinta azul noche sobre papel frío, el cian solo como cursor), tarjetas blancas y estados fáciles de entender.
 colors:
-  mesa: "rgb(244 246 244)"
+  mesa: "rgb(244 244 247)"
   hoja: "rgb(255 255 255)"
-  hoja-2: "rgb(249 250 249)"
-  hoja-3: "rgb(238 242 240)"
-  tinta: "rgb(23 31 30)"
-  tinta-2: "rgb(72 84 82)"
-  tinta-3: "rgb(99 110 108)"
-  petroleo: "rgb(13 92 94)"
-  petroleo-hondo: "rgb(9 72 74)"
-  petroleo-claro: "rgb(226 240 237)"
+  hoja-2: "rgb(249 249 251)"
+  hoja-3: "rgb(233 234 240)"
+  tinta: "rgb(19 25 40)"
+  tinta-2: "rgb(75 82 100)"
+  tinta-3: "rgb(95 102 118)"
+  marca: "rgb(19 25 40)"
+  marca-hondo: "rgb(42 51 73)"
+  marca-claro: "rgb(233 234 240)"
+  cursor: "rgb(11 181 216)"
   normal: "rgb(8 122 76)"
   vigilar: "rgb(168 94 0)"
-  fuera: "rgb(194 22 48)"
+  fuera: "rgb(180 35 24)"
   normal-fondo: "rgb(228 245 236)"
   vigilar-fondo: "rgb(253 242 224)"
   fuera-fondo: "rgb(253 232 235)"
-  regla: "rgb(23 31 30 / 0.10)"
-  regla-fuerte: "rgb(23 31 30 / 0.20)"
+  regla: "#dcdfe6"
+  regla-fuerte: "#b4bac8"
+  campo: "#7a8193"
 typography:
   titulo-pagina:
     fontFamily: "Figtree Variable, system-ui, sans-serif"
@@ -65,12 +67,12 @@ spacing:
   cabecera-pagina: "24px por debajo (28px desde sm)"
 components:
   boton-principal:
-    backgroundColor: "{colors.petroleo}"
+    backgroundColor: "{colors.marca}"
     textColor: "{colors.hoja}"
     rounded: "{rounded.control}"
     height: "36px"
   boton-principal-hover:
-    backgroundColor: "{colors.petroleo-hondo}"
+    backgroundColor: "{colors.marca-hondo}"
   boton-perfil:
     backgroundColor: "{colors.hoja}"
     textColor: "{colors.tinta}"
@@ -84,35 +86,34 @@ components:
   boton-peligro:
     backgroundColor: "{colors.hoja}"
     textColor: "{colors.fuera}"
-    border: "1px rgb(194 22 48 / 0.35)"
+    border: "1px rgb(180 35 24 / 0.35)"
     rounded: "{rounded.control}"
     height: "36px"
   control:
     backgroundColor: "{colors.hoja}"
-    border: "1px {colors.regla-fuerte}"
+    border: "1px {colors.campo}"
     rounded: "{rounded.control}"
     height: "40px"
   control-foco:
-    border: "1px {colors.petroleo}"
-    ring: "3px rgb(13 92 94 / 0.15)"
+    border: "1px {colors.marca}"
+    ring: "3px rgb(19 25 40 / 0.15)"
   tarjeta:
     backgroundColor: "{colors.hoja}"
     border: "1px {colors.regla}"
     rounded: "{rounded.tarjeta}"
     shadow: "sombra-suave"
   tesela:
-    backgroundColor: "{colors.petroleo-claro}"
-    textColor: "{colors.petroleo}"
+    backgroundColor: "{colors.marca-claro}"
+    textColor: "{colors.marca}"
     rounded: "{rounded.tesela}"
     size: "48px"
   logotipo:
-    backgroundColor: "{colors.petroleo}"
-    textColor: "{colors.hoja}"
-    rounded: "11px"
-    size: "36px"
+    textColor: "{colors.tinta}"
+    height: "22px (30px en grande)"
   navegacion-activa:
-    backgroundColor: "{colors.petroleo-claro}"
-    textColor: "{colors.petroleo}"
+    backgroundColor: "{colors.marca-claro}"
+    textColor: "{colors.marca}"
+    marca-de-aqui-estas: "{colors.cursor}"
   dialogo:
     backgroundColor: "{colors.hoja}"
     rounded: "{rounded.tarjeta}"
@@ -135,17 +136,19 @@ el siguiente paso. La referencia es el software sobrio hecho por equipos de
 diseño —un panel de facturación, un cliente de correo de pago—, no un
 instrumento de medida ni una página de producto.
 
-- **Fondo gris verdoso muy claro** (`mesa`) y **tarjetas blancas** (`Hoja`) con
+- **Papel frío** (`mesa`, `#f4f4f7`) y **tarjetas blancas** (`Hoja`) con
   borde fino, esquinas de 12 px y una sombra casi imperceptible.
-- **Un solo color de identidad**, el verde petróleo, para la acción principal,
-  la navegación activa, el foco, los enlaces y las teselas de icono.
+- **Un solo color de identidad**, la tinta azul noche de Nubimio (`marca`,
+  `#131928`), para la acción principal, la navegación activa, el foco, los
+  enlaces y las teselas de icono. El cian de la marca (`cursor`) no es un
+  color de la interfaz: solo es el cursor (ver «Colors»).
 - **Colores de estado** (verde, ámbar, rojo) solo para calificar un dato:
   «Correcto», «Revisar», «Necesita atención». Nunca para decorar.
 - **Una sola familia de letra** (Figtree) para todo el texto; la
   monoespaciada (IBM Plex Mono) solo para lo que se copia tal cual.
 - **Un único motivo gráfico**: la tesela, un icono de línea dentro de un
-  cuadrado redondeado en petróleo tenue. Lo llevan los estados vacíos (con el
-  icono de lo que falta) y, en su versión llena, el logotipo.
+  cuadrado redondeado en tinta tenue. Lo llevan los estados vacíos (con el
+  icono de lo que falta). La firma del panel es aparte: el logotipo de Nubimio.
 
 **Anti-referencias.** Se rechazan expresamente: la estética de laboratorio del
 diseño anterior (reglas con marcas, cuadrículas de fondo, versalitas espaciadas,
@@ -161,13 +164,24 @@ Paleta clara de un solo acento. El contraste está calculado sobre blanco.
 
 ### Primary
 
-- **Petróleo** (`petroleo`, 7.8:1): relleno del botón principal y del
-  logotipo, texto e icono de la navegación activa, enlaces, borde del campo
-  enfocado, anillo de foco (2 px, separado 2 px), `caret-color`,
-  `accent-color` y selección de texto (al 16 %).
-- **Petróleo hondo** (`petroleo-hondo`): solo el hover del botón principal.
-- **Petróleo tenue** (`petroleo-claro`): fondo de la navegación activa, de la
-  pestaña seleccionada, de las teselas de icono y de los números de paso.
+La paleta es la de Nubimio (dirección «Papel y cursor»); el kit completo está
+en `docs/marca/MARCA-NUBIMIO.md`.
+
+- **Marca** (`marca`, `#131928`, 17,4:1): relleno del botón principal, texto e
+  icono de la navegación activa, enlaces (siempre subrayados, porque en tinta
+  ya no se distinguen del texto por el color), borde del campo enfocado,
+  anillo de foco (2 px, separado 2 px), `caret-color` y `accent-color`.
+- **Marca hondo** (`marca-hondo`, `#2a3349`): solo el hover del botón principal.
+- **Marca tenue** (`marca-claro`, `#e9eaf0`, el pozo de Nubimio): fondo de la
+  navegación activa, de la pestaña seleccionada, de las teselas de icono y de
+  los números de paso. La tinta sobre él sigue pasando AA con holgura.
+- **Cursor** (`cursor`, `#0bb5d8`, 2,2:1 sobre claro): el guion del logotipo y
+  la marca de «aquí estás» (barra de 3 px, sin radio, a la izquierda del
+  elemento activo del menú y bajo la pestaña activa). Nunca es color de texto
+  ni la única señal de un estado sobre claro: el fondo y el peso ya lo dicen.
+  Pocos a la vista, y nunca en un degradado.
+- Fondo de la pantalla de acceso del panel: la noche (`#131928`) plana, con la
+  ilustración encima.
 
 ### Secondary — Estados
 
@@ -176,7 +190,7 @@ Califican valores, nunca superficies de la interfaz.
 - **Correcto** (`normal` / `normal-fondo`, 5.4:1).
 - **Revisar** (`vigilar` / `vigilar-fondo`, 4.9:1): uso del plan al 80 % o
   más, cola de salida ≥ 20, puntuación entre 50 y 79, pasos pendientes.
-- **Necesita atención** (`fuera` / `fuera-fondo`, 6.1:1): límite superado,
+- **Necesita atención** (`fuera` / `fuera-fondo`, 6,5:1): límite superado,
   registro que no coincide, IP listada, cliente suspendido, errores y botón
   destructivo.
 - **Sin datos**: guion en `tinta-3` sobre `hoja-3`. Cuando algo no se ha podido
@@ -186,21 +200,22 @@ Califican valores, nunca superficies de la interfaz.
 
 ### Neutral
 
-- `mesa`: fondo de la aplicación. `hoja`: tarjetas, barra lateral, barra
+- `mesa` (papel): fondo de la aplicación. `hoja`: tarjetas, barra lateral, barra
   superior móvil y diálogos. `hoja-2`: bloques embutidos (`Muestra`), cabecera
-  de columnas, hover de filas. `hoja-3`: pista de las barras, hover de botones
+  de columnas, hover de filas. `hoja-3` (pozo): pista de las barras, hover de botones
   planos, avatar.
-- `tinta` (texto principal), `tinta-2` (secundario, 7.9:1) y `tinta-3`
-  (metadatos, 5.3:1; es el tono más tenue admitido para texto).
-- `regla` separa filas y rodea tarjetas; `regla-fuerte` rodea controles y
-  botones secundarios.
+- `tinta` (texto principal), `tinta-2` (secundario, 7,6:1) y `tinta-3`
+  (metadatos, 5,9:1; es el tono más tenue admitido para texto).
+- `regla` (`#dcdfe6`) separa filas y rodea tarjetas; `regla-fuerte`
+  (`#b4bac8`) rodea los botones secundarios; `campo` (`#7a8193`, 3,8:1) rodea
+  los campos de formulario.
 
 ### Named Rules
 
-- **Un acento.** No se introduce ningún otro color de marca. Si algo necesita
+- **Un acento, y un cursor.** No se introduce ningún otro color de marca. Si algo necesita
   destacar y no es la acción principal ni un estado, se resuelve con peso,
   tamaño o posición.
-- **Nada de degradados.** Ni en fondos, ni en cabeceras, ni en botones.
+- **Nada de degradados.** Ni en fondos, ni en cabeceras, ni en botones, ni en el logotipo.
 
 ## Typography
 
@@ -237,8 +252,7 @@ Califican valores, nunca superficies de la interfaz.
 - Escritorio (≥ 1024 px): barra lateral blanca fija de 256 px con borde
   derecho; contenido a la derecha, con un ancho máximo de 72 rem y márgenes de
   32 px (48 px desde xl).
-- Móvil: barra superior blanca y fija con el botón de menú, el logotipo y el
-  nombre de la instancia; la navegación se abre en un cajón modal. Margen
+- Móvil: barra superior blanca y fija con el botón de menú y el logotipo; la navegación se abre en un cajón modal. Margen
   lateral de 16 px y nunca desplazamiento horizontal.
 - Cada vista: buscador y ayuda (`PanelTools`) → cabecera de página
   (`Membrete`) → tarjetas (`Hoja`) en una o dos columnas, separadas 16 px.
@@ -272,7 +286,6 @@ Dos niveles y nada más:
 
 - **Sin brillos ni cristal.** Nada de `backdrop-blur`, resplandores ni sombras
   de color.
-  La excepción es el `Logotipo`, que lleva sus degradados y su sombra.
 
 ## Shapes
 
@@ -289,7 +302,7 @@ Dos niveles y nada más:
 `Button` y, para enlaces con aspecto de botón, `estiloBoton(variante)` (nunca
 un `<button>` dentro de un `<a>`). Altura de 36 px, texto de 15 px en peso 500.
 
-- `principal`: relleno petróleo. Una sola por zona (cabecera de página,
+- `principal`: relleno de tinta (`marca`) con texto blanco. Una sola por zona (cabecera de página,
   diálogo o tarjeta con formulario).
 - `perfil`: blanco con borde. Acciones secundarias.
 - `plano`: solo texto. Terciarias y «Cerrar sesión».
@@ -304,17 +317,18 @@ relleno para listas que van de borde a borde.
 ### Inputs / Fields
 
 `Input`, `Select` y `Textarea` (`ui/Field.tsx`): etiqueta `.rotulo` encima,
-control de 40 px con borde `regla-fuerte`, foco con borde petróleo y anillo de
+control de 40 px con borde `regla-fuerte`, foco con borde `marca` y anillo de
 3 px al 15 %, ayuda en `text-sm tinta-3` y error en rojo con el borde del
 control también en rojo. `mono` pone el valor en `.codigo` para nombres de
 servidor, IP o URL.
 
 ### Navigation
 
-Barra lateral blanca: logotipo y nombre de la instancia arriba; grupos con
+Barra lateral blanca: logotipo (nubimio_ Mailway) arriba; grupos con
 título en `text-sm tinta-3`; elementos de 36 px con icono de línea de 16 px en
-`tinta-3`; el activo con fondo `petroleo-claro`, texto e icono petróleo y
-peso 600. El recuento de avisos es una píldora roja. Al pie, avatar con
+`tinta-3`; el activo con fondo `marca-claro`, texto e icono de marca, peso 600 y la
+barra de cursor a la izquierda; el hover es `mesa`, para no confundirse con
+el activo. El recuento de avisos es una píldora roja. Al pie, avatar con
 iniciales, nombre, rol y «Cerrar sesión».
 
 La administración se organiza alrededor del cliente: grupos «Vista general»,
@@ -325,16 +339,15 @@ cliente (`/clientes/:id/…`) reúne su trabajo en **pestañas que son rutas**
 blanca, API de envío, Formularios y Actividad. Cada pestaña es la vista
 completa de siempre con `clienteFijo`, que oculta el selector y la columna de
 cliente y cambia el `Membrete` por una línea de recuentos con la acción a la
-derecha. Pestañas de 36 px, 8 px de radio; la activa en petróleo tenue con
-texto petróleo y peso 600; recuento en píldora. En el móvil la tira se
+derecha. Pestañas de 36 px, 8 px de radio; la activa en tinta tenue con
+texto de marca, peso 600 y una barra de cursor de 3 px debajo; recuento en píldora. En el móvil la tira se
 desplaza dentro de su marco, nunca la página. Mientras se está en la ficha,
 «Clientes» sigue activo en la barra lateral.
 
 ### Signature Component — `Tesela` y `Vacio`
 
 `Tesela` es el único adorno del sistema: icono de lucide de 22 px (trazo 1.75)
-en petróleo, dentro de un cuadrado de 48 px y 16 px de radio en petróleo
-tenue. `Vacio` la pone encima del título del estado vacío, con una frase que
+en tinta, dentro de un cuadrado de 48 px y 16 px de radio en tinta tenue. `Vacio` la pone encima del título del estado vacío, con una frase que
 orienta al siguiente paso y, si existe, la acción que lo resuelve. `icono` es
 obligatorio y cada vista pasa el de lo que falta:
 
@@ -362,31 +375,25 @@ obligatorio y cada vista pasa el de lo que falta:
 
 ### Signature Component — `Logotipo`
 
-Un sobre blanco cuya silueta forma la M de Mailway (los dos picos de arriba y
-la V central son la letra), sobre una tesela llena de petróleo (36 px; 44 px
-en grande). Es la única pieza de la interfaz con degradados y sombra, y por
-eso destaca sin un segundo color: todo sale de la familia del petróleo. Va en
-la barra lateral, la barra superior móvil, la portada de acceso, el portal y
-el asistente de puesta en marcha. Es la única marca gráfica: no se sustituye
-por iniciales, ilustraciones ni glifos.
+La palabra «nubimio_» de Nubimio y, al lado, «Mailway» en texto (peso 500,
+`tinta-2`). Las letras van en `currentColor` (tinta; blanco sobre noche) y el
+guion, en cian `#0bb5d8` y sin radio. Es la única marca gráfica y la única
+pieza con cian. Va en la barra lateral, la barra superior móvil, la portada
+de acceso, el portal, la bienvenida y el asistente de puesta en marcha. Se
+lee «Nubimio Mailway» (`role="img"`) y lleva `translate="no"`.
 
-- **Tesela**: degradado lineal en diagonal, con luz arriba a la izquierda
-  (`#2fa59a` → `#0f6567` → `#073c3f`), y un brillo radial blanco al 20 %
-  arriba.
-- **Sobre**: blanco que baja a `#e2f3ef`; la solapa de abajo, en verde
-  agua (`#cbe9e2` → `#9dd2c7`); el pliegue de la solapa de arriba, en
-  petróleo al 9 %; y una sombra suave debajo (desenfoque 1.6, al 28 %).
-- **Geometría** (caja de 64): el sobre va de 11 a 53 en horizontal y sube 1
-  sobre el centro para compensar el peso de la V. Los dos picos y la V
-  llevan el mismo radio (4.6), para que la M se lea como una sola curva. Fuente: `Logotipo` en
-  `ui/kit.tsx`, `deploy/roundcube/mailway_theme/logo.svg` y `docs/marca/`.
-- **Con nombre** (`docs/marca/`): la tesela y «Mailway» en Outfit 600 a
-  trazos (geométrica y redonda, a juego con las curvas del sobre; la
-  interfaz sigue en Figtree). `mailway.svg` para fondo claro, `mailway-oscuro.svg` para oscuro y
-  `mailway-isotipo.svg` solo la tesela. Dentro del producto el nombre que
-  acompaña a la tesela es el de la instancia (marca blanca), en texto.
-- **No se hace**: girarla, recolorear la tesela fuera del petróleo, añadir
-  colores al degradado, contornos ni más sombras.
+- **Tamaños**: palabra de 22 px de alto (30 px en `tamano="grande"`, en las
+  portadas). `producto={false}` deja solo la palabra.
+- **Variante compacta** (`LogotipoAvatar`): círculo noche con la «n» blanca y
+  el guion cian, para donde solo cabe un icono; es el mismo dibujo del favicon.
+- **Fuente**: los trazados de `docs/marca/nubimio.svg` (`nubimio-blanco.svg`
+  para fondos noche, `nubimio-avatar.svg` para el avatar); `docs/marca/README.md`
+  dice cuál es el vigente.
+- **Nombre de la instancia**: el panel siempre se firma «nubimio_ Mailway»;
+  el nombre de la instancia (`brandName`) se ve en los textos que lo nombran y
+  en el título de la pestaña, no junto al logotipo.
+- **No se hace**: recolorear el guion, darle radio, separar la palabra del
+  guion, añadir sombras, degradados o contornos, ni sustituirlo por iniciales.
 
 ### `Membrete` (cabecera de página)
 
@@ -421,7 +428,7 @@ secreto de una sola vez pregunta antes de cerrarse.
 
 ### Estados — `Cargando`, `Vacio`, `AvisoError`
 
-- `Cargando`: aro de 24 px que gira (petróleo sobre petróleo al 18 %) con el
+- `Cargando`: aro de 24 px que gira (`marca` sobre `marca` al 18 %) con el
   texto de lo que se espera («Cargando tu buzón…»). Aparece con 160 ms de
   retraso para no parpadear.
 - `Vacio`: tesela + título + frase con el siguiente paso + acción.
@@ -438,34 +445,32 @@ diálogos y avisos, cajón móvil en 220 ms y el giro del aro de carga. Con
 
 ### Superficies del navegador
 
-Favicon: el `Logotipo` (el sobre-M en tesela petróleo, con el sobre un 10 %
-mayor para leerse a 16 px). `web/public/favicon.svg` es la fuente;
-`favicon.ico` (16, 32 y 48 px) y `apple-touch-icon.png` (180 px, a sangre,
-con el sobre del panel) se generan a partir de él; el de 16 px del ICO lleva
-el sobre ajustado a la rejilla de píxeles para que no se emborrone. El webmail usa los mismos ficheros desde
-`mailway_theme`.
+Favicon: el avatar de Nubimio (círculo noche, «n» blanca y guion cian).
+`web/public/favicon.svg` es la fuente; `favicon.ico`, `apple-touch-icon.png`
+e `icon-192.png` / `icon-512.png` salen del kit de marca. Título del
+documento: «Mailway · Nubimio».
 
-`theme-color` es el fondo (`#f4f6f4`) en la portada y el portal, y blanco
+`theme-color` es el papel (`#f4f4f7`) en la portada y el portal, y blanco
 dentro del panel, a juego con la barra superior. Barras de desplazamiento
 finas en `tinta` al 24 %.
 
 ### Portal del titular
 
-Barra blanca con logotipo, nombre de la instancia y «Cerrar sesión»; debajo,
+Barra blanca con el logotipo y «Cerrar sesión»; debajo,
 título, dirección del buzón y tarjetas en una columna. Selector de
 dispositivo con botones de 8 px de radio; pasos numerados con círculos en
-petróleo tenue.
+tinta tenue.
 
 Las dos entradas viven en la misma dirección y son a propósito distintas,
 para que nadie las confunda:
 
 - **Panel de gestión** (`/login`): dos columnas en escritorio, el formulario
   a la izquierda sobre blanco (distintivo «Panel de gestión», «Accede al
-  panel») y, a la derecha, un panel de gestión dibujado sobre el degradado
-  petróleo de la marca (`IlustracionPanel`); en el móvil, solo el formulario.
+  panel») y, a la derecha, un panel de gestión dibujado sobre la noche
+  plana (`IlustracionPanel`); en el móvil, solo el formulario.
 - **Mi buzón** (`/mi-buzon`): tarjeta centrada de 24 px de radio con un
   ordenador y un móvil dibujados (`IlustracionBuzon`), distintivo «Tu
-  correo», título «Mi buzón» y botón «Acceder», sobre un velo aguamarina.
+  correo», título «Mi buzón» y botón «Acceder», sobre el papel.
 
 Cada una enlaza a la otra, las dos dejan ver la contraseña y las
 ilustraciones (`components/Portadas.tsx`) son solo formas, sin texto.
@@ -489,15 +494,18 @@ cabecera, lleva siempre a ese paso con el alta abierta.
 ### Webmail
 
 `deploy/roundcube/mailway_theme/` (`mailway.css`, `iconos.css`, `vacio.html`)
-traslada a Elastic los tokens del panel: fondo gris verdoso, lista y lectura
-en paneles blancos de 16 px de radio, carpetas y secciones en píldora,
-«Redactar» como botón petróleo, barras de herramientas solo con iconos de
-Lucide (los del panel), no leídos con punto petróleo y foco petróleo. Los
-campos tienen fondo propio y borde visible (también al redactar) y el
-logotipo del menú va en su recuadro, separado de «Redactar». El modo oscuro
-es un gris verdoso suave con el acento apagado: botones principales en un
-petróleo intermedio con texto claro, nunca aguamarina macizo, y el editor
-HTML también en oscuro. Letra del sistema; nada se carga de fuera.
+traslada a Elastic los tokens del panel, con la marca de Nubimio: fondo de
+papel, lista y lectura en paneles blancos de 16 px de radio, carpetas y
+secciones en píldora, «Redactar» como botón de tinta con texto blanco, barras
+de herramientas solo con iconos de Lucide (los del panel) y el cian solo como
+cursor: el guion del logotipo y la marca de «aquí estás» del carril, nunca un
+texto ni la única señal. Los campos tienen fondo propio y borde visible
+(también al redactar) y el logotipo del menú va en su recuadro, separado de
+«Redactar». El modo oscuro usa la paleta «noche» de la marca, con el botón
+principal claro y la tinta encima, y el editor HTML también en oscuro. Letra
+del sistema; nada se carga de fuera. El acceso lleva el logotipo «nubimio_»
+sobre noche; en el webmail general no aparece «Ofrecido por», que sí llevan
+los webmails de marca de los clientes.
 
 ## Do's and Don'ts
 
@@ -513,7 +521,8 @@ HTML también en oscuro. Letra del sistema; nada se carga de fuera.
   teclea tal cual, y en `.valor` las cifras en columna.
 - **Do** escribir en español de España, de tú y con registro profesional:
   «Comprobar de nuevo», «Necesita atención», «Crea una clave para…».
-- **Do** mantener el foco visible en petróleo y el contraste AA.
+- **Do** mantener el foco visible en tinta y el contraste AA.
+- **Do** subrayar los enlaces: la tinta no los distingue del texto.
 
 ### Don't:
 
@@ -524,8 +533,8 @@ HTML también en oscuro. Letra del sistema; nada se carga de fuera.
 - **Don't** poner cabeceras oscuras, degradados, ilustraciones 3D, brillos,
   cristal esmerilado, bordes con degradado, emojis, iconos de chispa ni
   titulares grandilocuentes.
-- **Don't** usar un color distinto del petróleo para destacar, ni el petróleo
-  para calificar un dato.
+- **Don't** usar un color distinto de la tinta para destacar, ni el cian como
+  texto, relleno de botón o única señal; ni la tinta para calificar un dato.
 - **Don't** poner dos acciones principales en la misma zona.
 - **Don't** usar `<table>`, recortar identificadores con elipsis en móvil ni
   permitir desplazamiento horizontal.

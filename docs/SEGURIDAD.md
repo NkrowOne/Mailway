@@ -207,6 +207,14 @@ contraseña sigue valiendo. Código en `server/src/modules/llaves.ts`
   navegador firma su origen real; una web que imite al panel no puede usar
   las llaves del panel. Una llave registrada en `panel.cliente.es` no sirve en
   el panel de la instancia ni al revés: cada llave muestra dónde funciona.
+  Tras cambiar `panelUrl`, los nombres anteriores (los 5 últimos, ajuste
+  `panel_hosts_anteriores`) solo admiten **acceder** con las llaves que ya
+  estaban registradas en ellos, nunca registrar otras; sirven mientras ese
+  nombre siga llevando al panel (junto a Skyway, que conserva sus dominios).
+  Quien controle un nombre anterior podría pedir esas llaves desde su propia
+  web, así que, si un dominio anterior deja de ser tuyo, retíralo antes del
+  servicio del panel en Skyway: sin esa ruta, Traefik no lleva ninguna
+  petición con ese nombre al panel.
 - **Desafíos de un solo uso** (5 minutos), ligados al propósito, al nombre, al
   origen y, al registrar, a la persona que lo pidió. Se borran también si la
   comprobación falla.
