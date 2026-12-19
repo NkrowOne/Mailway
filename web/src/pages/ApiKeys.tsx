@@ -426,7 +426,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                 href={DOCS_API}
                 target="_blank"
                 rel="noreferrer"
-                className="text-sm text-petroleo underline underline-offset-2 hover:text-tinta"
+                className="text-sm text-marca underline underline-offset-2 hover:text-tinta"
               >
                 Documentación completa
               </a>
@@ -628,7 +628,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                   ? 'Cargando los buzones del cliente…'
                   : senderOptions.length === 0
                     ? 'No hay buzones activos. Crea uno en «Buzones».'
-                    : 'Los mensajes saldrán desde esta dirección. Se recomienda una como noreply@tu-dominio.com.'
+                    : 'Los mensajes se enviarán desde esta dirección. Se recomienda una como noreply@tu-dominio.com.'
             }
           >
             {senderOptions.length === 0 && <option value="">Sin buzones disponibles</option>}
@@ -705,7 +705,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                   Variables para tu aplicación
                 </h3>
                 <p className="text-base text-tinta-2">
-                  Bloques listos para copiar: el <code className="valor text-sm">.env</code> lleva ya la clave y
+                  Bloques listos para copiar: el <code className="valor text-sm">.env</code> ya incluye la clave y
                   el código de Node, Laravel y Django lo lee del entorno. Tampoco se volverán a mostrar.
                 </p>
                 <VariablesIntegracion bloques={revealed.snippets} />

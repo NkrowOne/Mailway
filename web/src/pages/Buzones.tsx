@@ -364,7 +364,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
               title="Ningún buzón coincide con la búsqueda"
               action={
                 <Button variant="perfil" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-                  Quitar filtros
+                  Restablecer filtros
                 </Button>
               }
             />
@@ -490,7 +490,7 @@ function FilaBuzon({
         <button
           type="button"
           onClick={() => onAbrir('resumen')}
-          className="valor break-all text-left text-base text-tinta hover:text-petroleo hover:underline"
+          className="valor break-all text-left text-base text-tinta hover:text-marca hover:underline"
         >
           {mailbox.email}
         </button>
@@ -507,7 +507,7 @@ function FilaBuzon({
             // A los buzones de su ficha: se sigue en la misma tarea, con su contexto.
             <Link
               to={rutaCliente(mailbox.clientId, 'buzones')}
-              className="min-w-0 break-words text-sm text-tinta-2 hover:text-petroleo hover:underline"
+              className="min-w-0 break-words text-sm text-tinta-2 hover:text-marca hover:underline"
             >
               {mailbox.clientName}
             </Link>

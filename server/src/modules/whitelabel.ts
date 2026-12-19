@@ -323,7 +323,7 @@ export function dnsInstructions(hostname: string): DnsInstruction[] {
       name: hostname,
       value: instance.publicIp,
       recommended: !instance.mailHostname,
-      help: 'Alternativa: apunta directamente a la IP del servidor. Funciona igual, pero habría que modificarlo si se cambia de servidor.',
+      help: 'Alternativa: apunta directamente a la IP del servidor. Funciona igual, pero sería necesario modificarlo si se cambia de servidor.',
     });
   }
   return out;
@@ -767,7 +767,7 @@ export async function checkHttpsDetrasDeCloudflare(
     return {
       ok: false,
       detail:
-        'Este servidor responde con 404 para el dominio: su ruta aún no está publicada. Si se acaba de añadir, espera unos segundos; si no, revisa la conexión de Traefik con Mailway en Ajustes.',
+        'Este servidor responde con 404 para el dominio: su ruta aún no está publicada. Si se acaba de añadir, espera unos segundos; en caso contrario, revisa la conexión de Traefik con Mailway en Ajustes.',
     };
   }
   if (origen.status < 200 || origen.status >= 400) {
@@ -801,7 +801,7 @@ export async function checkHttpsDetrasDeCloudflare(
   if (publico.status === 526 || publico.status === 525) {
     return {
       ok: false,
-      detail: `Cloudflare no acepta la conexión segura con este servidor (HTTP ${publico.status}). Si el certificado se acaba de emitir, vuelve a comprobarlo en un minuto; si no, revisa el modo SSL/TLS de la zona.`,
+      detail: `Cloudflare no acepta la conexión segura con este servidor (HTTP ${publico.status}). Si el certificado se acaba de emitir, vuelve a comprobarlo en un minuto; en caso contrario, revisa el modo SSL/TLS de la zona.`,
     };
   }
   if (publico.status >= 520 && publico.status <= 530) {

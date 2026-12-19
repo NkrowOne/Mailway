@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db, now } from '../core/db';
 import { notFound } from '../core/errors';
-import { MAX_IMAGEN_MARCA_BYTES, decodificarImagenMarca, type ImagenMarca } from './correoweb';
+import { MAX_IMAGEN_MARCA_BYTES, decodificarImagenMarca, programarSincronizacionBulwark, type ImagenMarca } from './correoweb';
 import { audit } from './audit';
 import { requireAdmin } from './auth';
 import { getInstanceSettings } from './settings';
@@ -14,6 +14,9 @@ import { getInstanceSettings } from './settings';
  * servicio da a todos los titulares por igual, como la bienvenida del correo
  * web nuevo («Hemos cambiado tu bandeja de correo»), pinte la marca que pinte
  * el webmail de cada cliente.
+ *
+ * También es el logotipo de Bulwark para los clientes que no han subido el
+ * suyo (calcularEstadoDeseado en correoweb.ts).
  *
  * Dos versiones: para fondo claro y, opcional, para fondo oscuro. Mismas
  * reglas que las imágenes de marca de los clientes (PNG, JPEG o WebP
@@ -117,6 +120,9 @@ export function registerMarcaServicioRoutes(app: FastifyInstance): void {
       width: decodificada.ancho,
       height: decodificada.alto,
     });
+    // Bulwark lo muestra a los clientes sin logotipo propio (correoweb.ts):
+    // en segundo plano, como cualquier cambio de marca.
+    programarSincronizacionBulwark();
     return { imagen: marcaServicio().imagenes[hueco] };
   });
 
@@ -124,7 +130,10 @@ export function registerMarcaServicioRoutes(app: FastifyInstance): void {
     requireAdmin(req);
     const hueco = huecoDe((req.params as { hueco: string }).hueco);
     const borradas = db.prepare('DELETE FROM servicio_marca_imagenes WHERE hueco = ?').run(hueco).changes;
-    if (borradas > 0) audit(req, 'settings.service_logo_removed', { slot: hueco });
+    if (borradas > 0) {
+      audit(req, 'settings.service_logo_removed', { slot: hueco });
+      programarSincronizacionBulwark();
+    }
     return { ok: true };
   });
 

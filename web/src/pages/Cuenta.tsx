@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type User } from '../lib/api';
+import { api, ApiError, esSesionLocal, type SetupStatus, type Yo } from '../lib/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, Hoja, Membrete } from '../ui/kit';
@@ -17,13 +17,22 @@ export default function Cuenta() {
   // Ya está en caché (App la lee al arrancar): no genera otra petición.
   const me = useQuery({
     queryKey: ['me'],
-    queryFn: () => api.get<{ user: User | null; via?: { kind: 'session' | 'token' } }>('/api/auth/me'),
+    queryFn: () => api.get<Yo>('/api/auth/me'),
   });
   const user = me.data?.user ?? null;
   // Las llaves de acceso solo se gestionan con la sesión del panel: con un
   // token de gestión el servidor rechaza sus rutas (y no tendría sentido
-  // añadir una llave en nombre de una integración).
-  const conSesion = me.data?.via?.kind !== 'token';
+  // añadir una llave en nombre de una integración). Tampoco con la sesión
+  // delegada de la cuenta Nubimio: la contraseña y las llaves de este panel
+  // piden haber accedido aquí con ellas.
+  const conSesion = esSesionLocal(me.data);
+  const delegada = Boolean(me.data?.via?.delegada);
+  // También en caché: de ahí sale el nombre de la cuenta.
+  const cuenta = useQuery({
+    queryKey: ['setup'],
+    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
+    enabled: delegada,
+  }).data?.cuentaNubimio;
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -89,7 +98,22 @@ export default function Cuenta() {
           </Hoja>
         )}
 
-        {user?.passwordFromEnv ? (
+        {delegada ? (
+          // Lo que sigue pide la sesión local: se explica en lugar de ofrecer
+          // un formulario que el servidor rechazaría.
+          <Hoja title="Acceso">
+            <div className="flex max-w-[68ch] flex-col gap-2 text-base text-tinta-2">
+              <p>
+                Has accedido con tu cuenta <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>: no necesitas otra
+                contraseña para gestionar el correo.
+              </p>
+              <p>
+                La contraseña y las llaves de acceso de este panel, los tokens de gestión y la conexión con el motor
+                solo se cambian accediendo aquí con tu contraseña o con tu llave de acceso.
+              </p>
+            </div>
+          </Hoja>
+        ) : user?.passwordFromEnv ? (
           // La fija el entorno del panel: cambiarla aquí no duraría.
           <Hoja title="Contraseña">
             <div className="flex max-w-[68ch] flex-col gap-2 text-base text-tinta-2">

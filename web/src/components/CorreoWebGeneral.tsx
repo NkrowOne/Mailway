@@ -145,7 +145,7 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
     etiqueta = 'Instalado, sin servicio';
     detalle = (
       <>
-        <ConOrdenes texto={estado.motivoServicio ?? 'Bulwark necesita Stalwart 0.16.'} />
+        <ConOrdenes texto={estado.motivoServicio ?? 'Bulwark necesita Stalwart 0.16 o 1.x.'} />
         {mientras}
       </>
     );
@@ -208,8 +208,8 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Correo web de los clientes nuevos
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Con el correo web
-          nuevo, antes de crear el cliente se abre, si hace falta, el acceso al servidor de correo desde el
+          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Con Bulwark,
+          antes de crear el cliente se abre, si es necesario, el acceso al servidor de correo desde el
           navegador (CORS). Si el servidor de correo no está listo, el cliente empieza con Roundcube y queda un
           aviso en «Avisos».
         </p>
@@ -311,7 +311,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Pasar a todos los clientes
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Cambia a la vez el correo web de todos los clientes que ya existen: ninguno cambia solo. Después, cada uno
+          Cambia a la vez el correo web de todos los clientes que ya existen: ninguno cambia automáticamente. Después, cada uno
           se puede cambiar en la tarjeta «Correo web» de su «Marca blanca». No afecta a los clientes nuevos.
         </p>
       </div>
@@ -526,7 +526,7 @@ function LogoServicio() {
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
           Firma la bienvenida que ven los titulares la primera vez que acceden tras pasar a Bulwark. Es
-          el mismo para todos los clientes. Sin uno propio, la bienvenida lleva el de Nubimio. PNG, JPEG o WebP de
+          el mismo para todos los clientes. Sin uno propio, la bienvenida incluye el de Nubimio. PNG, JPEG o WebP de
           hasta 512 KB; no se admiten SVG.
         </p>
       </div>

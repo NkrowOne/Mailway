@@ -8,7 +8,7 @@ import { audit } from './audit';
 import { createSession, requireAdmin } from './auth';
 import { getClient } from './clients';
 import { retirarLlaves } from './llaves';
-import { enUnaLinea, escaparHtml, fechaLargaConfiguracion } from './envioconfiguracion';
+import { COLORES_CORREO, enUnaLinea, escaparHtml, fechaLargaConfiguracion } from './envioconfiguracion';
 import { baseDelCliente, crearLimitador } from './invitaciones';
 import { asegurarRemitenteConfiguracion } from './remitente';
 import { getEngineSettings, getInstanceSettings } from './settings';
@@ -153,7 +153,7 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
   const intro = `Se ha recibido una solicitud para restablecer tu contraseña del panel de correo de ${cliente}. Tu usuario es ${datos.email}.`;
   const instrucciones = 'Para elegir una contraseña nueva, abre este enlace:';
   const validez = `El enlace es personal, solo se puede usar una vez y es válido hasta el ${fechaLargaConfiguracion(datos.expiresAt)}.`;
-  const ignorar = 'Si no has pedido este cambio, ignora este mensaje: tu contraseña actual seguirá funcionando.';
+  const ignorar = 'Si no has solicitado este cambio, ignora este mensaje: tu contraseña actual seguirá funcionando.';
   const firma = marca ? `Te lo envía ${marca}.` : '';
 
   const text = [saludo, '', intro, '', instrucciones, '', datos.url, '', validez, '', ignorar, '', firma, '']
@@ -161,6 +161,7 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
     .join('\n');
 
   const e = escaparHtml;
+  const c = COLORES_CORREO;
   const fuente = 'font-family:Arial,Helvetica,sans-serif;';
   const html = `<!doctype html>
 <html lang="es">
@@ -169,30 +170,30 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Restablecer tu contraseña</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f3f5f5;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f5f5;">
+<body style="margin:0;padding:0;background-color:${c.papel};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
 <tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dde4e4;border-radius:8px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:#1c2727;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
+<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
 <p style="margin:0 0 16px 0;">${e(saludo)}</p>
 <p style="margin:0 0 16px 0;">Se ha recibido una solicitud para restablecer tu contraseña del panel de correo de ${e(cliente)}. Tu usuario es <strong>${e(datos.email)}</strong>.</p>
 <p style="margin:0 0 24px 0;">${e(instrucciones)}</p>
 </td></tr>
 <tr><td align="center" style="padding:0 32px 24px 32px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="#0d5c5e" style="border-radius:6px;background-color:#0d5c5e;">
-<a href="${e(datos.url)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Elegir contraseña nueva</a>
+<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
+<a href="${e(datos.url)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Elegir contraseña nueva</a>
 </td>
 </tr></table>
 </td></tr>
-<tr><td style="padding:0 32px 24px 32px;${fuente}font-size:13px;line-height:20px;color:#576767;">
+<tr><td style="padding:0 32px 24px 32px;${fuente}font-size:13px;line-height:20px;color:${c.tinta2};">
 <p style="margin:0 0 4px 0;">Si el botón no funciona, copia esta dirección en el navegador:</p>
-<p style="margin:0;word-break:break-all;"><a href="${e(datos.url)}" style="color:#0d5c5e;">${e(datos.url)}</a></p>
+<p style="margin:0;word-break:break-all;"><a href="${e(datos.url)}" style="color:${c.tinta};text-decoration:underline;">${e(datos.url)}</a></p>
 </td></tr>
-<tr><td style="padding:16px 32px 32px 32px;border-top:1px solid #dde4e4;${fuente}font-size:14px;line-height:22px;color:#1c2727;">
+<tr><td style="padding:16px 32px 32px 32px;border-top:1px solid ${c.raya};${fuente}font-size:14px;line-height:22px;color:${c.tinta};">
 <p style="margin:0 0 12px 0;">${e(validez)}</p>
 <p style="margin:0 0 12px 0;">${e(ignorar)}</p>
-${firma ? `<p style="margin:0;color:#576767;">${e(firma)}</p>` : ''}
+${firma ? `<p style="margin:0;color:${c.tinta2};">${e(firma)}</p>` : ''}
 </td></tr>
 </table>
 </td></tr>

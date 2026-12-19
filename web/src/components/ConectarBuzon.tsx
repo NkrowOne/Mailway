@@ -165,7 +165,7 @@ export function ConectarBuzon({ mailboxId, email, passwordRecienGenerada, onRein
                 <span>
                   Incluir la contraseña
                   <span className="mt-0.5 block text-sm text-tinta-2">
-                    Así el titular no tendrá que escribirla. Se borra del enlace cuando caduca, cuando se revoca o
+                    El titular no tendrá que escribirla. Se elimina del enlace cuando caduca, cuando se revoca o
                     cuando el titular lo marca como configurado.
                   </span>
                 </span>
@@ -229,7 +229,7 @@ export function ConectarBuzon({ mailboxId, email, passwordRecienGenerada, onRein
             </div>
             {errorPerfil && <AvisoError>{errorPerfil}</AvisoError>}
             <p className="text-sm text-tinta-3">
-              El perfil no incluye la contraseña: el iPhone o el Mac la piden al instalarlo.
+              El perfil no incluye la contraseña: el iPhone o el Mac la solicitan al instalarlo.
             </p>
           </>
         )}

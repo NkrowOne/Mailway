@@ -365,6 +365,9 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // (POST /api/integrations/clients/:id/sso): el «Abrir mi correo» del
         // Área de clientes solo se ofrece si Skyway lo ve.
         sso: true,
+        // Cuenta Nubimio (/api/integrations/cuenta-nubimio*): Skyway solo
+        // conecta la cuenta y pide accesos de administración si lo ve.
+        cuentaNubimio: true,
       },
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.

@@ -19,7 +19,10 @@
  *   búsqueda de la lista), sin funciones nuevas.
  * - «Ofrecido por» y el logotipo de Nubimio, la empresa que da el servicio
  *   (no la marca del cliente, que se queda como está): bajo el formulario de
- *   acceso, al pie de la columna de carpetas y en «Acerca de».
+ *   acceso, al pie de la columna de carpetas y en «Acerca de». Solo en los
+ *   webmail de los clientes y dentro de Bulwark: en la dirección general de
+ *   la instancia (mailway_webmail_general, de mailway.php) todo el webmail
+ *   ya es de Nubimio y sobra.
  * - La guía del correo (guia.js): un recorrido sobre la bandeja real que se
  *   muestra una vez a cada buzón. Al omitirla o terminarla se anota en sus
  *   preferencias de Roundcube (acción plugin.mailway_guia) y no vuelve a
@@ -54,6 +57,9 @@ class mailway_theme extends rcube_plugin
     /** @var bool Si Roundcube se sirve dentro del correo web de Bulwark de un cliente. */
     private $dentro_de_bulwark = false;
 
+    /** @var bool Si se llega por la dirección general del webmail (sin «Ofrecido por»). */
+    private $host_general = false;
+
     /** @var bool Si la pila de avisos ya va dentro del formulario de acceso. */
     private $avisos_en_formulario = false;
 
@@ -78,7 +84,7 @@ class mailway_theme extends rcube_plugin
         // Acceso y sesión.
         'loginfailed' => 'La dirección de correo o la contraseña no son correctas.',
         'cookiesdisabled' => 'Tu navegador no acepta cookies. Actívalas para acceder.',
-        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Bórralas y vuelve a acceder.',
+        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Elimínalas y vuelve a acceder.',
         'sessionerror' => 'Tu sesión ha caducado. Vuelve a acceder.',
         'loggedout' => 'Se ha cerrado la sesión.',
         'noscriptwarning' => 'Este correo web necesita JavaScript. Actívalo en tu navegador.',
@@ -136,6 +142,7 @@ class mailway_theme extends rcube_plugin
         // Dentro del correo web de Bulwark de un cliente (mailway.php pone el
         // valor con la cabecera de su pasarela): con «Usar Bulwark».
         $this->dentro_de_bulwark = (bool) $rcmail->config->get('mailway_diseno_anterior', false);
+        $this->host_general = !$this->dentro_de_bulwark && (bool) $rcmail->config->get('mailway_webmail_general', false);
 
         // Panel vacío propio (vacio.html) en lugar de la marca de agua de
         // Elastic, que muestra el logotipo de Roundcube aunque haya marca
@@ -146,7 +153,7 @@ class mailway_theme extends rcube_plugin
             $rcmail->output->set_env('blankpage', $this->urlbase . 'vacio.html');
         }
 
-        // Icono de la pestaña: el de Mailway (el mismo que el panel) y no el
+        // Icono de la pestaña: el de Nubimio (el mismo que el panel) y no el
         // de Roundcube, también en los dominios de marca blanca del webmail.
         // Va como valor por defecto de «favicon», que Roundcube solo usa si el
         // operador no ha puesto el suyo en skin_logo; si lo cambió en
@@ -156,13 +163,13 @@ class mailway_theme extends rcube_plugin
             $rcmail->config->set('favicon', $this->urlbase . 'favicon.ico');
         }
 
-        // Logotipo: el de Mailway en lugar del de Roundcube (acceso y menú),
+        // Logotipo: el de Nubimio en lugar del de Roundcube (acceso y menú),
         // también con marca blanca. Se añade a skin_logo con la clave
         // «elastic:*», que Roundcube solo consulta para el logotipo de
         // pantalla: no alcanza al favicon ni a la impresión, que piden un tipo
         // concreto. Va después de decidir los iconos porque esa decisión mira
         // skin_logo y debe ver solo lo que puso el operador. Un tipo «[dark]»
-        // o «[small]» no hace falta: la tesela se lee igual en claro y en
+        // o «[small]» no hace falta: el círculo noche se lee igual en claro y en
         // oscuro y a cualquier tamaño.
         //
         // La fecha del fichero va a mano: Roundcube no la añade a las rutas
@@ -252,6 +259,8 @@ class mailway_theme extends rcube_plugin
             'spam' => in_array('markasjunk', $activos, true),
             'ausencia' => in_array('managesieve', $activos, true) && (int) $rcmail->config->get('managesieve_vacation', 0) > 0,
             'contrasena' => in_array('password', $activos, true),
+            // La firma «Ofrecido por» de su portada, como en el resto de la página.
+            'ofrecido' => !$this->host_general,
         ]);
         $this->include_stylesheet('guia.css');
         $this->include_script('guia.js');
@@ -361,11 +370,17 @@ class mailway_theme extends rcube_plugin
         $html = $this->con_clase_html($args['content'], 'mailway');
 
         // Elastic declara un gris fijo (#f4f4f4). La barra del navegador del
-        // móvil se tiñe con el fondo de la pantalla de acceso y con el de la
-        // barra superior dentro del correo, en claro y en oscuro.
+        // móvil se tiñe con lo que tiene debajo: en el acceso con la portada,
+        // su franja noche; sin ella, el papel; dentro del correo, la barra
+        // superior. En claro y en oscuro (mailway.css).
         $acceso = ($args['template'] ?? '') === 'login';
-        $claro = $acceso ? '#f4f6f4' : '#ffffff';
-        $oscuro = $acceso ? '#1a2120' : '#212a29';
+        if ($acceso && $this->logo_propio) {
+            [$claro, $oscuro] = ['#131928', '#1b2234'];
+        } elseif ($acceso) {
+            [$claro, $oscuro] = ['#f4f4f7', '#131928'];
+        } else {
+            [$claro, $oscuro] = ['#ffffff', '#1b2234'];
+        }
         $html = preg_replace(
             '/<meta name="theme-color"[^>]*>/i',
             '<meta name="theme-color" content="' . $claro . '" media="(prefers-color-scheme: light)">'
@@ -396,7 +411,8 @@ class mailway_theme extends rcube_plugin
         }
 
         // Nubimio: con marca blanca o sin ella, porque es quien da el
-        // servicio, no una marca más del cliente.
+        // servicio, no una marca más del cliente. En la dirección general
+        // solo queda «Ver la guía» en «Acerca de» (ofrecido_por está vacío).
         $plantilla = (string) ($args['template'] ?? '');
         if ($acceso) {
             $html = $this->nubimio_en_acceso($html);
@@ -622,24 +638,23 @@ class mailway_theme extends rcube_plugin
     }
 
     /**
-     * Portada de la pantalla de acceso: panel de marca a la izquierda (logo
-     * y nombre del servicio sobre el petróleo de la marca) y la tarjeta a la
-     * derecha; en el móvil, el panel queda como franja de cabecera. Solo con el logotipo de Mailway: un operador con marca
+     * Portada de la pantalla de acceso: panel de marca a la izquierda (la
+     * palabra «nubimio_» y el nombre del servicio sobre la noche de la marca)
+     * y la tarjeta a la derecha; en el móvil, el panel queda como franja de
+     * cabecera. Solo con el logotipo de la instancia: un operador con marca
      * propia conserva el acceso sencillo con su logotipo.
      *
-     * El nombre (product_name, de MAILWAY_BRAND) sale escapado. Al estar en
+     * El nombre (product_name, de MAILWAY_BRAND) sale escapado; si es el de
+     * la propia marca («Nubimio»), no se repite bajo la palabra. Al estar en
      * el panel, se quita del pie, que si no diría «<nombre> • Obtener
      * soporte» bajo la tarjeta.
      */
     private function marca_en_acceso(string $html, rcmail $rcmail): string
     {
         $nombre = html::quote(trim((string) $rcmail->config->get('product_name', '')) ?: 'Webmail');
-        // La misma URL que Roundcube dio al logotipo (pasa por static.php y
-        // lleva la fecha del fichero): una ruta escrita aquí no se reescribe.
-        $logo = preg_match('/<img\b[^>]*\bid="logo"[^>]*\bsrc="([^"]+)"/i', $html, $m)
-            || preg_match('/<img\b[^>]*\bsrc="([^"]+)"[^>]*\bid="logo"/i', $html, $m)
-            ? $m[1]
-            : $this->urlbase . 'logo.svg';
+        // La palabra de la marca en línea (sigue al color del texto: blanco
+        // sobre la noche) y, si no es el mismo nombre, el del servicio.
+        $firma = strcasecmp(html_entity_decode($nombre), 'Nubimio') === 0 ? '' : '<span>' . $nombre . '</span>';
 
         // Solo marca y diseño, sin textos añadidos: el logotipo y el nombre
         // centrados y, debajo, una bandeja de entrada dibujada (avatares y
@@ -657,7 +672,7 @@ class mailway_theme extends rcube_plugin
             . '<div class="mw-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 6.3 4.7a2 2 0 0 0 2.4 0l6.3-4.7"/></svg></div>'
             . '</div>';
         $portada = "\n" . '<aside id="mailway-portada" aria-hidden="true"><div class="mw-portada-centro">'
-            . '<div class="mw-portada-marca"><img src="' . $logo . '" alt=""><span>' . $nombre . '</span></div>'
+            . '<div class="mw-portada-marca">' . $this->nubimio_svg('mw-portada-logo') . $firma . '</div>'
             . $bandeja
             . '</div></aside>';
 
@@ -696,22 +711,26 @@ class mailway_theme extends rcube_plugin
      * (#f4f4f7), y el guion en su cian (mailway.css). El vector es el de su
      * web y vive en nubimio.svg; si no se puede leer, queda el nombre.
      */
-    private function nubimio_svg(): string
+    private function nubimio_svg(string $clase = 'mw-nubimio'): string
     {
-        static $svg = null;
-        if ($svg === null) {
-            $fichero = (string) @file_get_contents($this->home . '/nubimio.svg');
-            $svg = str_starts_with($fichero, '<svg ')
-                ? '<svg class="mw-nubimio" role="img" aria-label="Nubimio" focusable="false" ' . substr(trim($fichero), 5)
-                : '<span class="mw-nubimio-texto">Nubimio</span>';
-        }
+        static $fichero = null;
+        $fichero ??= trim((string) @file_get_contents($this->home . '/nubimio.svg'));
 
-        return $svg;
+        return str_starts_with($fichero, '<svg ')
+            ? '<svg class="' . $clase . '" role="img" aria-label="Nubimio" focusable="false" ' . substr($fichero, 5)
+            : '<span class="mw-nubimio-texto">Nubimio</span>';
     }
 
-    /** «Ofrecido por nubimio_»: enlace a su web, en otra pestaña. */
+    /**
+     * «Ofrecido por nubimio_»: enlace a su web, en otra pestaña. Vacío en la
+     * dirección general del webmail, que ya es de Nubimio.
+     */
     private function ofrecido_por(): string
     {
+        if ($this->host_general) {
+            return '';
+        }
+
         return '<a class="mw-ofrecido" href="' . self::NUBIMIO_WEB . '" target="_blank" rel="noopener noreferrer">'
             . '<span>Ofrecido por</span>' . $this->nubimio_svg() . '</a>';
     }
@@ -769,6 +788,10 @@ class mailway_theme extends rcube_plugin
      */
     private function nubimio_en_acceso(string $html): string
     {
+        if ($this->usar_bulwark() . $this->ofrecido_por() === '') {
+            return $html;
+        }
+
         return $this->insertar_tras('/<form\b[^>]*\bid="login-form".*?<\/form>/s', $html,
             "\n" . '<div id="mailway-ofrecido-acceso">' . $this->usar_bulwark() . $this->ofrecido_por() . '</div>');
     }
@@ -800,10 +823,14 @@ class mailway_theme extends rcube_plugin
     private function nubimio_en_carpetas(string $html): string
     {
         $bulwark = $this->usar_bulwark();
+        $ofrecido = $this->ofrecido_por();
+        if ($bulwark . $ofrecido === '') {
+            return $html;
+        }
 
         return $this->insertar_tras('/<div id="layout-sidebar"[^>]*>.*?<div class="footer small">/s', $html,
             ($bulwark !== '' ? "\n" . '<div id="mailway-bulwark">' . $bulwark . '</div>' : '')
-            . "\n" . '<div id="mailway-ofrecido">' . $this->ofrecido_por() . '</div>');
+            . ($ofrecido !== '' ? "\n" . '<div id="mailway-ofrecido">' . $ofrecido . '</div>' : ''));
     }
 
     /**
@@ -816,6 +843,10 @@ class mailway_theme extends rcube_plugin
      */
     private function nubimio_en_menu(string $html): string
     {
+        if ($this->ofrecido_por() === '') {
+            return $html;
+        }
+
         return $this->insertar_tras('/<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?<\/div>/s', $html,
             "\n" . '<div id="mailway-ofrecido-menu">' . $this->ofrecido_por() . '</div>');
     }
@@ -915,7 +946,7 @@ class mailway_theme extends rcube_plugin
      * un texto, o una clave sin tipo («login», «elastic:*», «*»...) o con los
      * tipos de Elastic para el modo oscuro y el móvil. Si solo configuró el
      * favicon, el enlace del logotipo o el logotipo de impresión, en pantalla
-     * seguiría saliendo el de Roundcube: ahí sí va el de Mailway.
+     * seguiría saliendo el de Roundcube: ahí sí va el de Nubimio.
      */
     private function sin_logo_del_operador(rcmail $rcmail): bool
     {

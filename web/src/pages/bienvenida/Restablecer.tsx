@@ -32,7 +32,7 @@ const FINALES: Record<string, { titulo: string; texto: (marca: string) => string
   reset_invalid: {
     titulo: 'Este enlace ya no es válido',
     texto: (marca) =>
-      `Puede que haya caducado, que ya se haya usado o que se haya sustituido por uno más reciente. Pide a tu proveedor de correo, ${marca}, que te envíe uno nuevo.`,
+      `Puede que haya caducado, que ya se haya usado o que se haya sustituido por uno más reciente. Solicita a tu proveedor de correo, ${marca}, que te envíe uno nuevo.`,
   },
   client_suspended: {
     titulo: 'Cuenta suspendida',

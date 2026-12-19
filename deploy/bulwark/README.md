@@ -106,7 +106,7 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
 | `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
-| `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro más claro y verdoso (ver «Modo oscuro»). |
+| `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro en la noche de Nubimio (ver «Modo oscuro»). |
 | `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, la llave de acceso, el nombre en la barra superior, el botón «Correo», «Insertar imagen» y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
 | `cloudflare/rangos.txt` | Fuente única de los rangos de Cloudflare (IPv4 e IPv6), también para la pasarela del motor. |
@@ -224,7 +224,7 @@ Bulwark los conserva.
 | `LOG_FORMAT`, `LOG_LEVEL` | `json`, `info` | Registro estructurado. |
 | `VERSION_CHECK_DATA_DIR`, `TELEMETRY_DATA_DIR` | `/tmp/…` | Con la raíz en solo lectura; sin esto, `/api/system/update-status` responde 500. |
 | `APP_SHORT_NAME`, `FAVICON_URL`, `PWA_ICON_URL`, `APP_LOGO_*`, `LOGIN_LOGO_*_URL` | marca de Mailway | Sin ellos se verían el logotipo y el favicon de Bulwark en cualquier nombre sin marca propia. |
-| `LOGIN_LOGO_MAX_HEIGHT`, `LOGIN_LOGO_MAX_WIDTH` | `64px`, `240px` | El logotipo del acceso cabe apaisado (sin ellas, una caja de 64×64 lo encoge). Son de toda la instancia. Como solo ponen un máximo, el logotipo necesita un tamaño propio: el de Mailway (`marca/mailway/logo.svg`) lleva `width` y `height` (64×64), y sin ellos se quedaría en 0×0; los de los clientes son PNG, JPEG o WebP, que ya lo tienen. |
+| `LOGIN_LOGO_MAX_HEIGHT`, `LOGIN_LOGO_MAX_WIDTH` | `64px`, `240px` | El logotipo del acceso cabe apaisado (sin ellas, una caja de 64×64 lo encoge). Son de toda la instancia. Como solo ponen un máximo, el logotipo necesita un tamaño propio: el de la instancia (`marca/mailway/logo.svg`, el de Nubimio) lleva `width` y `height` (64×64), y sin ellos se quedaría en 0×0; los de los clientes son PNG, JPEG o WebP, que ya lo tienen. |
 
 No se fija `PWA_THEME_COLOR`: sin él, Bulwark ajusta el color de la barra del
 navegador al tema claro u oscuro.
@@ -409,7 +409,7 @@ hay bienvenida: Bulwark nunca depende del panel.
   `docs/INTEGRACIONES.md`.
 - **Modo oscuro** (`nginx/bienvenida/tema.css`, servido en
   `/_mailway/tema.css` y enlazado con `sub_filter` antes de `</head>` junto
-  con `bienvenida.js`): el gris verdoso suave de Roundcube en lugar del casi
+  con `bienvenida.js`): la noche de Nubimio, como Roundcube, en lugar del casi
   negro de Bulwark, con las variables `--color-*` y, en Mountain View, las
   `--mv-*`. Solo cuenta si el titular no ha elegido un tema de Bulwark propio
   (`:not(:has(#active-theme))`); el modo claro no cambia.
@@ -527,21 +527,22 @@ a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
 - Colores por cliente: los de la aplicación instalada (`pwaThemeColor` y
   `pwaBackgroundColor`), que el cliente pone en su marca.
 - **Aspecto de Mailway** (Bulwark 1.21+, sin complementos ni temas): cada
-  webmail lleva la paleta de Mailway (`PALETA_MAILWAY` en
+  webmail lleva la paleta de Mailway, la de Nubimio (`PALETA_MAILWAY` en
   `server/src/modules/bulwark.ts`, en `palette` de su entrada), que Bulwark
   escribe como variables `--brand-*` en un `<style>` de la página y usa en
   botones, enlaces, el acento, la selección y los no leídos:
 
   | Color | Claro | Oscuro |
   |---|---|---|
-  | `primary` (botones, enlaces, no leídos) | `#0d5c5e` (petróleo) | `#86cbc1` |
-  | `primary-foreground` (texto sobre él) | `#ffffff` | `#171f1e` |
-  | `accent` (fondos de lo activo) | `#e2f0ed` | `#2a3f3c` |
-  | `accent-foreground` | `#0d5c5e` | `#a3d9d1` |
+  | `primary` (botones, enlaces, no leídos) | `#131928` (tinta) | `#f4f4f7` (papel) |
+  | `primary-foreground` (texto sobre él) | `#ffffff` | `#131928` |
+  | `accent` (fondos de lo activo) | `#e9eaf0` | `#242c41` |
+  | `accent-foreground` | `#131928` | `#f4f4f7` |
 
   En oscuro, los del tema oscuro de Roundcube (`mailway_theme`): Bulwark usa
   el mismo color para los botones y para el texto de los enlaces y los no
-  leídos, y el petróleo no se lee sobre su fondo casi negro. Todos los pares
+  leídos, y la tinta no se lee sobre su fondo oscuro. El cian de Nubimio no
+  entra en la paleta: es solo el cursor. Todos los pares
   superan el contraste AA (4,5:1). Lo que la paleta no alcanza: el anillo de
   foco y la selección en modo oscuro (azules fijos de Bulwark), los temas
   que el usuario elija (ganan a la paleta), el modo «más contraste» y los

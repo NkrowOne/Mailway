@@ -27,6 +27,7 @@ import {
 import { estadoMantenimiento } from './mantenimiento';
 import { aplicarLimiteEnvio } from './limiteenvio';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
+import { COLORES_CORREO } from './envioconfiguracion';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
   cifrarCredencialSmtp,
@@ -347,7 +348,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
       resultado.aplicados.push('Límite de envío por buzón de cada plan');
     }
   } catch (err) {
-    resultado.avisos.push(`No se ha podido aplicar el límite de envío por buzón (se reintenta solo): ${mensaje(err)}`);
+    resultado.avisos.push(`No se ha podido aplicar el límite de envío por buzón (se reintentará automáticamente): ${mensaje(err)}`);
   }
 
   // 3. Lo que tiene el panel frente a lo que tiene el motor.
@@ -380,7 +381,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
       resultado.aplicados.push(`Cuenta remitente ${email}: no está en el motor; se creará de nuevo con el próximo correo de configuración`);
     }
   } catch (err) {
-    resultado.errores.push(`No se ha podido leer lo que tiene el motor dado de alta: ${mensaje(err)}`);
+    resultado.errores.push(`No se han podido leer los elementos dados de alta en el motor: ${mensaje(err)}`);
   }
 
   return cerrarProvision(resultado);
@@ -613,7 +614,7 @@ export async function trasMigrarMotor(
       type: 'engine_password_copy_missing',
       dedupeKey: 'engine_password_copy_missing',
       title: `${sinCopia.length === 1 ? 'Un buzón no tiene' : `${sinCopia.length} buzones no tienen`} copia de su contraseña en el panel`,
-      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la da: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
+      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la proporciona: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
       remedy: 'Restablece la contraseña de esos buzones desde el panel (ficha del buzón → Restablecer contraseña) o con un reinicio de su configuración.',
     });
   }
@@ -748,10 +749,10 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
   const lista = datos.contrasenas.map((c) => `«${c.nombre.replace(/\s+/g, ' ').trim()}», creada el ${FORMATO_FECHA.format(c.creadaEn)}`);
   const explicacion = `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de tu buzón ${datos.email} han dejado de funcionar:`;
   const consecuencia =
-    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que les pongas una contraseña nueva. Tu contraseña principal no ha cambiado.';
+    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configures en ellos una contraseña nueva. Tu contraseña principal no ha cambiado.';
   const accion = datos.urlMiBuzon
-    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» y escríbela en el dispositivo en lugar de la anterior:'
-    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o pídela a la persona que administra tu correo) y escríbela en el dispositivo en lugar de la anterior.';
+    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúcela en el dispositivo en lugar de la anterior:'
+    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítala a la persona que administra tu correo) e introdúcela en el dispositivo en lugar de la anterior.';
   const text = [
     'Hola:',
     '',
@@ -766,6 +767,7 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
     '',
   ].join('\n');
   const e = escaparHtml;
+  const c = COLORES_CORREO;
   const fuente = 'font-family:Arial,Helvetica,sans-serif;';
   const html = `<!doctype html>
 <html lang="es">
@@ -774,11 +776,11 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(NOMBRE_REMITENTE_CONFIGURACION)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f3f5f5;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f5f5;">
+<body style="margin:0;padding:0;background-color:${c.papel};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
 <tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dde4e4;border-radius:8px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:#1c2727;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
+<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
 <p style="margin:0 0 16px 0;">Hola:</p>
 <p style="margin:0 0 12px 0;">${e(explicacion)}</p>
 <ul style="margin:0 0 16px 0;padding-left:20px;">${lista.map((l) => `<li>${e(l)}</li>`).join('')}</ul>
@@ -789,8 +791,8 @@ ${
   datos.urlMiBuzon
     ? `<tr><td align="center" style="padding:0 32px 32px 32px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="#0d5c5e" style="border-radius:6px;background-color:#0d5c5e;">
-<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Accede a «Mi buzón»</a>
+<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
+<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Accede a «Mi buzón»</a>
 </td>
 </tr></table>
 </td></tr>`

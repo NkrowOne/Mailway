@@ -985,7 +985,7 @@ export class Stalwart016Engine implements MailEngine {
       }
       throw errorDeObjeto(error, que);
     }
-    throw upstream(`El servidor de correo no ha terminado de borrar ${que}. Vuelve a intentarlo.`, 'engine_error');
+    throw upstream(`El servidor de correo no ha terminado de eliminar ${que}. Vuelve a intentarlo.`, 'engine_error');
   }
 
   async ensureDkim(domain: string, _selector: string): Promise<void> {
@@ -2254,7 +2254,7 @@ export class Stalwart016Engine implements MailEngine {
     const que: Record<string, string> = {
       md: 'el guion de la fase DATA del servidor de correo',
       ma: 'la comprobación del remitente al enviar',
-      dr: 'el borrado de Spam y Papelera',
+      dr: 'la eliminación automática de Spam y Papelera',
     };
     for (const [, , id] of llamadas) {
       try {
@@ -2430,7 +2430,7 @@ export class Stalwart016Engine implements MailEngine {
     // La principal es el nombre de la cuenta: no se quita ni se mueve aquí.
     if (!fusion.includes(p.direccion)) {
       throw upstream(
-        `El servidor de correo no puede quitar ${p.direccion}: es el nombre de esa cuenta. Hay que cambiarle antes el nombre.`,
+        `El servidor de correo no puede retirar ${p.direccion}: es el nombre de esa cuenta. Cambia antes su nombre.`,
         'engine_error',
       );
     }

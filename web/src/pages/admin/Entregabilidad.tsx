@@ -170,7 +170,7 @@ export default function Entregabilidad() {
                 data.mailHostname ? undefined : (
                   <>
                     Indica el nombre del servidor de correo en{' '}
-                    <Link to="/ajustes" className="text-petroleo underline underline-offset-2">
+                    <Link to="/ajustes" className="text-marca underline underline-offset-2">
                       Ajustes
                     </Link>
                     .

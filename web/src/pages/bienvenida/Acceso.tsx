@@ -9,8 +9,9 @@ import { Portada } from './Bienvenida';
 
 /*
   Acceso de un solo uso (/acceso/:token). Lo abre el navegador cuando el
-  cliente pulsa «Abrir mi correo» en su área de clientes: Skyway pide el
-  acceso a Mailway y lleva aquí. La página canjea el token con un POST al
+  cliente pulsa «Abrir mi correo» en su área de clientes, o cuando alguien
+  entra con su cuenta Nubimio desde el panel de Skyway: Skyway pide el acceso
+  a Mailway y lleva aquí. La página canjea el token con un POST al
   cargarse (nunca con un GET: los analizadores de enlaces del correo y las
   vistas previas lo gastarían) y entra en el panel.
 
@@ -98,7 +99,7 @@ export default function Acceso() {
           {estado.tipo === 'caducado' ? (
             <p className="mt-2 text-base text-tinta-2">
               Los enlaces de acceso sirven una sola vez y durante dos minutos. Vuelve a abrir el correo desde tu área de
-              clientes o accede con tu correo y tu contraseña.
+              clientes o desde tu cuenta, o accede con tu correo y tu contraseña.
             </p>
           ) : (
             <div className="mt-2">

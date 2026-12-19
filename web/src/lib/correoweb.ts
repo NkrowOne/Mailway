@@ -66,9 +66,9 @@ export const NOMBRE_MOTOR: Record<MotorCorreoWeb, string> = {
 
 /** Lo que es cada uno, en una frase: lo comparten la ficha del cliente y Ajustes. */
 export const DESCRIPCION_MOTOR: Record<MotorCorreoWeb, string> = {
-  roundcube: 'El correo web de siempre, en español, con cambio de contraseña, filtros y aviso de ausencia.',
+  roundcube: 'Correo web completo en español, con cambio de contraseña, filtros y aviso de ausencia.',
   bulwark:
-    'Interfaz actual con calendario y contactos, aplicación instalable y la marca del cliente. Necesita Stalwart 0.16.',
+    'Interfaz actual con calendario y contactos, aplicación instalable y la marca del cliente. Necesita Stalwart 0.16 o 1.x.',
 };
 
 /* ------------------------- Ajustes de la instancia ------------------------- */
@@ -177,7 +177,7 @@ export function motivoSinServicio(estado: EstadoCorreoWeb): string {
   const b = estado.bulwark;
   if (b && !b.disponible) return b.motivo ?? 'Bulwark no está disponible en este servidor.';
   if (b && b.api === 'demo') return 'El motor de demostración no lo admite.';
-  if (b && b.motor016 === false) return 'El servidor de correo no es Stalwart 0.16.';
+  if (b && b.motor016 === false) return 'El servidor de correo no es Stalwart 0.16 ni 1.x.';
   return 'Bulwark no está disponible ahora mismo.';
 }
 

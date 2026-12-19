@@ -10,6 +10,7 @@ import { isValidHostname } from '../core/hostnames';
 import { buildEngine, engineConfigured, motorProtegidoPara } from '../engine';
 import type { EngineApi, EngineSerie, EngineSettings } from '../engine/types';
 import { audit } from './audit';
+import { cuentaNubimioPublica } from './cuentanubimio';
 import {
   type AuthedUser,
   countUsers,
@@ -381,6 +382,8 @@ export function registerSetupRoutes(app: FastifyInstance): void {
         hasAdmin: countUsers() > 0,
         requiresSetupToken: Boolean(config.setupToken),
         instance: { brandName: getInstanceSettings().brandName },
+        // Adónde lleva «Acceder con tu cuenta…» en la pantalla de acceso.
+        cuentaNubimio: cuentaNubimioPublica(),
         // Con sesión, el cliente sabe si la instancia es de demostración: la
         // ficha del dominio le ofrece entonces simular la propiedad.
         ...(req.user ? { demoMode: config.demoMode } : {}),
@@ -411,6 +414,7 @@ export function registerSetupRoutes(app: FastifyInstance): void {
         smtpPort: config.engineDefaults.smtpPort,
       },
       instance: getInstanceSettings(),
+      cuentaNubimio: cuentaNubimioPublica(),
     };
   });
 

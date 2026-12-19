@@ -1024,7 +1024,7 @@ const cabecerasSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [nombre],
-          message: `La cabecera «${nombre}» no se puede indicar en «headers»: los destinatarios, el remitente y el asunto van en sus campos (to, cc, bcc, replyTo, subject) y la estructura del mensaje la pone Mailway.`,
+          message: `La cabecera «${nombre}» no se puede indicar en «headers»: los destinatarios, el remitente y el asunto van en sus campos (to, cc, bcc, replyTo, subject) y la estructura del mensaje la genera Mailway.`,
         });
       }
     }

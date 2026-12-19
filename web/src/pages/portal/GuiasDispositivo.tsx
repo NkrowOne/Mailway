@@ -106,7 +106,7 @@ export function GuiasDispositivo(props: GuiasDispositivoProps) {
               className={`flex min-h-11 flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center text-base
                 transition-colors duration-100 ${
                   seleccionada
-                    ? 'border-[rgb(var(--petroleo)/0.35)] bg-petroleo-claro font-semibold text-petroleo'
+                    ? 'border-[rgb(var(--marca)/0.35)] bg-marca-claro font-semibold text-marca'
                     : 'border-regla-fuerte bg-hoja text-tinta-2 hover:bg-hoja-2 hover:text-tinta'
                 }`}
             >
@@ -185,7 +185,7 @@ function GuiaIphone(props: GuiasDispositivoProps & { enEsteDispositivo: boolean 
         <Paso n={4}>
           {props.perfilIncluyeContrasena
             ? 'La contraseña del buzón ya va incluida en el perfil: no es necesario escribirla.'
-            : 'Cuando se solicite, introduce la contraseña del buzón. Se pide una vez por cuenta: correo, calendario y contactos.'}
+            : 'Cuando se solicite, introduce la contraseña del buzón. Se solicita una vez por cuenta: correo, calendario y contactos.'}
         </Paso>
         <Paso n={5}>
           Abre la app <Ui>Mail</Ui>. El buzón aparecerá en unos segundos; el calendario y los contactos, en las apps{' '}
@@ -194,7 +194,7 @@ function GuiaIphone(props: GuiasDispositivoProps & { enEsteDispositivo: boolean 
       </Pasos>
       <Nota>
         El sistema puede indicar que el perfil «No está verificado». Es habitual en los perfiles de correo y no impide
-        instalarlo. Para quitar la cuenta más adelante, elimina el perfil desde el mismo apartado de Ajustes.
+        instalarlo. Para retirar la cuenta más adelante, elimina el perfil desde el mismo apartado de Ajustes.
       </Nota>
     </>
   );
@@ -223,7 +223,7 @@ function GuiaMac(props: GuiasDispositivoProps) {
         <Paso n={4}>
           {props.perfilIncluyeContrasena
             ? 'La contraseña del buzón ya va incluida en el perfil.'
-            : 'Cuando se solicite, introduce la contraseña del buzón. Se pide una vez por cuenta: correo, calendario y contactos.'}
+            : 'Cuando se solicite, introduce la contraseña del buzón. Se solicita una vez por cuenta: correo, calendario y contactos.'}
         </Paso>
         <Paso n={5}>
           Abre la app <Ui>Mail</Ui>: el buzón aparecerá en la barra lateral. El calendario y los contactos aparecen en
@@ -285,7 +285,7 @@ function GuiaAndroid(props: GuiasDispositivoProps) {
       <Subtitulo>Calendario y contactos</Subtitulo>
       <p className="max-w-[70ch] text-base text-tinta-2">
         Las aplicaciones de correo de Android no sincronizan el calendario ni los contactos del buzón. La aplicación{' '}
-        <Ui>DAVx⁵</Ui> los lleva al calendario y a los contactos del teléfono (también a Google Calendar en ese
+        <Ui>DAVx⁵</Ui> los sincroniza con el calendario y los contactos del teléfono (también con Google Calendar en ese
         teléfono). Es de pago en Google Play y gratuita en F-Droid.
       </p>
       <Pasos>
@@ -311,7 +311,7 @@ function GuiaOutlook(props: GuiasDispositivoProps) {
     <>
       <p className="max-w-[70ch] text-base text-tinta-2">
         Outlook no siempre detecta automáticamente las cuentas IMAP. Si al escribir la dirección la cuenta no se
-        configura sola, elige la configuración manual de tipo IMAP y copia los datos siguientes.
+        configura, elige la configuración manual de tipo IMAP y copia los datos siguientes.
       </p>
       <Pasos>
         <Paso n={1}>

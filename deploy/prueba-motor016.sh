@@ -1193,7 +1193,7 @@ comprobar "sin la marca de la migración" igual "$(valor_env MAILWAY_MOTOR_MIGRA
 comprobar "conserva los volúmenes de la 0.16 en deploy/.env" igual "$(valor_env MAILWAY_STALWART_DATA_VOLUME)" mailway-stalwart-data-20261001-101010
 comprobar "el motor vuelve a la 0.15" igual "$(cat "$E/imagen")" "stalwartlabs/stalwart:v0.15.5"
 comprobar "no se borra ningún volumen" sin_borrar_volumenes
-comprobar "avisa del correo que se queda en la 0.16" contiene "$SALIDA" "se queda en el volumen de la 0.16 (mailway-stalwart-data-20261001-101010)"
+comprobar "avisa del correo que se queda en la 0.16" contiene "$SALIDA" "permanece en el volumen de la 0.16 (mailway-stalwart-data-20261001-101010)"
 comprobar "dice cuántas contraseñas de aplicación de la 0.15 vuelven a valer" contiene "$SALIDA" "de la 0.15 que vuelven a valer: 4"
 comprobar "la comprobación del final (la de --comprobar) pasa entera" contiene "$SALIDA" "Todo correcto. Quedan fuera"
 comprobar "sin ninguna variable sin leer de deploy/.env" no_contiene "$SALIDA" "unbound variable"
@@ -1581,7 +1581,7 @@ comprobar "el motor vuelve a la 0.16" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN
 comprobar "deploy/.env dice la 0.16 con los volúmenes devueltos" igual "$(valor_env MAILWAY_MOTOR)/$(valor_env MAILWAY_STALWART_DATA_VOLUME)" "stalwart-0.16/$VOL_016_DATOS_DEVUELTA"
 comprobar "y lo demás como estaba" env_intacto_salvo_volumenes_016
 comprobar "dice que lo recibido por la 1.x está en la 0.16" contiene "$SALIDA" "Lo que la 1.x recibió desde las"
-comprobar "salvo su cola de salida" contiene "$SALIDA" "Salvo su cola de salida, que no vuelve: lo que la 1.x no hubiera llegado a enviar se queda en su volumen ($VOL_1_DATOS)."
+comprobar "salvo su cola de salida" contiene "$SALIDA" "Salvo su cola de salida, que no vuelve: lo que la 1.x no hubiera llegado a enviar permanece en su volumen ($VOL_1_DATOS)."
 comprobar "y que los volúmenes de antes ya no se usan" contiene "$SALIDA" "Los volúmenes de la 0.16 de antes de migrar (mailway-stalwart-etc, mailway-stalwart-data) ya no se usan"
 comprobar "sin el aviso de correo que se queda en la 1.x" no_contiene "$SALIDA" "no en la 0.16."
 comprobar "lo dice" contiene "$SALIDA" "ha vuelto a Stalwart 0.16, con lo que recibió la 1.x"
@@ -1764,7 +1764,7 @@ preparar_revertir_1
 parar_1
 ejecutar como_orden revertir_motor
 comprobar "se niega" igual "$CODIGO" 1
-comprobar "dice por qué y cómo seguir igualmente" contiene "$SALIDA" "para volver igualmente sin mirarla: MAILWAY_MIGRACION_COLA_MAX=0. No se ha cambiado nada."
+comprobar "dice por qué y cómo seguir igualmente" contiene "$SALIDA" "para volver igualmente sin consultarla: MAILWAY_MIGRACION_COLA_MAX=0. No se ha cambiado nada."
 comprobar "sin mantenimiento" no_contiene "$REGISTRO" "mantenimiento on"
 comprobar "sin parar nada" no_contiene "$REGISTRO" "docker stop"
 comprobar "ni crear volúmenes" no_contiene "$REGISTRO" "docker volume create"

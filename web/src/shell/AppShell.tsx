@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-rout
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  ArrowUpRight,
   BellRing,
   Building2,
   Cable,
@@ -21,7 +22,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, ApiError, type Alert, type User } from '../lib/api';
+import { api, ApiError, esSesionLocal, type Alert, type SetupStatus, type User, type Yo } from '../lib/api';
 import { plural } from '../lib/format';
 import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
 import { useToast } from '../ui/toast';
@@ -35,14 +36,11 @@ const COLOR_BARRA = '#ffffff';
  * Cabecera del índice: logotipo y nombre de la instancia. En el cajón móvil
  * lleva además el botón de cerrar (`accion`).
  */
-function Marca({ brand, accion }: { brand: string; accion?: ReactNode }) {
+function Marca({ accion }: { accion?: ReactNode }) {
   return (
     <div className="flex items-center gap-3 px-4 pb-4 pt-5">
-      <Logotipo />
-      {/* El nombre parte en lugar de recortarse: es lo que identifica la instancia. */}
       <div className="min-w-0 flex-1">
-        <span className="block break-words text-md font-semibold leading-tight text-tinta">{brand}</span>
-        <span className="block text-sm text-tinta-3">Gestión de correo</span>
+        <Logotipo />
       </div>
       {accion}
     </div>
@@ -227,9 +225,17 @@ export function AppShell({
   // ofrece añadir una llave: sus rutas exigen la sesión del panel.
   const me = useQuery({
     queryKey: ['me'],
-    queryFn: () => api.get<{ user: User | null; via?: { kind: 'session' | 'token' } }>('/api/auth/me'),
+    queryFn: () => api.get<Yo>('/api/auth/me'),
   });
-  const conSesion = me.data?.via?.kind !== 'token';
+  // Ni con la sesión delegada de la cuenta Nubimio: tampoco podría añadirla.
+  const conSesion = esSesionLocal(me.data);
+  // La cuenta Nubimio que identifica (Skyway): el índice de la administración
+  // lleva de vuelta a su panel. También está en caché desde el arranque.
+  const cuenta = useQuery({
+    queryKey: ['setup'],
+    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
+    enabled: esAdmin,
+  }).data?.cuentaNubimio;
 
   useBloqueoDesplazamiento(open);
 
@@ -361,7 +367,6 @@ export function AppShell({
     return (
       <div className="flex h-full flex-col border-r border-regla bg-hoja">
         <Marca
-          brand={brand}
           accion={
             enCajon ? (
               <button
@@ -390,16 +395,18 @@ export function AppShell({
                       end={item.end}
                       onClick={() => setOpen(false)}
                       className={({ isActive }) =>
-                        `flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-base transition-colors duration-150 ${
+                        `relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-base transition-colors duration-150 ${
                           isActive
-                            ? 'bg-petroleo-claro font-semibold text-petroleo'
-                            : 'text-tinta-2 hover:bg-hoja-3 hover:text-tinta'
+                            ? 'bg-marca-claro font-semibold text-marca'
+                            : 'text-tinta-2 hover:bg-mesa hover:text-tinta'
                         }`
                       }
                     >
                       {({ isActive }) => (
                         <>
-                          <span aria-hidden className={isActive ? 'text-petroleo' : 'text-tinta-3'}>
+                          {/* «Aquí estás»: el cursor de la marca, sin radio. El fondo y el peso ya lo dicen; el cian no es la única señal. */}
+                          {isActive && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] bg-cursor" />}
+                          <span aria-hidden className={isActive ? 'text-marca' : 'text-tinta-3'}>
                             {item.icon}
                           </span>
                           {item.label}
@@ -425,6 +432,24 @@ export function AppShell({
             </div>
           ))}
         </nav>
+
+        {esAdmin && cuenta && (
+          // El otro panel de la misma cuenta: clientes, alojamiento y facturación.
+          <div className="border-t border-regla px-3 py-2">
+            <a
+              href={cuenta.url}
+              className="flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-base text-tinta-2
+                transition-colors duration-150 hover:bg-mesa hover:text-tinta"
+            >
+              <span aria-hidden className="text-tinta-3">
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 truncate">
+                Panel de <span translate="no">{cuenta.nombre}</span>
+              </span>
+            </a>
+          </div>
+        )}
 
         <div className="flex items-center gap-2.5 border-t border-regla px-4 py-3.5">
           <span
@@ -464,7 +489,7 @@ export function AppShell({
           mainRef.current?.focus();
         }}
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-hoja
-          focus:px-3 focus:py-2 focus:text-base focus:text-petroleo focus:shadow-flotante"
+          focus:px-3 focus:py-2 focus:text-base focus:text-marca focus:shadow-flotante"
       >
         Ir al contenido
       </a>
@@ -512,9 +537,6 @@ export function AppShell({
             <Menu className="h-5 w-5" aria-hidden />
           </button>
           <Logotipo />
-          <span className="min-w-0 truncate text-md font-semibold text-tinta">
-            {brand}
-          </span>
         </header>
 
         <div className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8 xl:px-12">

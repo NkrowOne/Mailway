@@ -59,7 +59,7 @@ export function LineaUsuarioPendiente({
           <button
             type="button"
             onClick={onActualizar}
-            className="text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+            className="text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
           >
             Actualizar ahora
           </button>

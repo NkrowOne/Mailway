@@ -47,7 +47,7 @@ A diferencia de un panel de hosting genérico o de contratar Mailgun/Google Work
 
 ## Evidence on Hand
 
-- Identidad propia: el sobre cuya silueta forma la M, en tesela petróleo con degradado (`Logotipo`, `docs/marca/`). No inventar testimonios, clientes ni métricas.
+- Identidad de Nubimio, la empresa que da el servicio: el logotipo «nubimio_» con el nombre del producto al lado, tinta sobre papel y el cian solo como cursor (`Logotipo`, `docs/marca/`). No inventar testimonios, clientes ni métricas.
 - Existe el precedente visual de Skyway (React+Tailwind, oscuro, español) como referencia de familia, no como imposición.
 
 ## Product Principles

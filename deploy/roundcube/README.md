@@ -17,7 +17,7 @@ Qué cambia:
 
 - Menús separados, cada uno con un trabajo (`esqueleto.js`): el carril
   lleva solo las apps (Correo y Contactos), con la activa en una pastilla
-  petróleo tenue; una barra superior, «Redactar» (botón relleno y
+  tenue y el cursor cian de Nubimio a su izquierda; una barra superior, «Redactar» (botón relleno y
   redondeado, del ancho de las carpetas), la búsqueda de la lista, ancha y
   con «Filtros», los ajustes rápidos (engranaje: «Ver todos los ajustes» y
   Modo oscuro) y la cuenta (avatar: foto o iniciales, nombre, dirección,
@@ -29,12 +29,12 @@ Qué cambia:
 - En pantallas anchas, con la lista de 560 px o más (se puede ensanchar con
   el separador hasta el 40 %), cada mensaje ocupa una sola línea: remitente,
   asunto y fecha.
-- Carpetas y secciones de ajustes en pastillas sobre el fondo gris verdoso;
+- Carpetas y secciones de ajustes en pastillas sobre el fondo de papel;
   lista y lectura en paneles blancos de esquinas suaves.
 - Iconos de línea (Lucide, los mismos del panel) en barras de botones de
   icono; las etiquetas siguen ahí para lectores de pantalla y en el `title`.
-- Lista de mensajes con el no leído claro (punto petróleo, negrita y fecha en
-  petróleo), bandera y clip discretos y filas más cómodas en pantallas
+- Lista de mensajes con el no leído claro (punto de tinta, negrita y fecha en
+  tinta), bandera y clip discretos y filas más cómodas en pantallas
   táctiles.
 - Cabecera del mensaje, adjuntos en fichas, citas con una línea gris y texto
   plano en la letra normal; búsqueda en un campo redondeado.
@@ -43,7 +43,7 @@ Qué cambia:
   panel; pantalla de acceso con las etiquetas encima de los campos.
 - Avisos emergentes como los del panel: tarjeta con un círculo de estado
   (rojo en los errores, ámbar en las advertencias, verde en las
-  confirmaciones, como el panel, y petróleo en el resto) y el
+  confirmaciones, como el panel, y tinta en el resto) y el
   texto en el color normal; se cierran con un clic, como en Elastic. Abajo a
   la derecha en el escritorio; en el móvil y la tableta, arriba, donde no los
   tapa el teclado, y debajo de la barra superior, que sigue a mano. No sale
@@ -61,26 +61,25 @@ Qué cambia:
   el botón y no en un aviso «Cargando» que lo movería.
 - Campos de texto con fondo propio y borde visible (también De,
   Destinatario y Asunto al redactar), para que se vean aunque estén vacíos;
-  al enfocarlos pasan a blanco con borde petróleo.
-- Modo oscuro propio y amable (gris verdoso suave, no casi negro; acento
-  apagado para textos e iconos; botones principales en un petróleo
-  intermedio con texto claro; contraste AA) en lugar del gris azulado de
+  al enfocarlos pasan a blanco con borde de tinta.
+- Modo oscuro propio y amable (la noche de Nubimio, no casi negro; botones
+  principales en papel con texto de tinta; contraste AA) en lugar del gris azulado de
   Elastic. El editor HTML también se ve en oscuro (`editor.js`): Elastic lo
   deja en blanco. Es solo la vista al escribir; el mensaje sale sin colores
   añadidos.
 - El panel vacío (sin mensaje abierto) muestra la tesela del panel en vez del
   logotipo de Roundcube, que asomaba aunque hubiera marca blanca.
-- El icono de la pestaña es el de Mailway (`favicon.ico`, `favicon.svg` y
-  `apple-touch-icon.png`, los mismos del panel), salvo que el operador haya
+- El icono de la pestaña es el de Nubimio (`favicon.ico`, `favicon.svg` y
+  `apple-touch-icon.png`, los del kit de marca), salvo que el operador haya
   configurado el suyo (`skin_logo` con `[favicon]` o `favicon`).
-- El logotipo es la tesela de Mailway (`logo.svg`) en el acceso y en el
-  menú, sola y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
+- El logotipo es el avatar de Nubimio (`logo.svg`, la «n» con el cursor) en
+  el menú, solo y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
   nombre del titular (el de su identidad principal) y su dirección; sin
   nombre, solo la dirección. Si el operador puso su logotipo en `skin_logo`, se
   respeta tal cual (y el acceso queda en su versión sencilla).
 - La pantalla de acceso es una portada en dos columnas: panel de marca en
-  petróleo (logotipo y nombre del servicio centrados y una bandeja de
-  entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
+  la noche de Nubimio (la palabra «nubimio_», el nombre del servicio si no es
+  «Nubimio» y una bandeja de entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
   «Dirección de correo» y el botón «Acceder» (también la que sale al cerrar
   la sesión); en el móvil, el panel queda
   como franja de cabecera con la marca. Con la interfaz en español, sus
@@ -138,10 +137,13 @@ de carpetas, al pie del menú lateral del teléfono, en la presentación de la
 guía y en «Acerca de», un enlace
 discreto «Ofrecido por nubimio_» a https://www.nubimio.com (otra pestaña,
 `rel="noopener noreferrer"`). Sale también con marca blanca: es quien da el
-servicio, no la marca del cliente.
+servicio, no la marca del cliente. No sale en el webmail general (el nombre
+de `MAILWAY_WEBMAIL_HOST`, que los Compose toman de `WEBMAIL_HOSTNAME`): ese
+ya es el de Nubimio (`mailway_webmail_general` en `mailway.php`). Dentro de
+Bulwark sale siempre.
 
 **Guía del correo.** La primera vez que un buzón abre la bandeja, una
-presentación centrada («Te enseñamos a usar tu correo») y cinco pasos sobre la
+presentación centrada («Aprende a usar tu correo») y cinco pasos sobre la
 interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
 deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
 y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
@@ -292,10 +294,10 @@ camino de siempre.
   web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
   ancho.
 - **Fichas** encima del texto, en la región «Adjuntos»: miniatura, nombre,
-  tamaño, progreso de la subida, «Cancelar» y «Quitar». Quitar la ficha de
+  tamaño, progreso de la subida, «Cancelar» y «Eliminar». Eliminar la ficha de
   una imagen del texto la quita también del texto. Mientras algo se sube, el
   mensaje no se puede enviar.
-- **Errores en la propia ficha**, con «Reintentar» y «Quitar»: «El archivo
+- **Errores en la propia ficha**, con «Reintentar» y «Eliminar»: «El archivo
   supera el límite de 25 MB.», «Los adjuntos de un mensaje no pueden superar
   25 MB en total.», «No se ha podido subir el archivo. Comprueba la
   conexión.», archivo vacío y carpeta.

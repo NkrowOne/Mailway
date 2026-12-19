@@ -101,6 +101,10 @@ const ETIQUETAS: Record<string, string> = {
   'auth.logout': 'Cierre de sesión',
   'auth.password_changed': 'Cambio de contraseña',
   'auth.password_reset': 'Contraseña restablecida desde la terminal',
+  'cuenta_nubimio.configurada': 'Cuenta Nubimio conectada',
+  'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
+  'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
+  'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
   // Puesta en marcha y ajustes
   'setup.admin_created': 'Administrador creado',
   'setup.engine_configured': 'Motor configurado',
@@ -187,7 +191,7 @@ const ETIQUETAS: Record<string, string> = {
   'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para Bulwark',
   'client.webmail_brand_updated': 'Marca del correo web actualizada',
   'client.webmail_brand_image_updated': 'Imagen de la marca del correo web actualizada',
-  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web retirada',
+  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web eliminada',
   'bulwark.synced': 'Marca y política aplicadas en Bulwark',
   // Vigilancia
   'alert.dismissed': 'Aviso descartado',
@@ -418,7 +422,7 @@ const BOOLEANOS: Record<string, [string | null, string | null]> = {
   corsApplied: ['CORS del motor abierto', null],
   marcaCambiada: ['marca cambiada', null],
   politicaCambiada: ['política cambiada', null],
-  cambiosRoundcube: ['lo cambiado después en Roundcube', null],
+  cambiosRoundcube: ['cambios posteriores en Roundcube', null],
 };
 
 /** Listas de valores cuyo significado depende de la clave. */

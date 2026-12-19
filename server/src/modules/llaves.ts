@@ -19,7 +19,7 @@ import { createSession, requireSession, type AuthedUser } from './auth';
 import { esDeOtroMotor } from './credenciales';
 import { loginParaMotor } from './direcciones';
 import { exigirSinMantenimiento } from './mantenimiento';
-import { getInstanceSettings } from './settings';
+import { getInstanceSettings, panelHostsAnteriores } from './settings';
 import { motorCorreoWebEnServicio, type MotorCorreoWeb } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
 import proveedores from './llaves-proveedores.json';
@@ -191,11 +191,22 @@ function hostDe(url: string): string {
   }
 }
 
-/** Nombres del panel en los que se pueden registrar y usar llaves. */
-function hostsDelPanel(): Set<string> {
+/**
+ * Para qué se pide el origen: registrar una llave (solo en los nombres
+ * actuales del panel) o acceder con ella, que también vale en los nombres
+ * anteriores del panel. Una llave queda ligada al nombre en el que se
+ * registró; tras cambiar el panel de nombre, las de antes siguen sirviendo
+ * en el anterior mientras este lleve al panel, y las nuevas se registran ya
+ * en el actual.
+ */
+export type UsoWebauthn = 'alta' | 'acceso';
+
+/** Nombres del panel en los que se pueden registrar (o, con 'acceso', usar) llaves. */
+function hostsDelPanel(uso: UsoWebauthn): Set<string> {
   const hosts = new Set<string>();
   const instancia = hostDe(getInstanceSettings().panelUrl);
   if (instancia) hosts.add(instancia);
+  if (uso === 'acceso') for (const h of panelHostsAnteriores()) hosts.add(h);
   const filas = db
     .prepare("SELECT hostname FROM client_domains WHERE kind = 'panel' AND status = 'active'")
     .all() as { hostname: string }[];
@@ -216,9 +227,9 @@ export interface OrigenWebauthn {
  * un Host manipulado solo haría fallar la comprobación; la lista de nombres
  * evita registrar llaves en uno que no es del panel.
  */
-export function origenWebauthn(req: FastifyRequest): OrigenWebauthn {
+export function origenWebauthn(req: FastifyRequest, uso: UsoWebauthn = 'alta'): OrigenWebauthn {
   const rpId = (req.hostname || '').toLowerCase();
-  const permitidos = hostsDelPanel();
+  const permitidos = hostsDelPanel(uso);
   const local = LOCALES.has(rpId) && !config.isProduction;
   // Sin URL del panel configurada (instalación a medio hacer), el nombre por
   // el que se entra es el único que hay.
@@ -441,7 +452,7 @@ export async function registrarLlave(
 /* --------------------------------- Acceso --------------------------------- */
 
 export async function opcionesAcceso(tipo: Propietario, req: FastifyRequest): Promise<{ desafio: string; opciones: unknown }> {
-  const origen = origenWebauthn(req);
+  const origen = origenWebauthn(req, 'acceso');
   comprobarLimiteLlaves(req);
   // Sin lista de llaves: el gestor ofrece las suyas de este nombre (llaves
   // «descubribles») y no se revela qué cuentas existen.
@@ -460,7 +471,7 @@ export async function comprobarAcceso(
   cuerpo: z.infer<typeof accesoSchema>,
   req: FastifyRequest,
 ): Promise<{ ownerId: string; llaveId: string }> {
-  const origen = origenWebauthn(req);
+  const origen = origenWebauthn(req, 'acceso');
   comprobarLimiteLlaves(req);
   const esperado = consumirDesafio(cuerpo.desafio, tipo === 'panel' ? 'panel-acceso' : 'buzon-acceso', origen, null);
   const fila = db

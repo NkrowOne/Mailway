@@ -1019,6 +1019,7 @@ datos_con() {
     echo "IP=$IP_PUBLICA"
     echo "ADOPTAR=$ADOPTAR_EN_PANEL"
     echo "ANTERIOR=$MAIL_HOSTNAME_ANTERIOR"
+    echo "WEBMAIL_ANTERIOR=$WEBMAIL_ANTERIOR"
   ) >"$SALIDA" 2>&1
   CODIGO=$?
 }
@@ -1026,7 +1027,7 @@ reiniciar_datos() {
   reiniciar_panel
   FAKE_IP_DETECTADA=203.0.113.7
   FAKE_IP_LOCAL=1
-  unset MAILWAY_DOMINIO MAILWAY_CAMBIAR_NOMBRES MAILWAY_MAIL_HOST MAILWAY_WEBMAIL_HOST MAILWAY_PANEL_HOST
+  unset MAILWAY_DOMINIO MAILWAY_CAMBIAR_NOMBRES MAILWAY_MAIL_HOST MAILWAY_WEBMAIL_HOST MAILWAY_PANEL_HOST MAILWAY_WEBMAIL_ANTERIOR
   env_anterior
 }
 
@@ -1073,7 +1074,98 @@ MAILWAY_WEBMAIL_HOST=correo-web.ejemplo.test MAILWAY_CAMBIAR_NOMBRES=1 datos_con
 comprobar "termina bien" igual "$CODIGO" 0
 comprobar "adopta solo el webmail" tiene_linea "$SALIDA" "ADOPTAR=webmail"
 comprobar "sin nombre anterior del servidor" tiene_linea "$SALIDA" "ANTERIOR="
-comprobar "avisa de que el anterior deja de responder" contiene "$SALIDA" "webmail.ejemplo.test deja de responder"
+comprobar "avisa de que el anterior redirige al nuevo" contiene "$SALIDA" "webmail.ejemplo.test sigue respondiendo con una redirección al nuevo"
+comprobar "y lo recuerda para la redirección" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR=webmail.ejemplo.test"
+
+echo "# Webmail y panel en otro dominio (webmail.nubimio.test, mailway.nubimio.test): el correo no cambia"
+reiniciar_datos
+MAILWAY_WEBMAIL_HOST=Webmail.Nubimio.test MAILWAY_PANEL_HOST=mailway.nubimio.test MAILWAY_CAMBIAR_NOMBRES=1 datos_con
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "acepta los dos nombres de otro dominio" contiene "$SALIDA" "NOMBRES=mail.ejemplo.test webmail.nubimio.test mailway.nubimio.test"
+comprobar "no los ignora" no_contiene "$SALIDA" "Se ignora"
+comprobar "el panel adopta solo el webmail y el panel" tiene_linea "$SALIDA" "ADOPTAR=webmail,panel"
+comprobar "el servidor de correo no cambia" no_contiene "$SALIDA" "Servidor de correo: mail.ejemplo.test →"
+comprobar "ni su MX" no_contiene "$SALIDA" "tendrán que apuntar su MX"
+comprobar "sin nombre anterior del servidor" tiene_linea "$SALIDA" "ANTERIOR="
+comprobar "el webmail anterior redirige al nuevo" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR=webmail.ejemplo.test"
+
+echo "# El servidor de correo sigue teniendo que colgar del dominio base"
+reiniciar_datos
+MAILWAY_MAIL_HOST=mail.nubimio.test datos_con
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "lo ignora con un aviso" contiene "$SALIDA" "Se ignora MAILWAY_MAIL_HOST=«mail.nubimio.test»: debe ser un nombre directamente bajo ejemplo.test."
+comprobar "y conserva el suyo" contiene "$SALIDA" "NOMBRES=mail.ejemplo.test webmail.ejemplo.test panel.ejemplo.test"
+reiniciar_datos
+MAILWAY_PANEL_HOST='panel..mal' datos_con
+comprobar "un nombre no válido del panel se ignora" contiene "$SALIDA" "Se ignora MAILWAY_PANEL_HOST=«panel..mal»: no es un nombre válido."
+comprobar "y se conserva el anterior" contiene "$SALIDA" "NOMBRES=mail.ejemplo.test webmail.ejemplo.test panel.ejemplo.test"
+
+echo "# La siguiente actualización, sin variables, conserva los nombres de otro dominio y la redirección"
+reiniciar_datos
+cat >>"$ENV_FILE" <<'ENV'
+WEBMAIL_HOSTNAME_ANTERIOR='webmail.ejemplo.test'
+ENV
+sed -i "s/^WEBMAIL_HOSTNAME='webmail.ejemplo.test'/WEBMAIL_HOSTNAME='webmail.nubimio.test'/; s/^PANEL_HOSTNAME=.*/PANEL_HOSTNAME='mailway.nubimio.test'/" "$ENV_FILE"
+datos_con
+comprobar "termina bien" igual "$CODIGO" 0
+comprobar "conserva los nombres" contiene "$SALIDA" "NOMBRES=mail.ejemplo.test webmail.nubimio.test mailway.nubimio.test"
+comprobar "sin cambio de nombres" no_contiene "$SALIDA" "Cambio de los nombres"
+comprobar "conserva la redirección" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR=webmail.ejemplo.test"
+MAILWAY_WEBMAIL_ANTERIOR=0 datos_con
+comprobar "con MAILWAY_WEBMAIL_ANTERIOR=0 se retira" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR="
+comprobar "y lo dice" contiene "$SALIDA" "Se retira la redirección de webmail.ejemplo.test"
+unset MAILWAY_WEBMAIL_ANTERIOR
+MAILWAY_WEBMAIL_HOST=webmail.ejemplo.test MAILWAY_CAMBIAR_NOMBRES=1 datos_con
+comprobar "volver al nombre anterior no se redirige a sí mismo" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR=webmail.nubimio.test"
+
+echo "# escribir_env guarda el webmail anterior y lo conserva aunque no pase por recoger_datos"
+reiniciar_datos
+(
+  set -e
+  comprobar_subred() { :; }
+  elegir_correo_admin() { ADMIN_EMAIL=admin@ejemplo.test; }
+  MAILWAY_WEBMAIL_HOST=webmail.nubimio.test MAILWAY_PANEL_HOST=mailway.nubimio.test MAILWAY_CAMBIAR_NOMBRES=1
+  recoger_datos
+  STALWART_ADMIN_PASSWORD=clave-del-motor ROUNDCUBE_DES_KEY=d PANEL_INTERNAL_URL=http://skyway-mailway-panel:4100
+  MAILWAY_SECRET=0123456789abcdef0123456789abcdef MAILWAY_SETUP_TOKEN=s MAILWAY_TRAEFIK_TOKEN=t MAILWAY_WEBMAIL_TOKEN=w
+  MAILWAY_MAIL_VOLUME="" MAILWAY_WEBMAIL_DB_VOLUME="" MAILWAY_PANEL_VOLUME=""
+  escribir_env
+) >"$SALIDA" 2>&1
+comprobar "deploy/.env lleva el webmail nuevo" tiene_linea "$ENV_FILE" "WEBMAIL_HOSTNAME='webmail.nubimio.test'"
+comprobar "y el anterior, para su redirección" tiene_linea "$ENV_FILE" "WEBMAIL_HOSTNAME_ANTERIOR='webmail.ejemplo.test'"
+comprobar "con el panel nuevo" tiene_linea "$ENV_FILE" "PANEL_HOSTNAME='mailway.nubimio.test'"
+comprobar "y el correo intacto" tiene_linea "$ENV_FILE" "MAIL_HOSTNAME='mail.ejemplo.test'"
+comprobar "una sola vez" igual "$(grep -c '^WEBMAIL_HOSTNAME_ANTERIOR=' "$ENV_FILE")" 1
+(
+  set -e
+  MAIL_HOSTNAME=mail.ejemplo.test WEBMAIL_HOSTNAME=webmail.nubimio.test PANEL_HOSTNAME=mailway.nubimio.test
+  IP_PUBLICA=203.0.113.7 MARCA=Nubimio LE_EMAIL=admin@ejemplo.test ADMIN_EMAIL=admin@ejemplo.test
+  STALWART_ADMIN_PASSWORD=clave-del-motor ROUNDCUBE_DES_KEY=d PANEL_INTERNAL_URL=http://skyway-mailway-panel:4100
+  MAILWAY_SECRET=0123456789abcdef0123456789abcdef MAILWAY_SETUP_TOKEN=s MAILWAY_TRAEFIK_TOKEN=t MAILWAY_WEBMAIL_TOKEN=w
+  MAILWAY_MAIL_VOLUME="" MAILWAY_WEBMAIL_DB_VOLUME="" MAILWAY_PANEL_VOLUME=""
+  escribir_env
+) >"$SALIDA" 2>&1
+comprobar "sin recoger_datos, la redirección se conserva" tiene_linea "$ENV_FILE" "WEBMAIL_HOSTNAME_ANTERIOR='webmail.ejemplo.test'"
+
+echo "# Cloudflare: los nombres fuera de la zona del dominio base no se tocan"
+: >"$REGISTRO"
+(
+  set -e
+  CON_CLOUDFLARE=1 ACTUALIZAR=0 INTERACTIVO=0 CLOUDFLARE_API_TOKEN=t DOMINIO=ejemplo.test IP_PUBLICA=203.0.113.7
+  MAIL_HOSTNAME=mail.ejemplo.test WEBMAIL_HOSTNAME=webmail.nubimio.test PANEL_HOSTNAME=mailway.nubimio.test
+  cf_verificar_token() { :; }
+  cf_registro() { printf 'cf_registro %s %s\n' "$1" "$2" >>"$REGISTRO"; }
+  cf_api() {
+    RESP_CODE=200
+    RESP_BODY='{"success":true,"result":[{"id":"zona1","status":"active","name_servers":[]}]}'
+  }
+  configurar_cloudflare
+) >"$SALIDA" 2>&1
+comprobar "crea el A del servidor de correo" tiene_linea "$REGISTRO" "cf_registro A mail.ejemplo.test"
+comprobar "no el del webmail de otro dominio" no_contiene "$REGISTRO" "webmail.nubimio.test"
+comprobar "ni el del panel" no_contiene "$REGISTRO" "mailway.nubimio.test"
+comprobar "y dice que se creen a mano" contiene "$SALIDA" "webmail.nubimio.test no está en la zona ejemplo.test: crea a mano su registro A hacia 203.0.113.7"
+comprobar "la autoconfiguración sigue en el dominio base" tiene_linea "$REGISTRO" "cf_registro CNAME autoconfig.ejemplo.test"
 
 echo "# IP guardada que no es la del servidor, sin terminal: se detiene y propone las dos salidas"
 reiniciar_datos

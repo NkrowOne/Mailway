@@ -22,8 +22,8 @@ const base =
 const styles: Record<VarianteBoton, string> = {
   // Acción principal: relleno petróleo, la única con color de la zona.
   principal:
-    'bg-petroleo text-white shadow-boton hover:bg-petroleo-hondo active:translate-y-px ' +
-    'disabled:opacity-40 disabled:hover:bg-petroleo',
+    'bg-marca text-white shadow-boton hover:bg-marca-hondo active:translate-y-px ' +
+    'disabled:opacity-40 disabled:hover:bg-marca',
   // Acción secundaria: fondo blanco con borde, como un control.
   perfil:
     'border border-regla-fuerte bg-hoja text-tinta shadow-boton hover:bg-hoja-2 hover:border-[rgb(var(--tinta)/0.32)] ' +

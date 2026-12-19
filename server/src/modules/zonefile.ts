@@ -279,7 +279,7 @@ export function avisoMxInterno(hosts: string[]): string {
   return (
     `El servidor de correo anuncia ${lista} como destino MX: es un nombre interno que no existe en Internet, ` +
     'así que ningún servidor podría entregar correo a este dominio aunque el DNS lo publique. ' +
-    'Hay que corregir el nombre del servidor de correo (Ajustes → Servidor de correo, «Aplicar ajustes recomendados») ' +
+    'Es necesario corregir el nombre del servidor de correo (Ajustes → Servidor de correo, «Aplicar ajustes recomendados») ' +
     'y volver a medir antes de publicar estos registros.'
   );
 }
@@ -497,7 +497,7 @@ export function generarZona(opts: OpcionesZona): string {
     ';    intermediario de SMTP ni de IMAP, de modo que los programas de correo',
     ';    y los demás servidores no podrían conectar con este servidor.',
     ';',
-    ';    Importar NO borra los registros existentes. Si el dominio ya tiene',
+    ';    Importar NO elimina los registros existentes. Si el dominio ya tiene',
     ';    un SPF, quedarán dos y ninguno será válido: conserva solo uno y',
     ';    combina en una única línea v=spf1 los mecanismos necesarios.',
   );

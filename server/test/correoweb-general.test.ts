@@ -434,3 +434,48 @@ test('colores de la marca: los cambia el cliente, se validan y llegan a Bulwark'
   const vacio = await comoAdmin('PATCH', `/api/clients/${cliente.clientId}/webmail/marca`, { colorTema: '' });
   assert.equal(vacio.json().marca.colorTema, '');
 });
+
+test('Bulwark: un cliente sin logotipo propio lleva el del servicio; uno con el suyo, solo el suyo', async () => {
+  const sinLogo = await createClient(ctx, { name: `Sin logo ${++seq}` });
+  const conLogo = await createClient(ctx, { name: `Con logo ${++seq}` });
+  const hosts: string[] = [];
+  for (const c of [sinLogo, conLogo]) {
+    const { domain } = await createDomain(ctx, c.clientId, `logo${++seq}-correoweb.test`);
+    hosts.push(`webmail.${domain}`);
+    db.prepare(
+      `INSERT INTO client_domains (id, client_id, hostname, kind, status, activated_at, created_at)
+       VALUES (?, ?, ?, 'webmail', 'active', ?, ?)`,
+    ).run(`wld_logo${seq}`, c.clientId, `webmail.${domain}`, Date.now(), Date.now());
+  }
+  const t = Date.now();
+  const insertar = db.prepare(
+    `INSERT OR REPLACE INTO servicio_marca_imagenes (hueco, mime, data, sha256, ancho, alto, updated_at)
+     VALUES (?, 'image/png', ?, ?, 400, 100, ?)`,
+  );
+  insertar.run('logoClaro', Buffer.from('claro'), 'a'.repeat(64), t);
+  insertar.run('logoOscuro', Buffer.from('oscuro'), 'b'.repeat(64), t);
+  db.prepare(
+    `INSERT INTO webmail_marca_imagenes (client_id, hueco, mime, data, sha256, ancho, alto, updated_at)
+     VALUES (?, 'logoClaro', 'image/png', ?, ?, 400, 100, ?)`,
+  ).run(conLogo.clientId, Buffer.from('propio'), 'c'.repeat(64), t);
+
+  await conBulwark();
+  const motor = simular016();
+  try {
+    db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id IN (?, ?)`).run(sinLogo.clientId, conLogo.clientId);
+    const estado = calcularEstadoDeseado(true);
+    const deSinLogo = estado.marca.find((m) => m.host === hosts[0])!;
+    const deConLogo = estado.marca.find((m) => m.host === hosts[1])!;
+    assert.match(String(deSinLogo.appLogoLightUrl), /a{12}/, 'el logotipo claro del servicio');
+    assert.match(String(deSinLogo.appLogoDarkUrl), /b{12}/, 'el oscuro del servicio');
+    assert.match(String(deConLogo.appLogoLightUrl), /c{12}/, 'el suyo');
+    assert.doesNotMatch(String(deConLogo.appLogoDarkUrl), /b{12}/, 'sin mezclar con el oscuro del servicio');
+    // Las imágenes del servicio van a Bulwark con sus bytes, una sola vez.
+    const delServicio = estado.imagenes.filter((i) => i.sha256 === 'a'.repeat(64) || i.sha256 === 'b'.repeat(64));
+    assert.equal(delServicio.length, 2);
+    assert.ok(delServicio.every((i) => i.datos instanceof Buffer));
+  } finally {
+    motor.restaurar();
+    db.prepare('DELETE FROM servicio_marca_imagenes').run();
+  }
+});

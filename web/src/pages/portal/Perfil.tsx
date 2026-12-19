@@ -92,7 +92,7 @@ export function HojaPerfil({
           <AvisoHecho>
             {guardado
               ? 'Se ha guardado tu nombre.'
-              : 'Se ha quitado tu nombre: quienes reciban tus correos solo verán tu dirección.'}
+              : 'Se ha eliminado tu nombre: quienes reciban tus correos solo verán tu dirección.'}
           </AvisoHecho>
         )}
         {guardar.isError && (

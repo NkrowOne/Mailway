@@ -843,8 +843,8 @@ comprobar 'marca del cliente con Host: webmail.cliente.test' \
   'Correo de Cliente|Cliente S.L.|https://panel.cliente.test/mi-buzon|/branding/clientes/cliente/favicon.svg|/branding/clientes/cliente/logo.svg' \
   "$(jq -r '"\(.appName)|\(.loginCompanyName)|\(.loginWebsiteUrl)|\(.faviconUrl)|\(.loginLogoLightUrl)"' <<<"$CONFIG_CLIENTE")"
 comprobar 'la pantalla de acceso lleva el nombre del cliente' '<title>Correo de Cliente</title>' "$(sed -n 's/^TITULO //p' <<<"$SALIDA")"
-comprobar 'y el acento petróleo de Mailway, en claro y en oscuro' \
-  ':root{--brand-primary:#0d5c5e;--brand-primary-foreground:#ffffff;--brand-accent:#e2f0ed;--brand-accent-foreground:#0d5c5e;--brand-dark-primary:#86cbc1;--brand-dark-primary-foreground:#171f1e;--brand-dark-accent:#2a3f3c;--brand-dark-accent-foreground:#a3d9d1}' \
+comprobar 'y la paleta de Nubimio (tinta y pozo; en oscuro, papel y noche)' \
+  ':root{--brand-primary:#131928;--brand-primary-foreground:#ffffff;--brand-accent:#e9eaf0;--brand-accent-foreground:#131928;--brand-dark-primary:#f4f4f7;--brand-dark-primary-foreground:#131928;--brand-dark-accent:#242c41;--brand-dark-accent-foreground:#f4f4f7}' \
   "$(sed -n 's/^PALETA //p' <<<"$SALIDA")"
 comprobar 'un nombre sin marca propia no lleva paleta' '0' "$(sed -n 's/^PALETA-OTRO //p' <<<"$SALIDA")"
 comprobar 'otro nombre: marca de la instancia (Mailway), no la de Bulwark' \

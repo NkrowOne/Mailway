@@ -86,7 +86,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
               <Link
                 to={rutaCliente(id, 'usuarios')}
                 state={{ anadirUsuario: true }}
-                className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
               >
                 O crea el usuario con una contraseña
               </Link>
@@ -122,7 +122,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 {NOMBRE_MOTOR[data.webmailMotor]}{' '}
                 <Link
                   to={rutaCliente(id, 'marca-blanca')}
-                  className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                  className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                 >
                   Cambiar
                 </Link>
@@ -191,7 +191,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
               domainList.length > 0 ? (
                 <Link
                   to={rutaCliente(id, 'dominios')}
-                  className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                  className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                 >
                   Ver los dominios
                 </Link>
@@ -244,7 +244,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                   <li className="px-4 py-2.5">
                     <Link
                       to={rutaCliente(id, 'dominios')}
-                      className="text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+                      className="text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
                     >
                       Ver los {domainList.length} dominios
                     </Link>
@@ -261,7 +261,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 <p className="text-sm text-tinta-3">
                   {data.suspended
                     ? 'Sus buzones vuelven a funcionar, salvo los que se suspendieron individualmente.'
-                    : 'Los titulares de sus buzones dejan de poder acceder y se bloquean las altas y los envíos por API. No se borra nada.'}
+                    : 'Los titulares de sus buzones dejan de poder acceder y se bloquean las altas y los envíos por API. No se elimina ningún dato.'}
                 </p>
               </div>
               <Button variant={data.suspended ? 'perfil' : 'peligro'} onClick={() => setDialogo('suspender')}>
@@ -488,7 +488,7 @@ function Suspender({
                   : `Se suspenderán ${plural(buzonesActivos, 'buzón', 'buzones')} en el servidor de correo: sus titulares no podrán acceder desde ningún programa, móvil ni webmail.`}
               </li>
               <li>No se podrán crear dominios, buzones ni alias, ni enviar por la API.</li>
-              <li>No se borra nada: el correo y la configuración se conservan.</li>
+              <li>No se elimina ningún dato: el correo y la configuración se conservan.</li>
             </ul>
           </>
         ) : (

@@ -41,7 +41,15 @@ export function audit(
     clientId = inferred ?? user?.clientId ?? null;
   }
   const via = req.authVia;
-  const payload = via?.kind === 'token' ? { ...detail, via: `token:${via.name}` } : detail;
+  // Lo hecho con un token lleva su nombre, y lo hecho con la sesión delegada
+  // de la administración (la cuenta Nubimio), su origen: la Actividad
+  // distingue así lo que llegó a través de Skyway.
+  const payload =
+    via?.kind === 'token'
+      ? { ...detail, via: `token:${via.name}` }
+      : via?.kind === 'session' && via.origen === 'nubimio' && user?.role === 'admin'
+        ? { via: 'cuenta-nubimio', ...detail }
+        : detail;
   insertStmt.run(
     user?.id ?? null,
     clientId,

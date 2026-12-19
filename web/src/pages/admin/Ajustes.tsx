@@ -271,7 +271,7 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
         {proponerIp && (
           <Aviso>
             <p>
-              El servidor sale ahora a Internet con la IP <span className="valor">{ipNueva}</span>
+              El servidor se conecta ahora a Internet con la IP <span className="valor">{ipNueva}</span>
               {estadoIp?.mailHostname && estadoIp.registroA && estadoIp.registroA.length > 0 ? (
                 <>
                   {' '}y <span className="valor">{estadoIp.mailHostname}</span> apunta a{' '}
@@ -282,7 +282,7 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
               actualízala: con la anterior, «Entregabilidad» comprueba el PTR y las listas negras de otra máquina.
               {estadoIp?.mailHostname
                 ? ''
-                : ' Si el servidor tiene varias IP y sale por otra a propósito, no es necesario cambiar nada.'}
+                : ' Si el servidor tiene varias IP y usa otra de forma intencionada, no es necesario cambiar nada.'}
             </p>
             <Button
               type="button"

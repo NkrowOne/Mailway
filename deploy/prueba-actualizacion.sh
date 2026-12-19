@@ -315,7 +315,7 @@ comprobar "el aviso dice que no se insistirá" contiene "$REGISTRO" "No se volve
 ejecutar_mailway PRUEBA_ROTAS=1.3.1 update --auto
 comprobar "tercera vez: termina con 0" igual "$CODIGO" 0
 comprobar "sin aplicar nada" no_contiene "$REGISTRO" "instalar "
-comprobar "explica por qué" contiene "$SALIDA" "no se reintenta sola"
+comprobar "explica por qué" contiene "$SALIDA" "no se reintenta automáticamente"
 V132=$(publicar 1.3.2)
 ejecutar_mailway PRUEBA_ROTAS=1.3.1 update --auto
 comprobar "con una versión nueva sí se intenta" igual "$CODIGO" 0

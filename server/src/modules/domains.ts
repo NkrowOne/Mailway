@@ -942,7 +942,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         await engine.deleteAlias(email);
         db.prepare('DELETE FROM aliases WHERE id = ?').run(alias.id);
       } catch (err) {
-        req.log.warn({ err, email }, 'No se ha podido borrar el alias en el motor');
+        req.log.warn({ err, email }, 'No se ha podido eliminar el alias en el motor');
         fallidos.push(email);
       }
     }
@@ -965,7 +965,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         await engine.deleteMailbox(loginParaMotor(mailbox.id));
         db.prepare('DELETE FROM mailboxes WHERE id = ?').run(mailbox.id);
       } catch (err) {
-        req.log.warn({ err, email }, 'No se ha podido borrar el buzón en el motor');
+        req.log.warn({ err, email }, 'No se ha podido eliminar el buzón en el motor');
         fallidos.push(email);
       }
     }
@@ -997,7 +997,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     // queda huérfana sin que nadie conozca su contraseña y, si el dominio
     // vuelve a darse de alta, se adopta con una nueva.
     if (!(await borrarRemitenteConfiguracion(domain))) {
-      req.log.warn({ domain: domain.domain }, 'No se ha podido borrar en el motor la cuenta remitente de configuración');
+      req.log.warn({ domain: domain.domain }, 'No se ha podido eliminar en el motor la cuenta remitente de configuración');
     }
     forgetTransport(`config:${id}`);
 

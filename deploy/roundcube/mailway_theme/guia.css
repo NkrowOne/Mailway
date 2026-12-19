@@ -195,7 +195,7 @@ html.mailway #mailway-guia .mwg-progreso {
   font-variant-numeric: tabular-nums;
 }
 
-/* Botones: los del panel (principal petróleo, secundario con borde, plano). */
+/* Botones: los del panel (principal de tinta, secundario con borde, plano). */
 html.mailway #mailway-guia button {
   margin: 0;
   font-family: inherit;

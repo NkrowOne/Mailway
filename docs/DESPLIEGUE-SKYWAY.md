@@ -107,7 +107,9 @@ un motor que ya tiene datos.
 
 Los nombres `mail.`, `webmail.` y `panel.` cuelgan del dominio base; se
 pueden cambiar con `MAILWAY_MAIL_HOST`, `MAILWAY_WEBMAIL_HOST` y
-`MAILWAY_PANEL_HOST` (deben seguir siendo subdominios del dominio base). Si
+`MAILWAY_PANEL_HOST`. El del servidor de correo tiene que ser un subdominio
+directo del dominio base (su MX, su PTR y su certificado van con él); el del
+webmail y el del panel pueden estar en otro dominio (sección 8.5). Si
 los nombres resultantes no son los de la ejecución anterior (otro dominio
 base, por ejemplo), el instalador resume lo que supone y pide confirmación
 antes de tocar nada; sin terminal hace falta `MAILWAY_CAMBIAR_NOMBRES=1`
@@ -284,7 +286,8 @@ el instalador no pregunta: usa estas variables o los valores por defecto.
 | Variable | Uso |
 |---|---|
 | `MAILWAY_DOMINIO` | Dominio base (`mail.`, `webmail.` y `panel.` son sus subdominios). **Obligatoria** en la primera ejecución. |
-| `MAILWAY_MAIL_HOST`, `MAILWAY_WEBMAIL_HOST`, `MAILWAY_PANEL_HOST` | Nombres concretos (por defecto `mail.`, `webmail.` y `panel.` del dominio). |
+| `MAILWAY_MAIL_HOST`, `MAILWAY_WEBMAIL_HOST`, `MAILWAY_PANEL_HOST` | Nombres concretos (por defecto `mail.`, `webmail.` y `panel.` del dominio). El del servidor de correo, siempre bajo el dominio base; el webmail y el panel, en cualquier dominio (sección 8.5). |
+| `MAILWAY_WEBMAIL_ANTERIOR` | `0` retira la redirección del nombre anterior del webmail (`WEBMAIL_HOSTNAME_ANTERIOR` de `deploy/.env`) al terminar la transición (sección 8.5). |
 | `MAILWAY_IP` | IPv4 pública. Sin ella se detecta y se compara con la de `deploy/.env`: si no coinciden y la guardada no es de ninguna interfaz del servidor, una ejecución desatendida se detiene y dice qué valor indicar (sección 8.4). |
 | `MAILWAY_CAMBIAR_NOMBRES` | `1` confirma, sin terminal, que cambian los nombres de la plataforma (otro `MAILWAY_DOMINIO` o `MAILWAY_*_HOST` distintos de los de `deploy/.env`). Sin ella, una ejecución desatendida que los cambiaría se detiene sin tocar nada (sección 8.4). |
 | `MAILWAY_MARCA` | Nombre del servicio en el webmail (por defecto `Webmail`). |
@@ -1689,7 +1692,7 @@ termina sin pedir nada (el resumen del instalador lo recuerda).
 | Variable | Por defecto | Uso |
 |---|---|---|
 | `MAILWAY_MIGRACION_COLA_MAX` | `50` (`0` al volver de la 1.x a la 0.16) | Mensajes en la cola de salida a partir de los cuales no empieza. Al volver de la 1.x, indicarla permite además seguir sin una 1.x sana (sin mirar su cola). |
-| `MAILWAY_MIGRACION_MINUTOS` | `120` | Duración máxima del mantenimiento del panel (se quita al terminar). |
+| `MAILWAY_MIGRACION_MINUTOS` | `120` | Duración máxima del mantenimiento del panel (se retira al terminar). |
 | `MAILWAY_MIGRACION_DIR` | `deploy/.migracion-motor` | Carpeta de trabajo y registros (permisos 700). |
 | `MAILWAY_MIGRACION_CONSERVAR` | — | `1` conserva el volcado y el plan de la migración de la 0.15 para revisarlos. |
 | `MAILWAY_RETIRAR_VOLUMEN` | — | Nombre del volumen que se retira (el de la 0.15, o el de datos de la 0.16), para `retirar-motor-anterior -y`. |
@@ -1768,9 +1771,12 @@ Lo que el instalador no puede hacer por ti, y recuerda en «Siguientes pasos»:
   (sus enlaces de configuración ya llevan el nuevo);
 - pedir al proveedor el **PTR** de la IP hacia el nombre nuevo.
 
-El webmail deja de responder en el nombre anterior. Junto a Skyway, el panel
-conserva su nombre anterior además del nuevo; en la instalación autónoma, el
-anterior deja de responder.
+El webmail sigue respondiendo en el nombre anterior con una redirección
+temporal al nuevo (`WEBMAIL_HOSTNAME_ANTERIOR` en `deploy/.env`, sección 8.5)
+mientras su registro A apunte a este servidor, salvo que ese nombre pase a ser
+el del servidor de correo o el del panel. Junto a Skyway, el panel conserva su
+nombre anterior además del nuevo; en la instalación autónoma, el anterior deja
+de responder.
 
 **Otra IP** (mudanza, IP nueva del proveedor): si la IP guardada no es la de
 este servidor y ninguna de sus interfaces la tiene, con terminal se propone la
@@ -1801,6 +1807,143 @@ lo dice así y solo aparece en la campana del panel, sin enviarse a los
 canales de aviso: al cambiar el dominio de un panel de antes de este
 registro, se abre en su primer arranque y el instalador lo cierra segundos
 después.
+
+### 8.5 Paneles en mailway.nubimio.com y webmail.nubimio.com
+
+Caso concreto de la sección 8.4: el panel y el webmail pasan a un dominio
+distinto del del servidor de correo, sin tocar el servidor de correo. En lo
+que sigue, `ejemplo.com` es el dominio base actual (el servidor de correo es
+`mail.ejemplo.com`, el webmail `webmail.ejemplo.com` y el panel
+`panel.ejemplo.com`) y `203.0.113.7` es la IP del servidor: sustitúyelos por
+los tuyos (están en `deploy/.env`: `MAIL_HOSTNAME`, `WEBMAIL_HOSTNAME`,
+`PANEL_HOSTNAME` y `MAILWAY_PUBLIC_IP`).
+
+**Qué cambia y qué no.**
+
+- Cambian la dirección del panel (y con ella «Mi buzón», los enlaces de
+  configuración y el acceso de un solo uso desde el Área de clientes) y la del
+  webmail general.
+- No cambian el servidor de correo ni su certificado, el MX de los dominios de
+  los clientes, la autoconfiguración, el PTR ni los programas de correo ya
+  configurados. Tampoco los webmails de marca de los clientes.
+- El nombre del servicio del webmail pasa a «Nubimio» (`MAILWAY_MARCA`).
+
+**1. DNS.** En la zona de `nubimio.com`, crea dos registros, sin proxy si la
+zona está en Cloudflare:
+
+| Tipo | Nombre | Valor |
+|---|---|---|
+| A | `mailway.nubimio.com` | `203.0.113.7` |
+| A | `webmail.nubimio.com` | `203.0.113.7` |
+
+El instalador no los crea: solo escribe en la zona del dominio base (con
+`CLOUDFLARE_API_TOKEN`, avisa de que están fuera de ella). No borres los A de
+`panel.ejemplo.com` ni de `webmail.ejemplo.com`: son los que mantienen la
+redirección y los enlaces antiguos. Comprueba que ya resuelven:
+
+```bash
+dig +short A mailway.nubimio.com
+dig +short A webmail.nubimio.com
+```
+
+**2. Órdenes, en el servidor y en este orden.**
+
+```bash
+cd /ruta/a/Mailway
+git pull
+sudo MAILWAY_WEBMAIL_HOST=webmail.nubimio.com MAILWAY_PANEL_HOST=mailway.nubimio.com MAILWAY_MARCA=Nubimio MAILWAY_CAMBIAR_NOMBRES=1 bash deploy/instalar.sh --actualizar
+sudo bash deploy/instalar.sh --comprobar
+```
+
+Sin `MAILWAY_DOMINIO`: el dominio base sigue siendo `ejemplo.com`. Antes de
+escribir nada, el instalador resume el cambio («Webmail: webmail.ejemplo.com →
+webmail.nubimio.com», «Panel: panel.ejemplo.com → mailway.nubimio.com») sin
+ninguna línea de «Servidor de correo». Si aparece, detén la orden: falta o
+sobra alguna variable. Después:
+
+- escribe los nombres nuevos en `deploy/.env` y guarda
+  `WEBMAIL_HOSTNAME_ANTERIOR='webmail.ejemplo.com'`;
+- recrea el webmail, que responde en `webmail.nubimio.com` y redirige
+  `webmail.ejemplo.com` a él;
+- añade `mailway.nubimio.com` a los dominios del servicio del panel en Skyway
+  (conserva `panel.ejemplo.com`) y le pasa las URL nuevas;
+- hace que el panel adopte las dos URL nuevas en Ajustes → Identidad del
+  servidor y vuelve a emparejar con Skyway.
+
+**3. En el panel**, ya en `https://mailway.nubimio.com`:
+
+- Ajustes → Identidad del servidor → «Nombre del servicio»: `Nubimio`. Es la
+  firma de los correos que envía el panel («Ofrecido por Nubimio») y el nombre
+  que muestran los gestores de llaves de acceso.
+- Opcional: Ajustes → Bulwark → «Logotipo del servicio» (PNG, JPEG o WebP),
+  el que Bulwark muestra a los clientes sin logotipo propio.
+
+**4. Cómo comprobar que ha ido bien.**
+
+```bash
+# El panel nuevo responde con su certificado:
+curl -sS https://mailway.nubimio.com/api/health
+# El webmail nuevo responde (200):
+curl -sSI https://webmail.nubimio.com/ | head -n 1
+# El anterior redirige al nuevo con la misma ruta (302 y Location):
+curl -sSI 'https://webmail.ejemplo.com/?_task=mail' | grep -iE '^(HTTP|location)'
+# El servidor de correo no ha cambiado de certificado:
+openssl s_client -connect mail.ejemplo.com:993 -servername mail.ejemplo.com </dev/null 2>/dev/null | openssl x509 -noout -subject
+```
+
+La última debe seguir diciendo `CN = mail.ejemplo.com`. En el panel, Ajustes →
+Identidad del servidor muestra `https://webmail.nubimio.com` y
+`https://mailway.nubimio.com`. El acceso a `https://webmail.nubimio.com`
+muestra «Nubimio» y no lleva «Ofrecido por»: el webmail general ya es el de
+Nubimio. Los webmails de marca de los clientes lo siguen llevando.
+
+**Qué cambia para los usuarios.**
+
+- **Webmail.** Los marcadores y enlaces a `webmail.ejemplo.com` llevan al
+  nuevo, también con la ruta y los parámetros. Las sesiones abiertas no pasan
+  de un nombre a otro: hay que volver a acceder una vez.
+- **Panel y «Mi buzón».** Junto a Skyway, `panel.ejemplo.com` sigue
+  respondiendo (Skyway conserva sus dominios), así que los marcadores y los
+  enlaces de configuración ya enviados siguen funcionando. Los que se generen
+  a partir de ahora llevan `mailway.nubimio.com`. En la instalación autónoma,
+  `panel.ejemplo.com` deja de responder: los enlaces de configuración
+  pendientes se reenvían desde el panel.
+- **Llaves de acceso.** Cada llave queda ligada al nombre en el que se
+  registró. Las de `panel.ejemplo.com` siguen sirviendo allí mientras ese
+  nombre lleve al panel, pero en `mailway.nubimio.com` no existen: el gestor
+  de contraseñas no las ofrece. Cada persona accede una vez con su contraseña
+  en la dirección nueva, añade una llave de acceso nueva y, cuando ya no use
+  la anterior, la elimina. Lo mismo vale para la entrada en Roundcube con
+  llave, que pasa por «Mi buzón». En la instalación autónoma, las llaves
+  anteriores dejan de servir al dejar de responder `panel.ejemplo.com`.
+- **Programas de correo.** Nada: siguen con `mail.ejemplo.com`.
+
+**Terminar la transición** (cuando ya nadie use el nombre anterior del
+webmail):
+
+```bash
+sudo MAILWAY_WEBMAIL_ANTERIOR=0 bash deploy/instalar.sh --actualizar
+```
+
+Quita `WEBMAIL_HOSTNAME_ANTERIOR` de `deploy/.env` y la redirección. Después
+se puede borrar el A de `webmail.ejemplo.com`. El dominio
+`panel.ejemplo.com` del panel se retira en Skyway, en el servicio del panel,
+y con él dejan de servir las llaves registradas allí.
+
+**Volver atrás.**
+
+```bash
+cd /ruta/a/Mailway
+sudo MAILWAY_WEBMAIL_HOST=webmail.ejemplo.com MAILWAY_PANEL_HOST=panel.ejemplo.com MAILWAY_CAMBIAR_NOMBRES=1 bash deploy/instalar.sh --actualizar
+```
+
+El panel y el webmail vuelven a sus nombres anteriores y el panel los adopta;
+`webmail.nubimio.com` pasa a redirigir a `webmail.ejemplo.com` (retíralo con
+`MAILWAY_WEBMAIL_ANTERIOR=0`). Las llaves registradas en
+`panel.ejemplo.com` vuelven a servir allí; las de `mailway.nubimio.com`, solo
+mientras ese nombre siga en Skyway. Para devolver además el nombre del
+servicio, añade `MAILWAY_MARCA=Webmail` (o el que hubiera) a la orden y
+cambia «Nombre del servicio» en Ajustes.
 
 ## 9. Primer cliente
 
@@ -2358,7 +2501,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `mailway migrar-motor` ha vuelto a la 0.15 (o a la 0.16) | Un paso no ha superado su comprobación | El motivo está en la salida y en `deploy/.migracion-motor/migracion-motor-<fecha>/registro.log` (de la 0.16 a la 1.x, también en los `stalwart-migrate-*.log` de esa carpeta). El motor anterior sigue con sus datos de siempre; repite cuando esté resuelto (sección 8.3). |
 | `sudo mailway bulwark on` responde que Bulwark necesita Stalwart 0.16 o 1.x | El servidor sigue con la 0.15 | Migra el motor (`sudo mailway migrar-motor`, sección 8.3) y repite. No se ha cambiado nada. |
 | El panel no deja elegir Bulwark para un cliente | Al panel le falta alguna de sus tres variables, o Bulwark no está sano | `sudo mailway bulwark status` dice qué falta; `sudo mailway update -y --reaplicar` se las vuelve a dar (sección 11.1). |
-| Aviso «… ha empezado con Roundcube» tras dar de alta un cliente | Al crearlo, el servidor de correo no pudo abrir el CORS que necesita Bulwark (motor sin respuesta, en mantenimiento o recarga fallida); el motivo está en el aviso y en la Actividad del cliente | Cuando el motor responda, elige Bulwark en la tarjeta «Correo web» de su ficha (abre el CORS antes de guardar) o pasa a todos desde Ajustes. El cliente funciona con Roundcube mientras tanto. |
+| Aviso «… se ha creado con Roundcube» tras dar de alta un cliente | Al crearlo, el servidor de correo no pudo abrir el CORS que necesita Bulwark (motor sin respuesta, en mantenimiento o recarga fallida); el motivo está en el aviso y en la Actividad del cliente | Cuando el motor responda, elige Bulwark en la tarjeta «Correo web» de su ficha (abre el CORS antes de guardar) o pasa a todos desde Ajustes. El cliente funciona con Roundcube mientras tanto. |
 | `--comprobar`: «Bulwark no puede verificar el certificado de mail.… en el 443 interno del motor» | El motor aún no tiene el certificado de Traefik, o no escucha HTTPS en su 443 | El acceso sigue funcionando (el navegador comprueba la contraseña por su cuenta), pero sin la red exenta. El certificado lo pone el extractor (sección 5.2); `docker logs mailway-certs-dumper`. |
 | Un usuario de Bulwark no puede entrar tras cambiar su contraseña | Una pestaña abierta con la contraseña anterior ha hecho que el motor bloquee su IP | El bloqueo caduca a la hora si los ajustes recomendados están aplicados (sección 11.1); antes, bórralo como se indica más abajo («Una IP legítima…»). |
 | Gmail rechaza con «PTR record» | DNS inverso sin configurar | Panel del proveedor del servidor → DNS inverso → `mail.<dominio>` (sección 1). |

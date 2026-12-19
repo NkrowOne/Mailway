@@ -553,7 +553,7 @@ test('un buzón con el que envía una aplicación de Skyway no se actualiza desd
   // dejaría sin enviar): se le pide que lo actualice quien gestiona la web.
   assert.equal(
     portal.json().error,
-    'Este buzón lo usa una aplicación para enviar (tienda). Pide a quien gestiona la web que lo actualice desde Skyway.',
+    'Este buzón lo usa una aplicación para enviar (tienda). Solicita a quien gestiona la web que lo actualice desde Skyway.',
   );
 
   const token = await crearEnlace(tienda.mailboxId);

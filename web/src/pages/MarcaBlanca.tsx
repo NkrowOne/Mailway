@@ -425,7 +425,7 @@ function DialogoAlta({
             </p>
             <Link
               to={isAdmin && clientId ? rutaCliente(clientId, 'dominios') : '/dominios'}
-              className="text-sm text-petroleo underline underline-offset-2 hover:text-tinta"
+              className="text-sm text-marca underline underline-offset-2 hover:text-tinta"
             >
               Ir a Dominios
             </Link>
@@ -660,7 +660,7 @@ function FichaDominio({
             href={`https://${domain.hostname}`}
             target="_blank"
             rel="noreferrer"
-            className="valor break-all text-petroleo underline underline-offset-2"
+            className="valor break-all text-marca underline underline-offset-2"
           >
             https://{domain.hostname}
           </a>

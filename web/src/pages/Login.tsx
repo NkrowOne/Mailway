@@ -1,13 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, esCredencialIncorrecta, TEXTO_CREDENCIALES_INCORRECTAS, type User } from '../lib/api';
-import { LayoutDashboard } from 'lucide-react';
+import {
+  api,
+  ApiError,
+  enlaceCuentaNubimio,
+  esCredencialIncorrecta,
+  TEXTO_CREDENCIALES_INCORRECTAS,
+  type CuentaNubimio,
+  type User,
+} from '../lib/api';
+import { LayoutDashboard, LogIn } from 'lucide-react';
 import { IlustracionPanel } from '../components/Portadas';
 import { CampoContrasena } from './bienvenida/CampoContrasena';
 import { EntrarConLlave } from '../components/LlavesAcceso';
-import { entrarConLlave } from '../lib/llaves';
-import { Button } from '../ui/Button';
+import { entrarConLlave, llavesDisponibles } from '../lib/llaves';
+import { Button, estiloBoton } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, Logotipo } from '../ui/kit';
 
@@ -48,6 +56,32 @@ function destinoTrasEntrar(search: string, state: unknown, enlaceDeArranque: str
 }
 
 /**
+ * La misma cuenta para todo: lleva al panel que identifica (Skyway), que pide
+ * a este un acceso de un solo uso y vuelve con la sesión abierta. Es un
+ * enlace, no un botón: sale de esta aplicación. Sin llaves de acceso en este
+ * navegador pone su propio separador (el de las llaves no se pinta).
+ */
+function AccesoConCuenta({ cuenta }: { cuenta: CuentaNubimio }) {
+  const [conLlaves] = useState(llavesDisponibles);
+  return (
+    <div className={`flex flex-col gap-4 ${conLlaves ? 'mt-3' : 'mt-5'}`}>
+      {!conLlaves && (
+        <div aria-hidden className="flex items-center gap-3 text-sm text-tinta-3">
+          <span className="flex-1 border-t border-regla" />o<span className="flex-1 border-t border-regla" />
+        </div>
+      )}
+      <a href={enlaceCuentaNubimio(cuenta)} className={estiloBoton('perfil', 'min-h-11 w-full sm:min-h-0')}>
+        <LogIn className="h-4 w-4" aria-hidden />
+        {/* Un solo hijo: suelto, el nombre sería otro elemento del botón y se separaría de la frase. */}
+        <span>
+          Accede con tu cuenta <span translate="no">{cuenta.nombre}</span>
+        </span>
+      </a>
+    </div>
+  );
+}
+
+/**
  * Entrada del panel de gestión. En escritorio, dos columnas: el formulario a
  * la izquierda y, a la derecha, un panel de gestión dibujado sobre el
  * petróleo de la marca; en el móvil, solo el formulario. Es a propósito muy
@@ -57,10 +91,13 @@ function destinoTrasEntrar(search: string, state: unknown, enlaceDeArranque: str
 export default function Login({
   brand,
   enlaceDeArranque = '/',
+  cuenta = null,
 }: {
   brand: string;
   /** Dirección con la que se abrió la aplicación (ver lib/arranque.ts). */
   enlaceDeArranque?: string;
+  /** La cuenta Nubimio que identifica, si este panel está conectado a una. */
+  cuenta?: CuentaNubimio | null;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -133,16 +170,13 @@ export default function Login({
   return (
     <div className="min-h-screen bg-hoja lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10 sm:py-8 lg:px-14 xl:px-20">
-        <div className="flex items-center gap-3">
-          <Logotipo />
-          <span className="min-w-0 break-words text-lg font-semibold text-tinta">{brand}</span>
-        </div>
+        <Logotipo tamano="grande" />
 
         {/* En el móvil, el formulario arriba (sin un hueco vacío encima); en
             pantallas mayores, centrado en la columna. */}
         <div className="flex flex-1 items-start pb-10 pt-12 sm:items-center sm:py-14">
           <div className="w-full max-w-[24rem] animate-aparecer lg:mx-auto">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-petroleo-claro px-2.5 py-1 text-sm font-semibold text-petroleo">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
               <LayoutDashboard className="h-4 w-4" aria-hidden />
               Panel de gestión
             </span>
@@ -187,10 +221,12 @@ export default function Login({
 
             <EntrarConLlave className="mt-5" onEntrar={entrarConLlaveDeAcceso} onEmpezar={() => setError('')} />
 
+            {cuenta && <AccesoConCuenta cuenta={cuenta} />}
+
             <div className="mt-8 flex flex-col gap-3 border-t border-regla pt-6 text-sm text-tinta-3">
               <p>
                 ¿Buscas tu buzón de correo?{' '}
-                <Link to="/mi-buzon" className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta">
+                <Link to="/mi-buzon" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
                   Accede a «Mi buzón»
                 </Link>
                 .
@@ -204,13 +240,9 @@ export default function Login({
       {/* Solo en escritorio: el formulario manda en el móvil. */}
       <aside
         aria-hidden
-        className="relative hidden overflow-hidden lg:flex lg:items-center lg:justify-center"
-        style={{
-          background:
-            'radial-gradient(120% 80% at 85% 0%, rgb(122 211 200 / 0.28), transparent 55%), radial-gradient(90% 70% at 0% 100%, rgb(6 43 41 / 0.55), transparent 60%), linear-gradient(160deg, #0f6a6c, #0d5c5e 45%, #083f41)',
-        }}
+        className="relative hidden overflow-hidden bg-tinta lg:flex lg:items-center lg:justify-center"
       >
-        <IlustracionPanel className="w-[min(82%,34rem)] drop-shadow-[0_30px_60px_rgb(3_30_29_/_0.45)]" />
+        <IlustracionPanel className="w-[min(82%,34rem)]" />
       </aside>
     </div>
   );

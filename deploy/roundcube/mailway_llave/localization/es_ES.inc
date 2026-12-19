@@ -7,7 +7,7 @@ $labels['boton'] = 'Usar llave de acceso';
 // persona). En todos los casos basta con volver a empezar.
 $labels['enlace'] = 'El enlace para acceder con tu llave de acceso ha caducado o ya se ha usado. Vuelve a intentarlo.';
 $labels['fallo'] = 'No se ha podido acceder con tu llave de acceso. Vuelve a intentarlo o accede con tu contraseña.';
-$labels['portal'] = 'Ahora no se puede acceder con llave de acceso. Vuelve a intentarlo en unos minutos o accede con tu contraseña.';
+$labels['portal'] = 'En este momento no es posible acceder con llave de acceso. Vuelve a intentarlo en unos minutos o accede con tu contraseña.';
 $labels['caducada'] = 'La sesión que iniciaste con tu llave de acceso ha caducado. Vuelve a acceder.';
 // El servidor de correo dejó de aceptar la contraseña temporal antes de
 // tiempo: el panel la retira al borrar la llave, al cambiar la contraseña del
@@ -34,8 +34,8 @@ $labels['alta_aplicacion'] = 'Para añadir una llave de acceso, accede a tu corr
 // La contraseña de la sesión ya no coincide con la del buzón (se cambió por
 // fuera después de acceder).
 $labels['alta_contrasena'] = 'No se ha podido comprobar tu contraseña. Cierra la sesión y vuelve a acceder.';
-$labels['alta_intentos'] = 'Se han hecho demasiados intentos. Espera unos minutos y vuelve a intentarlo.';
-$labels['alta_sin_comprobar'] = 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».';
+$labels['alta_intentos'] = 'Se han realizado demasiados intentos. Espera unos minutos y vuelve a intentarlo.';
+$labels['alta_sin_comprobar'] = 'No se puede comprobar tu contraseña en este momento. Añade la llave desde «Mi buzón».';
 $labels['alta_limite'] = 'Ya tienes el máximo de llaves de acceso. Elimina alguna en «Mi buzón» para añadir otra.';
 $labels['alta_no_disponible'] = 'Las llaves de acceso no están disponibles para tu correo.';
-$labels['alta_fallo'] = 'Ahora no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.';
+$labels['alta_fallo'] = 'En este momento no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.';

@@ -1618,7 +1618,7 @@
     '*{box-sizing:border-box}',
     '.letra{font-family:var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);-webkit-font-smoothing:antialiased}',
     'button,a{font:inherit;color:inherit;text-decoration:none;cursor:pointer}',
-    ':focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0d5c5e));outline-offset:2px}',
+    ':focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#131928));outline-offset:2px}',
     // Nombre y correo junto al avatar (Mountain View, escritorio).
     '.cuenta{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;max-width:220px;',
     'padding:0 4px 0 8px;line-height:1.25;cursor:pointer;user-select:none}',
@@ -1630,7 +1630,7 @@
     'border:1px solid var(--color-border,rgba(0,0,0,.12));background:var(--color-background,#fff);',
     'color:var(--color-foreground,#111);font-size:14px;font-weight:500;white-space:nowrap}',
     '.volver:hover{background:var(--mv-nav-hover,var(--color-muted,#f1f5f9))}',
-    '.volver svg{flex:none;color:var(--color-primary,#0d5c5e)}',
+    '.volver svg{flex:none;color:var(--color-primary,#131928)}',
     // «Insertar imagen», en la barra del redactor, como «Adjuntar».
     '.imagen{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:6px;background:none;color:inherit;padding:0}',
     '.imagen:hover{background:var(--color-accent,#eef);color:var(--color-accent-foreground,inherit)}',

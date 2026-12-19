@@ -159,7 +159,7 @@ class EsperaDelBuzon extends Error {
  */
 export class EstadoCambiado extends EsperaDelBuzon {
   constructor() {
-    super('Los contactos del buzón han cambiado mientras se copiaban: se vuelve a intentar más tarde.', ESPERA_ESTADO_MS);
+    super('Los contactos del buzón han cambiado mientras se copiaban: se reintentará más tarde.', ESPERA_ESTADO_MS);
   }
 }
 
@@ -228,7 +228,7 @@ function pedirExportador(cuerpo: Record<string, unknown>): Promise<unknown> {
             return;
           }
           if (!res.complete) {
-            reject(new ErrorGeneral('El exportador de Roundcube ha cortado la respuesta.', 'exportador_inalcanzable', true));
+            reject(new ErrorGeneral('El exportador de Roundcube ha interrumpido la respuesta.', 'exportador_inalcanzable', true));
             return;
           }
           let json: unknown = null;
@@ -278,13 +278,13 @@ function errorDeAcceso(estado: number, codigo: string): ErrorGeneral {
     return new ErrorGeneral(
       codigo === 'no_disponible'
         ? 'El webmail no tiene MAILWAY_WEBMAIL_TOKEN: su exportador está desactivado.'
-        : 'El webmail no tiene el exportador del traspaso (deploy/roundcube/traspaso): hay que recrear su contenedor con el compose actual.',
+        : 'El webmail no tiene el exportador del traspaso (deploy/roundcube/traspaso): es necesario recrear su contenedor con el compose actual.',
       'exportador_no_disponible',
       true,
     );
   }
   return new ErrorGeneral(
-    `El exportador de Roundcube rechaza la petición (HTTP ${estado}): tiene que llegarle directamente por la red interna, sin proxy.`,
+    `El exportador de Roundcube rechaza la petición (HTTP ${estado}): debe recibirla directamente por la red interna, sin proxy.`,
     'exportador_acceso',
     true,
   );
@@ -940,7 +940,7 @@ async function abrirDestino(): Promise<DestinoTraspaso> {
   }
   if (api !== 'jmap016') {
     // Bulwark solo está en servicio con Stalwart 0.16: se espera a que lo esté.
-    throw new ErrorGeneral('El servidor de correo no es Stalwart 0.16.', 'motor_sin_jmap', false);
+    throw new ErrorGeneral('El servidor de correo no es Stalwart 0.16 ni 1.x.', 'motor_sin_jmap', false);
   }
   return new DestinoJmap(ajustes);
 }
@@ -1667,9 +1667,9 @@ function pausar(err: ErrorGeneral): void {
       type: TIPO_ALERTA,
       dedupeKey: ALERTA_EXPORTADOR,
       title: 'No se pueden copiar los datos de Roundcube a Bulwark',
-      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark se copian desde Roundcube, y ahora no se puede: ${err.message}`,
+      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark se copian desde Roundcube, y en este momento no es posible: ${err.message}`,
       remedy:
-        'Los datos siguen en Roundcube y se copiarán solos cuando se pueda. Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail con el compose actual (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail): su exportador escucha en el puerto 8081 de la red interna.',
+        'Los datos siguen en Roundcube y se copiarán automáticamente cuando sea posible. Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail con el compose actual (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail): su exportador escucha en el puerto 8081 de la red interna.',
     });
   }
 }
