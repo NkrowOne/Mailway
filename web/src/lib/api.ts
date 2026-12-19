@@ -49,6 +49,15 @@ export function esCredencialIncorrecta(err: unknown): boolean {
 
 export const TEXTO_CREDENCIALES_INCORRECTAS = 'El correo electrónico o la contraseña no son correctos.';
 
+/**
+ * La credencial era correcta, pero quien administra un cliente gestionado
+ * desde Skyway accede con su cuenta Nubimio: no es un error de credenciales y
+ * la pantalla enseña el botón de la cuenta, no un aviso genérico.
+ */
+export function esCuentaNubimioRequerida(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'nubimio_account_required';
+}
+
 export const api = {
   get: <T>(url: string) => request<T>('GET', url),
   post: <T>(url: string, body?: unknown) => request<T>('POST', url, body),
@@ -67,6 +76,11 @@ export interface User {
   clientId: string | null;
   /** Su contraseña la fija MAILWAY_ADMIN_PASSWORD en el entorno del panel (solo en /api/auth/me). */
   passwordFromEnv?: boolean;
+  /**
+   * Accede con su cuenta Nubimio y no tiene contraseña ni llaves de acceso
+   * propias en este panel (solo en /api/auth/me).
+   */
+  cuentaNubimioObligatoria?: boolean;
 }
 
 /**
@@ -94,6 +108,11 @@ export function esSesionLocal(yo: Yo | undefined): boolean {
 export interface CuentaNubimio {
   url: string;
   nombre: string;
+  /**
+   * Quien administra un cliente gestionado desde Skyway accede solo con la
+   * cuenta: la pantalla de acceso la pone delante y pliega el acceso local.
+   */
+  exigeClientes?: boolean;
 }
 
 /** Donde la cuenta abre este panel: la página que pide el acceso de un solo uso. */
@@ -136,6 +155,11 @@ export interface Client {
   createdAt: number;
   /** Referencia en un sistema externo; «skyway:…» si lo gestiona Skyway. */
   externalRef: string | null;
+  /**
+   * Sus personas acceden con la cuenta Nubimio y se gestionan en Skyway: aquí
+   * no se crean usuarios, contraseñas ni enlaces de bienvenida (solo en GET /api/clients/:id).
+   */
+  cuentaNubimioObligatoria?: boolean;
   /** Correo web de sus webmail propios: Bulwark o Roundcube. Servidores anteriores no lo envían. */
   webmailMotor?: 'roundcube' | 'bulwark';
   plan?: Plan;

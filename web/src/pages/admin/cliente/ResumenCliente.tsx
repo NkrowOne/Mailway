@@ -14,6 +14,7 @@ import { Dialogo, Escala, Hoja, MarcaFondo, Cargando, Vacio } from '../../../ui/
 import { useToast } from '../../../ui/toast';
 import { BandaAviso, BandaError, Botonera, FilaDato, rutaCliente } from '../../../components/gestion/comun';
 import { SiguientePasoBienvenida } from '../../../components/EnlaceBienvenida';
+import { useNombreCuentaNubimio } from '../../../components/gestion/consultas';
 import { lecturaCuenta } from '../../puesta/comun';
 import { NOMBRE_MOTOR } from '../../../lib/correoweb';
 import { useRefrescarCliente, type ContextoCliente } from './datos';
@@ -30,6 +31,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
   const { id, cliente: data, plan, usage, usuarios } = contexto;
   const [dialogo, setDialogo] = useState<null | 'suspender' | 'eliminar' | { plan: Plan }>(null);
   const [fallosSuspension, setFallosSuspension] = useState<SuspensionResult['failed']>([]);
+  const nombreCuenta = useNombreCuentaNubimio();
 
   const plans = useQuery({
     queryKey: ['plans'],
@@ -74,8 +76,9 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
       )}
 
       {/* Sin usuarios, el cliente no puede entrar en su panel: lo primero es
-          darle acceso, y la forma recomendada es el enlace de bienvenida. */}
-      {usuarios.length === 0 && (
+          darle acceso, y la forma recomendada es el enlace de bienvenida. Si
+          accede con su cuenta Nubimio no hay nada que darle: ya la tiene. */}
+      {usuarios.length === 0 && !data.cuentaNubimioObligatoria && (
         <div className="mb-4">
           <SiguientePasoBienvenida
             clientId={id}
@@ -132,6 +135,12 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
               <FilaDato rotulo="Vínculo externo">
                 {vinculadoConSkyway(data.externalRef) ? 'Vinculado con Skyway' : 'Vinculado'}{' '}
                 <span className="valor block text-sm text-tinta-3 [overflow-wrap:anywhere]">{data.externalRef}</span>
+              </FilaDato>
+            )}
+            {data.cuentaNubimioObligatoria && (
+              <FilaDato rotulo="Acceso al panel">
+                Con su cuenta <span translate="no">{nombreCuenta}</span>{' '}
+                <span className="block text-sm text-tinta-3">Sus personas se gestionan en Skyway.</span>
               </FilaDato>
             )}
             <div className="px-4 py-2.5">

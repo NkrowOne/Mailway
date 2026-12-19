@@ -102,6 +102,42 @@ cliente puede usar la API directamente, no solo la interfaz.
     cuenta para ese correo (`/salida`); las abiertas con contraseña o llave en
     Mailway no se tocan. La sesión de un cliente abierta con el acceso de un
     solo uso lleva el mismo origen, pero no es delegada: conserva todo lo suyo.
+  - **Cuenta obligatoria para quien administra un cliente**
+    (`modules/cuentaobligatoria.ts`; `exigirClientes`, activo por defecto).
+    Con la cuenta conectada, el usuario del panel de un cliente vinculado a
+    Skyway (`external_ref`) solo entra con el acceso de un solo uso. El
+    porqué: queda **una sola contraseña que custodiar y vigilar, la de
+    Skyway**. Una segunda en Mailway, que casi nadie usaría, sería una
+    credencial olvidada: nadie la cambia ni la echa de menos si se filtra.
+    Una única función (`exigeCuentaNubimio`) lo decide y la consultan todas
+    las vías locales: contraseña y llave de acceso
+    (`403 nubimio_account_required`), enlace de bienvenida y de
+    restablecimiento (no se emiten, `409`, ni se canjean los emitidos antes,
+    `403`), y el cambio de contraseña y el alta de llaves, propios o hechos
+    por la administración (`409`). El `403` del inicio de sesión llega
+    **después** de comprobar la credencial: quien no la conoce recibe el
+    `401` de siempre, sus fallos siguen contando en el límite de intentos y
+    no averigua a quién se le exige la cuenta; a quien sí la conoce le
+    confirma una contraseña que ya no abre nada. Cada rechazo queda en la
+    Actividad del cliente (`auth.login_rechazado`), sin la credencial.
+    - Nunca se aplica a la administración del servicio, que conserva su
+      acceso local (también el de emergencia), ni a los titulares de los
+      buzones. Un cliente sin vincular conserva su acceso de siempre.
+    - Las sesiones locales de los afectados se cierran cuando la regla
+      empieza a aplicárseles: al activarla, al conectar la cuenta y al
+      vincular su cliente. Las abiertas con la cuenta siguen.
+    - Solo la cambia una **sesión local** de administración: el token de
+      Skyway y una sesión delegada reciben `403`. Quien tuviera ese token no
+      puede devolver a los clientes una contraseña local sin vigilar.
+    - Los tokens de gestión (`mwt_`) de un usuario de cliente siguen
+      valiendo: son para la API, no abren el panel y solo se crean con una
+      sesión, que ya exige la cuenta.
+    - **Riesgo asumido**: si Skyway no responde, quien administra un cliente
+      no puede entrar en el panel de correo hasta que vuelva. El correo no
+      depende de Skyway: los buzones siguen recibiendo y enviando, y «Mi
+      buzón», el webmail y los dispositivos entran con la contraseña de cada
+      buzón. En una avería larga, la administración del servicio gestiona a
+      ese cliente con su acceso local o apaga la exigencia en Conexiones.
 - Límite de intentos: 8 fallos por IP y 10 por dirección de correo cada 10
   minutos (`429 rate_limited`). El contador por dirección es el que protege de
   verdad: la IP puede rotarse.
