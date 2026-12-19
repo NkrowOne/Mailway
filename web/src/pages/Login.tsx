@@ -72,7 +72,10 @@ function AccesoConCuenta({ cuenta }: { cuenta: CuentaNubimio }) {
       )}
       <a href={enlaceCuentaNubimio(cuenta)} className={estiloBoton('perfil', 'min-h-11 w-full sm:min-h-0')}>
         <LogIn className="h-4 w-4" aria-hidden />
-        Accede con tu cuenta <span translate="no">{cuenta.nombre}</span>
+        {/* Un solo hijo: suelto, el nombre sería otro elemento del botón y se separaría de la frase. */}
+        <span>
+          Accede con tu cuenta <span translate="no">{cuenta.nombre}</span>
+        </span>
       </a>
     </div>
   );
