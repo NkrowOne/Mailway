@@ -276,7 +276,7 @@ export function revisarCaducidadTokens(ahora = now()): void {
     vigentes.add(clave);
     const deAdministracion = token.ownerRole === 'admin';
     const remedy = deAdministracion
-      ? 'Crea un token nuevo en Conexiones → Tokens de gestión, sustitúyelo en la integración (en Skyway, Ajustes → Correo) y revoca el anterior. Para Skyway, «sudo bash deploy/instalar.sh --emparejar» crea uno sin caducidad y lo configura.'
+      ? 'Crea un token nuevo en Conexiones → Tokens de gestión, sustitúyelo en la integración (en Skyway, en Ajustes → «Correo (Mailway)») y revoca el anterior. Para Skyway, «sudo bash deploy/instalar.sh --emparejar» crea uno sin caducidad y lo configura.'
       : 'Crea un token nuevo en Conexiones → Tokens de gestión, sustitúyelo en el script o la integración que lo usa y revoca el anterior.';
     const comun = {
       dedupeKey: clave,
