@@ -8,6 +8,7 @@ import {
   type ClientDomain,
   type ClientUsage,
   type Plan,
+  type SetupStatus,
   type User,
 } from '../../lib/api';
 
@@ -18,6 +19,18 @@ export function useUsuario(): User | null {
     queryFn: () => api.get<{ user: User | null }>('/api/auth/me'),
   });
   return me.data?.user ?? null;
+}
+
+/**
+ * Nombre de la cuenta que identifica («Nubimio», o el que tenga la
+ * instalación) para los textos que la nombran. App ya tiene el estado en caché.
+ */
+export function useNombreCuentaNubimio(): string {
+  const setup = useQuery({
+    queryKey: ['setup'],
+    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
+  });
+  return setup.data?.cuentaNubimio?.nombre || 'Nubimio';
 }
 
 export interface FichaCliente {

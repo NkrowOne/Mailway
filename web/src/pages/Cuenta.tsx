@@ -27,11 +27,14 @@ export default function Cuenta() {
   // piden haber accedido aquí con ellas.
   const conSesion = esSesionLocal(me.data);
   const delegada = Boolean(me.data?.via?.delegada);
+  // Quien administra un cliente gestionado desde Skyway accede solo con la
+  // cuenta Nubimio: en este panel no tiene contraseña ni llaves que cambiar.
+  const soloCuenta = Boolean(user?.cuentaNubimioObligatoria);
   // También en caché: de ahí sale el nombre de la cuenta.
   const cuenta = useQuery({
     queryKey: ['setup'],
     queryFn: () => api.get<SetupStatus>('/api/setup/status'),
-    enabled: delegada,
+    enabled: delegada || soloCuenta,
   }).data?.cuentaNubimio;
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -98,7 +101,19 @@ export default function Cuenta() {
           </Hoja>
         )}
 
-        {delegada ? (
+        {soloCuenta ? (
+          // Sin acceso propio en este panel: se dice dónde está su contraseña
+          // en lugar de ofrecer un formulario que el servidor rechazaría.
+          <Hoja title="Acceso">
+            <div className="flex max-w-[68ch] flex-col gap-2 text-base text-tinta-2">
+              <p>
+                Accedes a este panel con tu cuenta <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>: aquí no
+                tienes otra contraseña ni llaves de acceso.
+              </p>
+              <p>La contraseña de la cuenta se cambia y se recupera en su pantalla de acceso.</p>
+            </div>
+          </Hoja>
+        ) : delegada ? (
           // Lo que sigue pide la sesión local: se explica en lugar de ofrecer
           // un formulario que el servidor rechazaría.
           <Hoja title="Acceso">
@@ -187,7 +202,7 @@ export default function Cuenta() {
         </Hoja>
         )}
 
-        {user && conSesion && (
+        {user && conSesion && !soloCuenta && (
           <AnclaLlavesAcceso>
             <HojaLlavesAcceso base="/api/auth" />
           </AnclaLlavesAcceso>

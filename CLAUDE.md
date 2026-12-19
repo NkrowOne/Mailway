@@ -44,7 +44,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     identifica y Mailway abre el panel; el acceso de un solo uso de la
     administración, que solo pide un token de gestión y abre una sesión
     delegada, el interruptor que solo cambia la sesión local y la salida
-    encadenada), `domains`
+    encadenada), `cuentaobligatoria` (la cuenta Nubimio obligatoria para
+    quien administra un cliente vinculado: `exigeCuentaNubimio`, que
+    consultan todas las vías de acceso locales; sin dependencias de otros
+    módulos), `domains`
     (DNS y propiedad), `zonefile`, `deliverability`, `cloudflare`,
     `mailboxes` (buzones, altas masivas, alias), `direcciones` (usuario del
     motor de cada buzón, cambios abiertos y su conciliador),
@@ -312,7 +315,12 @@ prueba que lo reproduce.
   lo pide un token de gestión (nunca una cookie), solo para un administrador
   que ya exista (nunca se crea) y abre una sesión delegada, que no puede más
   que ese token. `adminSso` solo lo cambia la sesión local. Mailway nunca
-  llama a Skyway.
+  llama a Skyway. Con la cuenta conectada y `exigirClientes` (activo por
+  defecto, y solo lo cambia la sesión local), quien administra un cliente
+  vinculado accede solo con ella: toda vía local nueva (acceso, enlace,
+  contraseña o llave del panel) consulta `exigeCuentaNubimio`
+  (`cuentaobligatoria.ts`) y responde `nubimio_account_required`; nunca se
+  aplica a la administración del servicio ni a los titulares de los buzones.
 - Las cuentas de Cloudflare de la instancia solo las usa la administración
   (`soloCliente=1` lo fuerza aunque llegue un token de administración). Las
   dos excepciones son del registro del webmail de marca: la cuenta con la que

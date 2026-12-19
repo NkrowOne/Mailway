@@ -17,6 +17,13 @@ import { getEngine } from '../engine';
 import { audit } from './audit';
 import { createSession, requireSession, type AuthedUser } from './auth';
 import { esDeOtroMotor } from './credenciales';
+import {
+  anotarAccesoRechazado,
+  cuentaNubimioRequerida,
+  exigeCuentaNubimio,
+  nombreCuentaNubimio,
+  sinAccesoLocal,
+} from './cuentaobligatoria';
 import { loginParaMotor } from './direcciones';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings, panelHostsAnteriores } from './settings';
@@ -1092,6 +1099,12 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
       registrarFalloLlave(req);
       throw llaveNoValida();
     }
+    // La llave es buena, pero quien administra un cliente enlazado a Skyway
+    // accede con su cuenta Nubimio: una llave registrada antes no es un atajo.
+    if (exigeCuentaNubimio(aUsuario(fila))) {
+      anotarAccesoRechazado(req.ip || '', aUsuario(fila), 'llave');
+      throw cuentaNubimioRequerida();
+    }
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now());
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now(), fila.id);
     createSession(req, reply, fila.id);
@@ -1103,6 +1116,18 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
 
   /* -------------------------- Panel: gestionar --------------------------- */
 
+  /**
+   * Quien accede solo con su cuenta Nubimio no añade llaves aquí: no abrirían
+   * el panel. Las que tuviera de antes se pueden ver, renombrar y eliminar.
+   */
+  function exigirAccesoLocal(user: AuthedUser): void {
+    if (exigeCuentaNubimio(user)) {
+      throw sinAccesoLocal(
+        `Accedes a este panel con tu cuenta ${nombreCuentaNubimio()}. Las llaves de acceso se gestionan en la cuenta, no en este panel.`,
+      );
+    }
+  }
+
   app.get('/api/auth/llaves', async (req, reply) => {
     // Con un token no: quien lo robara podría añadirse una llave y entrar.
     const user = requireSession(req);
@@ -1110,18 +1135,20 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
     return {
       llaves: listarLlaves('panel', user.id),
       hostActual: (req.hostname || '').toLowerCase(),
-      altaAqui: altaPosibleAqui(req),
+      altaAqui: altaPosibleAqui(req) && !exigeCuentaNubimio(user),
     };
   });
 
   app.post('/api/auth/llaves/opciones', async (req) => {
     const user = requireSession(req);
+    exigirAccesoLocal(user);
     z.object({}).parse(req.body ?? {});
     return opcionesRegistro('panel', { id: user.id, nombreUsuario: user.email, nombreVisible: user.name }, req);
   });
 
   app.post('/api/auth/llaves', async (req) => {
     const user = requireSession(req);
+    exigirAccesoLocal(user);
     const cuerpo = registroSchema.parse(req.body);
     const llave = await registrarLlave('panel', user.id, cuerpo, req);
     audit(req, 'auth.passkey_added', { llave: llave.id, nombre: llave.nombre, host: llave.host }, user.clientId);

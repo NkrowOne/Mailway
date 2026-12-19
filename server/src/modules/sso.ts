@@ -9,6 +9,7 @@ import { audit } from './audit';
 import { createSession, createUser, requireAdmin } from './auth';
 import { getClient } from './clients';
 import { canjearAccesoDeAdministracion } from './cuentanubimio';
+import { cuentaNubimioObligatoria } from './cuentaobligatoria';
 import { baseDelCliente, crearLimitador } from './invitaciones';
 
 /**
@@ -34,6 +35,10 @@ import { baseDelCliente, crearLimitador } from './invitaciones';
  *
  * El usuario del panel se crea si no existe (con una contraseña aleatoria que
  * nadie conoce: entra por aquí, con una llave de acceso o restableciéndola).
+ *
+ * Con la cuenta Nubimio conectada, esta es la única vía de quien administra
+ * un cliente enlazado a Skyway (`cuentaobligatoria.ts`): las locales le
+ * responden `nubimio_account_required`. Este acceso no cambia.
  */
 
 /** Vida del acceso: lo que tarda el navegador en llegar desde el Área de clientes. */
@@ -56,7 +61,10 @@ const ssoSchema = z.object({
 function accesoNoValido(): HttpError {
   return new HttpError(
     404,
-    'Este enlace de acceso no es válido o ha caducado. Vuelve a abrir el correo desde tu área de clientes o accede con tu contraseña.',
+    // Con la cuenta exigida, a quien llega por aquí no se le ofrece una contraseña que no le abriría el panel.
+    cuentaNubimioObligatoria()
+      ? 'Este enlace de acceso no es válido o ha caducado. Vuelve a abrir el correo desde tu área de clientes o desde tu cuenta.'
+      : 'Este enlace de acceso no es válido o ha caducado. Vuelve a abrir el correo desde tu área de clientes o accede con tu contraseña.',
     'sso_invalid',
   );
 }

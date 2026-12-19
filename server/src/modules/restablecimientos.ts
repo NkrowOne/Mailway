@@ -7,6 +7,14 @@ import { HttpError, badRequest, forbidden, notFound, tooMany } from '../core/err
 import { audit } from './audit';
 import { createSession, requireAdmin } from './auth';
 import { getClient } from './clients';
+import {
+  anotarAccesoRechazado,
+  clienteExigeCuentaNubimio,
+  cuentaNubimioRequerida,
+  esCuentaNubimioRequerida,
+  nombreCuentaNubimio,
+  sinAccesoLocal,
+} from './cuentaobligatoria';
 import { retirarLlaves } from './llaves';
 import { COLORES_CORREO, enUnaLinea, escaparHtml, fechaLargaConfiguracion } from './envioconfiguracion';
 import { baseDelCliente, crearLimitador } from './invitaciones';
@@ -30,6 +38,10 @@ import { describeSmtpError, forgetTransport, getTransport } from './transactiona
  * caído), la administración recibe igualmente el enlace para enviarlo ella.
  *
  * Solo se guarda el hash del token: la URL se devuelve una única vez.
+ *
+ * Quien accede con su cuenta Nubimio (`cuentaobligatoria.ts`) no tiene aquí
+ * una contraseña que restablecer: no se le envía el enlace (409) y uno
+ * emitido antes no abre sesión ni cambia la contraseña (403).
  */
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
@@ -82,7 +94,12 @@ function restablecimientoPorToken(token: string): { fila: FilaRestablecimiento; 
   const fila = db
     .prepare('SELECT * FROM panel_password_resets WHERE token_hash = ?')
     .get(hashToken(token)) as FilaRestablecimiento | undefined;
-  if (!fila || fila.used_at || fila.revoked_at || fila.expires_at <= now()) throw enlaceNoValido();
+  if (!fila) throw enlaceNoValido();
+  // El cliente ha pasado a acceder con su cuenta Nubimio: el enlace ya no
+  // cambia la contraseña ni abre sesión. Aquí, y no en cada ruta, para que
+  // consultar y usar respondan lo mismo.
+  if (clienteExigeCuentaNubimio(fila.client_id)) throw cuentaNubimioRequerida();
+  if (fila.used_at || fila.revoked_at || fila.expires_at <= now()) throw enlaceNoValido();
   // Se vuelve a mirar el usuario: puede haberse borrado o cambiado de cliente.
   const usuario = db
     .prepare(`SELECT id, email, name, disabled, client_id FROM users WHERE id = ? AND role = 'client'`)
@@ -297,6 +314,11 @@ export function registerPasswordResetRoutes(app: FastifyInstance): void {
     if (usuario.disabled) {
       throw badRequest('El usuario está deshabilitado. Habilítalo antes de enviarle el enlace.', 'user_disabled');
     }
+    if (clienteExigeCuentaNubimio(id)) {
+      throw sinAccesoLocal(
+        `Este usuario accede con su cuenta ${nombreCuentaNubimio()}. La contraseña se recupera en Skyway.`,
+      );
+    }
     const to = body.to ?? usuario.email.toLowerCase();
 
     const t = now();
@@ -388,7 +410,7 @@ export function registerPasswordResetRoutes(app: FastifyInstance): void {
     const body = usarSchema.parse(req.body ?? {});
     // Comprobación y cambio en una transacción: dos clics seguidos no usan
     // el mismo enlace dos veces.
-    const usuario = db.transaction(() => {
+    const usar = db.transaction(() => {
       const { fila, usuario } = restablecimientoPorToken(token);
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(body.password), usuario.id);
       // Fuera las sesiones abiertas con la contraseña anterior (la de este
@@ -400,7 +422,23 @@ export function registerPasswordResetRoutes(app: FastifyInstance): void {
       retirarLlaves('panel', usuario.id);
       db.prepare('UPDATE panel_password_resets SET used_at = ? WHERE id = ?').run(now(), fila.id);
       return { id: usuario.id, email: usuario.email, clientId: fila.client_id, resetId: fila.id };
-    })();
+    });
+    let usuario: ReturnType<typeof usar>;
+    try {
+      usuario = usar();
+    } catch (err) {
+      // El intento se anota fuera de la transacción, que no ha guardado nada.
+      if (esCuentaNubimioRequerida(err)) {
+        const fila = db
+          .prepare(
+            `SELECT u.id, u.email, r.client_id FROM panel_password_resets r
+             JOIN users u ON u.id = r.user_id WHERE r.token_hash = ?`,
+          )
+          .get(hashToken(token)) as { id: string; email: string; client_id: string } | undefined;
+        if (fila) anotarAccesoRechazado(req.ip || '', { id: fila.id, email: fila.email, clientId: fila.client_id }, 'restablecimiento');
+      }
+      throw err;
+    }
     createSession(req, reply, usuario.id);
     // audit() toma el actor de la sesión de la petición, que aún no existía.
     db.prepare(

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type SetupStatus, type User } from '../../lib/api';
+import { api, ApiError, esCuentaNubimioRequerida, type SetupStatus, type User } from '../../lib/api';
 import { MAXIMO_CONTRASENA, MINIMO_CONTRASENA } from '../../lib/bienvenida';
 import { fechaLarga, mensajeError } from '../../lib/portal';
 import { Button } from '../../ui/Button';
 import { AvisoError, Cargando } from '../../ui/kit';
 import { TACTIL, claseEnlaceBoton } from '../portal/comun';
-import { Portada } from './Bienvenida';
+import { FinalCuentaNubimio, Portada } from './Bienvenida';
 import { CampoContrasena } from './CampoContrasena';
 
 /*
@@ -75,6 +75,15 @@ export default function Restablecer() {
       <Portada marca={estado.data?.instance?.brandName}>
         <Cargando label="Cargando tu enlace…" />
       </Portada>
+    );
+  }
+
+  // El usuario accede ya con su cuenta Nubimio: no hay contraseña que elegir aquí.
+  if (esCuentaNubimioRequerida(errorFinal) || (enlace.isError && esCuentaNubimioRequerida(enlace.error))) {
+    return (
+      <FinalCuentaNubimio marca={marca} cuenta={estado.data?.cuentaNubimio}>
+        Al panel se accede con esa cuenta, sin otra contraseña. La de la cuenta se recupera en su pantalla de acceso.
+      </FinalCuentaNubimio>
     );
   }
 
@@ -180,7 +189,7 @@ function Formulario({
       navigate(destino, { replace: true });
     } catch (err) {
       setEnviando(false);
-      if (finalDe(err)) {
+      if (finalDe(err) || esCuentaNubimioRequerida(err)) {
         onFinal(err);
         return;
       }
