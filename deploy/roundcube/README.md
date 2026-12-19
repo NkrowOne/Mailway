@@ -81,8 +81,10 @@ Qué cambia:
   la noche de Nubimio (la palabra «nubimio_», el nombre del servicio si no es
   «Nubimio» y una bandeja de entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
   «Dirección de correo» y el botón «Acceder» (también la que sale al cerrar
-  la sesión); en el móvil, el panel queda
-  como franja de cabecera con la marca. Con la interfaz en español, sus
+  la sesión); hasta tableta, una sola columna: la marca arriba y la tarjeta
+  sobre un cielo que baja de la noche al papel, sin corte (el único
+  degradado de la marca, ver `DESIGN.md`, «Webmail»; con «más contraste» o
+  colores forzados vuelve la franja lisa). Con la interfaz en español, sus
   avisos usan las mismas palabras y tratan de tú: «La dirección de correo o
   la contraseña no son correctas.», «Tu sesión ha caducado. Vuelve a
   acceder.», «Tu navegador no acepta cookies. Actívalas para acceder.» y «Se

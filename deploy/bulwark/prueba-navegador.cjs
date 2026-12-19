@@ -876,8 +876,8 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
       temaPropio: Boolean(document.getElementById('active-theme')),
     };
   });
-  comprobar('tema oscuro: los grises verdosos de Mailway (tema.css), no el casi negro de Bulwark',
-    !paleta.temaPropio && paleta.fondo === '#212a29' && paleta.lienzo === '#1a2120', JSON.stringify(paleta));
+  comprobar('tema oscuro: la noche de Nubimio (tema.css), no el casi negro de Bulwark',
+    !paleta.temaPropio && paleta.fondo === '#1b2234' && paleta.lienzo === '#131928', JSON.stringify(paleta));
   await captura(oscuro, 'bulwark-bandeja-oscuro');
   comprobar('tema oscuro: el logotipo sin versión oscura va sobre una placa clara',
     tema.conImagen && tema.placa === 'rgb(255, 255, 255)', JSON.stringify(tema));

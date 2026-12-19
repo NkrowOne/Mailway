@@ -14,7 +14,8 @@
  *
  * Solo con el tema de Bulwark: si el titular elige otro en Configuración →
  * Apariencia (Bulwark lo pone en <style id="active-theme">), manda el suyo.
- * El modo claro no cambia.
+ * El modo claro no cambia, salvo en la pantalla de acceso (al final), que
+ * lleva el diseño de la de Roundcube en los dos modos.
  */
 
 html.dark:not(:has(#active-theme)) {
@@ -58,4 +59,330 @@ html.dark[data-interface-layout="mountain-view"]:not(:has(#active-theme)) {
   --mv-nav-selected: #2d364b;
   --mv-compose-bg: #f4f4f7;
   --mv-compose-fg: #131928;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pantalla de acceso                                                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * El acceso de Bulwark con el diseño del de Roundcube (roundcube/
+ * mailway_theme/mailway.css, «Portada del acceso»), para que entrar en uno
+ * u otro sea la misma pantalla:
+ *
+ *   - En escritorio, dos columnas: a la izquierda un panel con la noche de
+ *     Nubimio y una bandeja de entrada dibujada (avatares y barras, nada
+ *     legible); a la derecha, sobre el papel, la tarjeta del formulario.
+ *   - Hasta tableta, una columna: la tarjeta sobre un cielo que baja de la
+ *     noche al papel, sin corte (el único degradado de la marca, ver
+ *     DESIGN.md, «Webmail»).
+ *
+ * Solo CSS, sobre el marcado de Bulwark (components/auth/login-frame.tsx:
+ * .login-frame > .login-backdrop + .login-stage > .login-panel >
+ * .login-card + .login-footer). El panel es su propio .login-backdrop, que
+ * ya llega pintado desde el servidor: no hay destello ni nada que esperar
+ * del navegador. Los dibujos van incrustados (la CSP de Bulwark admite
+ * imágenes «data:») y son los de Roundcube: la palabra «nubimio_» de
+ * nubimio.svg y la escena de .mw-escena, en claro y en oscuro.
+ *
+ * La marca del cliente sigue en la tarjeta (su logotipo y su nombre). La
+ * palabra «nubimio_» solo aparece junto al logotipo de Mailway
+ * (/branding/mailway/…): con logotipo propio, el panel lleva solo el dibujo.
+ *
+ * No se aplica si el administrador de Bulwark puso un fondo o la disposición
+ * partida (html[data-login-bg], html[data-login-layout="split"]): manda lo
+ * suyo. Con «más contraste» o colores forzados vuelve la superficie lisa de
+ * Bulwark (al final de la sección).
+ */
+
+/* Papel y tinta en el acceso (en claro, Bulwark trae su gris azulado): el
+   filo de la marca, el borde de campo con contraste 3:1 y el foco en tinta. */
+html:not(.dark):not([data-login-bg], [data-login-layout="split"]) .login-frame {
+  --color-border: #dcdfe6;
+  --color-input: #7a8193;
+  --color-ring: #131928;
+  --color-foreground: #131928;
+  --color-card-foreground: #131928;
+  --color-muted-foreground: #5f6676;
+  --color-muted: #e9eaf0;
+
+  background-color: #f4f4f7;
+}
+
+html.dark:not([data-login-bg], [data-login-layout="split"]) .login-frame {
+  --color-input: rgb(255 255 255 / 0.22);
+
+  background-color: #131928;
+}
+
+/* La tarjeta, como la de Roundcube: esquinas de 16 px, sombra corta y
+   blanda, campos y botón de 44 px con letra de 16 px (sin zoom al escribir
+   en el teléfono). El color del botón sigue siendo el de cada webmail. */
+html:not([data-login-bg], [data-login-layout="split"]) .login-panel {
+  max-width: 420px;
+}
+
+html:not([data-login-bg], [data-login-layout="split"]) .login-card {
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(19 25 40 / 0.04), 0 12px 32px rgb(19 25 40 / 0.08);
+}
+
+html.dark:not([data-login-bg], [data-login-layout="split"]) .login-card {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+
+html:not([data-login-bg], [data-login-layout="split"]) .login-card input#username,
+html:not([data-login-bg], [data-login-layout="split"]) .login-card input#password {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+html:not([data-login-bg], [data-login-layout="split"]) .login-card form > button[type="submit"] {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Los dos dibujos del panel: la escena (::after) y, con el logotipo de
+   Mailway, la palabra «nubimio_» (::before). Bulwark solo usa estos
+   seudoelementos con un fondo propio, que aquí no hay. */
+html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before,
+html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::after {
+  content: "";
+  position: absolute;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  pointer-events: none;
+}
+
+html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before {
+  aspect-ratio: 4137 / 874;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4137 874'%3E%3Cpath fill='%23fff' d='M0 723.2V223.2H123.4L128.5 291.2Q153 252.2 191.2 231.7Q229.5 211.2 279.5 211.2Q339.7 211.2 382.5 235.2Q425.3 259.2 447.8 309.7Q470.2 360.2 470.2 440.2V723.2H339.7V467.2Q339.7 415.2 327.4 385.7Q315.2 356.2 292.7 344.2Q270.3 332.2 240.7 331.2Q187.7 330.2 159.1 363.7Q130.6 397.2 130.6 461.2V723.2Z M760.4 735.2Q700.2 735.2 657.4 711.2Q614.5 687.2 592.1 636.7Q569.6 586.2 569.6 506.2V223.2H700.2V479.2Q700.2 531.2 712.4 560.7Q724.7 590.2 747.1 602.2Q769.6 614.2 798.1 615.2Q851.2 616.2 880.2 582.7Q909.3 549.2 909.3 485.2V223.2H1039.9V723.2H916.4L911.3 655.2Q885.8 693.2 847.6 714.2Q809.3 735.2 760.4 735.2Z M1455.9 735.2Q1402.9 735.2 1362.8 713.2Q1322.8 691.2 1287.4 651.2L1283.3 723.2H1156.4V23.2H1289.5V292.2Q1324.9 253.2 1364.4 232.2Q1403.9 211.2 1455.9 211.2Q1527.7 211.2 1580.2 243.2Q1632.7 275.2 1661.8 334.2Q1691 393.2 1691 473.2Q1691 552.2 1661.8 611.7Q1632.7 671.2 1580.2 703.2Q1527.7 735.2 1455.9 735.2ZM1422.6 618.2Q1460.1 618.2 1489.7 599.2Q1519.4 580.2 1536.5 547.7Q1553.7 515.2 1553.7 473.2Q1553.7 431.2 1537 398.7Q1520.4 366.2 1490.8 347.7Q1461.1 329.2 1423.7 329.2Q1387.3 329.2 1358.7 347.7Q1330.1 366.2 1309.8 398.7Q1289.5 431.2 1289.5 473.2Q1289.5 515.2 1309.8 548.2Q1330.1 581.2 1358.2 599.7Q1386.2 618.2 1422.6 618.2Z M1784.2 723.2V223.2H1914.7V723.2ZM1849.4 161Q1816.1 161 1791.7 137.1Q1767.3 113.2 1767.3 80.5Q1767.3 47.9 1791.7 23.9Q1816.1 0 1849.4 0Q1883.8 0 1907.7 23.9Q1931.6 47.9 1931.6 80.5Q1931.6 113.2 1907.7 137.1Q1883.8 161 1849.4 161Z M2034 723.2V223.2H2151.4L2156.2 289.2Q2178.5 251.2 2213.5 231.2Q2248.4 211.2 2292 211.2Q2350.2 211.2 2390.5 237.2Q2430.7 263.2 2449.2 318.2Q2471.5 266.2 2510.3 238.7Q2549.1 211.2 2599.5 211.2Q2684.9 211.2 2730 266.7Q2775.1 322.2 2774.1 437.2V723.2H2650.9V467.2Q2650.9 415.2 2639.8 385.7Q2628.6 356.2 2609.7 344.2Q2590.8 332.2 2564.6 331.2Q2517.1 330.2 2491.9 363.7Q2466.6 397.2 2466.6 461.2V723.2H2342.5V467.2Q2342.5 415.2 2331.3 385.7Q2320.2 356.2 2301.3 344.2Q2282.3 332.2 2256.1 331.2Q2208.6 330.2 2183.4 363.7Q2158.2 397.2 2158.2 461.2V723.2Z M2885.2 723.2V223.2H3015.8V723.2ZM2950.5 161Q2917.2 161 2892.8 137.1Q2868.4 113.2 2868.4 80.5Q2868.4 47.9 2892.8 23.9Q2917.2 0 2950.5 0Q2984.9 0 3008.7 23.9Q3032.6 47.9 3032.6 80.5Q3032.6 113.2 3008.7 137.1Q2984.9 161 2950.5 161Z M3375.1 735.2Q3297.6 735.2 3237.4 701.7Q3177.2 668.2 3143.1 609.2Q3108.9 550.2 3108.9 473.2Q3108.9 396.2 3142.6 337.2Q3176.2 278.2 3236.4 244.7Q3296.6 211.2 3373.1 211.2Q3451.6 211.2 3511.3 244.7Q3571 278.2 3604.6 337.2Q3638.3 396.2 3638.3 473.2Q3638.3 550.2 3605.1 609.2Q3572 668.2 3512.3 701.7Q3452.6 735.2 3375.1 735.2ZM3375.1 617.2Q3413.9 617.2 3442.9 598.7Q3472 580.2 3488.8 547.7Q3505.7 515.2 3505.7 473.2Q3505.7 431.2 3488.8 398.7Q3472 366.2 3441.9 347.7Q3411.8 329.2 3373.1 329.2Q3335.3 329.2 3305.2 347.7Q3275.2 366.2 3258.8 398.2Q3242.5 430.2 3242.5 473.2Q3242.5 515.2 3259.3 547.7Q3276.2 580.2 3306.3 598.7Q3336.4 617.2 3375.1 617.2Z'/%3E%3Crect x='3667' y='741' width='470' height='133' fill='%230bb5d8'/%3E%3C/svg%3E");
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+html:not([data-login-bg], [data-login-layout="split"]):has(.login-card img[src^="/branding/mailway/"]) .login-backdrop::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before {
+    transition: none;
+  }
+}
+
+/* Escritorio: panel de marca a la izquierda y tarjeta a la derecha. */
+@media (min-width: 961px) {
+  html:not([data-login-bg], [data-login-layout="split"]) .login-frame {
+    /* Ancho del dibujo: 440 px (los 380 de la bandeja más lo que asoman la
+       tarjeta de detrás y el sobre) o lo que deje el panel. En vw, no en %,
+       para poder usarlo también en las alturas. */
+    --mw-escena: min(440px, calc(min(46vw, 600px) - 64px));
+  }
+
+  /* La noche de Nubimio, lisa: la bandeja dibujada pone el resto. */
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+    inset: 0 auto 0 0;
+    width: min(46%, 600px);
+    background: #131928;
+  }
+
+  html[dir="rtl"]:not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+    inset: 0 0 0 auto;
+  }
+
+  html.dark:not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+    background: #1b2234;
+  }
+
+  /* La bandeja, centrada (el dibujo se corre un poco: por la derecha
+     asoman la tarjeta de detrás y el sobre). */
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::after {
+    top: 50%;
+    left: calc(50% + var(--mw-escena) * 0.0227);
+    width: var(--mw-escena);
+    aspect-ratio: 440 / 350;
+    transform: translate(-50%, -50%);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -30 440 350'%3E%3Crect x='22' y='26' width='380' height='267' rx='20' fill='%23242c41' transform='rotate(4 212 159.5)'/%3E%3Crect width='380' height='290' rx='20' fill='%23fff'/%3E%3Cg fill='%23dcdfe6'%3E%3Ccircle cx='20.5' cy='25' r='4.5'/%3E%3Ccircle cx='35.5' cy='25' r='4.5'/%3E%3Ccircle cx='50.5' cy='25' r='4.5'/%3E%3C/g%3E%3Crect x='73' y='14' width='291' height='22' rx='11' fill='%23f4f4f7'/%3E%3Cpath d='M16 48.5h348' stroke='%23e9eaf0'/%3E%3Cpath d='M16 107.5h348M16 166.5h348M16 225.5h348' stroke='%23f0f1f5'/%3E%3Crect y='63' width='3' height='30' fill='%230bb5d8'/%3E%3Ccircle cx='35' cy='78' r='17' fill='%23131928'/%3E%3Crect x='64' y='66.5' width='119.6' height='8' rx='4' fill='%237a8193'/%3E%3Crect x='64' y='81.5' width='213.2' height='8' rx='4' fill='%23e9eaf0'/%3E%3Crect x='336' y='74.5' width='26' height='7' rx='3.5' fill='%23a7aebe'/%3E%3Ccircle cx='35' cy='137' r='17' fill='%234b5264'/%3E%3Crect x='64' y='125.5' width='150.8' height='8' rx='4' fill='%237a8193'/%3E%3Crect x='64' y='140.5' width='182' height='8' rx='4' fill='%23e9eaf0'/%3E%3Crect x='336' y='133.5' width='26' height='7' rx='3.5' fill='%23a7aebe'/%3E%3Ccircle cx='35' cy='196' r='17' fill='%23a7aebe'/%3E%3Crect x='64' y='184.5' width='98.8' height='8' rx='4' fill='%23e9eaf0'/%3E%3Crect x='64' y='199.5' width='213.2' height='8' rx='4' fill='%23e9eaf0'/%3E%3Crect x='336' y='192.5' width='26' height='7' rx='3.5' fill='%23e9eaf0'/%3E%3Ccircle cx='35' cy='255' r='17' fill='%23dcdfe6'/%3E%3Crect x='64' y='243.5' width='119.6' height='8' rx='4' fill='%23e9eaf0'/%3E%3Crect x='64' y='258.5' width='166.4' height='8' rx='4' fill='%23e9eaf0'/%3E%3Crect x='336' y='251.5' width='26' height='7' rx='3.5' fill='%23e9eaf0'/%3E%3Cg transform='rotate(-6 368 8)'%3E%3Crect x='341.5' y='-18.5' width='53' height='53' rx='16.5' fill='%23f4f4f7' stroke='%23dcdfe6'/%3E%3Cg transform='translate(355 -5) scale(1.0833)' fill='none' stroke='%23131928' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5.5' width='17' height='13' rx='2.5'/%3E%3Cpath d='m4.5 7.5 6.3 4.7a2 2 0 0 0 2.4 0l6.3-4.7'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  html.dark:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::after {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -30 440 350'%3E%3Crect x='22' y='26' width='380' height='267' rx='20' fill='%232d364b' transform='rotate(4 212 159.5)'/%3E%3Crect width='380' height='290' rx='20' fill='%23242c41'/%3E%3Cg fill='rgba(255,255,255,.09)'%3E%3Ccircle cx='20.5' cy='25' r='4.5'/%3E%3Ccircle cx='35.5' cy='25' r='4.5'/%3E%3Ccircle cx='50.5' cy='25' r='4.5'/%3E%3C/g%3E%3Crect x='73' y='14' width='291' height='22' rx='11' fill='rgba(255,255,255,.09)'/%3E%3Cpath d='M16 48.5h348' stroke='%232d364b'/%3E%3Cpath d='M16 107.5h348M16 166.5h348M16 225.5h348' stroke='%232d364b'/%3E%3Crect y='63' width='3' height='30' fill='%230bb5d8'/%3E%3Ccircle cx='35' cy='78' r='17' fill='%23f4f4f7'/%3E%3Crect x='64' y='66.5' width='119.6' height='8' rx='4' fill='rgba(255,255,255,.3)'/%3E%3Crect x='64' y='81.5' width='213.2' height='8' rx='4' fill='rgba(255,255,255,.09)'/%3E%3Crect x='336' y='74.5' width='26' height='7' rx='3.5' fill='rgba(255,255,255,.09)'/%3E%3Ccircle cx='35' cy='137' r='17' fill='%234b5264'/%3E%3Crect x='64' y='125.5' width='150.8' height='8' rx='4' fill='rgba(255,255,255,.3)'/%3E%3Crect x='64' y='140.5' width='182' height='8' rx='4' fill='rgba(255,255,255,.09)'/%3E%3Crect x='336' y='133.5' width='26' height='7' rx='3.5' fill='rgba(255,255,255,.09)'/%3E%3Ccircle cx='35' cy='196' r='17' fill='%23a7aebe'/%3E%3Crect x='64' y='184.5' width='98.8' height='8' rx='4' fill='rgba(255,255,255,.09)'/%3E%3Crect x='64' y='199.5' width='213.2' height='8' rx='4' fill='rgba(255,255,255,.09)'/%3E%3Crect x='336' y='192.5' width='26' height='7' rx='3.5' fill='rgba(255,255,255,.09)'/%3E%3Ccircle cx='35' cy='255' r='17' fill='rgba(255,255,255,.09)'/%3E%3Crect x='64' y='243.5' width='119.6' height='8' rx='4' fill='rgba(255,255,255,.09)'/%3E%3Crect x='64' y='258.5' width='166.4' height='8' rx='4' fill='rgba(255,255,255,.09)'/%3E%3Crect x='336' y='251.5' width='26' height='7' rx='3.5' fill='rgba(255,255,255,.09)'/%3E%3Cg transform='rotate(-6 368 8)'%3E%3Crect x='341.5' y='-18.5' width='53' height='53' rx='16.5' fill='%23f4f4f7' stroke='%23dcdfe6'/%3E%3Cg transform='translate(355 -5) scale(1.0833)' fill='none' stroke='%23131928' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5.5' width='17' height='13' rx='2.5'/%3E%3Cpath d='m4.5 7.5 6.3 4.7a2 2 0 0 0 2.4 0l6.3-4.7'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  /* «nubimio_» en blanco con su guion cian, 44 px por encima de la bandeja. */
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before {
+    bottom: calc(50% + var(--mw-escena) * 0.3295 + 44px);
+    left: 50%;
+    width: calc(var(--mw-escena) * 0.4727);
+    transform: translateX(-50%);
+  }
+
+  html:not([data-login-bg], [data-login-layout="split"]) .login-stage {
+    padding-inline-start: calc(min(46%, 600px) + 1rem);
+  }
+}
+
+/* Hasta tableta: una columna sobre el cielo. --mw-acceso-arriba es donde
+   empieza la tarjeta; el cielo se mide desde ahí para que la transición
+   quede detrás de ella y el pie caiga ya sobre el papel. El fondo deja de
+   estar fijo a la ventana: se desplaza con la página. */
+@media (max-width: 960px) {
+  html:not([data-login-bg], [data-login-layout="split"]) .login-frame {
+    --mw-acceso-arriba: clamp(84px, 15vh, 220px);
+  }
+
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+    position: absolute;
+    background:
+      radial-gradient(90% calc(var(--mw-acceso-arriba) + 300px) at 0 0, rgb(74 96 180 / 0.36), rgb(74 96 180 / 0.12) 50%, rgb(74 96 180 / 0)),
+      linear-gradient(
+        180deg,
+        #131928 0,
+        #131928 calc(var(--mw-acceso-arriba) - 20px),
+        #1c2540 calc(var(--mw-acceso-arriba) + 60px),
+        #33416b calc(var(--mw-acceso-arriba) + 140px),
+        #6877a6 calc(var(--mw-acceso-arriba) + 220px),
+        #aab4d1 calc(var(--mw-acceso-arriba) + 290px),
+        #dfe3ee calc(var(--mw-acceso-arriba) + 350px),
+        #f4f4f7 calc(var(--mw-acceso-arriba) + 410px)
+      )
+      no-repeat #f4f4f7;
+  }
+
+  /* En oscuro no hay papel al que llegar: la luz de arriba se apaga en la
+     mesa de la noche. */
+  html.dark:not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+    background:
+      radial-gradient(90% calc(var(--mw-acceso-arriba) + 300px) at 0 0, rgb(74 96 180 / 0.3), rgb(74 96 180 / 0.1) 50%, rgb(74 96 180 / 0)),
+      linear-gradient(
+        180deg,
+        #242c41 0,
+        #1b2234 calc(var(--mw-acceso-arriba) + 140px),
+        #131928 calc(var(--mw-acceso-arriba) + 410px)
+      )
+      no-repeat #131928;
+  }
+
+  /* La palabra, arriba a la izquierda, en la fila de los botones de idioma
+     y de claro u oscuro (que Bulwark pone a 20 px del borde, con 36 de alto). */
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before {
+    top: calc(38px + env(safe-area-inset-top, 0px));
+    inset-inline-start: 22px;
+    width: 116px;
+    transform: translateY(-50%);
+  }
+
+  html:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::after {
+    content: none;
+  }
+
+  /* Abajo, sitio para que el pie se pueda subir por encima del botón
+     flotante de accesibilidad de Bulwark. */
+  html:not([data-login-bg], [data-login-layout="split"]) .login-stage {
+    justify-content: flex-start;
+    padding: calc(var(--mw-acceso-arriba) + env(safe-area-inset-top, 0px)) 16px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* La tarjeta flota sobre el cielo: sin filo (lo dibujaría contra la
+     noche), esquinas más amplias y una sombra larga y blanda. */
+  html:not([data-login-bg], [data-login-layout="split"]) .login-card {
+    border-color: transparent;
+    border-radius: 24px;
+    box-shadow: 0 1px 2px rgb(19 25 40 / 0.06), 0 24px 48px -16px rgb(19 25 40 / 0.38);
+  }
+
+  html.dark:not([data-login-bg], [data-login-layout="split"]) .login-card {
+    border-color: var(--color-border);
+    box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.55);
+  }
+}
+
+/* En el teléfono la palabra «nubimio_» ya encabeza la pantalla: el círculo
+   de Mailway de la tarjeta la repetiría, y sin él el formulario cabe sin
+   desplazar. El hueco del logotipo tampoco se pinta mientras carga (el
+   esqueleto de Bulwark), para que la tarjeta no encoja al llegar; el
+   logotipo propio de un cliente sí se muestra. */
+@media (max-width: 600px) {
+  html:not([data-login-bg], [data-login-layout="split"]) .login-frame {
+    --mw-acceso-arriba: 76px;
+  }
+
+  html:not([data-login-bg], [data-login-layout="split"]) .login-card > div:first-child > div:has(> img[src^="/branding/mailway/"]),
+  html:not([data-login-bg], [data-login-layout="split"]) .login-card > div:first-child > div[aria-hidden="true"]:first-child {
+    display: none;
+  }
+
+  html:not([data-login-bg], [data-login-layout="split"]) .login-card > div:first-child {
+    padding-top: 32px;
+  }
+}
+
+/* Más contraste (Configuración → Accesibilidad, o el del sistema) y colores
+   forzados: sin panel, sin cielo y sin dibujos, la superficie lisa de
+   Bulwark detrás del formulario, como hace él con sus fondos. */
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  background: var(--color-sidebar);
+}
+
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before,
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-backdrop::after {
+  content: none;
+}
+
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-frame {
+  background-color: transparent;
+}
+
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-stage {
+  justify-content: center;
+  padding-top: 4rem;
+  padding-inline: 1rem;
+}
+
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-card {
+  border-color: var(--color-border);
+}
+
+:root[data-contrast="more"]:not([data-login-bg], [data-login-layout="split"]) .login-card > div:first-child > div:has(> img) {
+  display: inline-flex;
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-backdrop {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    background: var(--color-sidebar);
+  }
+
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-backdrop::before,
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-backdrop::after {
+    content: none;
+  }
+
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-frame {
+    background-color: transparent;
+  }
+
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-stage {
+    justify-content: center;
+    padding-top: 4rem;
+    padding-inline: 1rem;
+  }
+
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-card {
+    border-color: var(--color-border);
+  }
+
+  :root:not([data-contrast="normal"]):not([data-login-bg], [data-login-layout="split"]) .login-card > div:first-child > div:has(> img) {
+    display: inline-flex;
+  }
 }

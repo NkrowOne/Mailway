@@ -216,6 +216,9 @@ Califican valores, nunca superficies de la interfaz.
   destacar y no es la acción principal ni un estado, se resuelve con peso,
   tamaño o posición.
 - **Nada de degradados.** Ni en fondos, ni en cabeceras, ni en botones, ni en el logotipo.
+  Una sola excepción: el cielo del acceso al webmail hasta tableta (ver
+  «Webmail»), que baja de la noche al papel sin salir de los tonos de la
+  noche y sin el cian.
 
 ## Typography
 
@@ -503,9 +506,27 @@ texto ni la única señal. Los campos tienen fondo propio y borde visible
 (también al redactar) y el logotipo del menú va en su recuadro, separado de
 «Redactar». El modo oscuro usa la paleta «noche» de la marca, con el botón
 principal claro y la tinta encima, y el editor HTML también en oscuro. Letra
-del sistema; nada se carga de fuera. El acceso lleva el logotipo «nubimio_»
-sobre noche; en el webmail general no aparece «Ofrecido por», que sí llevan
-los webmails de marca de los clientes.
+del sistema; nada se carga de fuera. En el webmail general no aparece
+«Ofrecido por», que sí llevan los webmails de marca de los clientes.
+
+El acceso es la misma pantalla en Roundcube y en Bulwark
+(`deploy/bulwark/nginx/bienvenida/tema.css`, «Pantalla de acceso»). En
+escritorio, dos columnas: un panel con la noche plana, el logotipo «nubimio_»
+y una bandeja de entrada dibujada, y la tarjeta del formulario sobre el papel.
+Hasta tableta, una columna: la marca arriba y la tarjeta, sin filo, con 24 px
+de radio y una sombra larga, sobre un cielo que baja de la noche al papel (a
+la mesa de la noche en modo oscuro). Ese cielo es el único degradado de la
+marca: sustituye a la franja oscura cortada en recto, usa solo los tonos de la
+noche y nunca el cian. Con «más contraste» o colores forzados desaparece y
+queda la superficie lisa.
+
+Al leer un mensaje, el texto seleccionado se pinta en un cian claro con la
+tinta encima (un cian hondo con texto blanco en modo oscuro): es «lo elegido»,
+y un color opaco se ve igual sobre el papel, sobre la noche y sobre la hoja
+blanca de los mensajes HTML. Esa hoja usa siempre la paleta clara, también en
+modo oscuro, y los enlaces del cuerpo van subrayados. Las casillas sin marcar
+llevan fondo y borde de campo; marcadas, el relleno del botón principal con la
+marca en el color contrario.
 
 ## Do's and Don'ts
 
@@ -530,9 +551,10 @@ los webmails de marca de los clientes.
   cuadrículas de fondo, versalitas espaciadas, monoespaciada para correos o
   fechas, ni vocabulario de instrumento («medir», «medición», «rango»,
   «midiendo») en la interfaz.
-- **Don't** poner cabeceras oscuras, degradados, ilustraciones 3D, brillos,
-  cristal esmerilado, bordes con degradado, emojis, iconos de chispa ni
-  titulares grandilocuentes.
+- **Don't** poner cabeceras oscuras, degradados (salvo el cielo del acceso al
+  webmail, ver «Webmail»), ilustraciones 3D, brillos, cristal esmerilado,
+  bordes con degradado, emojis, iconos de chispa ni titulares
+  grandilocuentes.
 - **Don't** usar un color distinto de la tinta para destacar, ni el cian como
   texto, relleno de botón o única señal; ni la tinta para calificar un dato.
 - **Don't** poner dos acciones principales en la misma zona.

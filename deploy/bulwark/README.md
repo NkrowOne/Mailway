@@ -106,7 +106,7 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
 | `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
-| `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro en la noche de Nubimio (ver «Modo oscuro»). |
+| `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro en la noche de Nubimio (ver «Modo oscuro») y la pantalla de acceso con el diseño de la de Roundcube (ver «Pantalla de acceso»). |
 | `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, la llave de acceso, el nombre en la barra superior, el botón «Correo», «Insertar imagen» y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
 | `cloudflare/rangos.txt` | Fuente única de los rangos de Cloudflare (IPv4 e IPv6), también para la pasarela del motor. |
@@ -265,7 +265,7 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
   `/api/admin/branding/<fichero>` (recursos de marca subidos) y
   `/api/admin/themes/<id>/css`.
 - **Rutas propias de Mailway**: `/_mailway/bienvenida.js`, `/_mailway/bienvenida`,
-  `/_mailway/tema.css` (el modo oscuro, ver «Modo oscuro»), `/_mailway/llave`
+  `/_mailway/tema.css` (el modo oscuro y la pantalla de acceso), `/_mailway/llave`
   (la llave de acceso, ver «Llave de acceso») y la interna `/_mw_bulwark_sesion`
   (solo para la pasarela: abre la sesión de Bulwark tras canjear el código de
   la llave; desde fuera no se llega).
@@ -412,7 +412,23 @@ hay bienvenida: Bulwark nunca depende del panel.
   con `bienvenida.js`): la noche de Nubimio, como Roundcube, en lugar del casi
   negro de Bulwark, con las variables `--color-*` y, en Mountain View, las
   `--mv-*`. Solo cuenta si el titular no ha elegido un tema de Bulwark propio
-  (`:not(:has(#active-theme))`); el modo claro no cambia.
+  (`:not(:has(#active-theme))`); el modo claro no cambia, salvo en el
+  acceso.
+- **Pantalla de acceso** (la misma hoja): el diseño de la de Roundcube, para
+  que entrar en uno u otro sea la misma pantalla. En escritorio, el
+  `.login-backdrop` de Bulwark pasa a ser un panel con la noche de Nubimio, la
+  palabra «nubimio_» y la bandeja dibujada, y la tarjeta queda sobre el papel;
+  hasta tableta, una columna con la tarjeta sobre un cielo que baja de la
+  noche al papel (el único degradado de la marca, ver `DESIGN.md`,
+  «Webmail»). Solo CSS sobre el marcado de Bulwark
+  (`components/auth/login-frame.tsx`), con los dibujos incrustados como
+  `data:` (la CSP los admite): son los de Roundcube (`nubimio.svg` y
+  `.mw-escena`), y al cambiar uno hay que cambiar el otro. La marca del
+  cliente sigue en la tarjeta; «nubimio_» solo aparece junto al logotipo de
+  Mailway (`/branding/mailway/…`), y en el teléfono sustituye al círculo de
+  la tarjeta. No se aplica si el administrador de Bulwark puso un fondo o la
+  disposición partida (`data-login-bg`, `data-login-layout="split"`), y con
+  «más contraste» o colores forzados vuelve la superficie lisa de Bulwark.
 - **Nombre y correo junto al avatar** de la barra superior en escritorio
   (desde 64rem; en móvil los muestra el cajón). Al pulsarlos se abre el menú
   de la cuenta de Bulwark.
