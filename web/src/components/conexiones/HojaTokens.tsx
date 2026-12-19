@@ -247,7 +247,7 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
             }}
             help={
               caducidad === 'nunca' && esParaSkyway(nombre)
-                ? 'Sin caducidad, como el que crea el instalador: la conexión con Skyway no se corta un día sin aviso. Revócalo aquí si deja de usarse.'
+                ? 'Sin caducidad, como el que crea el instalador: la conexión con Skyway no se interrumpe sin aviso. Revócalo aquí si deja de usarse.'
                 : 'Al caducar, la integración deja de tener acceso hasta que se configure un token nuevo. Si se usa, Mailway avisa 14 días antes.'
             }
           >

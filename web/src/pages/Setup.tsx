@@ -380,7 +380,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                       <p className="valor break-all text-sm text-tinta">{motorPorDefecto.url}</p>
                       <p className="mt-1 text-sm text-tinta-3">
                         Usuario {motorPorDefecto.adminUser || 'admin'}. La contraseña está en el
-                        entorno del panel y no sale del servidor.
+                        entorno del panel y permanece en el servidor.
                       </p>
                     </Muestra>
                     {conectarEntorno.isPending && (
@@ -716,7 +716,7 @@ function Comprobacion({
             ? undefined
             : m.acmeSupported
               ? 'Emítelo desde «Ajustes» → «Servidor de correo»; hasta entonces los programas de correo muestran un aviso de seguridad.'
-              : 'Con Stalwart 0.16 lo copia al motor el extractor de Traefik; hasta entonces los programas de correo muestran un aviso de seguridad.',
+              : 'Desde Stalwart 0.16 lo copia al motor el extractor de Traefik; hasta entonces los programas de correo muestran un aviso de seguridad.',
       });
     }
   }

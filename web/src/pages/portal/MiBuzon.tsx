@@ -125,7 +125,7 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
     <MarcoAccesoPortal
       pie={
         <>
-          <p>Si no recuerdas tu contraseña, pide a quien administra tu correo que la restablezca.</p>
+          <p>Si no recuerdas tu contraseña, solicita a quien administra tu correo que la restablezca.</p>
           {/* Una cuenta del panel (administración o cliente) no entra aquí. */}
           <p>
             ¿Gestionas el correo de tu empresa o el servicio?{' '}
@@ -535,7 +535,7 @@ function HojaEspacio({ me }: { me: PortalMe }) {
     >
       {usado === null ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-base text-tinta-2">Ahora no se puede consultar el espacio ocupado.</p>
+          <p className="text-base text-tinta-2">En este momento no se puede consultar el espacio ocupado.</p>
           <Marca veredicto="sin-dato" />
         </div>
       ) : (
@@ -760,7 +760,7 @@ function HojaContrasenasAplicacion() {
           <div className="flex flex-col gap-4">
             <p className="text-base text-tinta-2">
               {aRevocar.invalidatedAt
-                ? `La contraseña «${aRevocar.name}» ya no funciona en ningún dispositivo: al revocarla solo se quita de la lista.`
+                ? `La contraseña «${aRevocar.name}» ya no funciona en ningún dispositivo: al revocarla solo se elimina de la lista.`
                 : `El dispositivo que utiliza la contraseña «${aRevocar.name}» dejará de recibir y enviar correo hasta que se configure con otra contraseña. Los demás dispositivos no se ven afectados.`}
             </p>
             <div className="flex flex-wrap justify-end gap-2">

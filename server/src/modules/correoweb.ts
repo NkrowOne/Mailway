@@ -788,8 +788,8 @@ export async function comprobarSaludBulwark(): Promise<boolean> {
       severity: 'warning',
       type: 'bulwark_salud',
       dedupeKey: ALERTA_SALUD,
-      title: 'Bulwark está instalado a medias',
-      message: `${estado.motivo ?? ''} Mientras tanto no se puede elegir para ningún cliente y sus webmail van a Roundcube.`.trim(),
+      title: 'La instalación de Bulwark está incompleta',
+      message: `${estado.motivo ?? ''} Mientras tanto no se puede elegir para ningún cliente y sus webmail usan Roundcube.`.trim(),
       remedy: 'Revisa las variables MAILWAY_BULWARK_* del panel (deploy/.env) y vuelve a desplegarlo.',
     });
     return false;
@@ -989,8 +989,8 @@ async function prepararMotorParaBulwark(
   if (api !== 'jmap016') {
     throw conflict(
       api === 'demo'
-        ? 'Bulwark necesita Stalwart 0.16: no funciona en el modo demostración.'
-        : 'Bulwark necesita Stalwart 0.16 y el servidor de correo es una versión anterior. Actualiza el servidor de correo antes de elegirlo.',
+        ? 'Bulwark necesita Stalwart 0.16 o 1.x: no funciona en el modo demostración.'
+        : 'Bulwark necesita Stalwart 0.16 o 1.x y el servidor de correo es una versión anterior. Actualiza el servidor de correo antes de elegirlo.',
       'bulwark_requires_016',
     );
   }
@@ -1173,8 +1173,8 @@ export function anotarAltaCorreoWeb(
     severity: 'warning',
     type: TIPO_ALERTA_ALTA,
     dedupeKey: `${ALERTA_ALTA}${clientId}`,
-    title: `«${nombre}» ha empezado con Roundcube`,
-    message: `Los clientes nuevos empiezan con Bulwark, pero el servidor de correo no estaba listo para él: ${motivo} El cliente se ha creado con Roundcube.`,
+    title: `«${nombre}» se ha creado con Roundcube`,
+    message: `Los clientes nuevos se crean con Bulwark, pero el servidor de correo no estaba listo para él: ${motivo} El cliente se ha creado con Roundcube.`,
     remedy: 'Cuando el servidor de correo responda, pásalo a Bulwark en la tarjeta «Correo web» de su «Marca blanca».',
   });
 }
@@ -1225,7 +1225,7 @@ function estadoGeneral() {
       // Disponible pero sin servir: el motor no es (o no se sabe si es) 0.16.
       motivoServicio:
         estado.disponible && !enServicio
-          ? 'Bulwark necesita Stalwart 0.16. Actualiza el servidor de correo con «sudo mailway migrar-motor».'
+          ? 'Bulwark necesita Stalwart 0.16 o 1.x. Actualiza el servidor de correo con «sudo mailway migrar-motor».'
           : null,
     },
     ajustes: ajustesCorreoWeb(),

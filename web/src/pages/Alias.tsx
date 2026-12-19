@@ -242,7 +242,7 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
               title="Ningún alias coincide con la búsqueda"
               action={
                 <Button variant="perfil" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-                  Quitar filtros
+                  Restablecer filtros
                 </Button>
               }
             />
@@ -485,7 +485,7 @@ function FormularioAlias({
       setError(
         correosCandidatos.has(propia)
           ? `${propia} es uno de los buzones de la lista: selecciónalo en «Buzones de destino».`
-          : `${propia} pertenece a un dominio de este servidor y no es ninguno de los buzones de la lista, así que no puede usarse como destino.`,
+          : `${propia} pertenece a un dominio de este servidor y no es ninguno de los buzones de la lista, por lo que no puede usarse como destino.`,
       );
       return;
     }
@@ -595,13 +595,13 @@ function FormularioAlias({
               <Button
                 type="button"
                 variant="plano"
-                aria-label={`Quitar la dirección externa ${i + 1}`}
+                aria-label={`Eliminar la dirección externa ${i + 1}`}
                 onClick={() => {
                   setError('');
                   setExternos(externos.filter((_, j) => j !== i));
                 }}
               >
-                Quitar
+                Eliminar
               </Button>
             </div>
           ))}

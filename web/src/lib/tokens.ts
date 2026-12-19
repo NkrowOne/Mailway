@@ -191,7 +191,7 @@ const ETIQUETAS: Record<string, string> = {
   'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para Bulwark',
   'client.webmail_brand_updated': 'Marca del correo web actualizada',
   'client.webmail_brand_image_updated': 'Imagen de la marca del correo web actualizada',
-  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web retirada',
+  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web eliminada',
   'bulwark.synced': 'Marca y política aplicadas en Bulwark',
   // Vigilancia
   'alert.dismissed': 'Aviso descartado',
@@ -422,7 +422,7 @@ const BOOLEANOS: Record<string, [string | null, string | null]> = {
   corsApplied: ['CORS del motor abierto', null],
   marcaCambiada: ['marca cambiada', null],
   politicaCambiada: ['política cambiada', null],
-  cambiosRoundcube: ['lo cambiado después en Roundcube', null],
+  cambiosRoundcube: ['cambios posteriores en Roundcube', null],
 };
 
 /** Listas de valores cuyo significado depende de la clave. */

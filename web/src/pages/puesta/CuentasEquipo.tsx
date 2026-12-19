@@ -523,7 +523,7 @@ export function EnviarConfiguracion({
                         error={error ?? undefined}
                         help={
                           b.configuredAt
-                            ? 'Ya usa este buzón: el enlace irá sin contraseña, para no cambiar la que tiene.'
+                            ? 'Ya usa este buzón: el enlace no incluirá la contraseña, para no cambiar la que tiene.'
                             : undefined
                         }
                         onChange={(e) => setPara((prev) => ({ ...prev, [b.id]: e.target.value }))}

@@ -86,7 +86,7 @@ export default function Planes() {
               </Button>
             }
           >
-            Para dar de alta clientes hace falta al menos un plan.
+            Para dar de alta clientes es necesario al menos un plan.
           </Vacio>
         </Hoja>
       ) : (

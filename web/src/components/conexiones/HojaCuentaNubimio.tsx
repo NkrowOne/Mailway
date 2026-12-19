@@ -35,7 +35,7 @@ export function HojaCuentaNubimio() {
         'ok',
         data.adminSso
           ? 'La administración puede acceder con la cuenta.'
-          : 'Acceso de la administración con la cuenta desactivado. Se han cerrado las sesiones abiertas así.',
+          : 'Acceso de la administración con la cuenta desactivado. Se han cerrado las sesiones abiertas con ella.',
       );
     },
     onError: (err) =>
@@ -65,7 +65,7 @@ export function HojaCuentaNubimio() {
       <Hoja title={titulo} actions={<MarcaFondo veredicto="sin-dato">Sin conectar</MarcaFondo>}>
         <p className="max-w-[68ch] text-base text-tinta-2">
           Con la cuenta conectada se accede a este panel sin otra contraseña, desde el panel de Skyway. Se conecta
-          sola cuando Skyway gestiona este correo con su token de gestión.
+          automáticamente cuando Skyway gestiona este correo con su token de gestión.
         </p>
       </Hoja>
     );
@@ -84,7 +84,7 @@ export function HojaCuentaNubimio() {
           disabled={!local || cambiar.isPending}
           onChange={(valor) => cambiar.mutate(valor)}
           label="La administración puede acceder con la cuenta"
-          help="La sesión que se abre gestiona clientes, dominios y buzones. No cambia la contraseña ni las llaves de acceso de este panel, no crea tokens de gestión y no toca la conexión con el motor."
+          help="La sesión que se abre gestiona clientes, dominios y buzones. No cambia la contraseña ni las llaves de acceso de este panel, no crea tokens de gestión y no modifica la conexión con el motor."
         />
         {!local && (
           <p className="text-sm text-tinta-3">

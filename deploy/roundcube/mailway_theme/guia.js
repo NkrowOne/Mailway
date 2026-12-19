@@ -1,7 +1,7 @@
 /*
  * Guía del correo (mailway_theme.php): un recorrido sobre la bandeja real.
  *
- * Empieza con una presentación centrada («Te enseñamos a usar tu correo»,
+ * Empieza con una presentación centrada («Aprende a usar tu correo»,
  * «Empezar» y «Omitir») y sigue paso a paso: oscurece la pantalla, deja a la
  * vista el elemento de cada paso (redactar, buscar, carpetas, correo no
  * deseado y configuración) y lo explica junto a él, con una flecha y un
@@ -273,7 +273,7 @@
     pasos.push({
       id: 'configuracion',
       titulo: 'Personaliza tu correo',
-      texto: 'En «' + configuracion + '» cambias ' + que + '.',
+      texto: 'En «' + configuracion + '» puedes cambiar ' + que + '.',
       ejemplo: function () {
         var hijos = [];
         ajustes.forEach(function (fila) {
@@ -423,7 +423,7 @@
         principal = boton('Empezar', 'mwg-primario', function () { ir(actual + 1); });
         globo.appendChild(el('div', { class: 'mwg-cuerpo' }, [
           el('div', { class: 'mwg-tesela' }, [icono(TRAZO.correo, 24)]),
-          el('h2', { id: 'mwg-titulo', texto: 'Te enseñamos a usar tu correo' }),
+          el('h2', { id: 'mwg-titulo', texto: 'Aprende a usar tu correo' }),
           el('p', { id: 'mwg-texto', class: 'mwg-texto', texto: 'Un recorrido de un minuto por lo esencial: escribir, buscar, ordenar y personalizar tu correo.' }),
           el('div', { class: 'mwg-pie' }, [boton('Omitir', 'mwg-secundario', function () { cerrar(); }), principal]),
         ]));

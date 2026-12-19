@@ -100,7 +100,7 @@ export function mailtoBienvenida(opts: {
   expiresAt: number;
 }): string {
   const nombre = opts.name.trim().split(/\s+/)[0] ?? '';
-  const asunto = `Pon en marcha el correo de ${opts.clientName}`;
+  const asunto = `Puesta en marcha del correo de ${opts.clientName}`;
   const lineas = [
     nombre ? `Hola, ${nombre}:` : 'Hola:',
     '',
@@ -114,10 +114,10 @@ export function mailtoBienvenida(opts: {
     `- Crear tu acceso al panel con tu correo (${opts.email}) y una contraseña que elijas.`,
     '- Conectar el dominio de la empresa: te indicaremos qué registros DNS hay que añadir.',
     '- Decidir quién recibe los avisos de las direcciones obligatorias (postmaster y abuse).',
-    '- Crear los buzones de tu equipo de una vez, cada uno con un enlace para que su titular lo configure.',
+    '- Crear los buzones de tu equipo en una sola operación, cada uno con un enlace para que su titular lo configure.',
     '- Configurar el correo en tu móvil y en tu ordenador.',
     '',
-    'Te llevará unos 15 minutos; los cambios de DNS pueden tardar algo más en aplicarse. Si lo dejas a medias, podrás continuar desde tu panel.',
+    'Te llevará unos 15 minutos; los cambios de DNS pueden tardar algo más en aplicarse. Si lo interrumpes, podrás continuar desde tu panel.',
     '',
     `El enlace es personal, solo se puede usar una vez y es válido hasta el ${fechaLarga(opts.expiresAt)}.`,
     '',

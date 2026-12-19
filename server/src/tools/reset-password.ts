@@ -136,8 +136,8 @@ async function main(): Promise<number> {
     const email = restablecerContrasena(correo, password, generada);
     process.stdout.write(
       generada
-        ? `Contraseña nueva de ${email}: ${password}\nSe muestra solo esta vez. Se han cerrado las sesiones anteriores y quitado el bloqueo por intentos fallidos.\n`
-        : `Contraseña actualizada para ${email}. Se han cerrado las sesiones anteriores y quitado el bloqueo por intentos fallidos.\n`,
+        ? `Contraseña nueva de ${email}: ${password}\nSe muestra solo esta vez. Se han cerrado las sesiones anteriores y retirado el bloqueo por intentos fallidos.\n`
+        : `Contraseña actualizada para ${email}. Se han cerrado las sesiones anteriores y retirado el bloqueo por intentos fallidos.\n`,
     );
     return 0;
   } catch (err) {

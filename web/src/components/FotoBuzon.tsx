@@ -262,10 +262,10 @@ export function FotoBuzon({
     try {
       await api.delete(url);
       setPrevia({ base: fotoUrl, src: null });
-      setAnuncio('Se ha quitado la foto.');
+      setAnuncio('Se ha eliminado la foto.');
       await avisarCambio('quitada');
     } catch (err) {
-      setError(mensajeError(err, 'No se ha podido quitar la foto. Vuelve a intentarlo.'));
+      setError(mensajeError(err, 'No se ha podido eliminar la foto. Vuelve a intentarlo.'));
     } finally {
       setEstado('reposo');
     }
@@ -299,7 +299,7 @@ export function FotoBuzon({
                 disabled={estado !== 'reposo'}
                 onClick={() => void quitar()}
               >
-                Quitar foto
+                Eliminar foto
               </Button>
             )}
           </div>

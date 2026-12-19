@@ -364,7 +364,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
               title="Ningún buzón coincide con la búsqueda"
               action={
                 <Button variant="perfil" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-                  Quitar filtros
+                  Restablecer filtros
                 </Button>
               }
             />

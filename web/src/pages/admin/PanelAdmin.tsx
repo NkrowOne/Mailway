@@ -447,7 +447,7 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
     veredicto: b.enServicio || b.clientes === 0 ? 'normal' : 'vigilar',
     nota: b.enServicio
       ? usan
-      : `${usan} Mientras el servidor de correo no sea Stalwart 0.16, esos clientes usan Roundcube.`,
+      : `${usan} Mientras el servidor de correo no sea Stalwart 0.16 o 1.x, esos clientes usan Roundcube.`,
   };
 }
 

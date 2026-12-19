@@ -398,8 +398,8 @@ function DnsDominio({
             </>
           )}
           <p className="border-t border-regla px-4 py-3 text-sm text-tinta-2">
-            Los registros recomendados (configuración automática de los móviles) y el fichero para importarlos de una
-            vez están en la{' '}
+            Los registros recomendados (configuración automática de los móviles) y el fichero para importarlos en una
+            sola operación están en la{' '}
             <Link to={`/dominios/${id}`} className="text-marca underline underline-offset-2 hover:text-tinta">
               ficha completa del dominio
             </Link>

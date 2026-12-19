@@ -48,7 +48,7 @@ export function carenciasAntispam(estado: EngineAntispamStatus): string[] {
     faltan.push('falta la comprobación de Mailway que impide enviar con una dirección ajena como remitente');
   }
   if (estado.junkRetentionDays !== DIAS_SPAM) {
-    faltan.push(`el correo de Spam no se borra a los ${DIAS_SPAM} días`);
+    faltan.push(`el correo de Spam no se elimina a los ${DIAS_SPAM} días`);
   }
   return faltan;
 }

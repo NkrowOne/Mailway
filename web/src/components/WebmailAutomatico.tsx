@@ -83,7 +83,7 @@ export function HojaWebmailAutomatico({ clientId, isAdmin }: { clientId: string;
             <>
               Cada dominio de correo con la propiedad comprobada recibe su webmail en{' '}
               <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare y su
-              certificado, sin darlo de alta manualmente. Si ese nombre ya se usa para otra cosa, no se modifica.
+              certificado, sin darlo de alta manualmente. Si ese nombre ya se usa para otro fin, no se modifica.
             </>
           }
         />

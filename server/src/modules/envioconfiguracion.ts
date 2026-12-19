@@ -268,7 +268,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): {
   const conPunto = (frase: string): string => (frase.endsWith('.') ? frase : `${frase}.`);
   const firma = conPunto(remitente ? `Te lo envía ${remitente} desde ${cliente}` : `Te lo envía ${cliente}`);
   const instrucciones = datos.hasPassword
-    ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya está incluida, así que solo se tarda unos minutos.'
+    ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
     : 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo; necesitarás la contraseña de tu buzón.';
   const validez = `El enlace es personal y es válido hasta el ${fechaLargaConfiguracion(datos.expiresAt)}.`;
   const aviso = datos.hasPassword ? ' Como incluye tu contraseña, no lo reenvíes a nadie.' : '';

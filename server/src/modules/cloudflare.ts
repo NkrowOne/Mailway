@@ -775,11 +775,11 @@ function planificarUno(d: Deseado, aqui: CfRegistro[], ctx: ContextoPlan): Cambi
         // se rompería el envío de todos los remitentes del dominio.
         const limite = fusionExcedeConsultas(txtDe(actual), fusion.consultasNuevas, ctx.consultasSpf ?? null);
         if (limite.excede) {
-          const ip = ctx.publicIp ? ` o «ip4:${ctx.publicIp}» (no gasta consultas; añade también «ip6:» si el servidor envía por IPv6)` : '';
+          const ip = ctx.publicIp ? ` o «ip4:${ctx.publicIp}» (no consume consultas; añade también «ip6:» si el servidor envía por IPv6)` : '';
           return enConflicto(
             limite.exacto
-              ? `El SPF actual ya gasta ${limite.total - fusion.consultasNuevas} consultas DNS siguiendo sus include; con «${fusion.anadidos.join(' ')}» pasaría de ${MAX_CONSULTAS_SPF} y los receptores lo darían por no válido (permerror) para todos los remitentes del dominio. Retira los include que ya no se usen o autoriza este servidor con «${fusion.anadidos.join(' ')}»${ip} cuando haya margen.`
-              : `El SPF actual tiene muchos mecanismos que gastan consultas DNS y no se han podido contar las de sus include: con «${fusion.anadidos.join(' ')}» podría pasar de ${MAX_CONSULTAS_SPF} y los receptores lo darían por no válido (permerror) para todos los remitentes del dominio. Revísalo y añade «${fusion.anadidos.join(' ')}»${ip} manualmente si hay margen.`,
+              ? `El SPF actual ya consume ${limite.total - fusion.consultasNuevas} consultas DNS siguiendo sus include; con «${fusion.anadidos.join(' ')}» pasaría de ${MAX_CONSULTAS_SPF} y los receptores lo darían por no válido (permerror) para todos los remitentes del dominio. Retira los include que ya no se usen o autoriza este servidor con «${fusion.anadidos.join(' ')}»${ip} cuando haya margen.`
+              : `El SPF actual tiene muchos mecanismos que consumen consultas DNS y no se han podido contar las de sus include: con «${fusion.anadidos.join(' ')}» podría pasar de ${MAX_CONSULTAS_SPF} y los receptores lo darían por no válido (permerror) para todos los remitentes del dominio. Revísalo y añade «${fusion.anadidos.join(' ')}»${ip} manualmente si hay margen.`,
             [actual],
             null,
           );

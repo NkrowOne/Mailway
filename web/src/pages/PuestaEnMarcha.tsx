@@ -62,8 +62,8 @@ export default function PuestaEnMarcha() {
               </Link>
             }
           >
-            Abre la ficha del cliente y su pestaña «Puesta en marcha». Ahí se ve lo mismo que ve el cliente y se
-            le puede enviar el enlace o completarla por él.
+            Abre la ficha del cliente y su pestaña «Puesta en marcha». Allí se muestra lo mismo que ve el cliente y se
+            le puede enviar el enlace o completarla en su nombre.
           </Vacio>
         </Hoja>
       </>
@@ -204,7 +204,7 @@ function Asistente({
       ? { hecho: true, detalle: 'Creadas', veredicto: 'normal' }
       : { hecho: false, detalle: 'Pendiente', veredicto: 'sin-dato' },
     dispositivos: modoAdmin
-      ? { hecho: false, detalle: 'Lo hace el cliente', veredicto: 'sin-dato' }
+      ? { hecho: false, detalle: 'Corresponde al cliente', veredicto: 'sin-dato' }
       : !buzonMio
       ? { hecho: false, detalle: buzones.length > 0 ? 'Recomendado' : 'Pendiente', veredicto: 'sin-dato' }
       : buzonMio.configuredAt

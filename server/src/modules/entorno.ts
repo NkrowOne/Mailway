@@ -189,7 +189,7 @@ export function sincronizarIdentidadConEntorno(opciones: OpcionesSincronizacion 
 
   for (const d of resultado.discrepancias) {
     resultado.avisos.push(
-      `En Ajustes figura ${d.guardado} como ${ETIQUETA[d.campo]}, pero ${d.variable} del entorno del panel (el instalador) trae ${d.entorno}. ` +
+      `En Ajustes figura ${d.guardado} como ${ETIQUETA[d.campo]}, pero ${d.variable} del entorno del panel (el instalador) indica ${d.entorno}. ` +
         `Se conserva ${d.guardado} porque ${motivoConservado(d)}; si el correcto es ${d.entorno}, cámbialo en Ajustes → Identidad del servidor.`,
     );
   }

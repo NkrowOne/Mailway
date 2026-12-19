@@ -278,7 +278,7 @@ function Equipo({
       }
       if (previa.exceedsPlan) {
         setErrorGeneral(
-          `Tu plan permite crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Quita a alguien de la lista o solicita a tu proveedor una ampliación del plan.`,
+          `Tu plan permite crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación del plan.`,
         );
         return;
       }
@@ -433,7 +433,7 @@ function Equipo({
               <AvisoError>
                 {plazas === 0
                   ? `Se ha alcanzado el máximo de buzones de tu plan (${plan.maxMailboxes}). Para añadir a más personas, solicita a tu proveedor una ampliación del plan.`
-                  : `Tu plan permite crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Quita a alguien de la lista o solicita a tu proveedor una ampliación del plan.`}
+                  : `Tu plan permite crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación del plan.`}
               </AvisoError>
             )}
             <fieldset>
@@ -638,7 +638,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                 <button
                   type="button"
                   onClick={() => onQuitar(f.id)}
-                  aria-label={`Quitar a ${quien} de la lista`}
+                  aria-label={`Retirar a ${quien} de la lista`}
                   className={`col-start-2 row-start-1 flex h-10 w-10 items-center justify-center self-end rounded-lg text-tinta-3
                     transition-colors hover:bg-hoja-3 hover:text-tinta [@container(min-width:40rem)]:col-start-3`}
                 >

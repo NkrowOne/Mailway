@@ -356,7 +356,7 @@ export function BloqueCloudflare({
                     {b.content}
                   </span>
                 ))}
-                . Mailway guarda una copia de cada reemplazo durante 30 días por si hay que volver atrás
+                . Mailway guarda una copia de cada reemplazo durante 30 días para poder deshacer el cambio
                 {copia.data.copia.expiresAt ? ` (el primero caduca el ${formatDay(copia.data.copia.expiresAt)})` : ''}.
               </p>
               <div className="mt-2">

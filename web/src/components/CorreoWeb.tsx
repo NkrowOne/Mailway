@@ -525,9 +525,9 @@ export function FilaImagenMarca({
     mutationFn: () => api.delete(url),
     onSuccess: async () => {
       await refrescar();
-      toast('ok', `${info.titulo}: imagen retirada.`);
+      toast('ok', `${info.titulo}: imagen eliminada.`);
     },
-    onError: (err) => setError(mensajeDe(err, 'No se ha podido quitar la imagen.')),
+    onError: (err) => setError(mensajeDe(err, 'No se ha podido eliminar la imagen.')),
   });
 
   function elegido(e: ChangeEvent<HTMLInputElement>) {
@@ -581,7 +581,7 @@ export function FilaImagenMarca({
         </Button>
         {imagen && (
           <Button variant="plano" busy={quitar.isPending} onClick={() => quitar.mutate()}>
-            Quitar
+            Eliminar
           </Button>
         )}
       </div>

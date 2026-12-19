@@ -348,7 +348,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
       resultado.aplicados.push('Límite de envío por buzón de cada plan');
     }
   } catch (err) {
-    resultado.avisos.push(`No se ha podido aplicar el límite de envío por buzón (se reintenta solo): ${mensaje(err)}`);
+    resultado.avisos.push(`No se ha podido aplicar el límite de envío por buzón (se reintentará automáticamente): ${mensaje(err)}`);
   }
 
   // 3. Lo que tiene el panel frente a lo que tiene el motor.
@@ -381,7 +381,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
       resultado.aplicados.push(`Cuenta remitente ${email}: no está en el motor; se creará de nuevo con el próximo correo de configuración`);
     }
   } catch (err) {
-    resultado.errores.push(`No se ha podido leer lo que tiene el motor dado de alta: ${mensaje(err)}`);
+    resultado.errores.push(`No se han podido leer los elementos dados de alta en el motor: ${mensaje(err)}`);
   }
 
   return cerrarProvision(resultado);
@@ -614,7 +614,7 @@ export async function trasMigrarMotor(
       type: 'engine_password_copy_missing',
       dedupeKey: 'engine_password_copy_missing',
       title: `${sinCopia.length === 1 ? 'Un buzón no tiene' : `${sinCopia.length} buzones no tienen`} copia de su contraseña en el panel`,
-      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la da: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
+      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la proporciona: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
       remedy: 'Restablece la contraseña de esos buzones desde el panel (ficha del buzón → Restablecer contraseña) o con un reinicio de su configuración.',
     });
   }
@@ -749,10 +749,10 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
   const lista = datos.contrasenas.map((c) => `«${c.nombre.replace(/\s+/g, ' ').trim()}», creada el ${FORMATO_FECHA.format(c.creadaEn)}`);
   const explicacion = `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de tu buzón ${datos.email} han dejado de funcionar:`;
   const consecuencia =
-    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que les pongas una contraseña nueva. Tu contraseña principal no ha cambiado.';
+    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configures en ellos una contraseña nueva. Tu contraseña principal no ha cambiado.';
   const accion = datos.urlMiBuzon
-    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» y escríbela en el dispositivo en lugar de la anterior:'
-    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o pídela a la persona que administra tu correo) y escríbela en el dispositivo en lugar de la anterior.';
+    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúcela en el dispositivo en lugar de la anterior:'
+    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítala a la persona que administra tu correo) e introdúcela en el dispositivo en lugar de la anterior.';
   const text = [
     'Hola:',
     '',

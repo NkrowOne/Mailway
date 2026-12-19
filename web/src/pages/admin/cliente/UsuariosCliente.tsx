@@ -130,15 +130,15 @@ function ResultadoEnlace({ enlace }: { enlace: EnlaceRestablecer }) {
       {enlace.status === 'sent' ? (
         <p className="text-base text-tinta-2">
           Se ha enviado a <span className="valor text-tinta [overflow-wrap:anywhere]">{enlace.to}</span> el enlace para elegir una
-          contraseña nueva. Vale hasta el {fechaLarga(enlace.expiresAt)}.
+          contraseña nueva. Válido hasta el {fechaLarga(enlace.expiresAt)}.
         </p>
       ) : (
         <BandaError>
           {enlace.error ? `${mayuscula(enlace.error.replace(/[.\s]+$/, ''))}. ` : ''}Copia el enlace y envíalo a{' '}
-          <span className="valor [overflow-wrap:anywhere]">{enlace.to}</span>. Vale hasta el {fechaLarga(enlace.expiresAt)}.
+          <span className="valor [overflow-wrap:anywhere]">{enlace.to}</span>. Válido hasta el {fechaLarga(enlace.expiresAt)}.
         </BandaError>
       )}
-      <Muestra rotulo={enlace.status === 'sent' ? 'Enlace (por si no le llega el correo)' : 'Enlace'} copiar={enlace.url}>
+      <Muestra rotulo={enlace.status === 'sent' ? 'Enlace (si no recibe el correo)' : 'Enlace'} copiar={enlace.url}>
         <p className="codigo break-all text-sm text-tinta">{enlace.url}</p>
       </Muestra>
       <p className="text-sm text-tinta-3">
@@ -458,7 +458,7 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
                   setModo('enlace');
                 }}
                 label="Enviar un enlace por correo"
-                help="El usuario elige su contraseña nueva. El enlace vale 24 horas y sirve una sola vez."
+                help="El usuario elige su contraseña nueva. El enlace es válido durante 24 horas y sirve una sola vez."
               />
               <Opcion
                 name={`restablecer-modo-${user.id}`}
@@ -492,7 +492,7 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
                     setDestino('otro');
                   }}
                   label="Otro correo"
-                  help="Por si no puede leer el correo de su cuenta."
+                  help="En caso de que no pueda leer el correo de su cuenta."
                 />
                 {destino === 'otro' && (
                   <Input

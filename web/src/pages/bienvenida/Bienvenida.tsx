@@ -131,7 +131,7 @@ const PASOS: { titulo: string; texto: string }[] = [
   },
   {
     titulo: 'Crear los buzones de tu equipo',
-    texto: 'Todos de una vez, cada uno con un enlace para que su titular lo configure.',
+    texto: 'Todos a la vez, cada uno con un enlace para que su titular lo configure.',
   },
   {
     titulo: 'Configurar tus dispositivos',
@@ -279,7 +279,7 @@ function Acogida({
               ))}
             </ol>
             <p className="mt-6 max-w-[60ch] text-sm text-tinta-3">
-              En total, unos 15 minutos. Los cambios de DNS pueden tardar algo más en aplicarse; si lo dejas a medias,
+              En total, unos 15 minutos. Los cambios de DNS pueden tardar algo más en aplicarse; si lo interrumpes,
               podrás continuar desde tu panel.
             </p>
           </section>
@@ -431,7 +431,7 @@ function Desenlace({
       titulo: 'Este enlace ya no es válido',
       texto: (
         <>
-          Puede que haya caducado o que se haya sustituido por uno más reciente. Pide a tu proveedor de correo,{' '}
+          Puede que haya caducado o que se haya sustituido por uno más reciente. Solicita a tu proveedor de correo,{' '}
           {marca}, que te envíe un enlace de bienvenida nuevo.
         </>
       ),
@@ -451,7 +451,7 @@ function Desenlace({
         ? `Tu acceso al panel ya está creado y tienes la sesión abierta como ${usuario.email}.`
         : 'Tu acceso al panel ya está creado. Accede con tu correo y la contraseña que elegiste.',
       accion,
-      nota: 'Si no recuerdas la contraseña, pide a tu proveedor de correo que la restablezca.',
+      nota: 'Si no recuerdas la contraseña, solicita a tu proveedor de correo que la restablezca.',
     },
     existe: {
       titulo: 'Ya tienes acceso al panel',
@@ -464,7 +464,7 @@ function Desenlace({
         'Ya hay un usuario del panel con tu correo. Accede con él para continuar.'
       ),
       accion,
-      nota: 'Si no recuerdas la contraseña, pide a tu proveedor de correo que la restablezca.',
+      nota: 'Si no recuerdas la contraseña, solicita a tu proveedor de correo que la restablezca.',
     },
     suspendido: {
       titulo: 'Cuenta suspendida',

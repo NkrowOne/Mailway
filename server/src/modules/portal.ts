@@ -167,7 +167,7 @@ function sinComprobacion(): HttpError {
 function sinCopia(): HttpError {
   return new HttpError(
     409,
-    'No se puede comprobar la contraseña de este buzón. Pide a la persona que administra tu correo que la restablezca.',
+    'No se puede comprobar la contraseña de este buzón. Solicita a la persona que administra tu correo que la restablezca.',
     'password_unverifiable',
   );
 }
@@ -194,7 +194,7 @@ function errorUsadoPorAppTitular(apps: string[]): HttpError {
   const nombres = [...new Set(apps.map((a) => a.slice(PREFIJO_SKYWAY.length)).filter(Boolean))];
   const cuales = nombres.length > 0 ? ` (${nombres.join(', ')})` : '';
   return conflict(
-    `Este buzón lo usa una aplicación para enviar${cuales}. Pide a quien gestiona la web que lo actualice desde Skyway.`,
+    `Este buzón lo usa una aplicación para enviar${cuales}. Solicita a quien gestiona la web que lo actualice desde Skyway.`,
     'mailbox_used_by_app',
   );
 }
@@ -227,7 +227,7 @@ function llaveWebmailNoDisponible(): HttpError {
 
 function contrasenaWebmailIncorrecta(): HttpError {
   return forbidden(
-    'La contraseña no es correcta. Si la has cambiado hace poco, sal de tu correo y vuelve a acceder.',
+    'La contraseña no es correcta. Si la has cambiado hace poco, cierra la sesión de tu correo y vuelve a acceder.',
     'invalid_password',
   );
 }
@@ -236,7 +236,7 @@ function contrasenaWebmailDeAplicacion(): HttpError {
   return forbidden('Para añadir una llave de acceso, accede a tu correo con tu contraseña principal.', 'app_password');
 }
 
-const SIN_COMPROBAR_WEBMAIL = 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».';
+const SIN_COMPROBAR_WEBMAIL = 'No se puede comprobar tu contraseña en este momento. Añade la llave desde «Mi buzón».';
 
 /** Errores de comprobarContrasenaPrincipal para el alta desde el webmail. */
 const ERRORES_ALTA_WEBMAIL: OtrosErroresContrasena = {

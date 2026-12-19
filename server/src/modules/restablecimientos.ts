@@ -153,7 +153,7 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
   const intro = `Se ha recibido una solicitud para restablecer tu contraseña del panel de correo de ${cliente}. Tu usuario es ${datos.email}.`;
   const instrucciones = 'Para elegir una contraseña nueva, abre este enlace:';
   const validez = `El enlace es personal, solo se puede usar una vez y es válido hasta el ${fechaLargaConfiguracion(datos.expiresAt)}.`;
-  const ignorar = 'Si no has pedido este cambio, ignora este mensaje: tu contraseña actual seguirá funcionando.';
+  const ignorar = 'Si no has solicitado este cambio, ignora este mensaje: tu contraseña actual seguirá funcionando.';
   const firma = marca ? `Te lo envía ${marca}.` : '';
 
   const text = [saludo, '', intro, '', instrucciones, '', datos.url, '', validez, '', ignorar, '', firma, '']

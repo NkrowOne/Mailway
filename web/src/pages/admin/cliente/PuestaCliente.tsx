@@ -47,7 +47,7 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
       <Hoja
         className="mb-4"
         title="Puesta en marcha del cliente"
-        meta="La hace su persona de contacto"
+        meta="La realiza su persona de contacto"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="plano" disabled={cliente.suspended} onClick={() => setReiniciar(true)}>
@@ -188,7 +188,7 @@ function DialogoReinicio({
               Vuelve a intentarlo en unos minutos.
             </AvisoError>
           )}
-          <p>Ahora envía el enlace a la persona de contacto para que haga la puesta en marcha.</p>
+          <p>Ahora envía el enlace a la persona de contacto para que realice la puesta en marcha.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3 text-base text-tinta-2">

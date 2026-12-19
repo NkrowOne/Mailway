@@ -143,7 +143,7 @@ ya es el de Nubimio (`mailway_webmail_general` en `mailway.php`). Dentro de
 Bulwark sale siempre.
 
 **Guía del correo.** La primera vez que un buzón abre la bandeja, una
-presentación centrada («Te enseñamos a usar tu correo») y cinco pasos sobre la
+presentación centrada («Aprende a usar tu correo») y cinco pasos sobre la
 interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
 deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
 y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
@@ -294,10 +294,10 @@ camino de siempre.
   web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
   ancho.
 - **Fichas** encima del texto, en la región «Adjuntos»: miniatura, nombre,
-  tamaño, progreso de la subida, «Cancelar» y «Quitar». Quitar la ficha de
+  tamaño, progreso de la subida, «Cancelar» y «Eliminar». Eliminar la ficha de
   una imagen del texto la quita también del texto. Mientras algo se sube, el
   mensaje no se puede enviar.
-- **Errores en la propia ficha**, con «Reintentar» y «Quitar»: «El archivo
+- **Errores en la propia ficha**, con «Reintentar» y «Eliminar»: «El archivo
   supera el límite de 25 MB.», «Los adjuntos de un mensaje no pueden superar
   25 MB en total.», «No se ha podido subir el archivo. Comprueba la
   conexión.», archivo vacío y carpeta.

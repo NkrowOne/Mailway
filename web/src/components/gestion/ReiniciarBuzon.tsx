@@ -187,7 +187,7 @@ export function ReiniciarBuzon({
             setConContrasena(v);
           }}
           label="Incluir la contraseña en el enlace"
-          help="Así el titular no tendrá que escribirla. Se borra del enlace cuando caduca o cuando el titular indica que ha terminado."
+          help="El titular no tendrá que escribirla. Se elimina del enlace cuando caduca o cuando el titular indica que ha terminado."
         />
         <Select label="Validez del enlace" value={validez} onChange={(e) => setValidez(e.target.value)}>
           {VALIDECES.map((v) => (

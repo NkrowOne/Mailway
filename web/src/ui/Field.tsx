@@ -210,11 +210,11 @@ export function InputColor({ label, help, error, value, onChange, placeholder, d
               type="button"
               variant="plano"
               className="shrink-0"
-              aria-label={`Quitar ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+              aria-label={`Eliminar ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
               disabled={disabled}
               onClick={() => onChange('')}
             >
-              Quitar
+              Eliminar
             </Button>
           )}
         </div>

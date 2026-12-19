@@ -84,7 +84,7 @@ class mailway_theme extends rcube_plugin
         // Acceso y sesión.
         'loginfailed' => 'La dirección de correo o la contraseña no son correctas.',
         'cookiesdisabled' => 'Tu navegador no acepta cookies. Actívalas para acceder.',
-        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Bórralas y vuelve a acceder.',
+        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Elimínalas y vuelve a acceder.',
         'sessionerror' => 'Tu sesión ha caducado. Vuelve a acceder.',
         'loggedout' => 'Se ha cerrado la sesión.',
         'noscriptwarning' => 'Este correo web necesita JavaScript. Actívalo en tu navegador.',

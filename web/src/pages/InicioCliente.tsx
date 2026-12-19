@@ -124,7 +124,7 @@ export default function InicioCliente() {
       to: '/puesta-en-marcha?paso=equipo',
       hint: (
         <>
-          En la puesta en marcha se ve quién tiene ya su correo configurado y se envía la
+          En la puesta en marcha se muestra quién tiene ya su correo configurado y se envía la
           configuración por correo a quien le falte. Cada persona también puede acceder a «Mi buzón» en{' '}
           <span className="valor text-sm text-tinta [overflow-wrap:anywhere]">{portal}</span> con su dirección y su contraseña.
         </>
@@ -190,7 +190,7 @@ export default function InicioCliente() {
             <Tesela icono={ListChecks} />
             <div className="min-w-0 flex-1 basis-64">
               <p className="text-md font-semibold text-tinta">
-                {hechos === 0 ? 'Pon en marcha el correo de tu empresa' : 'Faltan pasos para terminar la puesta en marcha'}
+                {hechos === 0 ? 'Configura el correo de tu empresa' : 'Faltan pasos para terminar la puesta en marcha'}
               </p>
               <p className="max-w-[68ch] text-base text-tinta-2">
                 {hechos === 0

@@ -712,7 +712,7 @@ comprobar(
     "{$http} {$destino}"
 );
 [, , $html] = pedir($b, $destino, ['Host' => 'caido.test']);
-comprobar(str_contains($html, 'Ahora no se puede acceder con llave de acceso'), 'con el aviso de que ahora no se puede');
+comprobar(str_contains($html, 'En este momento no es posible acceder con llave de acceso'), 'con el aviso de que ahora no se puede');
 
 /* ---------------------------- El viaje con estado ------------------------------ */
 
@@ -1255,7 +1255,7 @@ function altaCon(array $navegador, string $usuario, array $respuesta): array
 $errores = registroDeErrores();
 [$avisos, $callbacks] = altaCon($s2, 'sara@ejemplo.test', [200, ['url' => urlAlta('https://otro.test')]]);
 comprobar(
-    $avisos === [['Ahora no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error']]
+    $avisos === [['En este momento no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error']]
         && $callbacks === [['plugin.mailway_llave_alta', ['error' => 'fallo']]]
         && str_contains(substr(registroDeErrores(), strlen($errores)), 'mailway_llave: El enlace que ha dado el panel para añadir la llave no es válido'),
     'un enlace de otro sitio no se sigue: aviso y queda en el registro',
@@ -1263,11 +1263,11 @@ comprobar(
 );
 $casos = [
     'contraseña incorrecta (403 invalid_password)' => [[403, ['error' => 'x', 'code' => 'invalid_password']], 'No se ha podido comprobar tu contraseña. Cierra la sesión y vuelve a acceder.', 'error', 'contrasena'],
-    'demasiados intentos (429)' => [[429, ['error' => 'x', 'code' => 'too_many_attempts']], 'Se han hecho demasiados intentos. Espera unos minutos y vuelve a intentarlo.', 'warning', 'intentos'],
+    'demasiados intentos (429)' => [[429, ['error' => 'x', 'code' => 'too_many_attempts']], 'Se han realizado demasiados intentos. Espera unos minutos y vuelve a intentarlo.', 'warning', 'intentos'],
     'diez llaves ya (409 passkey_limit)' => [[409, ['error' => 'x', 'code' => 'passkey_limit']], 'Ya tienes el máximo de llaves de acceso. Elimina alguna en «Mi buzón» para añadir otra.', 'warning', 'limite'],
-    'sin copia del hash (409 password_unverifiable)' => [[409, ['error' => 'x', 'code' => 'password_unverifiable']], 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
-    'sin respuesta (503)' => [[503, ['error' => 'x', 'code' => 'engine_unreachable']], 'No se puede comprobar tu contraseña ahora. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
-    'error del panel (500)' => [[500, ['error' => 'x', 'code' => 'internal']], 'Ahora no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error', 'fallo'],
+    'sin copia del hash (409 password_unverifiable)' => [[409, ['error' => 'x', 'code' => 'password_unverifiable']], 'No se puede comprobar tu contraseña en este momento. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
+    'sin respuesta (503)' => [[503, ['error' => 'x', 'code' => 'engine_unreachable']], 'No se puede comprobar tu contraseña en este momento. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
+    'error del panel (500)' => [[500, ['error' => 'x', 'code' => 'internal']], 'En este momento no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error', 'fallo'],
 ];
 foreach ($casos as $caso => [$respuesta, $texto, $tipo, $codigo]) {
     [$avisos, $callbacks] = altaCon($s2, 'sara@ejemplo.test', $respuesta);

@@ -330,7 +330,7 @@ async function checkRecord(
         ...base,
         found: foundText,
         status: 'mismatch',
-        help: `El SPF actual no autoriza a este servidor de correo.${mxAjeno} Habría que añadir ${lista} delante de «all», pero el SPF ya gasta demasiadas consultas DNS: con más de ${MAX_CONSULTAS_SPF}, los receptores lo dan por no válido para todos los remitentes del dominio. Retira los include que ya no se usen${ctx.publicIp ? ` o autoriza este servidor con «ip4:${ctx.publicIp}», que no gasta consultas (añade también «ip6:» si el servidor envía por IPv6)` : ''}.`,
+        help: `El SPF actual no autoriza a este servidor de correo.${mxAjeno} Habría que añadir ${lista} delante de «all», pero el SPF ya consume demasiadas consultas DNS: con más de ${MAX_CONSULTAS_SPF}, los receptores lo dan por no válido para todos los remitentes del dominio. Retira los include que ya no se usen${ctx.publicIp ? ` o autoriza este servidor con «ip4:${ctx.publicIp}», que no consume consultas (añade también «ip6:» si el servidor envía por IPv6)` : ''}.`,
       };
     }
     if (isDmarc) {
@@ -696,7 +696,7 @@ export async function checkServerHealth(): Promise<ServerHealthReport> {
     recommendations.push({
       severity: 'critical',
       title: 'El puerto 25 de salida está bloqueado',
-      detail: `${puerto25.detalle} Sin él no es posible entregar correo a otros servidores: los mensajes se quedan en la cola. Muchos proveedores (OVH, Hetzner, AWS…) lo bloquean por defecto; solicita su apertura al proveedor del servidor.`,
+      detail: `${puerto25.detalle} Sin él no es posible entregar correo a otros servidores: los mensajes permanecen en la cola. Muchos proveedores (OVH, Hetzner, AWS…) lo bloquean por defecto; solicita su apertura al proveedor del servidor.`,
     });
   } else if (puerto25?.estado === 'desconocido') {
     recommendations.push({

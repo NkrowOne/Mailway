@@ -243,7 +243,7 @@ Opciones:
   --revertir-motor  Vuelve al motor anterior tras una migración terminada. De la 1.x a la
                     0.16 se lleva lo recibido y cambiado desde entonces (stalwart-migrate
                     rollback, a volúmenes nuevos); de la 0.16 a la 0.15, el correo recibido
-                    desde entonces se queda en el volumen de la 0.16. Pide confirmación.
+                    desde entonces permanece en el volumen de la 0.16. Pide confirmación.
   --retirar-motor-anterior
                     Borra los volúmenes del motor anterior que la migración conserva como
                     vuelta atrás (los de la 0.16 y el estado de stalwart-migrate, o el de la
@@ -277,7 +277,7 @@ Si el emparejado falla, la instalación no se interrumpe: repítelo con --empare
 
 Con un token de Cloudflare, el instalador lo pasa también al panel (como cuenta de la
 instancia) y a Skyway por la entrada estándar de sus herramientas: los dominios que da de
-alta el administrador configuran su DNS solos, sin modificar los registros existentes. Las
+alta el administrador configuran su DNS automáticamente, sin modificar los registros existentes. Las
 acciones de los clientes nunca usan esa cuenta. El token no se guarda en deploy/.env:
 --actualizar sin CLOUDFLARE_API_TOKEN y --emparejar (que nunca lo usa, ni con esa variable)
 no lo tienen y no tocan la cuenta que hubiera conectada; con un token nuevo en
@@ -305,7 +305,7 @@ Variables de entorno (ejecución desatendida):
   CLOUDFLARE_API_TOKEN      Token de Cloudflare (Zona: Lectura y DNS: Edición). Vacío = sin Cloudflare.
                             Además del DNS de la plataforma, se guarda en el panel (cuenta de la
                             instancia) y en Skyway para que el DNS de los dominios que da de alta el
-                            administrador se configure solo. Nunca se escribe en deploy/.env.
+                            administrador se configure automáticamente. Nunca se escribe en deploy/.env.
   MAILWAY_ADMIN_EMAIL       Correo de la cuenta de administración del panel que crea el emparejado
                             con Skyway (por defecto, el de Let's Encrypt).
   SKYWAY_TOKEN              Token de API de Skyway (sky_…). Si falta y Skyway corre en este servidor
@@ -348,7 +348,7 @@ Variables de entorno (ejecución desatendida):
                             volver de la 1.x a la 0.16 (por defecto 0): esos mensajes no vuelven,
                             se quedan sin enviar en el volumen de la 1.x.
   MAILWAY_MIGRACION_MINUTOS Duración máxima del mantenimiento del panel durante --migrar-motor
-                            (por defecto 120; se quita al terminar, y caduca solo).
+                            (por defecto 120; se retira al terminar y caduca automáticamente).
   MAILWAY_MIGRACION_CONSERVAR
                             1 = no borra de la carpeta de trabajo el volcado y el plan de la
                             migración (llevan contraseñas cifradas y claves DKIM): para revisarlos.
@@ -448,7 +448,7 @@ al_salir() {
       limpiar_trabajo_migracion
       info "No se ha cambiado nada del motor: sigue $(nombre_motor "${MIG_ORIGEN:-$MOTOR_015}")."
       if [ -n "${MIG_ETC:-}" ] && docker volume inspect "$MIG_ETC" >/dev/null 2>&1; then
-        info "Lo que este intento llegó a crear se conserva (volúmenes $MIG_ETC $MIG_DATOS${MIG_ESTADO:+ $MIG_ESTADO}) y nunca se reutiliza. Para borrarlo: docker volume rm $MIG_ETC $MIG_DATOS${MIG_ESTADO:+ $MIG_ESTADO}"
+        info "Lo que este intento llegó a crear se conserva (volúmenes $MIG_ETC $MIG_DATOS${MIG_ESTADO:+ $MIG_ESTADO}) y nunca se reutiliza. Para eliminarlo: docker volume rm $MIG_ETC $MIG_DATOS${MIG_ESTADO:+ $MIG_ESTADO}"
       fi
       ;;
     '')
@@ -1194,7 +1194,7 @@ confirmar_cambio_de_nombres() {
       info "  - El panel pasa a $PANEL_HOSTNAME y $panel_prev deja de responder."
     fi
   fi
-  info "  - Los nombres nuevos necesitan su registro A hacia la IP del servidor (con Cloudflare, se crea solo)."
+  info "  - Los nombres nuevos necesitan su registro A hacia la IP del servidor (con Cloudflare, se crea automáticamente)."
   info "  - Ajustes del panel adopta los nombres nuevos, también si se han cambiado manualmente."
   if [ "$INTERACTIVO" = 1 ]; then
     confirmar "¿Cambiar los nombres de la plataforma?" n ||
@@ -1895,7 +1895,7 @@ escribir_env_bulwark() {
   printf '# sesiones y deja ilegibles los ajustes sincronizados; BULWARK_ADMIN_PASSWORD la comparte el panel.\n'
   if [ -n "$pedido" ]; then linea_env MAILWAY_BULWARK "$pedido"; fi
   if [ -n "$anterior" ]; then
-    printf '# Roundcube dentro de los webmail con Bulwark (webmail.<dominio>/roundcube/): 0 lo quita. sudo mailway bulwark roundcube on|off.\n'
+    printf '# Roundcube dentro de los webmail con Bulwark (webmail.<dominio>/roundcube/): 0 lo retira. sudo mailway bulwark roundcube on|off.\n'
     linea_env MAILWAY_DISENO_ANTERIOR "$anterior"
   fi
   if [ -n "$sesion" ]; then linea_env BULWARK_SESSION_SECRET "$sesion"; fi
@@ -2048,7 +2048,7 @@ cf_registro() {
     return 0
   fi
   if [ "${total:-1}" -gt 1 ] 2>/dev/null; then
-    aviso "$nombre tiene $total registros $tipo: solo se ajusta el primero. Borra los demás en Cloudflare."
+    aviso "$nombre tiene $total registros $tipo: solo se ajusta el primero. Elimina los demás en Cloudflare."
   fi
   read -r id actual proxied <<<"$existente"
   coincide "$id" '^[A-Za-z0-9]{1,64}$' || fallo "Cloudflare ha devuelto un identificador de registro inesperado. Vuelve a ejecutar el instalador."
@@ -2303,7 +2303,7 @@ cambiar_bulwark() {
     info "Ofreciendo Roundcube en los webmail con Bulwark (MAILWAY_DISENO_ANTERIOR=1 en $ENV_FILE); a continuación se aplica como --actualizar."
   elif [ "$1" = retirar-roundcube ]; then
     fijar_en_env MAILWAY_DISENO_ANTERIOR 0
-    info "Quitando Roundcube de los webmail con Bulwark (MAILWAY_DISENO_ANTERIOR=0 en $ENV_FILE): quien lo usaba pasa a Bulwark; a continuación se aplica como --actualizar."
+    info "Retirando Roundcube de los webmail con Bulwark (MAILWAY_DISENO_ANTERIOR=0 en $ENV_FILE): quien lo usaba pasa a Bulwark; a continuación se aplica como --actualizar."
   elif [ "$1" = activar ]; then
     if ! motor_jmap; then
       fallo "Bulwark necesita Stalwart 0.16 o 1.x y este servidor usa la 0.15: no se ha cambiado nada. Pasa antes a la 0.16 (con vuelta atrás si algo falla) con sudo mailway migrar-motor y después activa Bulwark con sudo mailway bulwark on."
@@ -2335,9 +2335,9 @@ estado_bulwark() {
     info "Desactivado (MAILWAY_BULWARK=0). Para activarlo (con Stalwart 0.16 o 1.x): sudo mailway bulwark on"
   fi
   if [ "$(leer_env MAILWAY_DISENO_ANTERIOR)" = 0 ]; then
-    info "Roundcube en los webmail con Bulwark: quitado (MAILWAY_DISENO_ANTERIOR=0). Para ofrecerlo de nuevo: sudo mailway bulwark roundcube on"
+    info "Roundcube en los webmail con Bulwark: retirado (MAILWAY_DISENO_ANTERIOR=0). Para ofrecerlo de nuevo: sudo mailway bulwark roundcube on"
   else
-    info "Roundcube en los webmail con Bulwark: disponible en webmail.<dominio>/roundcube/. Para quitarlo: sudo mailway bulwark roundcube off"
+    info "Roundcube en los webmail con Bulwark: disponible en webmail.<dominio>/roundcube/. Para retirarlo: sudo mailway bulwark roundcube off"
   fi
   for c in mailway-bulwark mailway-bulwark-gw; do
     estado=$(estado_contenedor "$c")
@@ -3906,7 +3906,7 @@ conectar_cloudflare_en_panel() {
   else
     RESUMEN_CF_PANEL="cuenta de la instancia ya conectada («${etiqueta:-Cloudflare}», ${zonas:-?} zonas)"
   fi
-  ok "Cloudflare en el panel: $RESUMEN_CF_PANEL. Los dominios que des de alta como administrador configuran su DNS solos."
+  ok "Cloudflare en el panel: $RESUMEN_CF_PANEL. Los dominios que des de alta como administrador configuran su DNS automáticamente."
 }
 
 # Instalación autónoma: el panel es mailway-panel y se espera a que esté sano.
@@ -3963,7 +3963,7 @@ conectar_cloudflare_en_skyway() {
   fi
   if ! docker exec skyway test -f server/dist/tools/cloudflare.js 2>/dev/null; then
     RESUMEN_CF_SKYWAY="pendiente: esta versión de Skyway no guarda el token desde el servidor"
-    aviso "Esta versión de Skyway no guarda el token de Cloudflare desde el servidor: actualiza Skyway y repite la instalación para que el DNS de los dominios de tus servicios se configure solo."
+    aviso "Esta versión de Skyway no guarda el token de Cloudflare desde el servidor: actualiza Skyway y repite la instalación para que el DNS de los dominios de tus servicios se configure automáticamente."
     return 0
   fi
   preparar_errores_herramienta
@@ -3974,7 +3974,7 @@ conectar_cloudflare_en_skyway() {
     return 0
   fi
   mostrar_errores_herramienta
-  RESUMEN_CF_SKYWAY="token guardado: los dominios de servicios que des de alta como administrador configuran su DNS solos"
+  RESUMEN_CF_SKYWAY="token guardado: los dominios de servicios que des de alta como administrador configuran su DNS automáticamente"
   ok "Token de Cloudflare guardado en Skyway."
 }
 
@@ -4342,7 +4342,7 @@ configurar_proveedor_traefik() {
   chmod 600 "$override"
   umask "$umask_previa"
   if ! recrear_traefik; then
-    fallo "Traefik no ha arrancado con $override. Bórralo y ejecuta «docker compose up -d traefik» en $SKYWAY_DIR."
+    fallo "Traefik no ha arrancado con $override. Elimínalo y ejecuta «docker compose up -d traefik» en $SKYWAY_DIR."
   fi
   ok "Traefik consulta $endpoint."
 }
@@ -4388,7 +4388,7 @@ traefik_con_puente() {
     fi
     return 0
   fi
-  ok "Skyway sirve a Traefik las rutas de Mailway: no hace falta ningún fichero adicional."
+  ok "Skyway sirve a Traefik las rutas de Mailway: no es necesario ningún fichero adicional."
   info "Las lee a través de la conexión con el panel que deja el emparejado (siguiente paso)."
 }
 
@@ -4465,11 +4465,11 @@ resumen() {
   printf '\n'
   if [ "$MOTOR" = "$MOTOR_015" ]; then
     info "Motor de correo: Stalwart 0.15, que deja de recibir parches de seguridad el $FIN_SOPORTE_015_TEXTO."
-    info "  Para pasar a la 0.16 (unos minutos sin correo; vuelve atrás sola si algo falla): sudo mailway migrar-motor"
+    info "  Para pasar a la 0.16 (unos minutos sin correo; vuelve atrás automáticamente si algo falla): sudo mailway migrar-motor"
     printf '\n'
   elif [ "$MOTOR" = "$MOTOR_016" ]; then
     info "Motor de correo: Stalwart 0.16. Las instalaciones nuevas usan ya la 1.x."
-    info "  Para pasar a la 1.x (unos minutos sin correo; vuelve atrás sola si algo falla): sudo mailway migrar-motor"
+    info "  Para pasar a la 1.x (unos minutos sin correo; vuelve atrás automáticamente si algo falla): sudo mailway migrar-motor"
     printf '\n'
   elif [ -n "$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)" ]; then
     if docker volume inspect "$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)" >/dev/null 2>&1; then
@@ -4911,7 +4911,7 @@ comprobaciones_migracion() {
   bloqueo=$(hm_campo '.bloqueo // empty')
   [ -z "$bloqueo" ] || fallo "$bloqueo No se ha cambiado nada."
   if [ "$(hm_campo '.mantenimiento.activo')" = true ]; then
-    aviso "El panel ya estaba en mantenimiento (posiblemente por una migración interrumpida): se renueva y se quita al terminar."
+    aviso "El panel ya estaba en mantenimiento (posiblemente por una migración interrumpida): se renueva y se retira al terminar."
   fi
   comprobar_previas_ajenas_al_motor ||
     fallo "Antes de migrar, corrige lo indicado arriba: la comprobación final lo exige y no depende del motor, así que la migración pararía el correo para acabar volviendo a la 0.15. No se ha cambiado nada (sudo mailway comprobar lo revisa)."
@@ -4981,9 +4981,9 @@ confirmar_migracion() {
   info "   El correo que llegue mientras tanto no se pierde: los servidores remitentes lo reintentan."
   info "4. La 0.16 arranca primero sin puertos públicos; se aplican los ajustes de Mailway, el certificado"
   info "   y se comprueba todo. Solo entonces se abren los puertos y se repite la comprobación."
-  info "5. Si algo falla antes de terminar, vuelve sola a la 0.15."
+  info "5. Si algo falla antes de terminar, vuelve automáticamente a la 0.15."
   info "Después: las contraseñas de aplicación de dispositivos y servicios dejan de valer y hay que crearlas"
-  info "de nuevo (el panel avisa a los titulares; Skyway vuelve a conectar sus servicios solo); las claves"
+  info "de nuevo (el panel avisa a los titulares; Skyway vuelve a conectar sus servicios automáticamente); las claves"
   info "de API del panel siguen funcionando."
   if [ "$SIN_CONFIRMAR" = 1 ]; then return 0; fi
   [ "$INTERACTIVO" = 1 ] || fallo "Sin terminal no se puede confirmar: añade -y (sudo mailway migrar-motor -y)."
@@ -4995,7 +4995,7 @@ activar_mantenimiento() {
     fallo "El panel no ha podido pasar a modo mantenimiento: $(hm_campo '.error // "sin detalle"'). No se ha cambiado nada."
   [ "$(hm_campo '.activo')" = true ] || fallo "El panel no confirma el modo mantenimiento. No se ha cambiado nada."
   MIG_MANTENIMIENTO=1
-  ok "Panel en mantenimiento: mientras dura, nada del panel cambia el motor. Se quita al terminar; si la orden se cortara, caduca solo (ahora, a las $(hora_de_ms "$(hm_campo '.hasta // empty')"))."
+  ok "Panel en mantenimiento: mientras dura, nada del panel cambia el motor. Se retira al terminar; si la orden se interrumpe, caduca automáticamente (ahora, a las $(hora_de_ms "$(hm_campo '.hasta // empty')"))."
 }
 
 # Prolonga el mantenimiento al empezar cada paso largo: con muchos datos, la
@@ -5019,7 +5019,7 @@ desactivar_mantenimiento() {
     ok "Panel fuera de mantenimiento."
     return 0
   fi
-  aviso "El panel sigue en mantenimiento (caduca solo). Para quitarlo ya: docker exec -u node $PANEL_MOTOR node server/dist/tools/motor.js mantenimiento off"
+  aviso "El panel sigue en mantenimiento (caduca automáticamente). Para retirarlo ahora: docker exec -u node $PANEL_MOTOR node server/dist/tools/motor.js mantenimiento off"
   return 1
 }
 
@@ -5291,7 +5291,7 @@ volver_a_015() {
     aviso "La 0.16 ha llegado a abrir los puertos a las $MIG_HORA_APERTURA: el correo que haya llegado desde entonces está en su volumen ($MIG_DATOS), no en la 0.15."
   fi
   info "Lo creado por este intento se conserva para revisarlo (volúmenes $MIG_ETC y $MIG_DATOS) y nunca se reutiliza."
-  info "Para borrarlo cuando ya no haga falta: docker volume rm $MIG_ETC $MIG_DATOS"
+  info "Para eliminarlo cuando ya no sea necesario: docker volume rm $MIG_ETC $MIG_DATOS"
   info "Registro completo: $MIG_REGISTRO"
   if [ "$fallos" = 0 ]; then
     aviso "La migración no se ha completado y el servidor ha vuelto a Stalwart 0.15, con sus datos de siempre (motivo arriba)."
@@ -5378,7 +5378,7 @@ revertir_motor() {
   tomar_cerrojo_motor
   preparar_registro_motor revertir-motor
   titulo "Vuelta a Stalwart 0.15"
-  aviso "El correo recibido desde la migración ($MAILWAY_MOTOR_MIGRADO) se queda en el volumen de la 0.16 ($(volumen_016_datos)): con la 0.15 no se verá."
+  aviso "El correo recibido desde la migración ($MAILWAY_MOTOR_MIGRADO) permanece en el volumen de la 0.16 ($(volumen_016_datos)): con la 0.15 no se verá."
   aviso "Lo que se haya creado o cambiado en el panel desde entonces (buzones, alias, contraseñas, cambios de dominio) no está en la 0.15; las contraseñas de aplicación de la 0.16 no valen allí y las anteriores vuelven a valer."
   if [ "$SIN_CONFIRMAR" = 0 ]; then
     [ "$INTERACTIVO" = 1 ] || fallo "Sin terminal no se puede confirmar: añade -y (sudo mailway revertir-motor -y)."
@@ -5462,7 +5462,7 @@ retirar_motor_anterior() {
   fi
   if [ "$MOTOR" = "$MOTOR_1" ] && retirada_016_a_medias; then
     tomar_cerrojo_motor
-    titulo "Retirar Stalwart 0.16: lo que quedó a medias"
+    titulo "Retirar Stalwart 0.16: lo que quedó incompleto"
     info "Ya no queda ningún volumen de la 0.16, pero deploy/.env aún los nombra: una retirada anterior no terminó. Se termina."
     terminar_retirada_016
     listar_restos_migraciones
@@ -5621,7 +5621,7 @@ comprobaciones_migracion_1() {
   version=${version##*:}
   if [ "$version" != "$MIGRAR_1_DESDE" ]; then
     if [ "${IMAGEN_016##*:}" = "$MIGRAR_1_DESDE" ]; then
-      fallo "La 0.16 en marcha es la $version y stalwart-migrate ${IMAGEN_MIGRAR##*:} solo migra la $MIGRAR_1_DESDE, la que fija deploy/motor/stalwart-0.16/compose.yml: ponla al día (sudo mailway update -y --reaplicar) y vuelve a intentarlo. No se ha cambiado nada."
+      fallo "La 0.16 en marcha es la $version y stalwart-migrate ${IMAGEN_MIGRAR##*:} solo migra la $MIGRAR_1_DESDE, la que fija deploy/motor/stalwart-0.16/compose.yml: actualízala (sudo mailway update -y --reaplicar) y vuelve a intentarlo. No se ha cambiado nada."
     fi
     fallo "La 0.16 en marcha es la $version y stalwart-migrate ${IMAGEN_MIGRAR##*:} solo migra la $MIGRAR_1_DESDE: esta versión de Mailway aún no sabe pasarla a la 1.x. Actualiza Mailway (sudo mailway update -y) y vuelve a intentarlo. No se ha cambiado nada."
   fi
@@ -5675,7 +5675,7 @@ comprobaciones_migracion_1() {
   bloqueo=$(hm_campo '.bloqueo // empty')
   [ -z "$bloqueo" ] || fallo "$bloqueo No se ha cambiado nada."
   if [ "$(hm_campo '.mantenimiento.activo')" = true ]; then
-    aviso "El panel ya estaba en mantenimiento (posiblemente por una migración interrumpida): se renueva y se quita al terminar."
+    aviso "El panel ya estaba en mantenimiento (posiblemente por una migración interrumpida): se renueva y se retira al terminar."
   fi
   comprobar_previas_ajenas_al_motor ||
     fallo "Antes de migrar, corrige lo indicado arriba: la comprobación final lo exige y no depende del motor, así que la migración pararía el correo para acabar volviendo a la 0.16. No se ha cambiado nada (sudo mailway comprobar lo revisa)."
@@ -5740,7 +5740,7 @@ confirmar_migracion_1() {
   info "   no se tocan: son la vuelta atrás. El correo que llegue mientras tanto no se pierde: los servidores remitentes lo reintentan."
   info "4. La 1.x arranca primero sin puertos públicos; se aplican los ajustes de Mailway y el certificado y se comprueba"
   info "   todo. Solo entonces se abren los puertos y se repite la comprobación."
-  info "5. Si algo falla antes de terminar, vuelve sola a la 0.16."
+  info "5. Si algo falla antes de terminar, vuelve automáticamente a la 0.16."
   info "Después: las contraseñas, las contraseñas de aplicación y las claves de API siguen valiendo. Hasta que se retire"
   info "la 0.16 (sudo mailway retirar-motor-anterior) se puede volver a ella, con lo recibido entretanto: sudo mailway revertir-motor."
   if [ "$SIN_CONFIRMAR" = 1 ]; then return 0; fi
@@ -6107,7 +6107,7 @@ volver_a_016() {
   restos="$MIG_ETC $MIG_DATOS $MIG_ESTADO"
   if [ "$devuelta" = 1 ]; then
     ok "Lo que la 1.x recibió desde las $MIG_HORA_APERTURA está en la 0.16 ($VUELTA_DATOS)."
-    info "Salvo su cola de salida, que no vuelve: lo que la 1.x no hubiera llegado a enviar se queda en su volumen ($MIG_DATOS)."
+    info "Salvo su cola de salida, que no vuelve: lo que la 1.x no hubiera llegado a enviar permanece en su volumen ($MIG_DATOS)."
     info "Los volúmenes de la 0.16 de antes de migrar ($etc_antes, $datos_antes) ya no se usan: se conservan."
     info "  Cuando ya no hagan falta: docker volume rm $etc_antes $datos_antes"
     restos+=" $VUELTA_ESTADO"
@@ -6118,7 +6118,7 @@ volver_a_016() {
     done
   fi
   info "Lo creado por este intento se conserva para revisarlo (volúmenes $restos) y nunca se reutiliza."
-  info "Para borrarlo cuando ya no haga falta: docker volume rm $restos"
+  info "Para eliminarlo cuando ya no sea necesario: docker volume rm $restos"
   info "Registro completo: $MIG_REGISTRO"
   if [ "$fallos" = 0 ] && [ "$devuelta" = 1 ]; then
     aviso "La migración no se ha completado y el servidor ha vuelto a Stalwart 0.16, con lo que recibió la 1.x (motivo arriba)."
@@ -6206,7 +6206,7 @@ revertir_motor_1() {
     fallo "Esta instalación no viene de una migración desde la 0.16 (empezó con Stalwart 1.x), o ya se retiró la 0.16: no hay una 0.16 a la que volver."
   estado_ida=$MAILWAY_MIGRACION_ESTADO_VOLUME
   docker volume inspect "$estado_ida" >/dev/null 2>&1 ||
-    fallo "Ya no existe el estado de la migración a la 1.x ($estado_ida): sin él no se puede volver a la 0.16. Si se retiró a medias, termínalo: sudo mailway retirar-motor-anterior"
+    fallo "Ya no existe el estado de la migración a la 1.x ($estado_ida): sin él no se puede volver a la 0.16. Si la retirada quedó incompleta, termínala: sudo mailway retirar-motor-anterior"
   case "$maximo" in '' | *[!0-9]*) fallo "MAILWAY_MIGRACION_COLA_MAX debe ser un número de mensajes." ;; esac
   etc_antes=$(volumen_016_etc)
   datos_antes=$(volumen_016_datos)
@@ -6229,9 +6229,9 @@ revertir_motor_1() {
     fi
     ok "Cola de salida de la 1.x: $COLA_1 mensajes."
   elif [ -n "${MAILWAY_MIGRACION_COLA_MAX:-}" ]; then
-    aviso "La 1.x no está en marcha y sana: no se puede mirar su cola de salida, que no vuelve a la 0.16. Se sigue porque se ha indicado MAILWAY_MIGRACION_COLA_MAX."
+    aviso "La 1.x no está en marcha y sana: no se puede consultar su cola de salida, que no vuelve a la 0.16. Se sigue porque se ha indicado MAILWAY_MIGRACION_COLA_MAX."
   else
-    fallo "La 1.x no está en marcha y sana: no se puede mirar su cola de salida, que no vuelve a la 0.16 (lo que tenga se quedaría en ella). Corrígelo antes (sudo mailway comprobar) o, para volver igualmente sin mirarla: MAILWAY_MIGRACION_COLA_MAX=0. No se ha cambiado nada."
+    fallo "La 1.x no está en marcha y sana: no se puede consultar su cola de salida, que no vuelve a la 0.16 (lo que contenga permanecería en ella). Corrígelo antes (sudo mailway comprobar) o, para volver igualmente sin consultarla: MAILWAY_MIGRACION_COLA_MAX=0. No se ha cambiado nada."
   fi
   for imagen in "$IMAGEN_PYTHON" "$IMAGEN_016" "$IMAGEN_MIGRAR"; do
     docker image inspect "$imagen" >/dev/null 2>&1 || docker pull -q "$imagen" >/dev/null ||
@@ -6399,7 +6399,7 @@ volver_a_1() {
   done
   if [ -n "$restos" ]; then
     info "Lo creado por este intento se conserva para revisarlo (volúmenes${restos}) y nunca se reutiliza."
-    info "Para borrarlo cuando ya no haga falta: docker volume rm${restos}"
+    info "Para eliminarlo cuando ya no sea necesario: docker volume rm${restos}"
   fi
   info "Registro completo: $MIG_REGISTRO"
   if [ "$fallos" = 0 ]; then
