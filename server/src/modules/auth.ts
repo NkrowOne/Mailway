@@ -7,6 +7,13 @@ import { db, now } from '../core/db';
 import { HttpError, badRequest, forbidden, tooMany, unauthorized } from '../core/errors';
 import { MENSAJE_CONTRASENA_DEL_ENTORNO, aceptarContrasenaDelEntorno, correoConContrasenaDelEntorno } from './adminenv';
 import { audit } from './audit';
+import {
+  anotarAccesoRechazado,
+  cuentaNubimioRequerida,
+  exigeCuentaNubimio,
+  nombreCuentaNubimio,
+  sinAccesoLocal,
+} from './cuentaobligatoria';
 
 export interface AuthedUser {
   id: string;
@@ -486,6 +493,14 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       recordLoginAttempt(req.ip || '', email);
       throw unauthorized('El correo electrónico o la contraseña no son correctos.', 'bad_credentials');
     }
+    // Quien administra un cliente enlazado a Skyway accede con su cuenta
+    // Nubimio. Se comprueba después de la contraseña, y solo se le dice a
+    // quien la ha escrito bien: con una incorrecta, la respuesta es la de
+    // siempre y no revela qué correos existen ni cuáles van con la cuenta.
+    if (exigeCuentaNubimio(toAuthed(row))) {
+      anotarAccesoRechazado(req.ip || '', toAuthed(row), 'contrasena');
+      throw cuentaNubimioRequerida();
+    }
     // Las sesiones caducadas solo se borraban al volver a usarse; el inicio de
     // sesión es un buen momento para retirar las que nadie va a reutilizar.
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now());
@@ -518,12 +533,22 @@ export function registerAuthRoutes(app: FastifyInstance): void {
         : { kind: 'session' as const, origen: req.authVia?.kind === 'session' ? (req.authVia.origen ?? 'local') : 'local', delegada: esSesionDelegada(req) };
     // La web oculta el cambio de contraseña de la cuenta que fija el entorno.
     const passwordFromEnv = req.user.role === 'admin' && correoConContrasenaDelEntorno() === req.user.email;
-    return { user: { ...req.user, passwordFromEnv }, via };
+    // Y la contraseña y las llaves de acceso de quien accede solo con su
+    // cuenta Nubimio: aquí ya no le sirven.
+    const cuentaNubimioObligatoria = exigeCuentaNubimio(req.user);
+    return { user: { ...req.user, passwordFromEnv, cuentaNubimioObligatoria }, via };
   });
 
   app.post('/api/auth/password', async (req) => {
     // Con un token no: quien lo robara podría dejar fuera al titular.
     const user = requireSession(req);
+    // Una contraseña local que ya no abre el panel no se cambia: la que
+    // cuenta es la de la cuenta Nubimio, y esa se cambia en Skyway.
+    if (exigeCuentaNubimio(user)) {
+      throw sinAccesoLocal(
+        `Accedes a este panel con tu cuenta ${nombreCuentaNubimio()}. Su contraseña se cambia en la pantalla de acceso de la cuenta.`,
+      );
+    }
     const body = changePasswordSchema.parse(req.body);
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
     // La fija el entorno: cambiarla aquí duraría hasta el próximo arranque.

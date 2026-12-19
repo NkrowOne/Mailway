@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type SetupStatus, type User } from '../../lib/api';
+import { api, ApiError, enlaceCuentaNubimio, type CuentaNubimio, type SetupStatus, type User } from '../../lib/api';
 import {
   destinoTrasAceptar,
   MAXIMO_CONTRASENA,
@@ -26,13 +26,16 @@ import { CampoContrasena } from './CampoContrasena';
 */
 
 /** Desenlaces que sustituyen al formulario: ya no hay nada que rellenar. */
-type Final = 'invalido' | 'usado' | 'existe' | 'suspendido';
+type FinalPropio = 'invalido' | 'usado' | 'existe' | 'suspendido';
+/** `cuenta`: el cliente accede ya con su cuenta Nubimio y este enlace no crea nada. */
+type Final = FinalPropio | 'cuenta';
 
 const FINAL_POR_CODIGO: Record<string, Final> = {
   invite_invalid: 'invalido',
   invite_used: 'usado',
   user_exists: 'existe',
   client_suspended: 'suspendido',
+  nubimio_account_required: 'cuenta',
 };
 
 function finalDeError(err: unknown): Final | null {
@@ -86,6 +89,13 @@ export default function Bienvenida() {
   }
 
   const desenlace = final ?? (invitacion.isError ? finalDeError(invitacion.error) : null);
+  if (desenlace === 'cuenta') {
+    return (
+      <FinalCuentaNubimio marca={marca} cuenta={estado.data?.cuentaNubimio}>
+        Al panel del correo se accede con esa cuenta, sin crear otro acceso.
+      </FinalCuentaNubimio>
+    );
+  }
   if (desenlace) {
     return <Desenlace final={desenlace} marca={marca} email={invitacion.data?.email} usuario={usuario} />;
   }
@@ -402,13 +412,52 @@ export function Portada({ marca, children }: { marca?: string; children: ReactNo
   );
 }
 
+/**
+ * El enlace es de un cliente que accede con su cuenta Nubimio: aquí no hay
+ * acceso que crear ni contraseña que elegir. Se dice y se lleva a la cuenta
+ * (un enlace con aspecto de botón: sale de esta aplicación).
+ */
+export function FinalCuentaNubimio({
+  marca,
+  cuenta,
+  children,
+}: {
+  marca: string;
+  /** Del estado público; si aún no ha llegado, queda el acceso del panel, que la ofrece. */
+  cuenta?: CuentaNubimio | null;
+  children: ReactNode;
+}) {
+  const nombre = <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>;
+  return (
+    <Portada marca={marca}>
+      <div className="flex flex-col gap-4 px-5 py-6 sm:px-7 sm:py-7">
+        <div>
+          <h1 className="text-xl font-semibold text-tinta">Este enlace ya no es necesario</h1>
+          <p className="mt-2 text-base text-tinta-2">
+            Tu empresa tiene una cuenta {nombre}. {children}
+          </p>
+        </div>
+        {cuenta ? (
+          <a href={enlaceCuentaNubimio(cuenta)} className={`w-full ${claseEnlaceBoton('principal')}`}>
+            <span>Accede con tu cuenta {nombre}</span>
+          </a>
+        ) : (
+          <Link to="/login" className={`w-full ${claseEnlaceBoton('principal')}`}>
+            Accede al panel
+          </Link>
+        )}
+      </div>
+    </Portada>
+  );
+}
+
 function Desenlace({
   final,
   marca,
   email,
   usuario,
 }: {
-  final: Final;
+  final: FinalPropio;
   marca: string;
   /** Solo se sabe si la invitación llegó a cargarse (el fallo vino al aceptar). */
   email?: string;
@@ -426,7 +475,7 @@ function Desenlace({
     </Link>
   );
 
-  const contenido: Record<Final, { titulo: string; texto: ReactNode; accion?: ReactNode; nota?: ReactNode }> = {
+  const contenido: Record<FinalPropio, { titulo: string; texto: ReactNode; accion?: ReactNode; nota?: ReactNode }> = {
     invalido: {
       titulo: 'Este enlace ya no es válido',
       texto: (

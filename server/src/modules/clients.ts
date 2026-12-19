@@ -8,6 +8,7 @@ import { getEngine } from '../engine';
 import { audit } from './audit';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { createUser, requireAdmin, requireClientAccess } from './auth';
+import { clienteExigeCuentaNubimio, nombreCuentaNubimio, sinAccesoLocal } from './cuentaobligatoria';
 import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { dominiosExentos, loginParaMotor } from './direcciones';
 import { MAX_TOPE_ENVIO } from '../engine/limiteenvio';
@@ -661,9 +662,17 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const plan = getPlan(client.planId);
     const usage = getClientUsage(id);
     const users = listClientUsers(id);
+    // Sus usuarios acceden solo con la cuenta Nubimio: la ficha no ofrece
+    // entonces contraseñas ni enlaces de bienvenida, que responderían 409.
+    const cuentaNubimioObligatoria = clienteExigeCuentaNubimio(id);
     // La forma histórica anida plan/uso/usuarios en `client`; el contrato de
     // integraciones los espera también en la raíz. Se sirven ambas.
-    return { client: { ...clientForViewer(client, user.role === 'admin'), plan, usage, users }, plan, usage, users };
+    return {
+      client: { ...clientForViewer(client, user.role === 'admin'), cuentaNubimioObligatoria, plan, usage, users },
+      plan,
+      usage,
+      users,
+    };
   });
 
   app.patch('/api/clients/:id', async (req) => {
@@ -758,6 +767,13 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const { id } = req.params as { id: string };
     getClient(id);
     const body = clientUserSchema.parse(req.body);
+    // Un usuario creado aquí nace con una contraseña local, y la de este
+    // cliente no abre el panel: sus usuarios se crean al acceder con la cuenta.
+    if (clienteExigeCuentaNubimio(id)) {
+      throw sinAccesoLocal(
+        `Este cliente accede con su cuenta ${nombreCuentaNubimio()}. Sus personas se gestionan en Skyway.`,
+      );
+    }
     assertUserEmailFree(body.email);
     const password = body.password || generateMailboxPassword();
     const user = createUser({ email: body.email, name: body.name, password, role: 'client', clientId: id });
@@ -775,6 +791,13 @@ export function registerClientRoutes(app: FastifyInstance): void {
       .get(userId, id) as { id: string; email: string } | undefined;
     if (!row) throw notFound('Usuario no encontrado.');
 
+    // Una contraseña local nueva no le serviría para acceder: no se cambia
+    // ni se genera. El nombre y la habilitación se siguen gestionando aquí.
+    if ((body.password || body.generatePassword) && clienteExigeCuentaNubimio(id)) {
+      throw sinAccesoLocal(
+        `Este usuario accede con su cuenta ${nombreCuentaNubimio()}. La contraseña se recupera en Skyway.`,
+      );
+    }
     const newPassword = body.password || (body.generatePassword ? generateMailboxPassword() : null);
     let llavesRetiradas = 0;
     if (newPassword) {

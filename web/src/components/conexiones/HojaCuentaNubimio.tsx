@@ -8,15 +8,18 @@ interface Cuenta {
   url: string;
   nombre: string;
   adminSso: boolean;
+  /** Quien administra un cliente gestionado desde Skyway accede solo con la cuenta. */
+  exigirClientes: boolean;
 }
 
 const CLAVE = ['cuenta-nubimio'];
 
 /**
  * Cuenta Nubimio: la misma cuenta para este panel y para el de Skyway. La
- * conexión la guarda Skyway con su token (él sabe dónde está); aquí solo se
- * decide si la administración puede entrar con ella, y solo con la sesión de
- * este panel: quien entra con la cuenta no se lo concede a sí mismo.
+ * conexión la guarda Skyway con su token (él sabe dónde está); aquí se decide
+ * si la administración puede entrar con ella y si a quien administra un
+ * cliente se le exige, y solo con la sesión de este panel: quien entra con la
+ * cuenta no se lo concede a sí mismo ni cambia cómo acceden los demás.
  */
 export function HojaCuentaNubimio() {
   const queryClient = useQueryClient();
@@ -41,6 +44,25 @@ export function HojaCuentaNubimio() {
     onError: (err) =>
       toast('error', err instanceof ApiError ? err.message : 'No se ha podido guardar. Vuelve a intentarlo.'),
   });
+
+  const exigir = useMutation({
+    mutationFn: (valor: boolean) => api.put<Cuenta>('/api/integrations/cuenta-nubimio/clientes', { exigir: valor }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(CLAVE, data);
+      // La pantalla de acceso y la ficha de cada cliente dependen de este ajuste.
+      void queryClient.invalidateQueries({ queryKey: ['setup'] });
+      void queryClient.invalidateQueries({ queryKey: ['client'] });
+      toast(
+        'ok',
+        data.exigirClientes
+          ? 'Quien administra un cliente gestionado desde Skyway accede solo con la cuenta. Se han cerrado sus sesiones abiertas con el acceso de este panel.'
+          : 'Quien administra un cliente puede acceder también con el acceso de este panel.',
+      );
+    },
+    onError: (err) =>
+      toast('error', err instanceof ApiError ? err.message : 'No se ha podido guardar. Vuelve a intentarlo.'),
+  });
+  const guardando = cambiar.isPending || exigir.isPending;
 
   const titulo = 'Cuenta Nubimio';
   if (cuenta.isPending) {
@@ -80,15 +102,22 @@ export function HojaCuentaNubimio() {
           abre este panel sin otra contraseña. Los clientes abren el suyo desde su área de clientes.
         </p>
         <Casilla
+          checked={c.exigirClientes}
+          disabled={!local || guardando}
+          onChange={(valor) => exigir.mutate(valor)}
+          label={<>Exigir la cuenta {nombre} a los clientes</>}
+          help="Se aplica a quien administra un cliente gestionado desde Skyway: accede solo con su cuenta. Los titulares de los buzones no cambian y los clientes sin vincular conservan su acceso."
+        />
+        <Casilla
           checked={c.adminSso}
-          disabled={!local || cambiar.isPending}
+          disabled={!local || guardando}
           onChange={(valor) => cambiar.mutate(valor)}
           label="La administración puede acceder con la cuenta"
           help="La sesión que se abre gestiona clientes, dominios y buzones. No cambia la contraseña ni las llaves de acceso de este panel, no crea tokens de gestión y no modifica la conexión con el motor."
         />
         {!local && (
           <p className="text-sm text-tinta-3">
-            Para cambiarlo, accede a este panel con tu contraseña o con tu llave de acceso.
+            Para cambiar estas opciones, accede a este panel con tu contraseña o con tu llave de acceso.
           </p>
         )}
       </div>

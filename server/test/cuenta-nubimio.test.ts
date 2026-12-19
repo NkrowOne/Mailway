@@ -57,7 +57,7 @@ function limpiarTope(): void {
 test('configuración: por defecto sin conectar; Skyway guarda su URL con el token y la pantalla de acceso la ve', async () => {
   let res = await ctx.app.inject({ method: 'GET', url: '/api/integrations/cuenta-nubimio', headers: conToken() });
   assert.equal(res.statusCode, 200, res.body);
-  assert.deepEqual(res.json(), { url: '', nombre: 'Nubimio', adminSso: true });
+  assert.deepEqual(res.json(), { url: '', nombre: 'Nubimio', adminSso: true, exigirClientes: true });
   let estado = await ctx.app.inject({ method: 'GET', url: '/api/setup/status' });
   assert.equal(estado.json().cuentaNubimio, null);
 
@@ -68,10 +68,11 @@ test('configuración: por defecto sin conectar; Skyway guarda su URL con el toke
     payload: { url: 'https://Skyway.Nubimio.test/', nombre: 'Nubimio' },
   });
   assert.equal(res.statusCode, 200, res.body);
-  assert.deepEqual(res.json(), { url: 'https://skyway.nubimio.test', nombre: 'Nubimio', adminSso: true });
-  // Sin sesión, solo lo que usa el botón: ni si la administración puede entrar así.
+  assert.deepEqual(res.json(), { url: 'https://skyway.nubimio.test', nombre: 'Nubimio', adminSso: true, exigirClientes: true });
+  // Sin sesión, solo lo que usa la pantalla de acceso (adónde lleva el botón y
+  // si a los clientes se les exige la cuenta): ni si la administración puede entrar así.
   estado = await ctx.app.inject({ method: 'GET', url: '/api/setup/status' });
-  assert.deepEqual(estado.json().cuentaNubimio, { url: 'https://skyway.nubimio.test', nombre: 'Nubimio' });
+  assert.deepEqual(estado.json().cuentaNubimio, { url: 'https://skyway.nubimio.test', nombre: 'Nubimio', exigeClientes: true });
   const anotado = db.prepare("SELECT detail FROM audit_log WHERE action = 'cuenta_nubimio.configurada' ORDER BY rowid DESC LIMIT 1").get() as { detail: string };
   assert.equal(JSON.parse(anotado.detail).url, 'https://skyway.nubimio.test');
 

@@ -7,7 +7,14 @@ import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '.
 import { audit } from './audit';
 import { createSession, requireAdmin, requireAdminSession } from './auth';
 import { publicBaseUrl } from './connection';
-import { getJsonSetting, setJsonSetting } from './settings';
+import {
+  CLAVE_CUENTA_NUBIMIO as CLAVE,
+  cerrarSesionesLocalesExigidas,
+  cuentaNubimioObligatoria,
+  getCuentaNubimio,
+  type CuentaNubimio,
+} from './cuentaobligatoria';
+import { setJsonSetting } from './settings';
 
 /**
  * Cuenta Nubimio: una sola cuenta para Skyway y Mailway.
@@ -17,7 +24,10 @@ import { getJsonSetting, setJsonSetting } from './settings';
  * contraseña:
  *
  * - Los **clientes** entran con el acceso de un solo uso de `sso.ts`, que ya
- *   existía para el Área de clientes.
+ *   existía para el Área de clientes. Con la cuenta conectada es su única
+ *   vía: a quien administra un cliente enlazado a Skyway se le exige la
+ *   cuenta (`exigirClientes`, la regla de `cuentaobligatoria.ts`) y las vías
+ *   locales le responden `nubimio_account_required`.
  * - La **administración** entra con el de este módulo: Skyway, con su token
  *   de gestión, pide un acceso para el correo de un administrador que ya
  *   exista aquí (nunca se crea uno) y el navegador lo canjea en
@@ -37,6 +47,9 @@ import { getJsonSetting, setJsonSetting } from './settings';
  * - Que la administración pueda entrar así lo decide Mailway, y solo con una
  *   sesión local de administración: un token no puede concedérselo a sí
  *   mismo ni volver a encenderlo si se apaga.
+ * - Que a los clientes se les exija la cuenta también lo decide Mailway con
+ *   una sesión local: quien tuviera el token no puede dejar a los clientes
+ *   sin su acceso local, ni devolvérselo.
  */
 
 /** Vida del acceso: lo que tarda el navegador en llegar desde Skyway. */
@@ -44,32 +57,19 @@ export const CUENTA_VIDA_MS = 120_000;
 /** Accesos por administrador en una hora. */
 export const MAX_CUENTA_POR_HORA = 30;
 const VENTANA_MS = 3600_000;
-const CLAVE = 'cuentaNubimio';
 
-export interface CuentaNubimio {
-  /** Origen público de Skyway (https://skyway.ejemplo.com), o vacío si no está conectada. */
-  url: string;
-  /** Nombre con el que se ofrece: «Acceder con tu cuenta <nombre>». */
-  nombre: string;
-  /** La administración puede entrar con la cuenta (sesión delegada). */
-  adminSso: boolean;
-}
+// La configuración y la regla de a quién se le exige la cuenta están en
+// `cuentaobligatoria.ts`, que no depende de otros módulos; aquí, las rutas.
+export { getCuentaNubimio, type CuentaNubimio };
 
-export function getCuentaNubimio(): CuentaNubimio {
-  const g = getJsonSetting<Partial<CuentaNubimio>>(CLAVE);
-  return {
-    url: typeof g?.url === 'string' ? g.url : '',
-    nombre: typeof g?.nombre === 'string' && g.nombre.trim() ? g.nombre.trim() : 'Nubimio',
-    // Activo salvo que la administración lo apague: la sesión que abre no
-    // puede más que el token de gestión que Skyway ya tiene.
-    adminSso: g?.adminSso !== false,
-  };
-}
-
-/** Lo que ve la pantalla de acceso, sin sesión: adónde lleva el botón. `null` si no hay cuenta conectada. */
-export function cuentaNubimioPublica(): { url: string; nombre: string } | null {
+/**
+ * Lo que ve la pantalla de acceso, sin sesión: adónde lleva el botón y si a
+ * quien administra un cliente se le exige la cuenta (la pantalla ordena
+ * entonces sus tres accesos). `null` si no hay cuenta conectada.
+ */
+export function cuentaNubimioPublica(): { url: string; nombre: string; exigeClientes: boolean } | null {
   const c = getCuentaNubimio();
-  return c.url ? { url: c.url, nombre: c.nombre } : null;
+  return c.url ? { url: c.url, nombre: c.nombre, exigeClientes: c.exigirClientes } : null;
 }
 
 /**
@@ -112,6 +112,13 @@ const configSchema = z.object({
 });
 
 const adminSchema = z.object({ adminSso: z.boolean({ required_error: 'Indica si se permite el acceso.' }) });
+
+const clientesSchema = z.object({
+  exigir: z.boolean({
+    required_error: 'Indica si se exige la cuenta a los clientes.',
+    invalid_type_error: 'Indica si se exige la cuenta a los clientes.',
+  }),
+});
 
 const correoSchema = z.object({
   email: z
@@ -207,10 +214,18 @@ export function registerCuentaNubimioRoutes(app: FastifyInstance): void {
       url: normalizarUrlCuenta(body.url),
       nombre: body.nombre ?? actual.nombre,
       adminSso: actual.adminSso,
+      exigirClientes: actual.exigirClientes,
     };
     if (siguiente.url !== actual.url || siguiente.nombre !== actual.nombre) {
       setJsonSetting(CLAVE, siguiente);
-      audit(req, 'cuenta_nubimio.configurada', { url: siguiente.url, nombre: siguiente.nombre });
+      // Al conectarla, la regla empieza a aplicarse (si no se ha apagado): las
+      // sesiones locales de quienes pasan a acceder con la cuenta se cierran.
+      const cerradas = !actual.url && siguiente.url ? cerrarSesionesLocalesExigidas() : 0;
+      audit(req, 'cuenta_nubimio.configurada', {
+        url: siguiente.url,
+        nombre: siguiente.nombre,
+        ...(cerradas ? { sesionesCerradas: cerradas } : {}),
+      });
     }
     return siguiente;
   });
@@ -234,6 +249,30 @@ export function registerCuentaNubimioRoutes(app: FastifyInstance): void {
         db.prepare('DELETE FROM cuenta_accesos WHERE used_at IS NULL').run();
       }
       audit(req, 'cuenta_nubimio.administracion', { adminSso: body.adminSso, ...(cerradas ? { sesionesCerradas: cerradas } : {}) });
+    }
+    return getCuentaNubimio();
+  });
+
+  // Que a quien administra un cliente se le exija la cuenta lo decide también
+  // Mailway con una sesión local: con el token, quien lo tuviera podría
+  // devolver a los clientes una contraseña local que ya no se vigila, o
+  // dejarlos sin ella.
+  app.put('/api/integrations/cuenta-nubimio/clientes', async (req) => {
+    requireAdminSession(req);
+    const body = clientesSchema.parse(req.body ?? {});
+    const actual = getCuentaNubimio();
+    if (body.exigir !== actual.exigirClientes) {
+      setJsonSetting(CLAVE, { ...actual, exigirClientes: body.exigir });
+      // Al activarlo, fuera las sesiones locales de quienes pasan a acceder
+      // con la cuenta; las abiertas con ella siguen. Al desactivarlo no hay
+      // nada que cerrar.
+      const cerradas = body.exigir ? cerrarSesionesLocalesExigidas() : 0;
+      audit(req, 'cuenta_nubimio.clientes', {
+        exigirClientes: body.exigir,
+        // Sin la cuenta conectada el ajuste queda guardado, pero aún no se aplica.
+        enVigor: cuentaNubimioObligatoria(),
+        ...(cerradas ? { sesionesCerradas: cerradas } : {}),
+      });
     }
     return getCuentaNubimio();
   });
