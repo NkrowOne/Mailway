@@ -209,7 +209,11 @@ un acceso para el correo de la persona y lleva su navegador a `url`.
 personas y Mailway les abre el panel sin otra contraseña. Los clientes
 entran con el acceso de un solo uso de arriba; la **administración**, con el
 de este apartado. Mailway nunca llama a Skyway: solo guarda adónde lleva el
-botón «Accede con tu cuenta…» de su pantalla de acceso.
+botón «Accede con tu cuenta…» de su pantalla de acceso. Con la cuenta
+conectada, ese botón es la primera opción de la pantalla y el acceso propio
+del panel (contraseña o llave de acceso) queda debajo, como alternativa; la
+contraseña de la cuenta se recupera en la pantalla de acceso de Skyway, no
+aquí.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|

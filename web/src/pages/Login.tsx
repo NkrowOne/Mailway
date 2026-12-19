@@ -14,7 +14,7 @@ import { LayoutDashboard, LogIn } from 'lucide-react';
 import { IlustracionPanel } from '../components/Portadas';
 import { CampoContrasena } from './bienvenida/CampoContrasena';
 import { EntrarConLlave } from '../components/LlavesAcceso';
-import { entrarConLlave, llavesDisponibles } from '../lib/llaves';
+import { entrarConLlave } from '../lib/llaves';
 import { Button, estiloBoton } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, Logotipo } from '../ui/kit';
@@ -58,25 +58,29 @@ function destinoTrasEntrar(search: string, state: unknown, enlaceDeArranque: str
 /**
  * La misma cuenta para todo: lleva al panel que identifica (Skyway), que pide
  * a este un acceso de un solo uso y vuelve con la sesión abierta. Es un
- * enlace, no un botón: sale de esta aplicación. Sin llaves de acceso en este
- * navegador pone su propio separador (el de las llaves no se pinta).
+ * enlace, no un botón: sale de esta aplicación. Va antes del formulario y es
+ * la acción principal: quien tiene la cuenta no necesita otra contraseña, y
+ * debajo queda, con su nombre, el acceso propio de este panel.
  */
 function AccesoConCuenta({ cuenta }: { cuenta: CuentaNubimio }) {
-  const [conLlaves] = useState(llavesDisponibles);
   return (
-    <div className={`flex flex-col gap-4 ${conLlaves ? 'mt-3' : 'mt-5'}`}>
-      {!conLlaves && (
-        <div aria-hidden className="flex items-center gap-3 text-sm text-tinta-3">
-          <span className="flex-1 border-t border-regla" />o<span className="flex-1 border-t border-regla" />
-        </div>
-      )}
-      <a href={enlaceCuentaNubimio(cuenta)} className={estiloBoton('perfil', 'min-h-11 w-full sm:min-h-0')}>
+    <div className="mt-8 flex flex-col gap-3">
+      <a href={enlaceCuentaNubimio(cuenta)} className={estiloBoton('principal', 'min-h-11 w-full sm:min-h-0')}>
         <LogIn className="h-4 w-4" aria-hidden />
         {/* Un solo hijo: suelto, el nombre sería otro elemento del botón y se separaría de la frase. */}
         <span>
           Accede con tu cuenta <span translate="no">{cuenta.nombre}</span>
         </span>
       </a>
+      <p className="text-sm text-tinta-3">
+        Una sola cuenta para tus servicios de <span translate="no">{cuenta.nombre}</span>: también abre este panel.
+      </p>
+      {/* No es decorativo: dice que lo de debajo es otro acceso, el de este panel. */}
+      <p className="mt-3 flex items-center gap-3 text-sm text-tinta-3">
+        <span aria-hidden className="flex-1 border-t border-regla" />
+        o con el acceso de este panel
+        <span aria-hidden className="flex-1 border-t border-regla" />
+      </p>
     </div>
   );
 }
@@ -183,7 +187,9 @@ export default function Login({
             <h1 className="mt-4 text-3xl font-semibold tracking-[-0.015em] text-tinta">Accede al panel</h1>
             <p className="mt-2 text-base text-tinta-2">Dominios, buzones y envíos de tu servicio de correo.</p>
 
-            <form onSubmit={submit} noValidate className="mt-8 flex flex-col gap-5">
+            {cuenta && <AccesoConCuenta cuenta={cuenta} />}
+
+            <form onSubmit={submit} noValidate className={`flex flex-col gap-5 ${cuenta ? 'mt-5' : 'mt-8'}`}>
               {trasSalir && (
                 <p role="status" className="text-sm text-tinta-2">
                   Has cerrado la sesión.
@@ -193,7 +199,8 @@ export default function Login({
                 label="Correo electrónico"
                 type="email"
                 autoComplete="username"
-                autoFocus
+                // Con la cuenta conectada, lo primero es su botón: el foco no salta al formulario.
+                autoFocus={!cuenta}
                 value={email}
                 onChange={(e) => {
                   setError('');
@@ -214,14 +221,13 @@ export default function Login({
                 }}
               />
               {error && <AvisoError>{error}</AvisoError>}
-              <Button type="submit" variant="principal" busy={busy} className="mt-1 min-h-11 w-full sm:min-h-0">
+              {/* Una sola acción principal por pantalla: con la cuenta conectada, es la suya. */}
+              <Button type="submit" variant={cuenta ? 'perfil' : 'principal'} busy={busy} className="mt-1 min-h-11 w-full sm:min-h-0">
                 Acceder
               </Button>
             </form>
 
             <EntrarConLlave className="mt-5" onEntrar={entrarConLlaveDeAcceso} onEmpezar={() => setError('')} />
-
-            {cuenta && <AccesoConCuenta cuenta={cuenta} />}
 
             <div className="mt-8 flex flex-col gap-3 border-t border-regla pt-6 text-sm text-tinta-3">
               <p>
@@ -231,7 +237,14 @@ export default function Login({
                 </Link>
                 .
               </p>
-              <p>Si no recuerdas tu contraseña, ponte en contacto con quien administra tu servicio de correo.</p>
+              {cuenta ? (
+                <p>
+                  La contraseña de tu cuenta <span translate="no">{cuenta.nombre}</span> se recupera en su pantalla de
+                  acceso. Para la de este panel, ponte en contacto con quien administra tu servicio de correo.
+                </p>
+              ) : (
+                <p>Si no recuerdas tu contraseña, ponte en contacto con quien administra tu servicio de correo.</p>
+              )}
             </div>
           </div>
         </div>
