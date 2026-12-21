@@ -1415,6 +1415,27 @@ seguridad:
   `…_retired`, `…_mx_changed`) y cada cambio de usuario, con quién lo pidió
   (`mailbox.login_updated` con `por: panel|integracion|titular|enlace|baja|cancelacion|conciliador`).
 
+## 12 bis. Plazos de conservación
+
+`modules/plazos.ts` tiene en una sola tabla (`PLAZOS`) lo que el panel guarda
+con fecha y cuánto tiempo, y el vigilante lo purga una vez al día
+(`purgarPlazosSiToca`). Hoy todo es de 12 meses, contados por meses del
+calendario:
+
+- Registro de actividad (`audit_log`) y accesos de un solo uso
+  (`sso_accesos`, `cuenta_accesos`): interés legítimo en la seguridad.
+- Datos de tráfico de los envíos por la API (`messages`: remitente,
+  destinatarios, fecha y hora; nunca el cuerpo): 12 meses exactos (Ley
+  25/2007, art. 5). Solo se entregan con orden judicial; ninguna ruta los
+  expone fuera del panel.
+- Contadores diarios de la API (`api_usage`).
+
+**Pendiente**: el tráfico SMTP de los buzones (usuario, IP, destinatario,
+fecha y hora) no pasa por el panel; lo registra el motor. Conservarlo 12 meses
+exactos exige configurar la retención del histórico de Stalwart o guardar sus
+registros fuera del contenedor. Está por decidir y probar con cada serie del
+motor.
+
 ## 13. Recomendaciones operativas
 
 - Mantén cerrados en el cortafuegos todos los puertos salvo 22, 25, 80, 443,
