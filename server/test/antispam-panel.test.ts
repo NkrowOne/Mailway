@@ -135,6 +135,7 @@ test('GET y POST /api/engine/antispam: solo la administración, y queda en la ac
   let cuerpo = res.json();
   assert.equal(cuerpo.status.mailwayRules, false);
   assert.equal(cuerpo.status.senderGuard, false);
+  assert.equal(cuerpo.status.reportsHeld, false);
   assert.ok(cuerpo.missing.length > 0);
   assert.equal(cuerpo.checkedAt, null);
 
@@ -148,6 +149,7 @@ test('GET y POST /api/engine/antispam: solo la administración, y queda en la ac
   assert.equal(cuerpo.status.strictDnsbl, true);
   assert.equal(cuerpo.status.senderGuard, true);
   assert.equal(cuerpo.status.junkRetentionDays, 30);
+  assert.equal(cuerpo.status.reportsHeld, true);
   const auditado = db.prepare("SELECT detail FROM audit_log WHERE action = 'engine.antispam_applied'").get() as
     | { detail: string }
     | undefined;

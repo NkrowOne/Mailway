@@ -29,6 +29,7 @@ import {
   RETENCION_016_MS,
   SELECTOR_REMITENTE,
 } from './antispam';
+import { cambioInformes016, informesRetenidos016, type AjustesInformes016 } from './informes';
 import {
   BUSQUEDA_ENVIO,
   busquedaEnvio016,
@@ -581,6 +582,8 @@ interface LeidoAntispam {
   mismoRemitente: unknown;
   /** `x:DataRetention.expungeTrashAfter` (ms o null). */
   retencion: unknown;
+  /** `x:ReportSettings`: qué hace el motor con los informes que llegan a postmaster@. */
+  informes: AjustesInformes016 | null;
 }
 
 /** must-match-sender activo para todas las sesiones (la expresión de serie). */
@@ -1895,6 +1898,11 @@ export class Stalwart016Engine implements MailEngine {
       ['x:MtaStageData/get', { ids: ['singleton'], properties: ['script'] }, 'md'],
       ['x:MtaStageAuth/get', { ids: ['singleton'], properties: ['mustMatchSender'] }, 'ma'],
       ['x:DataRetention/get', { ids: ['singleton'], properties: ['expungeTrashAfter'] }, 'dr'],
+      [
+        'x:ReportSettings/get',
+        { ids: ['singleton'], properties: ['inboundReportAddresses', 'inboundReportForwarding'] },
+        'rs',
+      ],
     ]);
     const nombres = await this.listarTodos<ObjetoSpam>('SpamRule', ['name']);
     const propias = nombres.filter((r) => r.name?.startsWith(PREFIJO_MAILWAY)).map((r) => r.id);
@@ -1910,6 +1918,7 @@ export class Stalwart016Engine implements MailEngine {
       selectorDatos: res.de<ConLista<{ script?: unknown }>>('md').list?.[0]?.script ?? null,
       mismoRemitente: res.de<ConLista<{ mustMatchSender?: unknown }>>('ma').list?.[0]?.mustMatchSender ?? null,
       retencion: res.de<ConLista<{ expungeTrashAfter?: unknown }>>('dr').list?.[0]?.expungeTrashAfter ?? null,
+      informes: res.de<ConLista<AjustesInformes016>>('rs').list?.[0] ?? null,
     };
   }
 
@@ -1959,6 +1968,7 @@ export class Stalwart016Engine implements MailEngine {
         Stalwart016Engine.selectorBien(leido) &&
         Stalwart016Engine.mismoRemitenteBien(leido),
       junkRetentionDays: diasDeRetencion016(leido.retencion),
+      reportsHeld: informesRetenidos016(leido.informes),
     };
   }
 
@@ -2202,10 +2212,11 @@ export class Stalwart016Engine implements MailEngine {
   }
 
   /**
-   * Remitente propio y borrado de Spam a los 30 días. El guion va primero y
-   * el selector de la fase DATA solo se escribe si el guion está bien: nunca
-   * apunta a un guion que no existe. Devuelve si ha escrito algo; los
-   * rechazos del motor van a `errors`.
+   * Remitente propio, borrado de Spam a los 30 días y retención de los
+   * informes automáticos que llegan a postmaster@ (engine/informes.ts). El
+   * guion va primero y el selector de la fase DATA solo se escribe si el guion
+   * está bien: nunca apunta a un guion que no existe. Devuelve si ha escrito
+   * algo; los rechazos del motor van a `errors`.
    */
   private async aplicarRemitente(leido: LeidoAntispam, errors: string[]): Promise<boolean> {
     let changed = false;
@@ -2249,12 +2260,15 @@ export class Stalwart016Engine implements MailEngine {
     if (diasDeRetencion016(leido.retencion) !== DIAS_SPAM) {
       llamadas.push(['x:DataRetention/set', { update: { singleton: { expungeTrashAfter: RETENCION_016_MS } } }, 'dr']);
     }
+    const informes = cambioInformes016(leido.informes);
+    if (informes) llamadas.push(['x:ReportSettings/set', { update: { singleton: informes } }, 'rs']);
     if (llamadas.length === 0) return changed;
     const res = await this.peticion(llamadas);
     const que: Record<string, string> = {
       md: 'el guion de la fase DATA del servidor de correo',
       ma: 'la comprobación del remitente al enviar',
       dr: 'la eliminación automática de Spam y Papelera',
+      rs: 'la retención de los informes automáticos que llegan a postmaster@',
     };
     for (const [, , id] of llamadas) {
       try {

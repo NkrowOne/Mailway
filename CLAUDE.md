@@ -254,6 +254,10 @@ prueba que lo reproduce.
   `engine/antispam.ts` y lo aplica el vigilante cada hora
   (`modules/antispam.ts`), nunca en los ajustes recomendados; el motor
   resuelve con `mailway-dns` (unbound, `deploy/dns/`) y dos de respaldo.
+  Con el filtro va la retención de los informes automáticos (DMARC y TLS)
+  que llegan a `postmaster@` (`engine/informes.ts`): en 0.16 y 1.x se quedan
+  en el motor y no se entregan en ningún buzón; en 0.15 no se toca (allí
+  retenerlos descartaría todo lo que va a `postmaster@`).
   El límite de envío por buzón (destinatarios al día de cada buzón
   autenticado, `smtpDailyLimit` del plan más su cupo diario de API) se define
   en `engine/limiteenvio.ts` y lo concilia `modules/limiteenvio.ts` al

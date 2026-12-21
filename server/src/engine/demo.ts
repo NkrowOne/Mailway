@@ -549,6 +549,7 @@ export class DemoEngine implements MailEngine {
       senderGuard: this.antispamAplicado,
       // Lo que traen las dos series de serie, también antes de aplicar nada.
       junkRetentionDays: 30,
+      reportsHeld: this.antispamAplicado,
     };
   }
 

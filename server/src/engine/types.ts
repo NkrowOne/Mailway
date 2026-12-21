@@ -197,9 +197,11 @@ export interface MailEngine {
    * Deja el filtro como lo quiere Mailway: sus reglas y puntuaciones, las
    * listas de bloqueo estrictas (y las de serie que sustituyen,
    * desactivadas) y las reglas de Stalwart, que el motor descarga si le
-   * faltan (o siempre, con `updateRules`). Con él van el remitente propio y
-   * el borrado de Spam a los 30 días. Solo escribe lo que difiere y recarga
-   * si ha escrito algo. Nunca cambia los umbrales ni desactiva el filtro.
+   * faltan (o siempre, con `updateRules`). Con él van el remitente propio,
+   * el borrado de Spam a los 30 días y, en 0.16 y 1.x, la retención de los
+   * informes automáticos que llegan a postmaster@. Solo escribe lo que
+   * difiere y recarga si ha escrito algo. Nunca cambia los umbrales ni
+   * desactiva el filtro.
    */
   applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult>;
 
@@ -334,6 +336,13 @@ export interface EngineAntispamStatus {
   senderGuard: boolean;
   /** Días tras los que el motor borra lo que hay en Spam y en la Papelera; null si no los borra. */
   junkRetentionDays: number | null;
+  /**
+   * Los informes automáticos de otros servidores (DMARC y TLS) que llegan a
+   * postmaster@ se quedan en el motor y no se entregan en ningún buzón
+   * (engine/informes.ts). null con Stalwart 0.15, que no distingue un informe
+   * de un mensaje normal: allí no se retienen.
+   */
+  reportsHeld: boolean | null;
 }
 
 export interface AntispamResult {
