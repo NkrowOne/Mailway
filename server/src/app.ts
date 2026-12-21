@@ -1,8 +1,10 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
+import compress from '@fastify/compress';
 import { ZodError } from 'zod';
 import { config } from './config';
 import { HttpError, badRequest, isUniqueViolation } from './core/errors';
@@ -117,6 +119,12 @@ function limitarElementosCuerpo(req: FastifyRequest, _reply: FastifyReply, done:
   done();
 }
 
+/** La web compilada del panel: el índice y sus recursos con huella. */
+export function esWebComprimible(url: string): boolean {
+  const ruta = url.split('?')[0] ?? '';
+  return ruta === '/' || ruta === '/index.html' || ruta.startsWith('/assets/');
+}
+
 export interface BuildAppOptions {
   /** Registro de Fastify; en las pruebas se desactiva para no ensuciar la salida. */
   logger?: boolean;
@@ -139,6 +147,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   await app.register(cookie, { secret: config.secret });
+  // Compresión de las respuestas de texto (HTML, CSS, JS, JSON, SVG, XML: los
+  // tipos que mime-db marca como comprimibles; nunca imágenes, ZIP ni binarios).
+  // Va en la aplicación y no en Traefik para que un Mailway autónomo también la
+  // tenga. Menos de 1 KB no compensa. Solo si el cliente la acepta. Brotli a
+  // calidad 4: el JS del panel (257 KB) baja a 85 KB en 4 ms; a la 11, la de
+  // por defecto, serían 73 KB pero 360 ms de CPU en cada petición.
+  // Solo la web del panel (índice y `/assets/`), que es donde está el ahorro.
+  // Nunca la API, `/v1`, los formularios ni la autoconfiguración: una respuesta
+  // con sesión que mezcla un secreto con texto que elige quien llama no se
+  // comprime (ataque BREACH), y así ninguna respuesta en flujo cambia.
+  app.addHook('onRequest', async (req) => {
+    if (!esWebComprimible(req.url)) req.headers['x-no-compression'] = '1';
+  });
+  await app.register(compress, {
+    global: true,
+    threshold: 1024,
+    encodings: ['br', 'gzip'],
+    brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+  });
   app.addHook('onRequest', ignorarTipoSinCuerpo);
   app.addHook('onRequest', csrfGuard);
   app.addHook('onRequest', sessionHook);
