@@ -16,7 +16,8 @@ import {
   sinAccesoLocal,
 } from './cuentaobligatoria';
 import { retirarLlaves } from './llaves';
-import { COLORES_CORREO, enUnaLinea, escaparHtml, fechaLargaConfiguracion } from './envioconfiguracion';
+import { enUnaLinea } from './envioconfiguracion';
+import { componerCorreoMarca, fechaHoraCorreo, marcaCorreoDelServicio, saludoCorreo, resolverMarcaCorreo, type CorreoCompuesto, type MarcaCorreo } from './plantillacorreo';
 import { baseDelCliente, crearLimitador } from './invitaciones';
 import { asegurarRemitenteConfiguracion } from './remitente';
 import { getEngineSettings, getInstanceSettings } from './settings';
@@ -152,74 +153,47 @@ export interface DatosCorreoRestablecimiento {
   expiresAt: number;
   clientName: string;
   brandName: string;
+  /** Logotipo o nombre de la cabecera; por defecto, el que sale de brandName. */
+  marca?: MarcaCorreo;
 }
 
 /**
- * Asunto y cuerpos del correo. Todo lo que se interpola en el HTML va
- * escapado: los nombres los escribe la gente.
+ * Asunto y cuerpos del correo, con la plantilla de marca. Todo lo que se
+ * interpola en el HTML va escapado: los nombres los escribe la gente.
  */
-export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimiento): {
-  subject: string;
-  text: string;
-  html: string;
-} {
-  const nombre = enUnaLinea(datos.name).split(' ')[0] ?? '';
-  const saludo = nombre ? `Hola, ${nombre}:` : 'Hola:';
+export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimiento): { subject: string } & CorreoCompuesto {
+  const saludo = saludoCorreo(datos.name);
   const cliente = enUnaLinea(datos.clientName);
   const marca = enUnaLinea(datos.brandName);
-  const intro = `Se ha recibido una solicitud para restablecer tu contraseña del panel de correo de ${cliente}. Tu usuario es ${datos.email}.`;
-  const instrucciones = 'Para elegir una contraseña nueva, abre este enlace:';
-  const validez = `El enlace es personal, solo se puede usar una vez y es válido hasta el ${fechaLargaConfiguracion(datos.expiresAt)}.`;
-  const ignorar = 'Si no has solicitado este cambio, ignora este mensaje: tu contraseña actual seguirá funcionando.';
-  const firma = marca ? `Te lo envía ${marca}.` : '';
+  const caduca = fechaHoraCorreo(datos.expiresAt);
+  const firma = marca ? `Se lo envía ${marca}.` : '';
 
-  const text = [saludo, '', intro, '', instrucciones, '', datos.url, '', validez, '', ignorar, '', firma, '']
-    .filter((linea, i, todas) => !(linea === '' && todas[i - 1] === ''))
-    .join('\n');
-
-  const e = escaparHtml;
-  const c = COLORES_CORREO;
-  const fuente = 'font-family:Arial,Helvetica,sans-serif;';
-  const html = `<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Restablecer tu contraseña</title>
-</head>
-<body style="margin:0;padding:0;background-color:${c.papel};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
-<p style="margin:0 0 16px 0;">${e(saludo)}</p>
-<p style="margin:0 0 16px 0;">Se ha recibido una solicitud para restablecer tu contraseña del panel de correo de ${e(cliente)}. Tu usuario es <strong>${e(datos.email)}</strong>.</p>
-<p style="margin:0 0 24px 0;">${e(instrucciones)}</p>
-</td></tr>
-<tr><td align="center" style="padding:0 32px 24px 32px;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
-<a href="${e(datos.url)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Elegir contraseña nueva</a>
-</td>
-</tr></table>
-</td></tr>
-<tr><td style="padding:0 32px 24px 32px;${fuente}font-size:13px;line-height:20px;color:${c.tinta2};">
-<p style="margin:0 0 4px 0;">Si el botón no funciona, copia esta dirección en el navegador:</p>
-<p style="margin:0;word-break:break-all;"><a href="${e(datos.url)}" style="color:${c.tinta};text-decoration:underline;">${e(datos.url)}</a></p>
-</td></tr>
-<tr><td style="padding:16px 32px 32px 32px;border-top:1px solid ${c.raya};${fuente}font-size:14px;line-height:22px;color:${c.tinta};">
-<p style="margin:0 0 12px 0;">${e(validez)}</p>
-<p style="margin:0 0 12px 0;">${e(ignorar)}</p>
-${firma ? `<p style="margin:0;color:${c.tinta2};">${e(firma)}</p>` : ''}
-</td></tr>
-</table>
-</td></tr>
-</table>
-</body>
-</html>
-`;
-
-  return { subject: `Restablecer tu contraseña del panel de ${cliente}`, text, html };
+  const correo = componerCorreoMarca(
+    {
+      preencabezado: 'Elija una contraseña nueva para su panel de correo. El enlace solo se puede usar una vez.',
+      etiqueta: 'Acceso al panel',
+      titulo: 'Restablecer su contraseña',
+      parrafos: [
+        saludo,
+        // El nombre del cliente va en el resumen: con «S.L.» al final de una frase sobraría un punto.
+        'Se ha recibido una solicitud para restablecer su contraseña del panel de correo. Para elegir una contraseña nueva, abra el enlace.',
+      ],
+      resumen: [
+        { etiqueta: 'Usuario', valor: datos.email },
+        { etiqueta: 'Panel', valor: cliente ? `Correo de ${cliente}` : '' },
+        { etiqueta: 'Enlace válido hasta', valor: caduca },
+      ],
+      boton: { texto: 'Elegir contraseña nueva', url: datos.url },
+      enlaceEnTexto: true,
+      notas: [
+        'El enlace es personal y solo se puede usar una vez.',
+        'Si no ha solicitado este cambio, ignore este mensaje: su contraseña actual seguirá funcionando.',
+      ],
+      pie: firma ? [firma] : [],
+    },
+    datos.marca ?? resolverMarcaCorreo(datos.brandName, null),
+  );
+  return { subject: cliente ? `Restablecer su contraseña del panel de ${cliente}` : 'Restablecer su contraseña del panel', ...correo };
 }
 
 /**
@@ -231,7 +205,7 @@ async function enviarCorreo(
   clientId: string,
   usuario: UsuarioCliente,
   to: string,
-  mensaje: { subject: string; text: string; html: string },
+  mensaje: { subject: string } & CorreoCompuesto,
 ): Promise<string> {
   const ajustes = getEngineSettings();
   if (!ajustes) return 'el servidor de correo aún no está configurado';
@@ -256,6 +230,7 @@ async function enviarCorreo(
       subject: mensaje.subject,
       text: mensaje.text,
       html: mensaje.html,
+      attachments: mensaje.attachments,
     });
     return '';
   } catch (err) {
@@ -357,6 +332,7 @@ export function registerPasswordResetRoutes(app: FastifyInstance): void {
       expiresAt,
       clientName: client.name,
       brandName: getInstanceSettings().brandName,
+      marca: marcaCorreoDelServicio(),
     });
     const error = await enviarCorreo(req, id, usuario, to, mensaje);
     const status = error ? ('failed' as const) : ('sent' as const);

@@ -373,6 +373,10 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // accede solo con ella (`cuentaobligatoria.ts`): Skyway deja entonces
         // de ofrecer el enlace de bienvenida, que respondería 409.
         cuentaNubimioObligatoria: cuentaNubimioObligatoria(),
+        // Los adjuntos de POST /v1/send admiten `contentId` (imágenes PNG,
+        // JPEG o GIF en línea, para `<img src="cid:…">`): Skyway solo
+        // incrusta el logotipo de sus correos si lo ve.
+        inlineImages: true,
       },
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.

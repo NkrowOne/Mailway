@@ -710,7 +710,8 @@ test('el aviso al titular sin URL pública del panel explica dónde crear la con
     urlMiBuzon: '',
   });
   assert.match(correo.subject, /han dejado de funcionar \(ana@acme\.test\)/);
-  assert.match(correo.text, /«Portátil», creada el 3 de marzo de 2026/);
-  assert.match(correo.text, /persona que administra tu correo/);
-  assert.ok(!correo.html.includes('href='));
+  assert.match(correo.text, /Contraseñas afectadas, con su fecha de creación:\n\nPortátil: 3 de marzo de 2026\n/);
+  assert.match(correo.text, /persona que administra su correo/);
+  assert.ok(!correo.html.includes('href='), 'sin URL del panel, sin botón');
+  assert.ok(!correo.text.includes('Abrir «Mi buzón»:'));
 });

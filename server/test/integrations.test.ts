@@ -92,6 +92,8 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   // sigue ofreciendo el enlace de bienvenida.
   assert.equal(info.features.cuentaNubimio, true);
   assert.equal(info.features.cuentaNubimioObligatoria, false);
+  // Imágenes en línea en /v1/send (`contentId` en los adjuntos).
+  assert.equal(info.features.inlineImages, true);
   assert.equal(info.traefik.configPath, '/api/traefik/config');
   assert.ok(info.traefik.token.length > 10);
 

@@ -63,13 +63,15 @@ y los límites; una cabecera `Bcc` añadía destinatarios sin pasar por ellos.
 
 ### 1.3 Adjuntos
 
-Cada elemento de `attachments` es `{ filename, contentType, content }`:
+Cada elemento de `attachments` es `{ filename, contentType, content }`, con
+`contentId` opcional para las imágenes en línea:
 
 | Campo | Contenido |
 |---|---|
 | `filename` | Nombre del fichero. Se sanea: se quitan rutas, caracteres de control, marcas de dirección (U+202E y similares), `" < > : * ? \|` y puntos al principio o al final, y se recorta a 120 caracteres conservando la extensión. Sin extensión, se añade la del tipo. |
 | `contentType` | Uno de los tipos admitidos (debajo). De los parámetros solo se conservan `charset` y, en un calendario, `method` (`REQUEST`, `CANCEL`…), que convierte el `.ics` en una invitación con botones de respuesta. |
 | `content` | El fichero en base64 (estándar o URL; se admiten saltos de línea). |
+| `contentId` | Opcional (desde la 1.13). Incrusta la imagen en el cuerpo: el HTML la usa con `<img src="cid:…">`. De 1 a 100 caracteres de `A-Z`, `a-z`, `0-9`, `.`, `_`, `@` y `-`, sin `<` ni `>` (Mailway los añade en la cabecera `Content-ID`); si no, `400 validation`. Solo para `image/png`, `image/jpeg` o `image/gif` (`400 attachment_inline_type` en otro caso). Sin `contentId`, el fichero va como adjunto normal. |
 
 Tipos admitidos y extensiones válidas:
 
@@ -93,6 +95,11 @@ Reglas:
 - No se admiten ejecutables, scripts, HTML ni comprimidos: salen con el
   dominio y la IP del cliente, y son la vía habitual del *phishing*.
 - El tamaño de los adjuntos cuenta en el `sizeBytes` del historial.
+- Una imagen con `contentId` sale con `Content-Disposition: inline` y cuenta
+  igual que cualquier otro adjunto (límite de 5 y de 10 MB, nombre, extensión
+  y firma). WebP no se admite en línea: varios clientes de correo no la
+  muestran. `features.inlineImages: true` en `GET /api/integrations/info`
+  indica que este Mailway admite el campo.
 
 ### 1.4 Reintentos sin duplicados: `Idempotency-Key`
 
@@ -286,6 +293,7 @@ añaden `issues: [{ path, message }]`.
 | `400` | `validation` | Algún campo no es válido (también más de 5 adjuntos); `error` indica cuál | Corregir la petición |
 | `400` | `bad_request` | Falta el contenido (`html` o `text`), o el cuerpo no es JSON válido | Corregir la petición |
 | `400` | `attachment_type_not_allowed` | Tipo de adjunto no admitido o extensión que no corresponde al tipo | Usar un tipo de la sección 1.3 |
+| `400` | `attachment_inline_type` | Un adjunto con `contentId` no es una imagen PNG, JPEG o GIF | Quitar `contentId` o usar uno de esos tipos |
 | `400` | `attachment_invalid` | Adjunto vacío, sin base64 válido o cuyo contenido no es del tipo declarado | Revisar la codificación y el tipo |
 | `400` | `invalid_idempotency_key` | `Idempotency-Key` vacía, de más de 200 caracteres o con caracteres no ASCII | Usar, por ejemplo, un UUID |
 | `401` | `missing_api_key` | No hay cabecera `Authorization` | Añadirla |

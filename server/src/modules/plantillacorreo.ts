@@ -1,0 +1,329 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { db } from '../core/db';
+import { getInstanceSettings } from './settings';
+
+/*
+ * Plantilla única de los correos propios del servicio: el de configuración,
+ * el de restablecer la contraseña del panel y el aviso tras cambiar el motor.
+ * La misma estructura que los correos de Skyway (renderBrandMail) para que
+ * todo lo que recibe la gente de Nubimio se vea igual: preencabezado oculto,
+ * cabecera en tinta con el logotipo en blanco y la etiqueta del tipo de
+ * correo, título, párrafos, resumen con los datos, botón de pastilla, nota y
+ * pie con una línea encima.
+ *
+ * Los programas de correo no leen variables CSS ni hojas externas: los
+ * colores van en línea y el bloque <style> solo añade el móvil y el modo
+ * oscuro (Apple Mail y otros). Componer no toca la base de datos: la marca
+ * la lee quien envía con marcaCorreoDelServicio().
+ */
+
+/** Content-ID del logotipo: va incrustado en el mensaje, nunca como imagen remota. */
+export const CID_LOGO = 'logo-marca@correo';
+
+/** Alto del logotipo en la cabecera; el ancho sale de su proporción. */
+const ALTO_LOGO = 28;
+/** Un logotipo muy apaisado no se come la etiqueta de la derecha. */
+const ANCHO_MAX_LOGO = 200;
+
+export interface LogoCorreo {
+  datos: Buffer;
+  tipo: 'image/png' | 'image/jpeg';
+  /** Píxeles reales de la imagen (se pinta a 28 px de alto: a 2x, 56). */
+  ancho: number;
+  alto: number;
+}
+
+export interface MarcaCorreo {
+  /** Texto alternativo del logotipo o, sin logotipo, la marca en texto. */
+  nombre: string;
+  logo: LogoCorreo | null;
+}
+
+/** Un trozo de párrafo; en negrita lo importante (la dirección del buzón). */
+export type Trozo = string | { negrita: string };
+export type Parrafo = string | Trozo[];
+
+export interface FilaResumen {
+  etiqueta: string;
+  valor: string;
+}
+
+export interface ContenidoCorreo {
+  /** La frase que se ve en la bandeja de entrada junto al asunto. */
+  preencabezado: string;
+  /** Tipo de correo, en versalitas a la derecha de la cabecera. */
+  etiqueta: string;
+  titulo: string;
+  parrafos: Parrafo[];
+  resumen?: FilaResumen[];
+  boton?: { texto: string; url: string };
+  /** Debajo del botón, la dirección en texto (solo los correos de acceso). */
+  enlaceEnTexto?: boolean;
+  /** Notas en gris, después del botón. */
+  notas?: string[];
+  /** Líneas del pie; la primera, en negrita si `pieDestacado`. */
+  pie: string[];
+  pieDestacado?: boolean;
+}
+
+export interface CorreoCompuesto {
+  html: string;
+  text: string;
+  /** Adjuntos en línea (el logotipo) en el formato de nodemailer. */
+  attachments: { filename: string; content: Buffer; contentType: string; cid: string; contentDisposition: 'inline' }[];
+}
+
+export function escaparHtml(texto: string): string {
+  return texto
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Solo enlaces http(s) bien formados; cualquier otra cosa no se enlaza. */
+export function urlSegura(url: string): string | null {
+  const limpia = url.trim();
+  if (!/^https?:\/\//i.test(limpia)) return null;
+  try {
+    const u = new URL(limpia);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? limpia : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------- Saludo y fechas -------------------------------- */
+
+/**
+ * Saludo de todos los correos propios: «Buenos días, Ana:» o, sin nombre,
+ * «Buenos días:». Del nombre solo la primera palabra y en una línea: lo
+ * escribe la gente y puede traer saltos.
+ */
+export function saludoCorreo(nombre?: string | null): string {
+  const primero = (nombre ?? '').replace(/\s+/g, ' ').trim().split(' ')[0] ?? '';
+  return primero ? `Buenos días, ${primero}:` : 'Buenos días:';
+}
+
+const FORMATO_FECHA_CORREO = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Europe/Madrid',
+});
+const FORMATO_HORA_CORREO = new Intl.DateTimeFormat('es-ES', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'Europe/Madrid',
+});
+
+/** La fecha de todos los correos: «31 de diciembre de 2026», en hora de España. */
+export function fechaCorreo(t: number): string {
+  return FORMATO_FECHA_CORREO.format(t);
+}
+
+/**
+ * La misma fecha con la hora, para lo que caduca en horas (los enlaces):
+ * «31 de diciembre de 2026 a las 10:30».
+ */
+export function fechaHoraCorreo(t: number): string {
+  return `${fechaCorreo(t)} a las ${FORMATO_HORA_CORREO.format(t)}`;
+}
+
+/* ------------------------------ Logotipo ---------------------------------- */
+
+let logoNubimio: LogoCorreo | null | undefined;
+
+/**
+ * Logotipo de Nubimio en blanco (132×28 a 2x), el de serie. Va en
+ * server/assets/correo: desde src/modules y desde dist/modules la ruta es la
+ * misma. Si falta el fichero, la cabecera lleva la marca en texto.
+ */
+export function logoPorDefecto(): LogoCorreo | null {
+  if (logoNubimio !== undefined) return logoNubimio;
+  try {
+    const datos = fs.readFileSync(path.resolve(__dirname, '../../assets/correo/logo-blanco.png'));
+    logoNubimio = { datos, tipo: 'image/png', ancho: datos.readUInt32BE(16), alto: datos.readUInt32BE(20) };
+  } catch {
+    logoNubimio = null;
+  }
+  return logoNubimio;
+}
+
+/** Nombres con los que la instancia no tiene marca propia: la de serie es la de Nubimio. */
+const SIN_MARCA_PROPIA = new Set(['', 'mailway', 'nubimio']);
+
+/**
+ * Qué lleva la cabecera. La cabecera es de tinta, así que solo sirve un
+ * logotipo para fondo oscuro:
+ * - el del servicio para fondo oscuro (Ajustes → Marca del servicio), si es
+ *   PNG o JPEG (WebP no lo muestran todos los programas de correo);
+ * - si no lo hay y la instancia no tiene otro nombre, el de Nubimio;
+ * - si tiene otro nombre (marca blanca), ese nombre en texto: el logotipo de
+ *   Nubimio no firma el correo de otra empresa, y el logotipo para fondo
+ *   claro desaparecería sobre la tinta.
+ */
+export function resolverMarcaCorreo(
+  nombreServicio: string,
+  logoOscuro: { datos: Buffer; tipo: string; ancho: number; alto: number } | null,
+): MarcaCorreo {
+  const nombre = nombreServicio.replace(/\s+/g, ' ').trim();
+  if (logoOscuro && (logoOscuro.tipo === 'image/png' || logoOscuro.tipo === 'image/jpeg') && logoOscuro.alto > 0) {
+    return { nombre: SIN_MARCA_PROPIA.has(nombre.toLowerCase()) ? 'Nubimio' : nombre, logo: { ...logoOscuro, tipo: logoOscuro.tipo } };
+  }
+  if (SIN_MARCA_PROPIA.has(nombre.toLowerCase())) return { nombre: 'Nubimio', logo: logoPorDefecto() };
+  return { nombre, logo: null };
+}
+
+/**
+ * La marca del servicio tal como está ahora: su nombre (Ajustes → Identidad
+ * del servidor) y su logotipo para fondo oscuro (marcaservicio.ts). Se lee
+ * aquí directamente para no cargar marcaservicio y el correo web al enviar.
+ */
+export function marcaCorreoDelServicio(): MarcaCorreo {
+  const fila = db
+    .prepare("SELECT mime, data, ancho, alto FROM servicio_marca_imagenes WHERE hueco = 'logoOscuro'")
+    .get() as { mime: string; data: Buffer; ancho: number; alto: number } | undefined;
+  return resolverMarcaCorreo(
+    getInstanceSettings().brandName,
+    fila ? { datos: fila.data, tipo: fila.mime, ancho: fila.ancho, alto: fila.alto } : null,
+  );
+}
+
+function tamanoLogo(logo: LogoCorreo): { ancho: number; alto: number } {
+  let alto = ALTO_LOGO;
+  let ancho = Math.round((logo.ancho / logo.alto) * alto);
+  if (ancho > ANCHO_MAX_LOGO) {
+    ancho = ANCHO_MAX_LOGO;
+    alto = Math.max(1, Math.round((logo.alto / logo.ancho) * ancho));
+  }
+  return { ancho: Math.max(1, ancho), alto };
+}
+
+/* ------------------------------- Estilos ---------------------------------- */
+
+const FUENTE = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+
+const ESTILOS = `@media (max-width:620px){ .caja{border-radius:0!important} .pad{padding-left:22px!important;padding-right:22px!important} .btn{width:100%!important} .btn a{display:block!important;text-align:center} h1{font-size:22px!important} }
+@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important} .caja{background:#161b28!important;border-color:#262c3b!important} .txt,h1,.val,a.val{color:#eef1f6!important} .lbl,.sub{color:#a3aab8!important} .res{background:#1d2333!important} .btn td{background:#ffffff!important} .btn a{color:#131928!important} .lbl,.val{border-color:#2c3344!important} .linea{border-color:#2c3344!important} .cab{background:#0b0f19!important} }`;
+
+function trozos(parrafo: Parrafo): string {
+  const lista = typeof parrafo === 'string' ? [parrafo] : parrafo;
+  return lista.map((t) => (typeof t === 'string' ? escaparHtml(t) : `<strong>${escaparHtml(t.negrita)}</strong>`)).join('');
+}
+
+function textoPlano(parrafo: Parrafo): string {
+  const lista = typeof parrafo === 'string' ? [parrafo] : parrafo;
+  return lista.map((t) => (typeof t === 'string' ? t : t.negrita)).join('');
+}
+
+/* ------------------------------- Plantilla -------------------------------- */
+
+export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorreo): CorreoCompuesto {
+  const e = escaparHtml;
+  const url = contenido.boton ? urlSegura(contenido.boton.url) : null;
+  // El cursor cian es de la marca de Nubimio: una marca blanca va solo con su nombre.
+  const esNubimio = marca.nombre.trim().toLowerCase() === 'nubimio';
+  // Solo lo que existe: ni filas del resumen sin valor ni líneas del pie vacías.
+  const resumenLleno = (contenido.resumen ?? [])
+    .map((f) => ({ etiqueta: f.etiqueta.trim(), valor: f.valor.trim() }))
+    .filter((f) => f.etiqueta && f.valor);
+  const lineasPie = contenido.pie.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // La primera línea va destacada solo si es la que se pidió destacar.
+  const pieDestacado = Boolean(contenido.pieDestacado && contenido.pie[0]?.trim());
+  const notasLlenas = (contenido.notas ?? []).map((n) => n.trim()).filter(Boolean);
+
+  const cabeceraMarca = marca.logo
+    ? (() => {
+        const { ancho, alto } = tamanoLogo(marca.logo);
+        return `<img src="cid:${CID_LOGO}" width="${ancho}" height="${alto}" alt="${e(marca.nombre)}" style="display:block;border:0;">`;
+      })()
+    : `<span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.01em;color:#ffffff;">${e(marca.nombre)}${esNubimio ? '<span style="color:#0bb5d8;">_</span>' : ''}</span>`;
+
+  const parrafos = contenido.parrafos
+    .map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;">${trozos(p)}</p>`)
+    .join('');
+
+  const filas = resumenLleno
+    .map(
+      (f) =>
+        `<tr><td class="lbl" style="padding:10px 16px 10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;overflow-wrap:break-word;">${e(f.valor)}</td></tr>`,
+    )
+    .join('');
+  const resumen = filas
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="res" style="margin:8px 0 4px;background:#f6f7fa;border-radius:14px;"><tr><td style="padding:6px 22px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">${filas}</table></td></tr></table>`
+    : '';
+
+  const boton =
+    url && contenido.boton
+      ? `<table role="presentation" cellspacing="0" cellpadding="0" class="btn" style="margin:28px 0 8px;"><tr><td bgcolor="#131928" style="background:#131928;border-radius:999px;"><a href="${e(url)}" style="display:inline-block;padding:15px 30px;font-size:16px;line-height:18px;font-weight:600;color:#ffffff;text-decoration:none;">${e(contenido.boton.texto)}</a></td></tr></table>`
+      : '';
+  const enlaceEnTexto =
+    url && contenido.enlaceEnTexto
+      ? `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copie esta dirección en su navegador:<br><a href="${e(url)}" class="val" style="color:#131928;word-break:break-all;">${e(url)}</a></p>`
+      : '';
+  const notas = notasLlenas
+    .map((n) => `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">${e(n)}</p>`)
+    .join('');
+
+  const pie = lineasPie
+    .map((linea, i) => (i === 0 && pieDestacado ? `<strong class="val" style="color:#131928;">${e(linea)}</strong>` : e(linea)))
+    .join('<br>');
+  const filaPie = pie
+    ? `<tr><td class="pad" style="padding:28px 36px 32px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="linea" style="border-top:1px solid #e3e6ec;"><tr><td class="sub" style="padding-top:20px;font-size:12px;line-height:1.6;color:#4b5264;">${pie}</td></tr></table></td></tr>`
+    : '<tr><td style="padding:0 0 28px;"></td></tr>';
+
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(contenido.titulo)}</title>
+<style>
+${ESTILOS}
+</style></head>
+<body style="margin:0;padding:0;background:#eef1f5;${FUENTE}color:#131928;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${e(contenido.preencabezado)}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="exterior" style="background:#eef1f5;"><tr><td align="center" style="padding:32px 12px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="caja" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e3e6ec;">
+<tr><td class="pad cab" bgcolor="#131928" style="background:#131928;padding:26px 36px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td>${cabeceraMarca}</td>
+<td align="right" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a3aab8;">${e(contenido.etiqueta)}</td></tr></table></td></tr>
+<tr><td class="pad" style="padding:36px 36px 8px;${FUENTE}">
+<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.01em;color:#131928;">${e(contenido.titulo)}</h1>
+${parrafos}
+${resumen}
+${boton}
+${enlaceEnTexto}${notas}
+</td></tr>
+${filaPie}
+</table></td></tr></table></body></html>
+`;
+
+  // Texto plano: el asunto ya lleva el título; se empieza por el saludo.
+  const bloques: string[] = contenido.parrafos.map(textoPlano);
+  if (resumenLleno.length) bloques.push(resumenLleno.map((f) => `${f.etiqueta}: ${f.valor}`).join('\n'));
+  if (url && contenido.boton) bloques.push(`${contenido.boton.texto}:\n${url}`);
+  bloques.push(...notasLlenas);
+  bloques.push(...lineasPie);
+  const text = `${bloques.filter((b) => b.trim()).join('\n\n')}\n`;
+
+  const attachments: CorreoCompuesto['attachments'] = marca.logo
+    ? [
+        {
+          filename: marca.logo.tipo === 'image/png' ? 'logo.png' : 'logo.jpg',
+          content: marca.logo.datos,
+          contentType: marca.logo.tipo,
+          cid: CID_LOGO,
+          contentDisposition: 'inline',
+        },
+      ]
+    : [];
+
+  return { html, text, attachments };
+}
+
+/** Para ver el correo fuera de un programa de correo: el logotipo como data URI. */
+export function htmlConLogoEnLinea(correo: CorreoCompuesto): string {
+  const logo = correo.attachments.find((a) => a.cid === CID_LOGO);
+  if (!logo) return correo.html;
+  return correo.html.split(`cid:${CID_LOGO}`).join(`data:${logo.contentType};base64,${logo.content.toString('base64')}`);
+}

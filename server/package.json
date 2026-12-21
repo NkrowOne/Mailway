@@ -12,6 +12,7 @@
     "cloudflare": "tsx src/tools/cloudflare.ts",
     "motor": "tsx src/tools/motor.ts",
     "identidad": "tsx src/tools/identidad.ts",
+    "capturas-correos": "tsx scripts/capturas-correos.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --import tsx --import ./test/env.ts test/*.test.ts"
   },

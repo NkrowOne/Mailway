@@ -715,7 +715,23 @@ export interface AdjuntoPreparado {
   filename: string;
   contentType: string;
   content: Buffer;
+  /** Identificador para incrustarlo en el HTML con `cid:`; sin él, adjunto normal. */
+  contentId?: string;
 }
+
+/**
+ * Tipos que se pueden incrustar en el cuerpo con `contentId`. Solo imágenes que
+ * todos los clientes de correo pintan en línea: WebP no lo muestran varios, y
+ * cualquier otra cosa en línea es la vía de esconder un fichero en el cuerpo.
+ */
+const TIPOS_EN_LINEA = new Set(['image/png', 'image/jpeg', 'image/gif']);
+
+/**
+ * `contentId` de un adjunto en línea: lo que va dentro de `<…>` en la cabecera
+ * Content-ID y detrás de `cid:` en el HTML. Sin `<`, `>`, espacios ni nada que
+ * permita cortar la cabecera.
+ */
+export const CONTENT_ID_RE = /^[A-Za-z0-9._@-]{1,100}$/;
 
 /**
  * Nombre de fichero que se puede poner en una cabecera y mostrar sin engaños:
@@ -774,7 +790,7 @@ const BASE64_RE = /^[A-Za-z0-9+/_-]+={0,2}$/;
  * reservar memoria de más con una petición que se va a rechazar.
  */
 export function prepararAdjuntos(
-  lista: { filename: string; contentType: string; content: string }[],
+  lista: { filename: string; contentType: string; content: string; contentId?: string }[],
 ): { adjuntos: AdjuntoPreparado[]; bytes: number } {
   const limpios = lista.map((a) => ({ ...a, content: a.content.replace(/\s+/g, '') }));
   const estimado = limpios.reduce((total, a) => total + Math.floor((a.content.length * 3) / 4), 0);
@@ -793,6 +809,12 @@ export function prepararAdjuntos(
     const visible = saneado || 'adjunto';
     const contentType = tipoAdjunto(adjunto.contentType, visible);
     const tipo = TIPOS_ADJUNTO[contentType.split(';')[0]!]!;
+    if (adjunto.contentId !== undefined && !TIPOS_EN_LINEA.has(contentType.split(';')[0]!)) {
+      throw badRequest(
+        `El adjunto «${visible}» lleva «contentId», pero solo se pueden incrustar en línea imágenes PNG, JPEG o GIF.`,
+        'attachment_inline_type',
+      );
+    }
     const punto = saneado.lastIndexOf('.');
     const extension = punto > 0 ? saneado.slice(punto + 1).toLowerCase() : '';
     let filename = saneado;
@@ -824,7 +846,11 @@ export function prepararAdjuntos(
     }
     bytes += content.length;
     if (bytes > MAX_ADJUNTOS_BYTES) throw demasiado();
-    adjuntos.push({ filename, contentType, content });
+    adjuntos.push(
+      adjunto.contentId !== undefined
+        ? { filename, contentType, content, contentId: adjunto.contentId }
+        : { filename, contentType, content },
+    );
   }
   return { adjuntos, bytes };
 }
@@ -1056,6 +1082,14 @@ const sendSchema = z.object({
         content: z
           .string({ required_error: 'Cada adjunto necesita su contenido en base64 («content»).' })
           .min(1, 'El contenido de un adjunto no puede estar vacío.'),
+        // Imagen en línea: el HTML la usa con `<img src="cid:…">`.
+        contentId: z
+          .string()
+          .regex(
+            CONTENT_ID_RE,
+            '«contentId» admite de 1 a 100 caracteres: letras sin tilde, números, punto, guion, guion bajo y @.',
+          )
+          .optional(),
       }),
     )
     .max(MAX_ADJUNTOS, `Se admiten como máximo ${MAX_ADJUNTOS} adjuntos por mensaje.`)
@@ -1249,7 +1283,9 @@ async function enviar(
           filename: a.filename,
           contentType: a.contentType,
           content: a.content,
-          contentDisposition: 'attachment' as const,
+          ...(a.contentId !== undefined
+            ? { cid: a.contentId, contentDisposition: 'inline' as const }
+            : { contentDisposition: 'attachment' as const }),
         })),
       });
       smtpMessageId = result.messageId || '';
