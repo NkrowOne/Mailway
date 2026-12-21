@@ -95,6 +95,44 @@ export function urlSegura(url: string): string | null {
   }
 }
 
+/* ------------------------- Saludo y fechas -------------------------------- */
+
+/**
+ * Saludo de todos los correos propios: «Buenos días, Ana:» o, sin nombre,
+ * «Buenos días:». Del nombre solo la primera palabra y en una línea: lo
+ * escribe la gente y puede traer saltos.
+ */
+export function saludoCorreo(nombre?: string | null): string {
+  const primero = (nombre ?? '').replace(/\s+/g, ' ').trim().split(' ')[0] ?? '';
+  return primero ? `Buenos días, ${primero}:` : 'Buenos días:';
+}
+
+const FORMATO_FECHA_CORREO = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Europe/Madrid',
+});
+const FORMATO_HORA_CORREO = new Intl.DateTimeFormat('es-ES', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'Europe/Madrid',
+});
+
+/** La fecha de todos los correos: «31 de diciembre de 2026», en hora de España. */
+export function fechaCorreo(t: number): string {
+  return FORMATO_FECHA_CORREO.format(t);
+}
+
+/**
+ * La misma fecha con la hora, para lo que caduca en horas (los enlaces):
+ * «31 de diciembre de 2026 a las 10:30».
+ */
+export function fechaHoraCorreo(t: number): string {
+  return `${fechaCorreo(t)} a las ${FORMATO_HORA_CORREO.format(t)}`;
+}
+
 /* ------------------------------ Logotipo ---------------------------------- */
 
 let logoNubimio: LogoCorreo | null | undefined;
@@ -187,19 +225,29 @@ function textoPlano(parrafo: Parrafo): string {
 export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorreo): CorreoCompuesto {
   const e = escaparHtml;
   const url = contenido.boton ? urlSegura(contenido.boton.url) : null;
+  // El cursor cian es de la marca de Nubimio: una marca blanca va solo con su nombre.
+  const esNubimio = marca.nombre.trim().toLowerCase() === 'nubimio';
+  // Solo lo que existe: ni filas del resumen sin valor ni líneas del pie vacías.
+  const resumenLleno = (contenido.resumen ?? [])
+    .map((f) => ({ etiqueta: f.etiqueta.trim(), valor: f.valor.trim() }))
+    .filter((f) => f.etiqueta && f.valor);
+  const lineasPie = contenido.pie.map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // La primera línea va destacada solo si es la que se pidió destacar.
+  const pieDestacado = Boolean(contenido.pieDestacado && contenido.pie[0]?.trim());
+  const notasLlenas = (contenido.notas ?? []).map((n) => n.trim()).filter(Boolean);
 
   const cabeceraMarca = marca.logo
     ? (() => {
         const { ancho, alto } = tamanoLogo(marca.logo);
         return `<img src="cid:${CID_LOGO}" width="${ancho}" height="${alto}" alt="${e(marca.nombre)}" style="display:block;border:0;">`;
       })()
-    : `<span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.01em;color:#ffffff;">${e(marca.nombre)}<span style="color:#0bb5d8;">_</span></span>`;
+    : `<span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.01em;color:#ffffff;">${e(marca.nombre)}${esNubimio ? '<span style="color:#0bb5d8;">_</span>' : ''}</span>`;
 
   const parrafos = contenido.parrafos
     .map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;">${trozos(p)}</p>`)
     .join('');
 
-  const filas = (contenido.resumen ?? [])
+  const filas = resumenLleno
     .map(
       (f) =>
         `<tr><td class="lbl" style="padding:10px 16px 10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;overflow-wrap:break-word;">${e(f.valor)}</td></tr>`,
@@ -217,12 +265,12 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
     url && contenido.enlaceEnTexto
       ? `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copie esta dirección en su navegador:<br><a href="${e(url)}" class="val" style="color:#131928;word-break:break-all;">${e(url)}</a></p>`
       : '';
-  const notas = (contenido.notas ?? [])
+  const notas = notasLlenas
     .map((n) => `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">${e(n)}</p>`)
     .join('');
 
-  const pie = contenido.pie
-    .map((linea, i) => (i === 0 && contenido.pieDestacado ? `<strong class="val" style="color:#131928;">${e(linea)}</strong>` : e(linea)))
+  const pie = lineasPie
+    .map((linea, i) => (i === 0 && pieDestacado ? `<strong class="val" style="color:#131928;">${e(linea)}</strong>` : e(linea)))
     .join('<br>');
   const filaPie = pie
     ? `<tr><td class="pad" style="padding:28px 36px 32px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="linea" style="border-top:1px solid #e3e6ec;"><tr><td class="sub" style="padding-top:20px;font-size:12px;line-height:1.6;color:#4b5264;">${pie}</td></tr></table></td></tr>`
@@ -252,10 +300,10 @@ ${filaPie}
 
   // Texto plano: el asunto ya lleva el título; se empieza por el saludo.
   const bloques: string[] = contenido.parrafos.map(textoPlano);
-  if (contenido.resumen?.length) bloques.push(contenido.resumen.map((f) => `${f.etiqueta}: ${f.valor}`).join('\n'));
+  if (resumenLleno.length) bloques.push(resumenLleno.map((f) => `${f.etiqueta}: ${f.valor}`).join('\n'));
   if (url && contenido.boton) bloques.push(`${contenido.boton.texto}:\n${url}`);
-  bloques.push(...(contenido.notas ?? []));
-  bloques.push(...contenido.pie);
+  bloques.push(...notasLlenas);
+  bloques.push(...lineasPie);
   const text = `${bloques.filter((b) => b.trim()).join('\n\n')}\n`;
 
   const attachments: CorreoCompuesto['attachments'] = marca.logo

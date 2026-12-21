@@ -31,6 +31,7 @@ import {
   type ClientDomain,
 } from './whitelabel';
 import { retirarSesionesWebmailPendientes } from './llaves';
+import { fechaCorreo } from './plantillacorreo';
 
 /**
  * Vigilante de fondo: comprueba periódicamente que todo sigue en pie y abre
@@ -259,7 +260,7 @@ const AVISO_TOKEN_MS = 14 * DAY;
 const TRAS_CADUCAR_MS = 7 * DAY;
 
 function fechaLarga(ms: number): string {
-  return new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  return fechaCorreo(ms);
 }
 
 /**

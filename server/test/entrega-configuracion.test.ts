@@ -706,7 +706,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
     clientName: 'Acme',
   });
   assert.equal(con.subject, 'Configure su correo ana@acme.test');
-  assert.match(con.text, /^Hola, Ana:\n/);
+  assert.match(con.text, /^Buenos días, Ana:\n/);
   assert.match(con.text, /Su buzón de correo ana@acme\.test ya está disponible\./);
   assert.match(con.text, /La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos\./);
   assert.match(con.text, /\nhttps:\/\/panel\.acme\.test\/conectar\/abc_DEF-123\n/);
@@ -736,6 +736,10 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
     const sinPie = componerCorreoConfiguracion({ ...base, brandName });
     assert.doesNotMatch(sinPie.text + sinPie.html, /Ofrecido por/, brandName);
   }
+  // Sin nombre de cliente no queda un «Se lo envía» suelto: solo lo que existe.
+  const sinCliente = componerCorreoConfiguracion({ ...base, clientName: ' ', brandName: 'Nubimio' });
+  assert.doesNotMatch(sinCliente.text + sinCliente.html, /Se lo envía/);
+  assert.ok(sinCliente.html.includes('color:#4b5264;">Ofrecido por Nubimio.</td>'));
 
   const sin = componerCorreoConfiguracion({
     email: 'eva@acme.test',
@@ -757,7 +761,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   assert.match(sl.text, /Se lo envía Talleres Ruiz S\.L\.\n$/);
   assert.doesNotMatch(sl.text + sl.html, /S\.L\.\./);
 
-  assert.match(sin.text, /^Hola:\n/);
+  assert.match(sin.text, /^Buenos días:\n/);
   assert.match(sin.text, /necesitará la contraseña de su buzón\./);
   assert.doesNotMatch(sin.text, /incluye su contraseña|ya está incluida/);
   assert.match(sin.text, /Se lo envía Acme <b>& "Cía"<\/b>\.\n$/);
@@ -773,7 +777,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
     hasPassword: true,
     clientName: 'Acme',
   });
-  assert.ok(nombreRaro.html.includes('Hola, &lt;img:'));
+  assert.ok(nombreRaro.html.includes('Buenos días, &lt;img:'));
   assert.ok(!nombreRaro.html.includes('<img src=x'));
   assert.equal(nombreRaro.html.match(/<img /g)?.length, 1, 'solo el logotipo');
   // Firma el cliente, nunca una persona.
@@ -869,7 +873,7 @@ test('con el SMTP del motor: remitente, Reply-To, asunto y cuerpos; y un fallo d
   const url = `/conectar/${decryptSecret(enlace!.token_enc!)}`;
   assert.ok(String(m.text).includes(url));
   assert.ok(String(m.html).includes(url));
-  assert.match(String(m.text), /^Hola, Marta:/);
+  assert.match(String(m.text), /^Buenos días, Marta:/);
   assert.ok(String(m.text).includes('Se lo envía Acme <Pruebas> & Cía.'));
   assert.ok(String(m.html).includes('Se lo envía Acme &lt;Pruebas&gt; &amp; Cía.'));
   // Quien lo pide desde el panel va en Reply-To, no en el cuerpo.

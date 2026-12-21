@@ -27,7 +27,7 @@ import {
 import { estadoMantenimiento } from './mantenimiento';
 import { aplicarLimiteEnvio } from './limiteenvio';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
-import { componerCorreoMarca, marcaCorreoDelServicio, resolverMarcaCorreo, type CorreoCompuesto, type MarcaCorreo } from './plantillacorreo';
+import { componerCorreoMarca, fechaCorreo, marcaCorreoDelServicio, saludoCorreo, resolverMarcaCorreo, type CorreoCompuesto, type MarcaCorreo } from './plantillacorreo';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
   cifrarCredencialSmtp,
@@ -716,13 +716,6 @@ async function recuperarInvalidadas(motor: MailEngine, api: EngineApi, resultado
 
 /* ------------------------- Aviso a los titulares --------------------------- */
 
-const FORMATO_FECHA = new Intl.DateTimeFormat('es-ES', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'Europe/Madrid',
-});
-
 export interface DatosAvisoInvalidadas {
   email: string;
   domain: string;
@@ -745,7 +738,7 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
       etiqueta: 'Aviso',
       titulo: 'Sus contraseñas de aplicación han dejado de funcionar',
       parrafos: [
-        'Hola:',
+        saludoCorreo(),
         [
           `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de su buzón `,
           { negrita: datos.email },
@@ -756,7 +749,7 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
       ],
       resumen: datos.contrasenas.map((c) => ({
         etiqueta: c.nombre.replace(/\s+/g, ' ').trim(),
-        valor: FORMATO_FECHA.format(c.creadaEn),
+        valor: fechaCorreo(c.creadaEn),
       })),
       boton: datos.urlMiBuzon ? { texto: 'Abrir «Mi buzón»', url: datos.urlMiBuzon } : undefined,
       notas: [

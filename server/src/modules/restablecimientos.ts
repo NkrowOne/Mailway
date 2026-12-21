@@ -16,8 +16,8 @@ import {
   sinAccesoLocal,
 } from './cuentaobligatoria';
 import { retirarLlaves } from './llaves';
-import { enUnaLinea, fechaLargaConfiguracion } from './envioconfiguracion';
-import { componerCorreoMarca, marcaCorreoDelServicio, resolverMarcaCorreo, type CorreoCompuesto, type MarcaCorreo } from './plantillacorreo';
+import { enUnaLinea } from './envioconfiguracion';
+import { componerCorreoMarca, fechaHoraCorreo, marcaCorreoDelServicio, saludoCorreo, resolverMarcaCorreo, type CorreoCompuesto, type MarcaCorreo } from './plantillacorreo';
 import { baseDelCliente, crearLimitador } from './invitaciones';
 import { asegurarRemitenteConfiguracion } from './remitente';
 import { getEngineSettings, getInstanceSettings } from './settings';
@@ -162,11 +162,10 @@ export interface DatosCorreoRestablecimiento {
  * interpola en el HTML va escapado: los nombres los escribe la gente.
  */
 export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimiento): { subject: string } & CorreoCompuesto {
-  const nombre = enUnaLinea(datos.name).split(' ')[0] ?? '';
-  const saludo = nombre ? `Hola, ${nombre}:` : 'Hola:';
+  const saludo = saludoCorreo(datos.name);
   const cliente = enUnaLinea(datos.clientName);
   const marca = enUnaLinea(datos.brandName);
-  const caduca = fechaLargaConfiguracion(datos.expiresAt);
+  const caduca = fechaHoraCorreo(datos.expiresAt);
   const firma = marca ? `Se lo envía ${marca}.` : '';
 
   const correo = componerCorreoMarca(
@@ -181,7 +180,7 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
       ],
       resumen: [
         { etiqueta: 'Usuario', valor: datos.email },
-        { etiqueta: 'Panel', valor: `Correo de ${cliente}` },
+        { etiqueta: 'Panel', valor: cliente ? `Correo de ${cliente}` : '' },
         { etiqueta: 'Enlace válido hasta', valor: caduca },
       ],
       boton: { texto: 'Elegir contraseña nueva', url: datos.url },
@@ -194,7 +193,7 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
     },
     datos.marca ?? resolverMarcaCorreo(datos.brandName, null),
   );
-  return { subject: `Restablecer su contraseña del panel de ${cliente}`, ...correo };
+  return { subject: cliente ? `Restablecer su contraseña del panel de ${cliente}` : 'Restablecer su contraseña del panel', ...correo };
 }
 
 /**

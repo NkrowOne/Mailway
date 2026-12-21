@@ -22,6 +22,8 @@ import {
 } from './portal';
 import {
   componerCorreoMarca,
+  fechaHoraCorreo,
+  saludoCorreo,
   marcaCorreoDelServicio,
   resolverMarcaCorreo,
   type CorreoCompuesto,
@@ -186,22 +188,9 @@ async function enlaceNuevo(
 
 /* ------------------------------- Mensaje ---------------------------------- */
 
-const FORMATO_FECHA = new Intl.DateTimeFormat('es-ES', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'Europe/Madrid',
-});
-const FORMATO_HORA = new Intl.DateTimeFormat('es-ES', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-  timeZone: 'Europe/Madrid',
-});
-
 /** «15 de octubre de 2026 a las 10:30» (hora de España): con validez de horas, el día no basta. */
 export function fechaLargaConfiguracion(t: number): string {
-  return `${FORMATO_FECHA.format(t)} a las ${FORMATO_HORA.format(t)}`;
+  return fechaHoraCorreo(t);
 }
 
 export { escaparHtml } from './plantillacorreo';
@@ -237,14 +226,13 @@ export interface DatosCorreoConfiguracion {
  * del buzón, el del cliente y el de quien lo envía los escribe la gente.
  */
 export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { subject: string } & CorreoCompuesto {
-  const nombre = enUnaLinea(datos.displayName).split(' ')[0] ?? '';
-  const saludo = nombre ? `Hola, ${nombre}:` : 'Hola:';
+  const saludo = saludoCorreo(datos.displayName);
   const cliente = enUnaLinea(datos.clientName);
   // Sin punto final doble con nombres como «Talleres Ruiz S.L.».
   const conPunto = (frase: string): string => (frase.endsWith('.') ? frase : `${frase}.`);
   // Firma el cliente, nunca una persona: quien lo pide desde el panel va en
   // Reply-To, no en el cuerpo.
-  const firma = conPunto(`Se lo envía ${cliente}`);
+  const firma = cliente ? conPunto(`Se lo envía ${cliente}`) : '';
   const instrucciones = datos.hasPassword
     ? 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
     : 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo; necesitará la contraseña de su buzón.';
@@ -271,7 +259,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
       boton: { texto: 'Configurar mi correo', url: datos.url },
       enlaceEnTexto: true,
       notas: [nota],
-      pie: [firma, ...(ofrecido ? [ofrecido] : [])],
+      pie: [firma, ofrecido].filter(Boolean),
     },
     datos.marca ?? resolverMarcaCorreo(datos.brandName ?? '', null),
   );

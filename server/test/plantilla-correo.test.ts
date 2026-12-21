@@ -8,7 +8,10 @@ import {
   htmlConLogoEnLinea,
   logoPorDefecto,
   marcaCorreoDelServicio,
+  fechaCorreo,
+  fechaHoraCorreo,
   resolverMarcaCorreo,
+  saludoCorreo,
   urlSegura,
   type ContenidoCorreo,
 } from '../src/modules/plantillacorreo';
@@ -17,7 +20,7 @@ const base: ContenidoCorreo = {
   preencabezado: 'Su buzón ana@acme.test ya está disponible.',
   etiqueta: 'Configuración',
   titulo: 'Configure su correo',
-  parrafos: ['Hola, Ana:', ['Su buzón ', { negrita: 'ana@acme.test' }, ' ya está disponible.']],
+  parrafos: ['Buenos días, Ana:', ['Su buzón ', { negrita: 'ana@acme.test' }, ' ya está disponible.']],
   resumen: [{ etiqueta: 'Buzón', valor: 'ana@acme.test' }],
   boton: { texto: 'Configurar mi correo', url: 'https://panel.acme.test/conectar/abc' },
   enlaceEnTexto: true,
@@ -76,11 +79,14 @@ test('plantilla: qué marca lleva la cabecera', () => {
   assert.ok(c.html.includes('width="200" height="20" alt="Acme Hosting"'));
   // WebP no lo muestran todos los programas de correo: no se usa.
   assert.equal(resolverMarcaCorreo('Acme Hosting', { ...png, tipo: 'image/webp' }).logo, null);
-  // Sin logotipo y con nombre propio (marca blanca): el nombre en texto con el guion cian.
+  // Sin logotipo y con nombre propio (marca blanca): el nombre en texto, sin el cursor cian de Nubimio.
   const texto = resolverMarcaCorreo(' Acme  Hosting ', null);
   assert.deepEqual(texto, { nombre: 'Acme Hosting', logo: null });
   const t = componerCorreoMarca(base, texto);
-  assert.ok(t.html.includes('Acme Hosting<span style="color:#0bb5d8;">_</span>'));
+  assert.ok(t.html.includes('color:#ffffff;">Acme Hosting</span>'));
+  assert.ok(!t.html.includes('#0bb5d8'), 'el cursor cian es solo de Nubimio');
+  // Nubimio sin el fichero del logotipo: en texto y con su cursor.
+  assert.ok(componerCorreoMarca(base, { nombre: 'Nubimio', logo: null }).html.includes('Nubimio<span style="color:#0bb5d8;">_</span>'));
   assert.ok(!t.html.includes('<img'));
   assert.equal(t.attachments.length, 0);
   // Sin nombre propio («Mailway» es el de serie): el logotipo de Nubimio.
@@ -146,7 +152,7 @@ test('plantilla: versión de texto plano', () => {
   assert.equal(
     c.text,
     [
-      'Hola, Ana:',
+      'Buenos días, Ana:',
       'Su buzón ana@acme.test ya está disponible.',
       'Buzón: ana@acme.test',
       'Configurar mi correo:\nhttps://panel.acme.test/conectar/abc',
@@ -158,4 +164,39 @@ test('plantilla: versión de texto plano', () => {
   assert.ok(!/<[a-z]/i.test(c.text), 'sin etiquetas HTML');
   // Sin pie no queda la línea del pie.
   assert.ok(!componerCorreoMarca({ ...base, pie: [] }, nubimio).html.includes('class="linea"'));
+});
+
+test('plantilla: saludo y fechas en un solo formato', () => {
+  assert.equal(saludoCorreo('Ana Pérez'), 'Buenos días, Ana:');
+  assert.equal(saludoCorreo(' \n Ana\nPérez '), 'Buenos días, Ana:');
+  assert.equal(saludoCorreo(''), 'Buenos días:');
+  assert.equal(saludoCorreo(), 'Buenos días:');
+  // En hora de España: las 23:30 UTC del 31 de diciembre ya son 1 de enero.
+  assert.equal(fechaCorreo(Date.UTC(2026, 11, 31, 10)), '31 de diciembre de 2026');
+  assert.equal(fechaCorreo(Date.UTC(2026, 11, 31, 23, 30)), '1 de enero de 2027');
+  assert.equal(fechaHoraCorreo(Date.UTC(2026, 11, 31, 9, 30)), '31 de diciembre de 2026 a las 10:30');
+});
+
+test('plantilla: el pie y el resumen solo enseñan lo que existe', () => {
+  const c = componerCorreoMarca(
+    {
+      ...base,
+      resumen: [
+        { etiqueta: 'Buzón', valor: 'ana@acme.test' },
+        { etiqueta: 'Panel', valor: '  ' },
+      ],
+      notas: ['', 'El enlace es personal.'],
+      pie: ['', 'Ofrecido por Acme.', '   '],
+      pieDestacado: true,
+    },
+    nubimio,
+  );
+  assert.ok(!c.html.includes('>Panel<'), 'sin etiqueta suelta en el resumen');
+  assert.ok(!c.text.includes('Panel:'));
+  assert.ok(c.html.includes('padding-top:20px;font-size:12px;line-height:1.6;color:#4b5264;">Ofrecido por Acme.</td>'));
+  assert.ok(!c.html.includes('<br>Ofrecido') && !c.html.includes('Acme.<br>'), 'sin saltos sueltos en el pie');
+  assert.ok(!c.html.includes('<strong class="val"'), 'la línea vacía no destaca a la siguiente');
+  assert.ok(!/\n\n\n/.test(c.text), 'sin bloques vacíos en el texto plano');
+  // Con todo el pie vacío no queda ni la línea separadora.
+  assert.ok(!componerCorreoMarca({ ...base, pie: ['', ' '] }, nubimio).html.includes('class="linea"'));
 });
