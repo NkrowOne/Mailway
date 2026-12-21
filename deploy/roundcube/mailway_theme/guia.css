@@ -1,0 +1,552 @@
+/* Guía del correo (guia.js), con los colores de mailway.css.
+
+   Solo se carga cuando la guía va a salir. Todo cuelga de #mailway-guia y
+   cada regla fija lo que Elastic y Bootstrap ponen a sus botones, títulos y
+   párrafos, para que no se cuele nada de la página. Los colores son las
+   variables del tema, así que sirven para el modo claro y el oscuro. */
+
+html.mailway #mailway-guia {
+  --mwg-velo: rgb(13 22 21 / 0.55);
+  --mwg-borde-hueco: rgb(255 255 255 / 0.95);
+  --mwg-curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 30000;
+  pointer-events: none;
+  font-family: var(--mw-letra);
+  -webkit-font-smoothing: antialiased;
+}
+
+html.mailway.dark-mode #mailway-guia {
+  --mwg-velo: rgb(0 0 0 / 0.62);
+  --mwg-borde-hueco: rgb(255 255 255 / 0.7);
+}
+
+html.mailway #mailway-guia *,
+html.mailway #mailway-guia *::before,
+html.mailway #mailway-guia *::after {
+  box-sizing: border-box;
+}
+
+/* El velo recoge los clics: la guía es modal y nada se pulsa debajo. */
+html.mailway #mailway-guia .mwg-velo {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  background: transparent;
+  cursor: default;
+}
+
+/* El hueco deja ver lo que se señala; su sombra es el oscurecido. */
+html.mailway #mailway-guia .mwg-hueco {
+  position: fixed;
+  border-radius: 12px;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--mwg-borde-hueco), 0 0 0 200vmax var(--mwg-velo);
+  transition:
+    left 0.38s var(--mwg-curva),
+    top 0.38s var(--mwg-curva),
+    width 0.38s var(--mwg-curva),
+    height 0.38s var(--mwg-curva),
+    border-radius 0.38s var(--mwg-curva),
+    opacity 0.22s ease-out;
+}
+
+html.mailway #mailway-guia .mwg-hueco.mwg-sin-borde {
+  box-shadow: 0 0 0 200vmax var(--mwg-velo);
+}
+
+html.mailway #mailway-guia.mwg-abierta .mwg-hueco {
+  opacity: 1;
+}
+
+html.mailway #mailway-guia .mwg-pulso {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+html.mailway #mailway-guia .mwg-pulso.mwg-latido {
+  animation: mwg-pulso 1.5s ease-out 0.35s 2;
+}
+
+@keyframes mwg-pulso {
+  0% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0.5); }
+  100% { box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
+}
+
+/* El globo: una tarjeta flotante del tema (DESIGN.md, «dialogo»). */
+html.mailway #mailway-guia .mwg-globo {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  margin: 0;
+  padding: 18px 18px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  border: 1px solid var(--mw-regla);
+  border-radius: var(--mw-radio-panel);
+  background-color: var(--mw-hoja);
+  box-shadow: var(--mw-sombra-flotante);
+  color: var(--mw-tinta);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  opacity: 0;
+  transform: translate(var(--mwg-dx, 0), var(--mwg-dy, 6px)) scale(0.985);
+  transition: opacity 0.2s ease-out, transform 0.26s var(--mwg-curva);
+}
+
+html.mailway #mailway-guia .mwg-globo.mwg-visible {
+  opacity: 1;
+  transform: none;
+}
+
+html.mailway #mailway-guia .mwg-globo.mwg-con-flecha {
+  overflow: visible;
+}
+
+html.mailway #mailway-guia .mwg-flecha {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--mw-regla);
+  background-color: var(--mw-hoja);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+html.mailway #mailway-guia .mwg-flecha.mwg-arriba { top: -8px; border-right: 0; border-bottom: 0; border-top-left-radius: 3px; }
+html.mailway #mailway-guia .mwg-flecha.mwg-abajo { bottom: -8px; border-left: 0; border-top: 0; border-bottom-right-radius: 3px; }
+html.mailway #mailway-guia .mwg-flecha.mwg-izquierda { left: -8px; border-top: 0; border-right: 0; border-bottom-left-radius: 3px; }
+html.mailway #mailway-guia .mwg-flecha.mwg-derecha { right: -8px; border-bottom: 0; border-left: 0; border-top-right-radius: 3px; }
+
+/* Textos */
+html.mailway #mailway-guia h2 {
+  margin: 0;
+  padding: 0;
+  color: var(--mw-tinta);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+html.mailway #mailway-guia p {
+  margin: 0;
+  padding: 0;
+}
+
+html.mailway #mailway-guia .mwg-texto {
+  margin-top: 6px;
+  color: var(--mw-tinta-2);
+  text-wrap: pretty;
+}
+
+html.mailway #mailway-guia .mwg-nota {
+  margin-top: 10px;
+  color: var(--mw-tinta-3);
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+html.mailway #mailway-guia .mwg-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+html.mailway #mailway-guia .mwg-icono {
+  display: inline-flex;
+  flex: none;
+}
+
+html.mailway #mailway-guia .mwg-icono svg {
+  display: block;
+}
+
+/* Cabecera del paso: «Paso 1 de 5» y «Omitir». */
+html.mailway #mailway-guia .mwg-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -6px -8px 6px 0;
+}
+
+html.mailway #mailway-guia .mwg-progreso {
+  color: var(--mw-tinta-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Botones: los del panel (principal de tinta, secundario con borde, plano). */
+html.mailway #mailway-guia button {
+  margin: 0;
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+html.mailway #mailway-guia .mwg-omitir {
+  flex: none;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--mw-radio-control);
+  background: transparent;
+  color: var(--mw-tinta-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+html.mailway #mailway-guia .mwg-omitir:hover {
+  background-color: var(--mw-hoja-3);
+  color: var(--mw-tinta);
+}
+
+html.mailway #mailway-guia .mwg-pie {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+html.mailway #mailway-guia .mwg-puntos {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+}
+
+html.mailway #mailway-guia .mwg-puntos span {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--mw-regla-fuerte);
+  transition: width 0.25s var(--mwg-curva), background-color 0.25s;
+}
+
+html.mailway #mailway-guia .mwg-puntos span.mwg-hecho {
+  background-color: color-mix(in srgb, var(--mw-acento) 45%, transparent);
+}
+
+html.mailway #mailway-guia .mwg-puntos span.mwg-actual {
+  width: 18px;
+  background-color: var(--mw-acento);
+}
+
+html.mailway #mailway-guia .mwg-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--mw-radio-control);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+html.mailway #mailway-guia .mwg-primario {
+  border-color: var(--mw-relleno);
+  background-color: var(--mw-relleno);
+  color: var(--mw-sobre-acento);
+}
+
+html.mailway #mailway-guia .mwg-primario:hover {
+  border-color: var(--mw-relleno-hondo);
+  background-color: var(--mw-relleno-hondo);
+}
+
+html.mailway #mailway-guia .mwg-secundario {
+  border-color: var(--mw-regla-fuerte);
+  background-color: var(--mw-hoja);
+  color: var(--mw-tinta);
+  font-weight: 500;
+}
+
+html.mailway #mailway-guia .mwg-secundario:hover {
+  background-color: var(--mw-hoja-2);
+}
+
+html.mailway #mailway-guia button:focus-visible,
+html.mailway #mailway-guia a:focus-visible {
+  outline: 2px solid var(--mw-acento);
+  outline-offset: 2px;
+}
+
+/* El ejemplo de cada paso: lo que se ve o se escribe, tal cual. */
+html.mailway #mailway-guia .mwg-ejemplo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--mw-regla-suave);
+  border-radius: var(--mw-radio-control);
+  background-color: var(--mw-hoja-2);
+  color: var(--mw-tinta);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+html.mailway #mailway-guia .mwg-ejemplo.mwg-tabla {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+}
+
+html.mailway #mailway-guia .mwg-rotulo {
+  color: var(--mw-tinta-3);
+  white-space: nowrap;
+}
+
+html.mailway #mailway-guia .mwg-seccion {
+  font-weight: 600;
+}
+
+html.mailway #mailway-guia .mwg-buscador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background-color: var(--mw-campo);
+  border: 1px solid var(--mw-borde-campo);
+  color: var(--mw-tinta-3);
+}
+
+html.mailway #mailway-guia .mwg-consulta {
+  flex: 1;
+  min-width: 0;
+  color: var(--mw-tinta);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+html.mailway #mailway-guia .mwg-cursor {
+  display: inline-block;
+  width: 1.5px;
+  height: 15px;
+  margin-left: 1px;
+  vertical-align: -3px;
+  background-color: var(--mw-acento);
+  animation: mwg-cursor 1.05s steps(1, end) infinite;
+}
+
+@keyframes mwg-cursor {
+  0% { opacity: 1; }
+  50% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Arrastrar: el mensaje, una flecha y la carpeta. */
+html.mailway #mailway-guia .mwg-arrastre {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+html.mailway #mailway-guia .mwg-ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--mw-regla);
+  border-radius: var(--mw-radio-control);
+  background-color: var(--mw-hoja);
+  box-shadow: var(--mw-sombra-suave);
+  white-space: nowrap;
+}
+
+html.mailway #mailway-guia .mwg-ficha span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.mailway #mailway-guia .mwg-ficha .mwg-icono,
+html.mailway #mailway-guia .mwg-entre {
+  color: var(--mw-tinta-3);
+}
+
+html.mailway #mailway-guia .mwg-ficha-carpeta {
+  border-color: transparent;
+  background-color: var(--mw-acento-tenue);
+  color: var(--mw-acento);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+html.mailway #mailway-guia .mwg-ficha-carpeta .mwg-icono {
+  color: var(--mw-acento);
+}
+
+/* Presentación: centrada, con la tesela de DESIGN.md y la firma al pie. */
+html.mailway #mailway-guia .mwg-globo.mwg-portada {
+  width: 420px;
+  padding: 0;
+}
+
+html.mailway #mailway-guia .mwg-portada .mwg-cuerpo {
+  padding: 28px 28px 22px;
+}
+
+html.mailway #mailway-guia .mwg-tesela {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  background-color: var(--mw-acento-tenue);
+  color: var(--mw-acento);
+}
+
+html.mailway #mailway-guia .mwg-portada h2 {
+  font-size: 21px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+html.mailway #mailway-guia .mwg-portada .mwg-texto {
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+html.mailway #mailway-guia .mwg-portada .mwg-pie {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+html.mailway #mailway-guia .mwg-firma {
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--mw-regla-suave);
+  background-color: var(--mw-hoja-2);
+  border-radius: 0 0 var(--mw-radio-panel) var(--mw-radio-panel);
+}
+
+/* El guion del logotipo parpadea cuatro veces al aparecer, como en su web. */
+html.mailway #mailway-guia .mwg-firma .mw-nubimio-cursor {
+  animation: mwg-cursor 1.05s steps(1, end) 4;
+}
+
+/* Teléfono: botones de dedo; el globo, a todo el ancho junto a lo que
+   señala o, si no cabe, como hoja abajo (o arriba). */
+html.mailway #mailway-guia .mwg-globo.mwg-hoja {
+  left: 0 !important;
+  right: 0;
+  top: auto !important;
+  bottom: 0;
+  width: auto;
+  max-width: none;
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+html.mailway #mailway-guia .mwg-globo.mwg-hoja.mwg-hoja-arriba {
+  top: 0 !important;
+  bottom: auto;
+  border-width: 0 0 1px;
+  border-radius: 0 0 18px 18px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  padding-bottom: 16px;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway #mailway-guia .mwg-globo {
+    width: calc(100vw - 24px);
+  }
+
+  html.mailway #mailway-guia .mwg-portada .mwg-cuerpo {
+    padding: 24px 20px 18px;
+  }
+
+  html.mailway #mailway-guia .mwg-portada h2 {
+    font-size: 19px;
+  }
+}
+
+@media (pointer: coarse) {
+  html.mailway #mailway-guia .mwg-boton {
+    min-height: 44px;
+    padding: 0 18px;
+  }
+
+  html.mailway #mailway-guia .mwg-omitir {
+    min-height: 44px;
+    padding: 0 12px;
+    margin-right: -4px;
+  }
+
+  html.mailway #mailway-guia .mwg-cabeza {
+    margin-top: -10px;
+  }
+
+  html.mailway #mailway-guia .mwg-firma {
+    padding: 0 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mailway #mailway-guia .mwg-hueco,
+  html.mailway #mailway-guia .mwg-globo,
+  html.mailway #mailway-guia .mwg-puntos span {
+    transition: none;
+  }
+
+  html.mailway #mailway-guia .mwg-globo {
+    transform: none;
+  }
+
+  html.mailway #mailway-guia .mwg-cursor,
+  html.mailway #mailway-guia .mwg-pulso.mwg-latido,
+  html.mailway #mailway-guia .mwg-firma .mw-nubimio-cursor {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html.mailway #mailway-guia .mwg-globo {
+    border: 1px solid CanvasText;
+  }
+
+  html.mailway #mailway-guia .mwg-hueco {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+@media print {
+  html.mailway #mailway-guia {
+    display: none;
+  }
+}

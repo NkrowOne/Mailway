@@ -83,7 +83,7 @@ export function PrepararCambio({
   }, [preparando]);
 
   const pasar = useAccionCambio(vista.id, (id) => cambioDominio.pasar(id), {
-    aviso: (v) => `El correo sale ya como @${v.hacia.domain}.`,
+    aviso: (v) => `El correo ya se envía como @${v.hacia.domain}.`,
   });
   const cancelar = useAccionCambio(vista.id, (id) => cambioDominio.cancelar(id), {
     aviso: () => 'Cambio de dominio cancelado.',
@@ -226,7 +226,7 @@ export function PrepararCambio({
         onClose={() => setConfirmar(null)}
       >
         <p>
-          Se quitarán las direcciones de {hacia} de los buzones y alias. {desde} sigue igual.
+          Se retirarán las direcciones de {hacia} de los buzones y alias. {desde} sigue igual.
           {vista.creoDestino ? ` ${hacia} se eliminará del panel.` : ''}
         </p>
       </DialogoConfirmar>

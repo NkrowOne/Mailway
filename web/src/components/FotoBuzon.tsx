@@ -61,7 +61,7 @@ function iniciales(nombre: string): string {
 
 /**
  * Foto del buzón en un círculo o, si no tiene (o no carga), las iniciales del
- * nombre visible sobre petróleo tenue; sin nombre, el icono de persona.
+ * nombre visible sobre el tono tenue de la marca; sin nombre, el icono de persona.
  */
 export function AvatarBuzon({
   src,
@@ -95,8 +95,8 @@ export function AvatarBuzon({
       role={alt ? 'img' : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
-      className={`${t.caja} flex shrink-0 select-none items-center justify-center rounded-full bg-petroleo-claro
-        font-semibold text-petroleo ${t.letra}`}
+      className={`${t.caja} flex shrink-0 select-none items-center justify-center rounded-full bg-marca-claro
+        font-semibold text-marca ${t.letra}`}
     >
       {letras || <UserRound className={t.icono} strokeWidth={1.75} aria-hidden />}
     </span>
@@ -262,10 +262,10 @@ export function FotoBuzon({
     try {
       await api.delete(url);
       setPrevia({ base: fotoUrl, src: null });
-      setAnuncio('Se ha quitado la foto.');
+      setAnuncio('Se ha eliminado la foto.');
       await avisarCambio('quitada');
     } catch (err) {
-      setError(mensajeError(err, 'No se ha podido quitar la foto. Vuelve a intentarlo.'));
+      setError(mensajeError(err, 'No se ha podido eliminar la foto. Vuelve a intentarlo.'));
     } finally {
       setEstado('reposo');
     }
@@ -299,7 +299,7 @@ export function FotoBuzon({
                 disabled={estado !== 'reposo'}
                 onClick={() => void quitar()}
               >
-                Quitar foto
+                Eliminar foto
               </Button>
             )}
           </div>

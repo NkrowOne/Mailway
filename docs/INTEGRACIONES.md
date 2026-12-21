@@ -8,7 +8,7 @@ Cómo conectar Mailway con otras piezas:
 - **Cloudflare**: DNS de correo en un clic (sección 4);
 - **programas de correo** de los titulares: autoconfiguración, enlaces de
   configuración y «Mi buzón» (secciones 5 y 6);
-- **Traefik**: marca blanca, rutas y el correo web nuevo (sección 7);
+- **Traefik**: marca blanca, rutas y el correo web (Roundcube y Bulwark, sección 7);
 - **otras plataformas** que envían correo (sección 8);
 - **webs estáticas**: formularios de contacto sin claves secretas (sección 9);
 - **cambio de dominio** de un cliente (dominio.es → dominio2.es) sin perder
@@ -88,6 +88,7 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 | `401` | `token_user_disabled` | El usuario dueño del token está deshabilitado |
 | `401` | `api_key_not_allowed` | Se ha usado una clave de envío `mw_…` en `/api` (solo vale en `/v1/send`) |
 | `401` | `bad_credentials` | Inicio de sesión del panel (`POST /api/auth/login`) con un correo o una contraseña incorrectos, o con un usuario deshabilitado. Mismo mensaje en todos los casos: «El correo electrónico o la contraseña no son correctos.» |
+| `403` · `409` | `nubimio_account_required` | La cuenta Nubimio es obligatoria para quien administra ese cliente (sección 2.2): `403` al acceder por una vía local con la credencial correcta, `409` al pedir algo que daría o cambiaría ese acceso local |
 | `403` | `session_required` | Operación reservada a la sesión del panel: crear tokens, cambiar la contraseña del panel y conectar, cambiar o probar el motor de correo (sección 2.9) |
 | `403` | `forbidden` | El usuario no tiene acceso a ese cliente o la operación es de administración |
 | `403` | `cross_site_request` | Petición con cookie enviada desde otro sitio web (CSRF) |
@@ -136,11 +137,12 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
-| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16, JMAP), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. |
+| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso, cuentaNubimio, cuentaNubimioObligatoria }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. `features.cuentaNubimio` (siempre `true` desde la 1.11) indica que admite la cuenta Nubimio (debajo): Skyway solo se da a conocer como cuenta y pide accesos de administración a un Mailway que lo declare. `features.cuentaNubimioObligatoria` (desde la 1.12) es `true` mientras la cuenta esté conectada y se exija a los clientes: quien administra un cliente vinculado solo accede con ella, y los enlaces de bienvenida, los restablecimientos y las contraseñas de sus usuarios responden `nubimio_account_required` (debajo); que la clave exista indica que este Mailway admite la regla. |
 | `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
-| `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. |
+| `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. Si la cuenta Nubimio es obligatoria (debajo), al vincularlo se cierran las sesiones que sus usuarios tuvieran abiertas con contraseña o llave. |
 | `DELETE /api/integrations/clients/:id/link` | administración | Quita la referencia (no borra nada más) → `{ client }`. Con `?externalRef=<referencia>` solo la quita si sigue siendo esa (ver debajo); sin el parámetro, siempre. |
+| `POST /api/integrations/clients/:id/sso` | administración (vale el token de gestión de administración) | **Acceso de un solo uso** al panel del cliente para un usuario (ver debajo). `{ email, name? }` → `{ url, expiresAt, user: { id, email, created } }`. |
 | `GET /api/integrations/clients/:id/summary` | acceso al cliente | Todo en una llamada: `{ client: { id, name, slug, externalRef, suspended, webmailAutomatico }, webmailDomains, plan, usage, domains, mailboxes, apiKeys, appPasswords, connection: { imap, smtp, submission, webmailUrl } }`. `client.webmailAutomatico` es el interruptor del webmail automático del cliente y `webmailDomains` sus webmail de marca (`{ id, hostname, status, detail, automatico, isPrimary, … }`; sección 7.1). Cada elemento de `appPasswords` es `{ id, mailboxId, email, name, createdAt, revokedAt, invalidatedAt }`, como en la sección 2.6. Cada buzón lleva `login` (su usuario del motor) y `loginPending` (pendiente de actualizar dispositivos), y cada dominio, `migracion` (sección 10). Un usuario de otro cliente recibe `403` exista o no el id. |
 
 Reglas de `externalRef`: de 3 a 200 caracteres (letras, números, `:`, `.`,
@@ -165,19 +167,151 @@ comprobación y la llamada: si el cliente lleva otra referencia, responde
 | `409 external_ref_mismatch` | Desvinculación condicional: el cliente está vinculado a otra referencia |
 | `404 client_not_found` | No hay cliente con esa referencia o ese id |
 
+**Acceso de un solo uso (SSO).** Lo usa el «Abrir mi correo» del Área de
+clientes de Nubimio: Skyway, con su token de gestión de administración, pide
+un acceso para el correo de la persona y lleva su navegador a `url`.
+
+- `POST /api/integrations/clients/:id/sso` con `{ email, name? }` asegura que
+  existe un **usuario del panel de ese cliente** con ese correo (sin distinguir
+  mayúsculas). Si no existe, lo crea con una contraseña aleatoria que nunca se
+  devuelve ni se anota (`name`, de 2 a 80 caracteres, o la parte local del
+  correo) y `user.created` es `true`. Emite un acceso de **un solo uso** que
+  caduca a los **120 segundos**: `url` es `<panel del cliente>/acceso/<token>`
+  (el dominio de marca blanca del panel del cliente si lo tiene activo) y
+  `expiresAt`, su caducidad en milisegundos. El token son 32 bytes aleatorios;
+  en la base solo se guarda su hash. Respuesta con `Cache-Control: no-store`.
+- `POST /api/sso/:token/redeem` (público, 60 peticiones por minuto e IP) gasta
+  el acceso en un solo paso y abre la sesión del panel con las mismas
+  comprobaciones que el inicio de sesión con contraseña (usuario habilitado y
+  todavía de ese cliente) → `{ ok: true, redirect: '/' }`. Pasa por la
+  protección CSRF de las peticiones con cookie, como las rutas de los enlaces
+  de bienvenida (solo desde el propio panel). De dos canjes a la vez solo uno
+  abre sesión.
+- La página `/acceso/<token>` de la web quita el token de la barra de
+  direcciones y lo canjea con `POST` al cargarse; nunca con `GET`, para que
+  los analizadores de enlaces del correo y las vistas previas no lo gasten.
+  Si no vale, explica que el enlace ha caducado y ofrece «Acceder».
+- Nunca sirve para la administración ni para el usuario de otro cliente.
+  Queda en la Actividad del cliente como `client.sso_issued` (y
+  `client.user_created` con `via: "sso"` si se creó el usuario) y el canje,
+  como `auth.login` con `via: "sso"`; el token no se anota, y los registros
+  del panel lo sustituyen por `[oculto]` en la URL.
+
+| Código | Cuándo |
+|---|---|
+| `404 not_found` | El cliente no existe |
+| `409 email_in_use` | El correo es de la administración o de un usuario de otro cliente |
+| `409 user_disabled` | El usuario del cliente con ese correo está deshabilitado |
+| `429 rate_limited` | Más de 30 accesos para ese usuario en la última hora |
+| `404 sso_invalid` | Canje: token inexistente, ya usado o caducado (el mismo error para los tres) |
+| `403 cross_site_request` | Canje desde otro sitio |
+
+**Cuenta Nubimio (una sola cuenta con Skyway).** Skyway identifica a las
+personas y Mailway les abre el panel sin otra contraseña. Los clientes
+entran con el acceso de un solo uso de arriba; la **administración**, con el
+de este apartado. Mailway nunca llama a Skyway: solo guarda adónde lleva el
+botón «Accede con tu cuenta…» de su pantalla de acceso. Con la cuenta
+conectada, ese botón es la primera opción de la pantalla; la contraseña de la
+cuenta se recupera en la pantalla de acceso de Skyway, no aquí. Si además se
+exige a los clientes (por defecto, sí), el acceso propio del panel deja de
+servir a quien administra un cliente vinculado y la pantalla lo pliega como
+«Acceso de la administración de Mailway»: ver «Cuenta obligatoria», debajo.
+
+| Método y ruta | Quién | Descripción |
+|---|---|---|
+| `GET /api/integrations/cuenta-nubimio` | administración | `{ url, nombre, adminSso, exigirClientes }`. `url` vacía: sin conectar. |
+| `PUT /api/integrations/cuenta-nubimio` | administración (vale su token de gestión) | `{ url, nombre? }`: el origen público del panel de Skyway (solo `https`, o `http` en la propia máquina; sin ruta, usuario ni parámetros → `400 invalid_account_url`) y el nombre con el que se ofrece (hasta 40 caracteres, sin `<` ni `>`; «Nubimio» si falta). `url: ""` la desconecta. No cambia `adminSso` ni `exigirClientes`. Al conectarla con `exigirClientes` activo se cierran las sesiones locales de quienes pasan a acceder con ella. |
+| `PUT /api/integrations/cuenta-nubimio/administracion` | administración **con la sesión local del panel** | `{ adminSso }`: si la administración puede entrar con la cuenta (activo por defecto). Un token recibe `403 session_required` y una sesión abierta con la cuenta, `403 local_session_required`. Al apagarlo se cierran las sesiones de administración abiertas con la cuenta y se anulan los accesos sin canjear. |
+| `PUT /api/integrations/cuenta-nubimio/clientes` | administración **con la sesión local del panel** | `{ exigir }` → `{ url, nombre, adminSso, exigirClientes }`: si a quien administra un cliente vinculado se le exige la cuenta (activo por defecto). Un token recibe `403 session_required` y una sesión abierta con la cuenta, `403 local_session_required`. Al activarlo se cierran las sesiones locales (contraseña o llave) de esos usuarios; las abiertas con la cuenta siguen. Sin la cuenta conectada el ajuste se guarda, pero no se aplica. |
+| `POST /api/integrations/cuenta-nubimio/acceso` | **token de gestión** de administración | `{ email }` → `{ url, expiresAt, user: { id, email } }`: acceso de **un solo uso** (120 s) para el administrador que ya exista con ese correo. `url` es `<panel>/acceso/<token>`; se canjea con el mismo `POST /api/sso/:token/redeem`. |
+| `POST /api/integrations/cuenta-nubimio/salida` | **token de gestión** de administración | `{ email }` → `{ ok, closed }`: cierra las sesiones de ese correo abiertas con la cuenta (de un cliente o de la administración). Las abiertas con contraseña o llave en Mailway no se tocan. Lo llama Skyway al cerrar sesión. |
+
+- El acceso de la administración nunca crea un administrador: el correo debe
+  ser el de **uno que ya exista y esté habilitado** en Mailway, el mismo con
+  el que esa persona entra en Skyway. 32 bytes aleatorios, solo su hash en la
+  base, un uso, 120 segundos y 30 por administrador y hora.
+- La sesión que abre es **delegada**: puede lo mismo que el token de gestión
+  que la pidió y nada más. Lo reservado a la sesión local (crear tokens,
+  cambiar la contraseña, las llaves de acceso, conectar o cambiar el motor,
+  este mismo interruptor) responde `403 local_session_required`.
+  `GET /api/auth/me` la describe en `via`: `{ kind: 'session', origen:
+  'nubimio', delegada: true }` (`origen: 'local'` y `delegada: false` en una
+  sesión abierta con contraseña o llave; la de un cliente que entra con el
+  acceso de un solo uso lleva `origen: 'nubimio'` y conserva todo lo suyo).
+- `GET /api/setup/status` devuelve `cuentaNubimio: { url, nombre,
+  exigeClientes }` (o `null`), también sin sesión: es lo que necesita la
+  pantalla de acceso, cuyo botón lleva a `<url>/cuenta/mailway`.
+- En la Actividad: `cuenta_nubimio.configurada`, `cuenta_nubimio.administracion`,
+  `cuenta_nubimio.clientes`, `cuenta_nubimio.acceso_emitido` y
+  `cuenta_nubimio.salida`; el canje, como `auth.login` con
+  `via: "cuenta-nubimio"`, y todo lo que hace una sesión delegada lleva ese
+  mismo `via`. El token nunca se anota.
+
+**Cuenta obligatoria para quien administra un cliente.** Con la cuenta
+conectada y `exigirClientes` activo, un usuario del panel de un cliente
+**vinculado** (`externalRef` con valor: lo gestiona Skyway) accede solo con su
+cuenta Nubimio, por el acceso de un solo uso de arriba. Una sola función lo
+decide en el servidor (`exigeCuentaNubimio`, en `modules/cuentaobligatoria.ts`)
+y todas las vías locales la consultan.
+
+| Quién | Accede con | Depende de Skyway |
+|---|---|---|
+| Administración del servicio | Contraseña o llave de acceso de este panel (acceso local, también de emergencia) y, si `adminSso` está activo, su cuenta Nubimio con una sesión delegada | No |
+| Administración de un cliente vinculado | Solo su cuenta Nubimio (acceso de un solo uso). Sin contraseña, llaves de acceso, enlace de bienvenida ni restablecimiento en este panel | Sí |
+| Administración de un cliente sin vincular | Contraseña o llave de acceso de este panel, enlace de bienvenida y restablecimiento, como siempre | No |
+| Titular de un buzón | «Mi buzón» y el webmail, con su dirección y su contraseña (o su llave). No cambia | No |
+
+Lo que responde cada vía local a un usuario al que se le exige la cuenta:
+
+| Vía | Respuesta |
+|---|---|
+| `POST /api/auth/login` · `POST /api/auth/llave/entrar` | Con la contraseña o la llave **correctas**: `403 nubimio_account_required` («Accede con tu cuenta Nubimio.»), sin abrir sesión, y `auth.login_rechazado` en la Actividad del cliente. Con una credencial incorrecta, el `401 bad_credentials` (o el error de la llave) de siempre: no se revela nada antes de comprobarla. |
+| `POST /api/clients/:id/invites` · `GET /api/clients/:id/invites/:inviteId/url` | `409 nubimio_account_required`: el cliente no necesita un enlace de bienvenida. Listar y revocar siguen igual. |
+| `GET /api/invite/:token` · `POST /api/invite/:token/accept` | `403 nubimio_account_required`, también con un enlace emitido antes: no crea el usuario ni cambia su contraseña. |
+| `POST /api/clients/:id/users/:userId/password-reset` | `409 nubimio_account_required`: la contraseña se recupera en Skyway. |
+| `GET /api/password-reset/:token` · `POST /api/password-reset/:token` | `403 nubimio_account_required`, también con un enlace emitido antes. |
+| `POST /api/clients/:id/users` · `PATCH /api/clients/:id/users/:userId` con `password` o `generatePassword` | `409 nubimio_account_required`. Cambiar `name` o `disabled` y eliminar el usuario siguen funcionando. |
+| `POST /api/auth/password` · `POST /api/auth/llaves/opciones` · `POST /api/auth/llaves` | `409 nubimio_account_required` a quien ya está dentro con su cuenta. `GET /api/auth/llaves` responde `altaAqui: false`; renombrar o eliminar una llave anterior sigue permitido. |
+
+- El acceso de un solo uso (`POST /api/integrations/clients/:id/sso` y su
+  canje) **no cambia**: es la única vía de esos usuarios.
+- Los tokens de gestión (`mwt_`) de un usuario de cliente siguen valiendo:
+  son para la API, no abren el panel, y solo se crean con una sesión.
+- `GET /api/clients/:id` añade `client.cuentaNubimioObligatoria` y
+  `GET /api/auth/me`, `user.cuentaNubimioObligatoria`: la web deja de ofrecer
+  contraseñas, enlaces y llaves a quien no los puede usar.
+- Las sesiones locales de esos usuarios se cierran cuando la regla empieza a
+  aplicárseles: al activar `exigirClientes`, al conectar la cuenta y al
+  vincular su cliente. Al desactivarla o desconectar la cuenta, las vías
+  locales vuelven a funcionar con lo que cada usuario tuviera.
+- El texto del error nombra la cuenta con su `nombre` configurado.
+
+| Código | Cuándo |
+|---|---|
+| `403 token_required` | El acceso o la salida se piden con una sesión del navegador y no con un token de gestión |
+| `409 admin_sso_disabled` | La administración ha apagado el acceso con la cuenta |
+| `404 admin_not_found` | No hay un administrador habilitado con ese correo |
+| `429 rate_limited` | Más de 30 accesos para ese administrador en la última hora |
+| `409 panel_url_missing` | Mailway no sabe su propia dirección pública (Ajustes) |
+| `403 local_session_required` | Operación reservada a la sesión local, pedida con una sesión delegada |
+| `403 nubimio_account_required` | Acceso por una vía local (contraseña, llave, enlace de bienvenida o de restablecimiento) de un usuario al que se le exige la cuenta |
+| `409 nubimio_account_required` | Se pide algo que daría o cambiaría ese acceso local: enlace de bienvenida, restablecimiento, contraseña o llave de acceso |
+
 ### 2.3 Clientes, planes y usuarios (administración)
 
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/plans` | `{ plans }`, cada uno con `clientCount`. |
-| `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `notes`. Los dos límites de envío se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
+| `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `smtpDailyLimit` (1–1000000; opcional al crear, 1000 por defecto), `notes`. Los dos límites de la API se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)); `smtpDailyLimit` son los destinatarios al día de cada buzón por SMTP y correo web, que aplica el motor («Límite de envío por buzón», más abajo). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
 | `GET /api/clients` | Clientes con `plan` y `usage` (`{ domains, mailboxes, aliases, apiKeys, messagesLast30d }`). |
 | `POST /api/clients` | `{ name, planId, contactEmail?, notes?, user?: { email, name, password? } }` → `{ client, user?, password? }` (`password` solo si se generó). |
-| `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `bulwark` (el correo web nuevo, el principal) o `roundcube` (la alternativa); sección 7.4. |
+| `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `roundcube` o `bulwark`, dos opciones equivalentes; sección 7.4. |
 | `PATCH /api/clients/:id` | `{ name?, contactEmail?, planId?, notes?, suspended? }` → `{ client, suspension? }`. Un plan por debajo del uso actual: `409 plan_below_usage`. Suspender o reactivar se aplica a todos los buzones en el motor (como al suspender un buzón: no inician sesión y el correo les sigue llegando): `suspension = { updated, skipped, failed: [{ email, error }] }`; repetir la petición reintenta los fallidos. |
 | `DELETE /api/clients/:id` | `409 client_has_domains` si aún tiene dominios. |
-| `POST /api/clients/:id/users` | `{ email, name, password? }`. Correo repetido: `409 user_exists`. |
-| `PATCH /api/clients/:id/users/:userId` | `{ name?, password?, generatePassword?, disabled? }`. |
+| `POST /api/clients/:id/users` | `{ email, name, password? }`. Correo repetido: `409 user_exists`. Cliente que accede con su cuenta Nubimio (sección 2.2): `409 nubimio_account_required`, igual que `password`, `generatePassword`, el restablecimiento y los enlaces de bienvenida de las filas siguientes. |
+| `PATCH /api/clients/:id/users/:userId` | `{ name?, password?, generatePassword?, disabled? }`. Con `password` o `generatePassword` cierra sus sesiones y **elimina sus llaves de acceso** (quien conocía la contraseña anterior pudo registrarse una). |
+| `GET /api/clients/:id/users/:userId/llaves` | Acceso al cliente (la administración o el propio cliente): `{ llaves: [{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }] }` del usuario del panel. |
+| `DELETE /api/clients/:id/users/:userId/llaves/:llaveId` · `DELETE /api/clients/:id/users/:userId/llaves` | Elimina una llave de acceso del usuario, o todas (`{ ok, retiradas }`). Se anota como `client.user_passkey_removed` o `client.user_passkeys_removed`. |
 | `DELETE /api/clients/:id/users/:userId` | Elimina el usuario. |
 | `POST /api/clients/:id/users/:userId/password-reset` | **Restablecer el acceso al panel** por correo (solo administración). `{ to? (su correo por defecto), ttlHours? (1–168, 24 por defecto) }` → `{ reset: { id, url, email, to, expiresAt, status (sent\|failed), error? } }`. Envía a `to` un enlace (`<panel>/restablecer/<token>`) con el que el usuario elige una contraseña nueva; sale de `configuration@<dominio del cliente>` (un dominio con la propiedad comprobada, primero el del propio usuario). Si el correo no sale (sin dominio con propiedad, SMTP caído), `status: 'failed'` y la administración envía ella `url`, que solo llega aquí. Uno nuevo sustituye al pendiente; sirve una vez; ponerle una contraseña con `PATCH` o que el usuario la cambie lo anula. Máximo 5 por usuario y hora (`429`). Cliente suspendido: `400 client_suspended`; usuario deshabilitado: `400 user_disabled`. Usarlo (`GET`/`POST /api/password-reset/:token`, `{ password }` de 10 a 200 caracteres) cierra sus sesiones y abre una nueva; enlace usado, sustituido o caducado: `404 reset_invalid`. |
 | `POST /api/clients/:id/invites` | **Enlace de bienvenida** para la persona de contacto (ver abajo). `{ email, name?, ttlHours? (1–720, 168 por defecto) }` → `{ invite: { id, url, email, name, expiresAt, existingUser } }`. Correo de un usuario de **este** cliente: se admite (`existingUser: true`; al aceptarlo elige una contraseña nueva). Correo de la administración o de un usuario de otro cliente (sin distinguir mayúsculas): `409 user_exists`; cliente suspendido: `400 client_suspended`. |
@@ -432,7 +566,9 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | `POST /api/mailboxes` | `{ domainId, localPart, displayName?, password? (10–200), quotaMb? }` → `{ mailbox, password? }` (`password` solo si se generó). La cuota se acota a la del plan. |
 | `POST /api/mailboxes/bulk` | `{ domainId, entries: [{ localPart, displayName? }] (1–100), quotaMb?, dryRun? }`. Con `dryRun: true` solo valida y devuelve `{ dryRun, capacity, valid, exceedsPlan, ownershipPending, ownershipError, results }`; con la propiedad del dominio pendiente, cada línea sale con su error y no se responde `409`. Si no, exige la propiedad (`409 domain_ownership_pending`), comprueba el plan para el lote entero antes de crear ninguno y devuelve `{ results (con la contraseña de cada buzón creado), created, failed, capacity }`. Otro lote en curso: `409 bulk_in_progress`. Con `setupLinks: { ttlHours? (1–720, 72) }`, cada buzón creado lleva además `setupLink: { id, url, expiresAt, hasPassword }`: su enlace de configuración con la contraseña dentro, listo para enviar a su titular. |
 | `PATCH /api/mailboxes/:id` | `{ displayName?, quotaMb?, status?: active\|suspended }`. Un buzón suspendido no puede iniciar sesión (IMAP, SMTP ni webmail, tampoco con sus contraseñas de aplicación), pero el correo le sigue llegando, también por los alias que lo tienen de destino. Reactivar con el cliente suspendido: `409 client_suspended`. |
-| `POST /api/mailboxes/:id/password` | `{ password? }` → `{ ok, password? }`. Sin cuerpo genera una. **Desconecta los dispositivos** que usan la contraseña principal; las contraseñas de aplicación siguen valiendo. Cierra las sesiones de «Mi buzón» y borra la contraseña guardada en los enlaces de configuración. |
+| `POST /api/mailboxes/:id/password` | `{ password? }` → `{ ok, password? }`. Sin cuerpo genera una. **Desconecta los dispositivos** que usan la contraseña principal; las contraseñas de aplicación siguen valiendo. Cierra las sesiones de «Mi buzón», borra la contraseña guardada en los enlaces de configuración y **elimina las llaves de acceso del titular** (el reinicio de la configuración, sección 2.7, también). |
+| `GET /api/mailboxes/:id/llaves` | Acceso al cliente: `{ llaves: [{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }] }` del titular. |
+| `DELETE /api/mailboxes/:id/llaves/:llaveId` · `DELETE /api/mailboxes/:id/llaves` | Elimina una llave de acceso del titular, o todas (`{ ok, retiradas }`), y cierra las sesiones del webmail abiertas con ellas. Se anota como `mailbox.passkey_removed` o `mailbox.passkeys_removed`. |
 | `DELETE /api/mailboxes/:id` | → `{ ok, aliasesUpdated, aliasesDeleted }`: antes de borrar, quita el buzón de los alias que reenvían a él (y borra los que se quedan sin destinos). Remitente de una clave activa: `409 mailbox_in_use`. |
 | `GET /api/mailboxes/:id/connection` | Datos de conexión (sección 5.3). |
 | `GET /api/mailboxes/:id/mobileconfig` | Perfil de Apple del buzón, sin contraseña. Sin nombre de servidor configurado: `409 mail_hostname_missing`. |
@@ -441,7 +577,7 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | `GET\|PUT /api/domains/:id/essential-addresses` | **postmaster@ y abuse@** del dominio → `{ addresses: [{ localPart, email, kind: alias\|mailbox\|null, destinations }] }`. `PUT { destinations (1–20) }` los crea o actualiza como alias (mismas reglas de destinos que los alias); un buzón con ese nombre se deja como está. Exige la propiedad del dominio. |
 | `GET /api/aliases?clientId=&domainId=` | `{ aliases }`, cada uno con `destinations` y `externalDestinations`. |
 | `POST /api/aliases` | `{ domainId, localPart, destinations (1–20) }`. |
-| `PATCH /api/aliases/:id` | `{ destinations }`: sustituye los destinos. |
+| `PATCH /api/aliases/:id` | `{ destinations }`: sustituye los destinos. Con el cliente suspendido: `400 client_suspended`. |
 | `DELETE /api/aliases/:id` | Elimina el alias. |
 
 postmaster@ y abuse@ (RFC 5321 y 2142) **no cuentan para el límite de alias
@@ -794,7 +930,7 @@ los usuarios del motor el autoservicio de contraseñas, contraseñas de
 aplicación y claves de API. También fijan en una hora la duración del bloqueo
 automático de una IP por fallos de acceso (`Security.authBanPeriod`; el motor
 la deja para siempre por defecto) y abren el CORS del motor
-(`Http.usePermissiveCors`) solo mientras algún cliente usa el correo web nuevo:
+(`Http.usePermissiveCors`) solo mientras algún cliente usa Bulwark:
 el navegador habla JMAP con el motor desde el webmail del cliente (sección
 7.4). Con Stalwart 0.15 nada de esto aplica. Una instalación 0.16 anterior a
 esta versión ve `authBanExpiry` pendiente hasta que se vuelven a aplicar.
@@ -803,7 +939,8 @@ motor recarga su configuración y repite sus comprobaciones), hasta minuto y
 medio: no pongas a esta ruta, ni a `POST /api/setup/engine` y
 `POST /api/setup/instance`, que también los aplican, un tiempo de espera más
 corto. `POST /api/engine/acme` responde `409 engine_unsupported` con 0.16.
-`POST /api/settings/engine/test` y `GET /api/dashboard/admin` (`engine.api`)
+`POST /api/settings/engine/test` y `GET /api/dashboard/admin` (`engine.api`
+y `engine.serie`; en `GET /api/engine/status`, `api`, `serie` y `engineName`)
 indican también la versión detectada; con 0.16, la antigüedad del mensaje más
 antiguo de la cola (`queue.oldestSeconds`) es aproximada, porque el motor solo
 ordena la cola por el próximo reintento.
@@ -817,6 +954,22 @@ configurar su PTR si lo es.
 
 **Webmail.** El vigilante solo da por disponible el webmail con una respuesta
 HTTP 2xx o 3xx; un 404, un 403 o un 5xx abren el aviso `webmail_down`.
+
+**Límite de envío por buzón.** El motor admite a cada buzón autenticado (SMTP
+465/587, Roundcube y, por JMAP, Bulwark) los destinatarios al día de su plan
+(`smtpDailyLimit`) más el cupo diario de la API del plan, porque `/v1/send`
+se autentica como el buzón; al superarlo responde `452 4.4.5 Rate limit
+exceeded` hasta la medianoche UTC. El panel lo lleva al motor solo, en segundo
+plano, tras cambiar un plan, el plan de un cliente o un dominio, y el
+vigilante lo repite si no llegó. `GET /api/engine/send-limits` devuelve
+`{ configured, upToDate, checkedAt, defaultDaily, domains, limits, errors,
+warnings }` (`upToDate`: lo último aplicado en el motor es lo que piden hoy
+los planes; `defaultDaily`: el tope de un dominio que el panel no conoce;
+`limits`: los topes distintos en uso) y `POST /api/engine/send-limits` lo
+aplica ya: `{ applied, changed, errors, warnings }` (`503 engine_maintenance`
+durante el mantenimiento del motor). Si el motor lo rechaza se abre el aviso
+`engine_send_limit`. Detalle en
+[SEGURIDAD.md](SEGURIDAD.md#límite-de-envío-por-buzón).
 
 **Puerto 25 y cola de salida.** Entregabilidad mide el puerto 25 de salida
 (conexión TCP a los servidores de entrada de Gmail y Outlook; basta con que
@@ -1004,7 +1157,10 @@ El botón **Correo** de la cabecera del proyecto abre el correo del proyecto:
   acceso y, en la puesta en marcha, los buzones que quiera; lo muestra para
   copiarlo o enviarlo por correo, y lista los enlaces recientes para volver a
   verlos o revocarlos. Solo aparece con un Mailway que declara
-  `features.invites`.
+  `features.invites`. Con la cuenta Nubimio obligatoria
+  (`features.cuentaNubimioObligatoria`, sección 2.2) el enlace no hace falta
+  y pedirlo responde `409 nubimio_account_required`: el contacto abre su
+  panel con la cuenta y encuentra la misma puesta en marcha.
 - **Desactivar el correo**: quita el vínculo de ese proyecto (los datos se
   conservan). Con un cliente de Skyway, su cliente de Mailway sigue vinculado
   a él, para que al reactivarlo aparezca todo como estaba; solo al borrar el
@@ -1077,6 +1233,28 @@ puede responder
 `503 engine_maintenance`: hay que reintentarla más tarde, no darla por
 fallida. Los servicios conectados en modo *API* (`MAILWAY_API_KEY`) no
 necesitan nada: las claves de API siguen funcionando.
+
+### 3.6 Gestión desde Skyway y el Área de clientes de Nubimio
+
+El Área de clientes de Nubimio no habla con Mailway: se lo pide a Skyway, y
+Skyway llama a Mailway con su token de gestión de administración, sin sesión
+del panel. Estas cuatro operaciones funcionan con ese token tal como están
+(lo comprueba `server/test/gestion-skyway.test.ts`), así que no hay una marca
+nueva en `features`. Antes de cada una, Skyway comprueba que el cliente, el
+buzón o el dominio son del proyecto (sección 3): Mailway no lo sabe, porque el
+token de administración lo puede todo.
+
+| Qué | Petición | Respuesta y notas |
+|---|---|---|
+| Cambiar el plan de un cliente | `PATCH /api/clients/:id` `{ "planId": "plan_…" }` | `{ client, suspension }`. `409 plan_below_usage` si el cliente usa más de lo que da el plan nuevo. Ajusta el límite de envío de sus buzones en segundo plano. Actividad: `client.updated` con `planFrom` y `planTo`. |
+| Suspender o reactivar un buzón | `PATCH /api/mailboxes/:id` `{ "status": "suspended" }` o `{ "status": "active" }` | `{ mailbox }`. Suspendido, no accede pero sigue recibiendo correo. Reactivar el buzón de un cliente suspendido da `409 client_suspended`. Durante el mantenimiento del motor, `503 engine_maintenance` (reintentar más tarde). Actividad: `mailbox.updated`. |
+| Leer la actividad de un cliente | `GET /api/audit?clientId=…&limit=…&before=…` | `{ entries, nextBefore }` (sección 2.8). Con el token de administración llega todo, también el correo y la IP de quien administra: Skyway decide qué enseña al cliente. |
+| Crear una clave de envío | `POST /api/apikeys` `{ "clientId", "name", "senderMailboxId", "dailyLimit"? }` | `{ key, info, snippets }`. `key` (`mw_…`) solo aparece en esta respuesta. El buzón remitente tiene que ser de ese cliente (`400` si no) y estar activo (`400 sender_suspended`). `dailyLimit` solo puede acotar el del plan. Actividad: `apikey.created`. |
+
+Las cuatro quedan en la actividad del cliente, con la cuenta de
+administración dueña del token como autor y `detail.via: "token:<nombre>"`
+(por ejemplo, `token:Skyway`), así que lo hecho desde el Área de clientes
+también aparece en la «Actividad» del panel del cliente.
 
 ---
 
@@ -1311,7 +1489,8 @@ el titular solo escribe su dirección y su contraseña.
 | Programa | Cómo se configura |
 |---|---|
 | Thunderbird (escritorio) y Thunderbird para Android | Solos. Buscan `autoconfig.<dominio>` y, si no existe, `autoconfig.<dominio del MX>`: basta con que la plataforma tenga `autoconfig.<dominio base>` para cubrir a todos los clientes cuyo MX sea este servidor. |
-| iPhone, iPad y Mac | Perfil de configuración (`.mobileconfig`) desde el enlace de configuración o desde «Mi buzón». |
+| iPhone, iPad y Mac | Perfil de configuración (`.mobileconfig`) desde el enlace de configuración o desde «Mi buzón», con el correo, el calendario (CalDAV) y los contactos (CardDAV) del buzón en el nombre del servidor de correo (principal en `/dav/pal/<usuario>/`). |
+| Calendario y contactos en Android y otros programas | DAVx⁵ u otro programa CalDAV/CardDAV con `https://<nombre del servidor de correo>/`, que los descubren por `/.well-known/caldav` y `/.well-known/carddav`. La guía de «Mi buzón» da los datos. |
 | Outlook | Autodiscover (`autodiscover.<dominio>`). Las versiones recientes de Outlook apenas autodetectan IMAP, así que el enlace muestra también los datos manuales. |
 | Gmail, Samsung Email y otros | Datos manuales (servidor, puertos, cifrado) con botones de copiar. |
 
@@ -1406,11 +1585,11 @@ aplicación.
 | Método y ruta | Descripción |
 |---|---|
 | `POST /api/portal/login` | `{ email, password }` → `{ ok, email }`. Cookie `mailway_buzon` (httpOnly, `SameSite=Lax`, `Path=/api/portal`, 12 horas). Marca el buzón como configurado. |
-| `GET /api/portal/me` | Datos del buzón, conexión, ocupación, webmail y `photoUrl` (relativa o `null`). `newWebmail: true` si el buzón entra por el correo web nuevo (sección 7.4). |
+| `GET /api/portal/me` | Datos del buzón, conexión, ocupación, webmail y `photoUrl` (relativa o `null`). `newWebmail: true` si el buzón entra por Bulwark (sección 7.4). |
 | `PATCH /api/portal/profile` | `{ displayName (≤ 80) }` → `{ displayName }`. |
 | `GET\|PUT\|DELETE /api/portal/photo` | Foto del buzón (sección 2.5). `PUT { photo }` → `{ photoUrl, photoUpdatedAt }`. |
 | `POST /api/portal/logout` | Cierra la sesión. |
-| `POST /api/portal/password` | `{ current, next (≥ 10) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. `reopenWebmail: true` si el buzón usa el correo web nuevo: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
+| `POST /api/portal/password` | `{ current, next (≥ 10), cerrarLlaves? (false por defecto) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. Con `cerrarLlaves: true` elimina también las llaves de acceso del titular (la casilla «Eliminar también mis llaves de acceso»). `reopenWebmail: true` si el buzón usa Bulwark: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
 | `GET /api/portal/mobileconfig` | Perfil de Apple sin contraseña. |
 | `GET\|POST /api/portal/app-passwords`, `DELETE /api/portal/app-passwords/:appId` | Contraseñas de aplicación del buzón (`POST` con `{ name }` → `{ appPassword, password, snippets }`, con las variables listas para copiar de la sección 2.6). Máximo 25 activas por buzón: `409 app_password_limit`, igual que en el panel. |
 
@@ -1442,30 +1621,49 @@ Cada llave: `{ id, nombre, proveedor, host, creadaEn, ultimoUso, sincronizada }`
 |---|---|
 | `POST /api/auth/llave/opciones`, `POST /api/portal/llave/opciones` | `{}` → `{ desafio, opciones }` para entrar (sin indicar la cuenta). |
 | `POST /api/auth/llave/entrar` | `{ desafio, respuesta }` → `{ user }`, como `/api/auth/login`. |
-| `POST /api/portal/llave/entrar` | `{ desafio, respuesta, webmail?, estado? }` → `{ ok, email, webmailUrl? }`. Con `webmail` (host de un Roundcube del titular) y `estado`, `webmailUrl` vuelve al webmail ya identificado (sección 6.3). |
-| `GET /api/auth/llaves`, `GET /api/portal/llaves` | `{ llaves, hostActual }`; «Mi buzón» añade `portalCorreoWeb`: el origen de «Mi buzón» cuyas llaves sirven para el webmail (`null` si el titular no entra por Roundcube). |
+| `POST /api/portal/llave/entrar` | `{ desafio, respuesta, webmail?, estado?, correoWeb? }` → `{ ok, email, webmailUrl? }`. Con `webmail` (host de un webmail del titular) y `estado`, `webmailUrl` vuelve al webmail ya identificado (sección 6.3). `correoWeb` (`roundcube`, por defecto, o `bulwark`) dice cuál es: con `bulwark`, solo un webmail propio de su cliente servido por Bulwark; con Roundcube, los suyos de Roundcube o el general. Un nombre que no es de ese tipo entra en «Mi buzón» sin `webmailUrl`. |
+| `GET /api/auth/llaves`, `GET /api/portal/llaves` | `{ llaves, hostActual }`; «Mi buzón» añade `portalCorreoWeb`: el origen de «Mi buzón» cuyas llaves sirven para el webmail, sea Roundcube o Bulwark (`null` si el titular no tiene webmail). |
 | `POST /api/auth/llaves/opciones`, `POST /api/portal/llaves/opciones` | `{}` → `{ desafio, opciones }` para registrar una llave. |
 | `POST /api/auth/llaves`, `POST /api/portal/llaves` | `{ desafio, respuesta, nombre? }` → `{ llave }`. Sin nombre, el del gestor (por su AAGUID). |
 | `PATCH /api/auth/llaves/:id`, `PATCH /api/portal/llaves/:id` | `{ nombre }` → `{ llave }`. |
 | `DELETE /api/auth/llaves/:id`, `DELETE /api/portal/llaves/:id` | `{ ok }`. En «Mi buzón» cierra también las sesiones del webmail abiertas con esa llave. |
+| `POST /api/portal/llave/alta/datos` | `{ codigo }` → `{ email, webmail }`: el buzón del código de alta que da `/api/webmail/llave/alta` (página `/mi-buzon/anadir-llave#codigo=…`, sin sesión) y la vuelta al webmail (`https://<webmail>/?_task=mail&_mwllave_alta=1`). |
+| `POST /api/portal/llave/alta/opciones` | `{ codigo }` → `{ desafio, opciones }` para registrar la llave de ese buzón. |
+| `POST /api/portal/llave/alta` | `{ codigo, desafio, respuesta, nombre? }` → `{ llave, webmail }`. Gasta el código. |
 
 Errores: `401 passkey_invalid` (no se ha podido comprobar), `401 passkey_unknown`
 (no registrada en este nombre), `400 passkey_challenge` (desafío caducado o
 usado), `400 passkey_host` (nombre que no es del panel o sin https),
 `400 passkey_state`, `409 passkey_exists`, `409 passkey_limit` (10 por
-persona), `429` (20 fallos por IP cada 10 minutos). Las rutas `/api/auth/llaves*`
+persona), `429` (20 fallos por IP cada 10 minutos). Las rutas `/api/portal/llave/alta*`
+dan `404 passkey_enrol_invalid` si el código no existe, caducó (10 minutos), ya
+se usó o el buzón está suspendido (cuenta como fallo por IP), y
+`400 passkey_host` fuera del «Mi buzón» desde el que se pidió. Las rutas `/api/auth/llaves*`
 exigen la sesión del panel (`403 session_required` con un token).
 
 ### 6.3 Webmail
 
-Roundcube es el webmail de la instancia y la alternativa de cada cliente: los
-webmail propios de los clientes usan el correo web nuevo, el principal, salvo
-los que siguen con Roundcube (sección 7.4, con sus diferencias).
+Roundcube es el webmail de la instancia y una de las dos opciones de cada
+cliente: sus webmail propios usan Roundcube o Bulwark, según lo elegido
+(sección 7.4, con sus diferencias).
 
 Roundcube, en español, con cambio de contraseña (**Ajustes → Contraseña**),
 filtros, reenvío y aviso de ausencia (**Ajustes → Filtros**, por ManageSieve),
-carpeta de archivo y botón «Marcar como Spam». Su enlace de ayuda lleva a «Mi
-buzón».
+carpeta de archivo, carpeta «Spam» con «Marcar como spam» y «No es spam», aviso
+en los mensajes de spam (sin imágenes remotas) y «Vaciar Spam»; las
+identidades envían solo con la dirección del buzón (`mailway_remitente`). Su
+enlace de ayuda lleva a «Mi buzón».
+
+La primera vez que un titular abre su bandeja, Roundcube le muestra una guía
+breve sobre la interfaz real (redactar, buscar, ordenar, correo no deseado y
+Configuración). Se guarda como vista en sus preferencias de Roundcube y la
+puede repetir desde Configuración > Preferencias > Interfaz de usuario o
+«Acerca de». Bajo el acceso, al pie de las carpetas y en «Acerca de» aparece
+«Ofrecido por nubimio_», con enlace a la web de Nubimio. Cuando Roundcube se
+sirve dentro del webmail de Bulwark de un cliente, un enlace discreto «Usar
+Bulwark» (acceso, pie de las carpetas y Preferencias) lleva a
+`/_mailway/usar-bulwark`; las dos opciones están al mismo nivel y no hay
+avisos.
 
 El cambio de contraseña llama al panel por la red interna:
 
@@ -1485,40 +1683,90 @@ o formulario; sin secreto configurado, `404`; secreto incorrecto, `401`):
   es un buzón del mismo cliente que `user`**; si no, `404`. La foto de un
   empleado nunca se muestra a otra empresa alojada en la misma instancia.
 
-El complemento `mailway_llave` (acceso al webmail con una llave de acceso, ver
-`deploy/roundcube/README.md`) usa tres rutas con el mismo secreto:
+El complemento `mailway_llave` (acceso al webmail con una llave de acceso y
+su alta desde el propio correo, ver `deploy/roundcube/README.md`) usa estas
+rutas con el mismo secreto:
 
 - `GET /api/webmail/llave/portal?host=` → `{ portal }`: origen de «Mi buzón» al
   que mandar al titular desde ese webmail; `404` si el nombre no es un webmail
-  Roundcube de la instancia (el botón no aparece).
-- `POST /api/webmail/llave` `{ codigo }` → `{ usuario, contrasena, sesion, expira }`:
+  Roundcube de la instancia (el botón no aparece). Un webmail propio de un
+  cliente con Bulwark también da `404` aquí: Roundcube dentro de Bulwark
+  (`/roundcube/`) no ofrece la llave.
+- `POST /api/webmail/llave` `{ codigo, recordar?, host? }` → `{ usuario, contrasena, sesion, expira }`:
   canjea el código de un solo uso (2 minutos) de la vuelta desde «Mi buzón»
   por el usuario del motor y una contraseña de aplicación temporal (12 horas
-  como mucho); `404 passkey_code_invalid` si no existe, caducó o ya se usó.
+  como mucho; con `recordar: true`, 7 días desde el canje: el titular marcó
+  «Recordarme durante 7 días» en la pantalla de acceso del webmail);
+  `404 passkey_code_invalid` si no existe, caducó o ya se usó. Con `host`
+  (hasta 253 caracteres; Roundcube no lo manda), el código solo vale si es el
+  webmail para el que se abrió la sesión (sin distinguir mayúsculas): en otro
+  da el mismo `404` y el código **no se gasta**. La Actividad lo anota como
+  `webmail.login_passkey` (`{ email, recordar?, webmail? }`, con
+  `webmail: "bulwark"` si ese nombre es un webmail de Bulwark).
 - `POST /api/webmail/llave/salir` `{ sesion }` → `{ ok }`: retira la contraseña
   temporal (idempotente).
-- `POST /api/webmail/acceso` `{ host, user }` → `{ permitido }`: si ese buzón
-  (dirección o usuario del motor) puede usar ese webmail. En un webmail de
-  marca de un cliente, solo sus buzones; en la dirección general, todos. El
-  webmail lo pregunta después de que el motor acepte la contraseña y deja
-  pasar si el panel no responde. Lo usan el complemento `mailway_acceso` de
-  Roundcube y la pasarela de Bulwark.
+- `POST /api/webmail/llave/estado` `{ host, user }` → `{ ofrecer, tieneLlave, portal }`:
+  si ese webmail admite llaves para ese buzón (`portal`, el origen de su
+  «Mi buzón», o `null`), si ya tiene alguna allí y si se le ofrece añadir una
+  (el aviso desplegable). Un buzón desconocido recibe `{ false, false, null }`.
+- `POST /api/webmail/llave/alta` `{ host, user, password }` → `{ url }`: con la
+  contraseña de la sesión (comprobada en local), el enlace
+  `https://<portal>/mi-buzon/anadir-llave#codigo=…` (10 minutos, un solo uso).
+  Errores: `404 passkey_webmail_unavailable`, `403 invalid_password` (cuenta
+  fallo), `403 app_password` (de aplicación o la temporal de una sesión con
+  llave), `409 password_unverifiable`, `409 passkey_limit`,
+  `429 too_many_attempts`, `503 engine_unreachable`.
+- `POST /api/webmail/acceso` `{ host, user, webmail? }` → `{ permitido }`: si
+  ese buzón (dirección o usuario del motor) puede usar ese webmail. En un
+  webmail de marca de un cliente, solo sus buzones; en la dirección general,
+  todos. El webmail lo pregunta después de que el motor acepte la contraseña
+  y deja pasar si el panel no responde. Lo usan el complemento
+  `mailway_acceso` de Roundcube, que añade `webmail: "roundcube"`, y la
+  pasarela de Bulwark, que no lo manda. Con `webmail: "roundcube"` y el
+  acceso permitido, si el buzón es de un cliente con Bulwark, el
+  panel anota que usa Roundcube (ver «Lo cambiado después en
+  Roundcube»); anotarlo no cambia la respuesta ni habla con el motor.
 - `POST /api/webmail/bienvenida` `{ host, user, repaso? }` →
   `{ mostrar, marca: { nombre, logoClaro, logoOscuro }, funciones, miBuzonUrl }`:
-  la bienvenida del correo web nuevo (solo la pasarela de Bulwark, con el
+  la bienvenida de Bulwark (solo la pasarela de Bulwark, con el
   usuario que Bulwark acaba de comprobar). `mostrar` solo es `true` para un
   buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
   cerrado; los logotipos (los del servicio, no los del cliente) van como data
   URL. Sin logotipo propio, `marca` es `{ nombre: 'Nubimio', logoClaro: null,
   logoOscuro: null }` y el script pinta el de Nubimio. Con `repaso: true` (la
   «Guía de la bandeja» de Configuración), `mostrar` es `true` para cualquier
-  buzón de un cliente con el correo web nuevo, aunque ya la cerrara.
+  buzón de un cliente con Bulwark, aunque ya la cerrara.
   `miBuzonUrl` (https: el «Mi buzón» del panel de marca activo del cliente o
   el general; `null` si no es https) llega siempre para los buzones de un
-  cliente con el correo web nuevo, también con `mostrar: false`: es el
+  cliente con Bulwark, también con `mostrar: false`: es el
   enlace «Cambiar contraseña» de Configuración.
   `POST /api/webmail/bienvenida/vista` `{ host, user }` →
   `{ ok, marcada }`: no se vuelve a mostrar en ningún dispositivo.
+
+**Llave de acceso en Bulwark.** La pasarela de Bulwark
+(`deploy/bulwark/nginx/mailway.js`) usa las mismas rutas con el mismo secreto:
+
+- `GET /api/webmail/llave/portal?host=<nombre>&webmail=bulwark` → `{ portal }`
+  si `<nombre>` es un webmail propio activo de un cliente servido ahora por
+  Bulwark (el «Mi buzón» de su panel de marca blanca o el de la instancia);
+  `404` en cualquier otro caso, también en la dirección general, que siempre
+  es Roundcube. `webmail` admite `roundcube` (lo mismo que sin él) o
+  `bulwark`; otro valor, `400`.
+- El navegador va a
+  `${portal}/mi-buzon/correo-web?destino=<nombre>&estado=<estado>&webmail=bulwark`.
+  `estado`: de 16 a 64 caracteres base64url (`^[A-Za-z0-9_-]{16,64}$`), que
+  la pasarela guarda en ese navegador; `destino`: el nombre, sin puerto.
+- Tras la llave, «Mi buzón» devuelve a
+  `https://<nombre>/_mailway/llave?codigo=<codigo>&estado=<estado>`
+  (`codigo`: 43 caracteres base64url, `^[A-Za-z0-9_-]{43}$`, 2 minutos, un
+  solo uso). La pasarela comprueba que el estado es el suyo y canjea el código
+  con `POST /api/webmail/llave` `{ codigo, host: "<nombre>", recordar? }`. Al
+  salir, `POST /api/webmail/llave/salir`, como Roundcube.
+
+Las llaves que sirven son las registradas en ese «Mi buzón»: en Bulwark,
+«Llaves de acceso» lleva a `${portal}/mi-buzon#llaves-acceso`, la tarjeta de
+llaves de «Mi buzón» (tras acceder, si hace falta). El alta desde el propio
+correo (`/api/webmail/llave/estado` y `/alta`) es solo de Roundcube.
 
 ---
 
@@ -1658,7 +1906,7 @@ servicio y, si no hay ninguno, la URL general del webmail de la instancia.
 devuelve la configuración dinámica de Traefik: un par de routers por nombre
 (`mailway-<id>` en `websecure` con el emisor `le`, y `mailway-<id>-http` que
 redirige a HTTPS), los servicios `mailway-webmail` (Roundcube),
-`mailway-bulwark` (solo si algún cliente con el correo web nuevo tiene un
+`mailway-bulwark` (solo si algún cliente con Bulwark tiene un
 webmail en servicio; sección 7.4) y `mailway-panel`, y el *middleware*
 `mailway-https`. Los routers de autoconfiguración se llaman
 `mailway-autoconfig-<id>`, `mailway-autodiscover-<id>` y `mailway-mtasts-<id>`
@@ -1676,7 +1924,7 @@ lastPollAt, publishedDomains }`. `lastPollAt` es la hora (en milisegundos) de
 la última consulta autenticada de Traefik o del puente de Skyway, o `null` si
 aún no ha llegado ninguna: si lleva más de 90 segundos sin llegar, Traefik no
 está leyendo las rutas. `bulwarkBackend` es el destino de los webmail de los
-clientes con el correo web nuevo (`MAILWAY_BULWARK_BACKEND_URL`), o `null` si
+clientes con Bulwark (`MAILWAY_BULWARK_BACKEND_URL`), o `null` si
 no está disponible.
 
 - Con **Skyway 0.34 o posterior** no hay que instalar nada (sección 3.3).
@@ -1685,21 +1933,21 @@ no está disponible.
   directamente. **No lo instales con Skyway 0.34**: Traefik solo admite un
   proveedor HTTP y el fichero sustituiría al puente.
 
-### 7.4 Correo web nuevo
+### 7.4 Correo web: Roundcube y Bulwark
 
-El **correo web nuevo** (Bulwark) es el correo web principal de Mailway:
-interfaz actual, calendario y contactos del servidor, aplicación instalable y
-la marca del cliente. **Roundcube** queda como alternativa. Se elige **por
-cliente** y solo cambia sus **webmail propios** (sección 7.1): la dirección
-general del webmail sigue siendo Roundcube. Los clientes nuevos empiezan con
-el correo web nuevo (Ajustes → Correo web nuevo puede elegir Roundcube para
-ellos); los que ya existían siguen con Roundcube hasta que la administración
-los pasa, en su ficha o todos a la vez, y nunca cambian solos. Lo que se gana y se pierde frente a Roundcube está en
+**Roundcube** y **Bulwark** son las dos opciones de correo web de Mailway, en
+pie de igualdad. Bulwark ofrece calendario y contactos del servidor,
+aplicación instalable y la marca del cliente. Se elige **por cliente** y solo
+cambia sus **webmail propios** (sección 7.1): la dirección general del
+webmail sigue siendo Roundcube. Los clientes nuevos empiezan con Roundcube
+(Ajustes → Bulwark puede elegir Bulwark para ellos); los que ya existían
+conservan el que tienen hasta que la administración los pasa, en su ficha o
+todos a la vez, y nunca cambian solos. Lo que se gana y se pierde frente a Roundcube está en
 `deploy/bulwark/README.md` («Frente a Roundcube») y en la propia ficha.
 
 **Requisitos.** Bulwark instalado junto al panel (el instalador lo activa por
 defecto con Stalwart 0.16 y `sudo mailway bulwark off|on` lo cambia; ver
-[DESPLIEGUE-SKYWAY.md, sección 11.1](DESPLIEGUE-SKYWAY.md#111-bulwark-el-correo-web-nuevo)),
+[DESPLIEGUE-SKYWAY.md, sección 11.1](DESPLIEGUE-SKYWAY.md#111-bulwark)),
 con las tres variables del panel (sin las tres, no está disponible):
 
 | Variable | Qué es |
@@ -1718,86 +1966,129 @@ versión anterior los webmail de esos clientes pasan solos a Roundcube.
 | `PUT /api/clients/:id/webmail` | administración (también su token de gestión) | `{ motor: 'roundcube' \| 'bulwark' }` → lo mismo que el anterior. |
 | `PATCH /api/clients/:id/webmail/marca` | acceso al cliente | `{ nombre?, nombreCorto?, empresa?, privacidadUrl?, avisoLegalUrl?, colorTema?, colorFondo? }` → `{ marca }`. Solo cambian los campos que llegan; un texto vacío vuelve al valor por defecto. |
 | `GET /api/settings/correo-web` | administración | Ajustes de toda la instancia: `{ estado: { disponible, motivo, enServicio, motivoServicio }, ajustes: { paraNuevos, calendario, contactos, archivos, relePush }, clientes: { total, conBulwark } }`. |
-| `PUT /api/settings/correo-web` | administración | Cualquier parte de `ajustes` → lo mismo. `paraNuevos` es `bulwark` por defecto: los clientes nuevos nacen con el correo web nuevo. Elegirlo exige que se pueda servir ya (`409 bulwark_unavailable`, `409 bulwark_requires_016`) y abre el CORS del motor antes de guardar, como al elegirlo para un cliente; `roundcube` hace que nazcan con Roundcube. |
+| `PUT /api/settings/correo-web` | administración | Cualquier parte de `ajustes` → lo mismo. `paraNuevos` es `roundcube` por defecto: los clientes nuevos nacen con Roundcube; solo `bulwark` guardado lo cambia. Elegir `bulwark` exige que se pueda servir ya (`409 bulwark_unavailable`, `409 bulwark_requires_016`) y abre el CORS del motor antes de guardar, como al elegirlo para un cliente; `roundcube` vuelve al valor por defecto. |
 | `POST /api/settings/correo-web/todos` | administración | `{ motor: 'roundcube' \| 'bulwark' }` → `{ cambiados, … }`: pasa a todos los clientes de una vez (mismas condiciones que elegirlo para uno). Cada cliente recibe su entrada `client.webmail_changed` en la Actividad y se puede cambiar después en su ficha. |
 | `GET\|PUT\|DELETE /api/clients/:id/webmail/marca/imagenes/:hueco` | acceso al cliente | `hueco`: `logoClaro`, `logoOscuro`, `favicon` o `icono`. `GET` devuelve la imagen; `PUT { imagen }` (data URL en base64) → `{ imagen: { tipo, bytes, ancho, alto, actualizada, url } }`; `DELETE` → `{ ok }`. |
-| `GET /api/settings/marca-servicio` | administración | Logotipo del servicio (el de quien da el correo, igual para todos los clientes), que firma la bienvenida del correo web nuevo: `{ nombre, imagenes: { logoClaro, logoOscuro } }`. |
+| `GET /api/settings/marca-servicio` | administración | Logotipo del servicio (el de quien da el correo, igual para todos los clientes), que firma la bienvenida de Bulwark: `{ nombre, imagenes: { logoClaro, logoOscuro } }`. |
 | `GET\|PUT\|DELETE /api/settings/marca-servicio/imagenes/:hueco` | administración | `hueco`: `logoClaro` o `logoOscuro`. Mismas reglas y respuestas que las imágenes de marca de un cliente. |
 
-**Elegir.** Volver a Roundcube se puede siempre. El correo web nuevo exige que
+**Elegir.** Volver a Roundcube se puede siempre. Bulwark exige que
 esté disponible (`409 bulwark_unavailable`, con el motivo en `error`) y
 Stalwart 0.16 (`409 bulwark_requires_016`); durante la actualización del motor,
 `503 engine_maintenance`. Si el CORS del motor está cerrado, elegirlo lo abre
 (aplica los ajustes recomendados, sección 2.9) **antes** de guardar la
 elección: tarda 15 segundos o más, así que no pongas a esta ruta un tiempo de
 espera corto. Si el motor no lo acepta, `502 bulwark_cors_failed` y el cliente
-sigue con Roundcube. Cuando ya nadie lo necesita (ningún cliente con el
-correo web nuevo y Roundcube para los clientes nuevos), el panel lo cierra en
+sigue con Roundcube. Cuando ya nadie lo necesita (ningún cliente con Bulwark y
+Roundcube para los clientes nuevos), el panel lo cierra en
 segundo plano; el vigilante lo vuelve a abrir si hace falta (Bulwark recién
 activado, el motor recién migrado). Las rutas de Traefik siguen la elección
 en el siguiente sondeo (unos segundos); quien tenga el webmail abierto tendrá
-que volver a entrar.
+que volver a acceder.
 
 **Clientes nuevos.** `POST /api/clients` y `POST
-/api/integrations/clients/ensure` crean el cliente con el correo web nuevo
-cuando es el de los clientes nuevos y está disponible con Stalwart 0.16; si
-no, con Roundcube. Como al elegirlo, el alta abre antes el CORS del motor si
-estaba cerrado (la respuesta puede tardar esos 15 segundos). Si el motor no
-lo acepta o está en mantenimiento, el alta no falla: el cliente se crea con
+/api/integrations/clients/ensure` crean el cliente con Roundcube o, si Ajustes → Bulwark
+ha elegido Bulwark para los nuevos y está disponible con Stalwart 0.16, con
+Bulwark. Si nacen con Bulwark, el alta abre antes el CORS del motor, como al
+elegirlo, si estaba cerrado (la respuesta puede tardar esos 15 segundos). Si
+el motor no lo acepta o está en mantenimiento, el alta no falla: el cliente se crea con
 Roundcube, su Actividad lo anota (`client.webmail_fallback`, con el `code`
 del motivo) y la administración recibe un aviso («… ha empezado con
-Roundcube») que se resuelve al elegirle el correo web nuevo o al pasar a
+Roundcube») que se resuelve al elegirle Bulwark o al pasar a
 todos. `client.webmailMotor` en la respuesta dice con cuál ha empezado.
 
-**Traspaso desde Roundcube.** Al pasar un cliente al correo web nuevo (su
+**Traspaso desde Roundcube.** Al pasar un cliente a Bulwark (su
 ficha o «todos») se copian al motor en segundo plano, una vez por buzón, su
 libreta de Roundcube (con fotos y grupos), sus identidades (nombre,
 responder a, CCO) y sus firmas. Repetirlo no duplica nada y lo borrado
-después no vuelve; volver a elegir el correo web nuevo reintenta los
+después no vuelve; volver a elegir Bulwark reintenta los
 fallidos. Si el exportador no responde o el token no coincide, aviso
 `roundcube_traspaso` y reintento solo; un buzón que falla 8 veces queda
 «fallido» con un aviso en su cliente. Actividad:
 `mailbox.roundcube_copied`. Variable opcional del panel:
 `MAILWAY_ROUNDCUBE_TRASPASO_URL` (por defecto `http://mailway-webmail:8081`).
 
+**Lo cambiado después en Roundcube.** Lo que el titular crea o cambia en
+Roundcube después de la copia (dentro de Bulwark, en `/roundcube/` de su
+webmail, o mientras su cliente vuelve a Roundcube) también llega a Bulwark.
+Cada acceso a Roundcube de un buzón de un cliente con Bulwark queda anotado, y
+volver a elegir Bulwark para un
+cliente que venía de Roundcube anota sus buzones ya copiados. Durante los 30
+días siguientes al último acceso, el panel pide al exportador, como mucho una
+vez por hora y buzón, solo lo cambiado desde la última copia. Lo nuevo se
+crea con el mismo identificador fijo (sin repetir un contacto igual a otro
+que ya tenga). Lo ya copiado se sustituye por la versión de Roundcube solo si
+nadie lo ha cambiado en Bulwark desde la última escritura del
+panel, según el motor; si el titular lo cambió, o el motor ya no puede
+decirlo, se queda como está, y si cambia sus contactos mientras se escriben,
+el panel se para sin escribir encima y lo reintenta a los 5 minutos. Lo que
+el titular borró en Bulwark no vuelve, aunque cambie después en
+Roundcube, y los borrados en Roundcube no se copian. Un grupo suma los
+miembros añadidos y toma el nombre nuevo; quitar un miembro en Roundcube no
+se copia, porque Roundcube no deja rastro. En una identidad cambian el
+nombre, las firmas, responder a y CCO, nunca la dirección. Sin intentos ni
+avisos: lo que falla se vuelve a mirar en una hora. Solo deja actividad si
+copia algo (`mailbox.roundcube_copied`, con «lo cambiado después en
+Roundcube» y los recuentos de creados y actualizados). Límites: en los
+buzones que copió una versión anterior, lo copiado entonces ya no se
+actualiza (solo lo creado después), y si el titular borró en Bulwark
+alguno de los últimos elementos de esa copia y después lo cambió en
+Roundcube, puede volver. Un contacto que coincidió con uno que el titular ya
+tenía no se sigue. Stalwart no admite encadenar las identidades al estado
+del motor, así que un cambio del titular en el mismo instante en que escribe
+el panel podría perderse.
+
 **Remitente y ajustes.** El nombre del remitente (la identidad JMAP de cada
 buzón) sigue al nombre visible del panel al cambiarlo y al pasar el cliente
-al correo web nuevo, con la regla de `mailway_perfil`: lo que el titular
+a Bulwark, con la regla de `mailway_perfil`: lo que el titular
 escribió en el correo web se respeta. Tras actualizar dispositivos en un
 cambio de dominio, el panel traslada los ajustes y plantillas de Bulwark del
 usuario anterior al nuevo (Actividad: `mailbox.webmail_settings_moved`)
 mientras la dirección anterior siga en la cuenta.
 
-**Bienvenida.** Al pasar un cliente de Roundcube al correo web nuevo se anota
+**Bienvenida.** Al pasar un cliente de Roundcube a Bulwark se anota
 cuándo (`bulwark_desde`; elegirlo otra vez no mueve la fecha). Cada buzón que
 ya existía entonces ve, la primera vez que accede, una bienvenida abajo a la
 derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
 redactar, buscar, ordenar, calendario y contactos si la política los deja, y
 Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
 (cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
-sube en Ajustes → Correo web nuevo; sin uno propio, el de Nubimio, la empresa
+sube en Ajustes → Bulwark; sin uno propio, el de Nubimio, la empresa
 que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
-que nacen con el correo web nuevo no la ven. Cualquier buzón puede repasarla
+que nacen con Bulwark no la ven. Cualquier buzón puede repasarla
 desde Configuración → «Guía de la bandeja», que no la anota otra vez.
 
-**Sesión.** Como en Roundcube, el correo web nuevo cierra la sesión con un
+**Sesión.** Como en Roundcube, Bulwark cierra la sesión con un
 aviso cuando la contraseña deja de valer (cambiada en «Mi buzón» o buzón
 suspendido), en todas las pestañas y sin reintentar con la anterior, y tras
 30 minutos sin actividad si no se marcó «Recordarme». Un navegador en un
 idioma que Bulwark no tiene lo ve en español.
 
-**Nubimio en el correo web nuevo.** Bajo el formulario de acceso, «Correo
+**Nubimio en Bulwark.** Bajo el formulario de acceso, «Correo
 gestionado por» y el logotipo de Nubimio (enlace a nubimio.com). En
 Configuración, después de «Acerca de», su bloque: el logotipo (enlace a
 nubimio.com) y, uno debajo de otro, «Guía de la bandeja», «Cambiar
-contraseña» (abre «Mi buzón» del cliente) y «Soporte» (`hola@nubimio.com`).
-Es igual para todos los clientes: la
+contraseña» (abre «Mi buzón» del cliente), «Soporte» (`hola@nubimio.com`) y
+«Usar Roundcube». Es igual para todos los clientes: la
 marca de cada uno (nombre, logotipos, web y enlaces legales) sigue en su
 pantalla de acceso.
 
+**Roundcube dentro de Bulwark.** Los titulares de un cliente con Bulwark
+pueden usar también Roundcube desde el mismo nombre: «Usar Roundcube» (en
+Configuración y bajo el formulario de acceso) abre
+`https://webmail.<dominio>/roundcube/` y lo recuerda en ese navegador. Dentro
+de Roundcube, un enlace discreto «Usar Bulwark» devuelve a Bulwark y olvida la
+preferencia; no hay ningún aviso. Mismos buzones permitidos que en Bulwark
+(solo los del cliente) y misma marca de Roundcube que el resto de webmail. Lo
+que se crea o cambia allí (contactos, grupos, identidades y firmas) se importa
+después a Bulwark. El cliente sigue con Bulwark elegido en el panel: no hace
+falta tocar nada. La administración lo retira para todos con
+`sudo mailway bulwark roundcube off` (`MAILWAY_DISENO_ANTERIOR=0`): `/roundcube/`
+redirige a Bulwark y los enlaces «Usar Roundcube» desaparecen.
+
 **Marca.** La edita quien gestiona los dominios propios del cliente (la
 administración y los usuarios del cliente, como la marca blanca), y se puede
-preparar antes de elegir el correo web nuevo. Campos: `nombre` (hasta 60
+preparar antes de elegir Bulwark. Campos: `nombre` (hasta 60
 caracteres; vacío: el nombre del cliente), `nombreCorto` (30, el de la
 aplicación instalada), `empresa` (80, firma la pantalla de acceso) y
 `privacidadUrl` y `avisoLegalUrl` (`https://`, sin usuario ni contraseña) y
@@ -1808,7 +2099,7 @@ si no, el de la instancia.
 
 **General y por cliente.** Lo que va por cliente es la elección (la
 administración) y la marca (la administración y el propio cliente). Lo que va
-para toda la instancia está en **Ajustes → Correo web nuevo**: el correo web de
+para toda la instancia está en **Ajustes → Bulwark**: el correo web de
 los clientes nuevos (`paraNuevos`, Roundcube por defecto; el que nació con uno
 lo conserva aunque cambie el general), pasar a todos de una vez y las
 **funciones de los usuarios**: calendario y tareas, contactos, archivos (ocupan
@@ -1830,7 +2121,7 @@ retira.
 **Sincronización con Bulwark.** El panel deja en Bulwark la marca de cada
 webmail en servicio de esos clientes y la política de Mailway (sin
 complementos, temas de usuario, apps propias en la barra ni depuración; con
-las funciones de Ajustes → Correo web nuevo: por defecto, calendario y
+las funciones de Ajustes → Bulwark: por defecto, calendario y
 contactos sí y archivos no). Se lanza en segundo plano al elegir el correo web,
 al cambiar la marca o una imagen y cuando un webmail del cliente entra en
 servicio o sale; ninguna ruta la espera. Solo escribe si algo difiere de lo

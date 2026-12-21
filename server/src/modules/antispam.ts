@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { now } from '../core/db';
 import { withLock } from '../core/locks';
 import { engineConfigured, getEngine } from '../engine';
-import { FRECUENCIA_REGLAS_MS } from '../engine/antispam';
+import { DIAS_SPAM, FRECUENCIA_REGLAS_MS } from '../engine/antispam';
 import type { AntispamResult, EngineAntispamStatus } from '../engine/types';
 import { fireAlert, resolveAlert } from './alerts';
 import { audit, auditSystem } from './audit';
@@ -11,10 +11,10 @@ import { exigirSinMantenimiento } from './mantenimiento';
 import { getJsonSetting, setJsonSetting } from './settings';
 
 /**
- * Filtro de correo no deseado del motor (engine/antispam.ts): el vigilante lo
- * deja como lo quiere Mailway en cada instalación, también en las que ya
- * existían (basta con actualizar), y Ajustes → Servidor de correo enseña su
- * estado. Nada de esto bloquea una ruta ni la puesta en marcha: si el motor
+ * Filtro de correo no deseado del motor (engine/antispam.ts), con el
+ * remitente propio y el borrado de Spam: el vigilante lo deja como lo quiere
+ * Mailway en cada instalación, también en las que ya existían (basta con
+ * actualizar), y Ajustes → Servidor de correo enseña su estado. Nada de esto bloquea una ruta ni la puesta en marcha: si el motor
  * no puede descargar sus reglas, el resto se aplica igual y se reintenta.
  */
 
@@ -44,6 +44,12 @@ export function carenciasAntispam(estado: EngineAntispamStatus): string[] {
   if (!estado.rules.loaded) faltan.push('el servidor de correo no tiene las reglas de Stalwart');
   if (!estado.mailwayRules) faltan.push('faltan las reglas de Mailway contra la suplantación de marcas');
   if (!estado.strictDnsbl) faltan.push('faltan las listas de bloqueo estrictas de Mailway');
+  if (!estado.senderGuard) {
+    faltan.push('falta la comprobación de Mailway que impide enviar con una dirección ajena como remitente');
+  }
+  if (estado.junkRetentionDays !== DIAS_SPAM) {
+    faltan.push(`el correo de Spam no se elimina a los ${DIAS_SPAM} días`);
+  }
   return faltan;
 }
 

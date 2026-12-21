@@ -235,12 +235,12 @@ test('una base con la primera 013 (sin las columnas del interruptor) recupera el
 });
 
 /*
- * Migración 023: el correo web nuevo pasa a ser el principal. Guardar
- * cualquier ajuste del correo web nuevo escribía también paraNuevos
- * «roundcube», el valor predeterminado de entonces: se cambia una vez al
- * nuevo, sin tocar el resto de ajustes ni a los clientes que ya existen.
+ * Migración 023: Bulwark pasa a ser la opción de los clientes nuevos. Guardar
+ * cualquier ajuste de Bulwark escribía también paraNuevos
+ * «roundcube», el valor predeterminado de entonces: se cambia una vez a
+ * «bulwark», sin tocar el resto de ajustes ni a los clientes que ya existen.
  */
-test('migración 023: los clientes nuevos pasan al correo web nuevo una sola vez; los que existen no cambian', () => {
+test('migración 023: los clientes nuevos pasan a Bulwark una sola vez; los que existen no cambian', () => {
   const base = baseVacia();
   ejecutarMigraciones(base, { hasta: '022-bienvenida-del-correo-web' });
   const t = Date.now();
@@ -267,4 +267,29 @@ test('migración 023: los clientes nuevos pasan al correo web nuevo una sola vez
   otra.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('correo_web_general', 'no es JSON', 1)").run();
   ejecutarMigraciones(otra);
   assert.deepEqual(otra.prepare("SELECT value FROM settings WHERE key = 'correo_web_general'").get(), { value: 'no es JSON' });
+});
+
+/*
+ * Migración 030: límite de envío por buzón de cada plan. Los planes que ya
+ * existían reciben 1000 destinatarios al día por buzón; los que tienen la API
+ * sin límite diario, el máximo que admite el motor: sus buzones pueden estar
+ * enviando por API más de 1000 al día y el motor no distingue esos envíos.
+ */
+test('migración 030: los planes reciben 1000 envíos por buzón, y el máximo si su API no tiene límite', () => {
+  const base = baseVacia();
+  ejecutarMigraciones(base, { hasta: '029-destinatarios-de-los-envios' });
+  const t = Date.now();
+  base.prepare("INSERT INTO plans (id, name, api_daily_limit, created_at) VALUES ('p1', 'Con cupo', 500, ?)").run(t);
+  base.prepare("INSERT INTO plans (id, name, api_daily_limit, created_at) VALUES ('p2', 'API sin límite', 0, ?)").run(t);
+
+  ejecutarMigraciones(base);
+  assert.ok(ids(base).includes('030-limite-de-envio-por-buzon'));
+  const tope = (id: string) =>
+    (base.prepare('SELECT smtp_daily_limit AS n FROM plans WHERE id = ?').get(id) as { n: number }).n;
+  assert.equal(tope('p1'), 1000);
+  assert.equal(tope('p2'), 1_000_000);
+
+  // Un plan nuevo que no lo indica nace con 1000, tenga la API que tenga.
+  base.prepare("INSERT INTO plans (id, name, api_daily_limit, created_at) VALUES ('p3', 'Nuevo', 0, ?)").run(t);
+  assert.equal(tope('p3'), 1000);
 });

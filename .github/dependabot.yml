@@ -110,13 +110,17 @@ updates:
   # los servidores raíz y el ancla de DNSSEC al día) y Bulwark
   # (deploy/docker-compose.*.yml).
   #
-  # Bulwark solo recibe parches (1.13.x), en un PR propio que no se fusiona
+  # Bulwark solo recibe parches (1.22.x), en un PR propio que no se fusiona
   # solo (el grupo no es «parches-…»): publica versiones cada semana y su
   # pasarela solo cierra las rutas que conoce, así que cada versión pasa por
   # la lista «Actualizar Bulwark» de deploy/bulwark/README.md (CHANGELOG,
   # rutas nuevas, README, prueba.sh y su prueba del servidor). La CI ensaya
   # la imagen nueva (deploy/bulwark/prueba.sh y la pila con Bulwark). Una
-  # versión menor (1.14) se sube a mano, con la misma lista.
+  # versión menor se sube a mano, con la misma lista, pero no la 1.23 ni las
+  # posteriores: exigen Stalwart 1.0.3 o posterior, y la imagen de Bulwark es
+  # la misma para todas las instalaciones, también las que siguen con
+  # Stalwart 0.16 hasta que pasan a la 1.x con «mailway migrar-motor» (la
+  # 1.22.2 es la última que funciona con la 0.16, y funciona con la 1.x).
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule:
@@ -140,6 +144,13 @@ updates:
         update-types: ['version-update:semver-minor', 'version-update:semver-major']
       - dependency-name: 'ghcr.io/bulwarkmail/webmail'
         update-types: ['version-update:semver-minor', 'version-update:semver-major']
+      # Ni siquiera a mano mientras quede alguna instalación con Stalwart
+      # 0.16: Bulwark 1.23 necesita Stalwart 1.0.3 o posterior. Se quita
+      # cuando la 0.16 deje de tener soporte en Mailway.
+      - dependency-name: 'bulwarkmail/webmail'
+        versions: ['>= 1.23.0']
+      - dependency-name: 'ghcr.io/bulwarkmail/webmail'
+        versions: ['>= 1.23.0']
       # El extractor de certificados (python:3.14.x-alpine) solo recibe
       # parches: una versión menor de Python (3.15) no aporta nada al script y
       # cambia la imagen entera. Se sube a mano cuando la 3.14 deje de recibir
@@ -164,14 +175,47 @@ updates:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
-  # Cada motor en su carpeta (deploy/motor/stalwart-0.15 y stalwart-0.16, el
-  # de las instalaciones nuevas, con el CLI de Stalwart que usa la
-  # migración): así cada uno solo ve su versión y sube solo dentro de su
-  # serie. Los parches (0.15.x, 0.16.x) se fusionan solos si pasan las
-  # pruebas con los motores reales (contrato del panel, pila y migración, en
-  # stack.yml). Un cambio de serie (0.15 → 0.16, o a la 0.17) cambia la
-  # gestión o los datos del motor y nunca llega por aquí: de la 0.15 a la
-  # 0.16 se pasa con «mailway migrar-motor».
+  # Cada motor en su carpeta (deploy/motor/stalwart-0.15, stalwart-0.16 y
+  # stalwart-1, el de las instalaciones nuevas): así cada uno solo ve su
+  # versión y sube solo dentro de su serie. Los parches (0.15.x, 0.16.x,
+  # 1.x.y) se fusionan solos si pasan las pruebas con los motores reales
+  # (contrato del panel, pila y migración, en stack.yml). Un cambio de serie
+  # (0.15 → 0.16 → 1) cambia la gestión o los datos del motor y nunca llega
+  # por aquí: se pasa con «mailway migrar-motor».
+  #
+  # En la serie 1 las versiones menores (1.3 → 1.4) se actualizan en el
+  # sitio, sin migración: llegan en un PR propio que no se fusiona solo (el
+  # grupo no es «parches-…»), para revisar sus notas (ajustes que cambian de
+  # nombre, permisos nuevos) antes de fusionarlo.
+  #
+  # stalwart-migrate (la herramienta de la migración 0.16 → 1.x, en el mismo
+  # compose) nunca se fusiona sola, ni siquiera un parche: solo lee una 0.16
+  # concreta (MIGRAR_1_DESDE de deploy/instalar.sh) y «revertir-motor» usa
+  # el estado que escribió la versión de la ida. Su grupo va primero porque
+  # Dependabot asigna cada imagen al primer grupo que la admite.
+  - package-ecosystem: docker-compose
+    directory: /deploy/motor/stalwart-1
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+      timezone: Europe/Madrid
+    groups:
+      motor-1-migracion:
+        patterns: ['stalwartlabs/stalwart-migrate']
+      parches-motor-1:
+        exclude-patterns: ['stalwartlabs/stalwart-migrate']
+        update-types: [patch]
+      motor-1-menores:
+        exclude-patterns: ['stalwartlabs/stalwart-migrate']
+        update-types: [minor]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  # Un parche de la 0.16 cambia la versión que lee stalwart-migrate: la CI
+  # falla si MIGRAR_1_DESDE no coincide con este compose, así que solo se
+  # fusiona junto con un stalwart-migrate que la lea (a mano).
   - package-ecosystem: docker-compose
     directory: /deploy/motor/stalwart-0.16
     schedule:

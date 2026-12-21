@@ -267,9 +267,16 @@ comprobar(
     !str_contains(json_encode($resumen), 'Luis'),
     'resumen: nada de otro buzón (identidades ni grupos)'
 );
+$vacio = mailway_traspaso::resumen($db, HOST, ['nadie@uno.test' => ['desde' => 0, 'hasta' => null]]);
 comprobar(
-    mailway_traspaso::resumen($db, HOST, ['nadie@uno.test' => ['desde' => 0, 'hasta' => null]]) === ['filas' => [], 'identidades' => [], 'grupos' => []],
-    'resumen vacío si no hay filas'
+    array_diff_key($vacio, ['ahora' => 0]) === ['filas' => [], 'identidades' => [], 'grupos' => []]
+        && abs(($vacio['ahora'] ?? 0) - time()) < 5,
+    'resumen vacío si no hay filas, con la hora de la base',
+    json_encode($vacio)
+);
+comprobar(
+    !isset($filas[0]['previos']),
+    'resumen sin «desde»: las filas no llevan «previos»'
 );
 
 /* ------------------------------ Contactos ----------------------------------- */
@@ -341,6 +348,113 @@ comprobar(
         && mailway_traspaso::contactos($db, 'otro-imap', $usuarios, $otroServidor, 0, 200) !== null
         && mailway_traspaso::contactos($db, HOST, $usuarios, $otroServidor, 0, 200) === null,
     'contactos: una fila que no es del buzón (otro buzón, anterior al buzón, apartada u otro servidor) no da nada'
+);
+
+/* ------------------------- Solo lo cambiado (desde) ------------------------- */
+
+// Eva: lo de hace dos horas ya se copió; después cambia un contacto, borra
+// otro, crea uno nuevo, renombra un grupo, añade un miembro a otro y cambia
+// una identidad. Con desde = hace una hora solo sale lo cambiado después.
+$eva = crearUsuario('eva@uno.test');
+$libretaEva = new rcube_contacts($db, $eva);
+$evaQuieto = contacto($eva, ['name' => 'Quieto', 'email:home' => ['quieto@ejemplo.es']]);
+$evaCambiado = contacto($eva, ['name' => 'Cambiado', 'email:home' => ['antes@ejemplo.es']]);
+$evaBorrado = contacto($eva, ['name' => 'Borrado después', 'email:home' => ['borrado2@ejemplo.es']]);
+$gQuieto = $libretaEva->create_group('Quieto');
+$libretaEva->add_to_group($gQuieto['id'], [$evaQuieto]);
+$gRenombrado = $libretaEva->create_group('Antes');
+$gMiembro = $libretaEva->create_group('Trabajo');
+$libretaEva->add_to_group($gMiembro['id'], [$evaQuieto]);
+$usuarioEva = new rcube_user($eva);
+$iQuieta = (int) $usuarioEva->insert_identity(['name' => 'Eva', 'email' => 'eva@uno.test', 'standard' => 1]);
+$iCambiada = (int) $usuarioEva->insert_identity(['name' => 'Eva (ventas)', 'email' => 'eva@uno.test', 'standard' => 0, 'signature' => 'Antes']);
+$haceDosHoras = gmdate('Y-m-d H:i:s', time() - 7200);
+foreach (['contacts', 'contactgroups', 'identities'] as $tabla) {
+    $db->query('UPDATE ' . $db->table_name($tabla, true) . ' SET `changed` = ? WHERE `user_id` = ?', $haceDosHoras, $eva);
+}
+$db->query(
+    'UPDATE ' . $db->table_name('contactgroupmembers', true) . ' SET `created` = ? WHERE `contactgroup_id` IN (?, ?)',
+    $haceDosHoras,
+    $gQuieto['id'],
+    $gMiembro['id']
+);
+$libretaEva->update($evaCambiado, ['name' => 'Cambiado', 'email:home' => ['despues@ejemplo.es']]);
+$libretaEva->delete([$evaBorrado]);
+$evaNuevo = contacto($eva, ['name' => 'Nuevo', 'email:home' => ['nuevo@ejemplo.es']]);
+$libretaEva->rename_group($gRenombrado['id'], 'Después', $nuevoId);
+$libretaEva->add_to_group($gMiembro['id'], [$evaNuevo]);
+$usuarioEva->update_identity($iCambiada, ['signature' => 'Después']);
+
+$desdeEva = time() - 3600;
+$evaUsuarios = ['eva@uno.test' => ['desde' => 0, 'hasta' => null]];
+$normal = ['que' => 'contactos', 'fila' => 1, 'usuarios' => [$ventana('eva@uno.test')]];
+comprobar(
+    (mailway_traspaso::validarPeticion($normal + ['desde' => 5])['desde'] ?? null) === 5
+        && mailway_traspaso::validarPeticion($normal)['desde'] === null
+        && (mailway_traspaso::validarPeticion(['desde' => 0] + $valida)['desde'] ?? null) === 0,
+    'desde: opcional, un entero de segundos en las dos peticiones'
+);
+foreach (['negativo' => -1, 'de texto' => '5', 'con decimales' => 1.5, 'booleano' => true, 'lista' => [5]] as $caso => $valor) {
+    comprobar(mailway_traspaso::validarPeticion(['desde' => $valor] + $valida) === null, "rechaza la petición: desde {$caso}");
+}
+
+$cambios = mailway_traspaso::resumen($db, HOST, $evaUsuarios, $desdeEva);
+$filaEva = $cambios['filas'][0] ?? [];
+comprobar(
+    ($filaEva['fila'] ?? null) === $eva && ($filaEva['contactos'] ?? null) === 2,
+    'desde: la fila cuenta solo los contactos cambiados después y no borrados',
+    json_encode($filaEva)
+);
+// El grupo con un miembro nuevo cuenta como no cambiado: añadir un miembro no
+// toca su fila. Ya existía, que es lo que dice «previos».
+comprobar(
+    ($filaEva['previos'] ?? null) === ['contactos' => $evaQuieto, 'grupos' => (int) $gMiembro['id'], 'identidades' => $iQuieta],
+    'desde: «previos», el id más alto de lo que no ha cambiado (ya existía antes)',
+    json_encode($filaEva['previos'] ?? null)
+);
+comprobar(
+    array_column($cambios['identidades'], 'id') === [$iCambiada] && ($cambios['identidades'][0]['firma'] ?? '') === 'Después',
+    'desde: solo la identidad cambiada, con lo nuevo',
+    json_encode(array_column($cambios['identidades'], 'id'))
+);
+$porGrupo = array_column($cambios['grupos'], null, 'id');
+comprobar(
+    array_keys($porGrupo) === [(int) $gRenombrado['id'], (int) $gMiembro['id']]
+        && $porGrupo[$gRenombrado['id']]['nombre'] === 'Después'
+        && $porGrupo[$gMiembro['id']]['miembros'] === [$evaQuieto, $evaNuevo],
+    'desde: el grupo renombrado y el que tiene un miembro nuevo (con todos sus miembros); el quieto no',
+    json_encode($cambios['grupos'])
+);
+comprobar(abs(($cambios['ahora'] ?? 0) - time()) < 5, 'desde: la hora de la base en segundos UTC');
+$paginaEva = mailway_traspaso::contactos($db, HOST, $evaUsuarios, $eva, 0, 200, $desdeEva);
+comprobar(
+    array_column($paginaEva['contactos'] ?? [], 'id') === [$evaCambiado, $evaNuevo] && $paginaEva['siguiente'] === null
+        && ($paginaEva['contactos'][0]['correos'] ?? null) === [['tipo' => 'home', 'valor' => 'despues@ejemplo.es']],
+    'desde: la página solo trae los contactos cambiados, con lo nuevo; ni el quieto ni el borrado',
+    json_encode($paginaEva)
+);
+$parte1 = mailway_traspaso::contactos($db, HOST, $evaUsuarios, $eva, 0, 1, $desdeEva);
+$parte2 = mailway_traspaso::contactos($db, HOST, $evaUsuarios, $eva, (int) $parte1['siguiente'], 1, $desdeEva);
+comprobar(
+    array_column($parte1['contactos'], 'id') === [$evaCambiado] && $parte1['siguiente'] === $evaCambiado
+        && array_column($parte2['contactos'], 'id') === [$evaNuevo] && $parte2['siguiente'] === null,
+    'desde: por páginas, sin repetir ni saltar ninguno'
+);
+$futuro = mailway_traspaso::resumen($db, HOST, $evaUsuarios, time() + 3600);
+comprobar(
+    ($futuro['filas'][0]['contactos'] ?? null) === 0 && $futuro['identidades'] === [] && $futuro['grupos'] === []
+        && mailway_traspaso::contactos($db, HOST, $evaUsuarios, $eva, 0, 200, time() + 3600)['contactos'] === [],
+    'desde en el futuro: nada'
+);
+$todo = mailway_traspaso::resumen($db, HOST, $evaUsuarios);
+comprobar(
+    ($todo['filas'][0]['contactos'] ?? null) === 3 && count($todo['grupos']) === 3 && count($todo['identidades']) === 2,
+    'sin desde, todo como siempre (lo no borrado)',
+    json_encode($todo['filas'])
+);
+comprobar(
+    !str_contains(json_encode($cambios), 'Luis') && !str_contains(json_encode($cambios), 'Pepe'),
+    'desde: nada de otras filas'
 );
 
 /* ---------------------------- Entrada HTTP ---------------------------------- */
@@ -469,6 +583,22 @@ comprobar(
 );
 [$estado, $cuerpo] = pedir($puerto, 'POST', $bien, json_encode(['que' => 'contactos', 'fila' => $luis] + $resumenHttp));
 comprobar($estado === 404 && !isset($cuerpo['contactos']), 'la fila de otro buzón por HTTP: 404 sin datos', (string) $estado);
+$evaHttp = ['que' => 'resumen', 'usuarios' => [$ventana('eva@uno.test')], 'desde' => $desdeEva];
+[$estado, $cuerpo] = pedir($puerto, 'POST', $bien, json_encode($evaHttp));
+comprobar(
+    $estado === 200 && ($cuerpo['filas'][0]['contactos'] ?? null) === 2 && array_column($cuerpo['identidades'] ?? [], 'id') === [$iCambiada]
+        && count($cuerpo['grupos'] ?? []) === 2 && is_int($cuerpo['ahora'] ?? null),
+    'resumen con desde por HTTP',
+    $estado . ' ' . substr(json_encode($cuerpo), 0, 300)
+);
+[$estado, $cuerpo] = pedir($puerto, 'POST', $bien, json_encode(['que' => 'contactos', 'fila' => $eva] + $evaHttp));
+comprobar(
+    $estado === 200 && array_column($cuerpo['contactos'] ?? [], 'id') === [$evaCambiado, $evaNuevo],
+    'página de contactos con desde por HTTP',
+    (string) $estado
+);
+[$estado] = pedir($puerto, 'POST', $bien, json_encode(['desde' => -5] + $evaHttp));
+comprobar($estado === 400, 'desde negativo por HTTP: 400', (string) $estado);
 
 proc_terminate($proceso);
 proc_close($proceso);

@@ -7,7 +7,7 @@ import { plural } from '../../../lib/format';
 import { mensajeDe } from '../../../lib/gestion';
 import { fechaLarga } from '../../../lib/portal';
 import { DialogoBienvenida, useInvitaciones } from '../../../components/EnlaceBienvenida';
-import { useUsuario } from '../../../components/gestion/consultas';
+import { useNombreCuentaNubimio, useUsuario } from '../../../components/gestion/consultas';
 import { Botonera } from '../../../components/gestion/comun';
 import { Button } from '../../../ui/Button';
 import { AvisoError, Cargando, Dialogo, Hoja, MarcaFondo } from '../../../ui/kit';
@@ -21,6 +21,9 @@ import type { ContextoCliente } from './datos';
   los que necesita y envía a cada persona su configuración. Desde aquí, quien
   administra le envía el enlace para hacerlo, la reinicia desde cero tras una
   prueba o la sigue (y la hace por él) con la misma guía que ve el cliente.
+
+  Si el cliente accede con su cuenta Nubimio no hay enlace que enviar: su
+  persona de contacto abre el panel con la cuenta y encuentra la misma guía.
 */
 
 interface ResultadoReinicio {
@@ -32,11 +35,16 @@ interface ResultadoReinicio {
 export default function PuestaCliente({ contexto }: { contexto: ContextoCliente }) {
   const { id, cliente } = contexto;
   const usuario = useUsuario();
+  const conCuenta = Boolean(cliente.cuentaNubimioObligatoria);
+  const nombreCuenta = useNombreCuentaNubimio();
   const invitaciones = useInvitaciones(id);
   const [enlace, setEnlace] = useState(false);
   const [reiniciar, setReiniciar] = useState(false);
 
-  const vigente = (invitaciones.data?.invites ?? []).find((inv) => estadoInvitacion(inv).vigente);
+  // Con la cuenta, un enlace que quedara de antes ya no abre nada: no se anuncia.
+  const vigente = conCuenta
+    ? undefined
+    : (invitaciones.data?.invites ?? []).find((inv) => estadoInvitacion(inv).vigente);
   const estado = vigente ? estadoInvitacion(vigente) : null;
   // Quien recibe el enlace: el de contacto o, si no hay, el primer usuario.
   const destinatario = vigente?.email ?? cliente.contactEmail ?? contexto.usuarios[0]?.email ?? '';
@@ -47,27 +55,36 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
       <Hoja
         className="mb-4"
         title="Puesta en marcha del cliente"
-        meta="La hace su persona de contacto"
+        meta="La realiza su persona de contacto"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="plano" disabled={cliente.suspended} onClick={() => setReiniciar(true)}>
               <RotateCcw className="h-4 w-4" aria-hidden />
               Reiniciar
             </Button>
-            <Button variant="principal" disabled={cliente.suspended} onClick={() => setEnlace(true)}>
-              <Send className="h-4 w-4" aria-hidden />
-              {/* En el móvil, el rótulo largo no cabe en la cabecera de la tarjeta. */}
-              <span className="sm:hidden">Enviar enlace</span>
-              <span className="hidden sm:inline">Enviar enlace de puesta en marcha</span>
-            </Button>
+            {!conCuenta && (
+              <Button variant="principal" disabled={cliente.suspended} onClick={() => setEnlace(true)}>
+                <Send className="h-4 w-4" aria-hidden />
+                {/* En el móvil, el rótulo largo no cabe en la cabecera de la tarjeta. */}
+                <span className="sm:hidden">Enviar enlace</span>
+                <span className="hidden sm:inline">Enviar enlace de puesta en marcha</span>
+              </Button>
+            )}
           </div>
         }
       >
         <div className="flex flex-col gap-2.5">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Con el enlace, la persona de contacto accede a su panel y sigue la guía: su dominio, los buzones que
-            necesite su equipo y la configuración de cada persona. Debajo se muestra la misma guía que verá ella;
-            también puedes completarla en su nombre.
+            {conCuenta ? (
+              <>
+                La persona de contacto accede a su panel con su cuenta <span translate="no">{nombreCuenta}</span> y
+                sigue la guía
+              </>
+            ) : (
+              'Con el enlace, la persona de contacto accede a su panel y sigue la guía'
+            )}
+            : su dominio, los buzones que necesite su equipo y la configuración de cada persona. Debajo se muestra la
+            misma guía que verá ella; también puedes completarla en su nombre.
           </p>
           {vigente && estado && (
             <p className="flex flex-wrap items-center gap-2 text-sm text-tinta-2">
@@ -76,7 +93,7 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
               el {fechaLarga(vigente.expiresAt)}.
             </p>
           )}
-          {cliente.suspended && (
+          {cliente.suspended && !conCuenta && (
             <p className="text-sm text-tinta-3">Reactiva el cliente desde «Resumen» para enviarle el enlace.</p>
           )}
         </div>
@@ -84,7 +101,7 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
 
       {usuario ? <PuestaDelCliente clientId={id} usuario={usuario} /> : <Cargando label="Preparando la puesta en marcha…" />}
 
-      {enlace && (
+      {enlace && !conCuenta && (
         <DialogoBienvenida
           clientId={id}
           clientName={cliente.name}
@@ -98,6 +115,7 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
           clientId={id}
           clientName={cliente.name}
           onClose={() => setReiniciar(false)}
+          cuenta={conCuenta ? nombreCuenta : null}
           onEnviarEnlace={() => {
             setReiniciar(false);
             setEnlace(true);
@@ -112,17 +130,21 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
  * Reiniciar la puesta en marcha: todos los buzones del cliente vuelven a
  * estar sin configurar (contraseña nueva, sin enlaces anteriores ni foto),
  * como tras una prueba. El correo de los buzones no se toca. Después, lo
- * natural es enviarle el enlace para que la haga.
+ * natural es enviarle el enlace para que la haga; si accede con su cuenta
+ * Nubimio, no hay enlace: la hace al abrir el panel con ella.
  */
 function DialogoReinicio({
   clientId,
   clientName,
   onClose,
+  cuenta,
   onEnviarEnlace,
 }: {
   clientId: string;
   clientName: string;
   onClose: () => void;
+  /** Nombre de la cuenta con la que accede el cliente, si se le exige; si no, null. */
+  cuenta: string | null;
   onEnviarEnlace: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -152,7 +174,11 @@ function DialogoReinicio({
       onClose={onClose}
       title={resultado ? 'Puesta en marcha reiniciada' : 'Reiniciar la puesta en marcha'}
       pie={
-        resultado ? (
+        resultado && cuenta ? (
+          <Button variant="principal" onClick={onClose}>
+            Cerrar
+          </Button>
+        ) : resultado ? (
           <Botonera>
             <Button variant="plano" onClick={onClose}>
               Cerrar
@@ -188,7 +214,14 @@ function DialogoReinicio({
               Vuelve a intentarlo en unos minutos.
             </AvisoError>
           )}
-          <p>Ahora envía el enlace a la persona de contacto para que haga la puesta en marcha.</p>
+          {cuenta ? (
+            <p>
+              La persona de contacto realiza la puesta en marcha al acceder a su panel con su cuenta{' '}
+              <span translate="no">{cuenta}</span>.
+            </p>
+          ) : (
+            <p>Ahora envía el enlace a la persona de contacto para que realice la puesta en marcha.</p>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-3 text-base text-tinta-2">
@@ -204,7 +237,7 @@ function DialogoReinicio({
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-regla bg-hoja-2 px-3 py-2.5">
             <input
               type="checkbox"
-              className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--petroleo))]"
+              className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--marca))]"
               checked={contrasenasApp}
               onChange={(e) => setContrasenasApp(e.target.checked)}
             />

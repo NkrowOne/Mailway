@@ -77,6 +77,38 @@ $config['proxy_whitelist'] = array_values(array_filter(array_map(
     explode(',', $mailwayEnv('MAILWAY_PROXY_WHITELIST', '172.16.0.0/12,192.168.0.0/16,10.0.0.0/8'))
 )));
 
+// Roundcube dentro de Bulwark: un cliente con Bulwark puede usar también
+// este webmail desde su propio dominio. La pasarela de Bulwark lo
+// sirve en https://webmail.<dominio>/roundcube/, quita el prefijo y pone
+// siempre la cabecera X-Mailway-Diseno: anterior (la que mande el navegador
+// se reemplaza). Roundcube no puede deducir el prefijo de la petición, así
+// que se le da escrito: las redirecciones (al acceder y al salir) van a
+// /roundcube/ y sus cookies quedan bajo esa ruta, sin mezclarse con las de
+// Bulwark. Del valor de la cabecera solo se comprueba si es «anterior»; nunca
+// se copia en la configuración. Quien la mande a mano al webmail general solo
+// consigue, para sí mismo, enlaces que no funcionan.
+$mailwayDisenoAnterior = ($_SERVER['HTTP_X_MAILWAY_DISENO'] ?? '') === 'anterior';
+if ($mailwayDisenoAnterior) {
+    $config['request_path'] = '/roundcube/';
+    $config['session_path'] = '/roundcube/';
+}
+// mailway_theme pone «Usar Bulwark» con este valor.
+$config['mailway_diseno_anterior'] = $mailwayDisenoAnterior;
+
+// ¿Se llega por la dirección general del webmail de la instancia
+// (WEBMAIL_HOSTNAME de deploy/.env, que el compose pasa como
+// MAILWAY_WEBMAIL_HOST) y no por el webmail de marca de un cliente ni dentro
+// de Bulwark? Ahí el webmail ya es de Nubimio y mailway_theme quita
+// «Ofrecido por nubimio_»; en los de los clientes se queda. Solo decide eso:
+// un Host escrito a mano solo cambia, para quien lo escribe, si ve esa línea.
+// Sin la variable (una instalación anterior), se trata como de un cliente:
+// la línea se queda, como hasta ahora.
+$mailwayHostGeneral = strtolower(rtrim($mailwayEnv('MAILWAY_WEBMAIL_HOST'), '.'));
+$mailwayHostPedido = strtolower(rtrim((string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')), '.'));
+$config['mailway_webmail_general'] = !$mailwayDisenoAnterior && $mailwayHostGeneral !== ''
+    && $mailwayHostPedido === $mailwayHostGeneral;
+unset($mailwayDisenoAnterior, $mailwayHostGeneral, $mailwayHostPedido);
+
 // Webmail con el proxy de Cloudflare (nube naranja): quien conecta con
 // Traefik es un nodo de Cloudflare, y Roundcube anotaría su IP en la sesión
 // y en los registros en lugar de la del visitante, que llega en
@@ -204,15 +236,34 @@ $config['strip_existing_sig'] = true;
 // La dirección junto al nombre ayuda a detectar suplantaciones.
 $config['message_show_email'] = true;
 $config['mdn_requests'] = 0;
-// Tamaño total del mensaje: 25 MB de adjuntos más la codificación. Casi
-// ningún proveedor acepta mensajes mayores.
-$config['max_message_size'] = '30M';
+// Tamaño total del mensaje: 25 MB de adjuntos, como Gmail, más la
+// codificación. Roundcube divide este valor entre 1,33 para el límite de los
+// adjuntos: con 34 MB quedan 25 MB, el mismo que la subida de PHP
+// (ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE).
+$config['max_message_size'] = '34M';
 
 // Marcar como correo no deseado lo mueve a la carpeta del motor, y al
-// revés al desmarcarlo.
+// revés al desmarcarlo. El motor aprende de ese movimiento: una muestra por
+// mensaje. Las marcas de markasjunk se quedan en las de serie (Junk y
+// NonJunk, sin «$»), que el motor no usa: con $Junk y $NotJunk cada botón
+// dejaría dos o tres muestras (comprobado con Stalwart 0.16.27).
 $config['markasjunk_move_spam'] = true;
 $config['markasjunk_move_ham'] = true;
 $config['markasjunk_read_spam'] = true;
+// Días que pasa un mensaje en Spam antes de que el motor lo borre (Mailway
+// lo fija en el motor: engine/antispam.ts). mailway_spam lo dice en la lista.
+$config['mailway_spam_dias'] = 30;
+
+/* ----------------------------- Remitente propio ----------------------------- */
+
+// Cada identidad envía desde la dirección del buzón: el nombre, la firma,
+// «Responder a» y la copia oculta se cambian; la dirección no. Lo mantiene
+// mailway_remitente y lo exige el motor (From igual a la dirección del buzón).
+$config['identities_level'] = 1;
+// Acuse de recibo con la dirección del buzón en el sobre: sin esto Roundcube
+// lo envía con el remitente vacío, que el motor no admite en una sesión
+// autenticada.
+$config['mdn_use_from'] = true;
 
 $config['newmail_notifier_basic'] = true;
 $config['newmail_notifier_desktop'] = true;

@@ -1,6 +1,6 @@
 // Parte del ensayo de Bulwark (deploy/bulwark/prueba.sh) con un Chromium real
 // (Playwright): acceso en la pantalla del cliente, bandeja de entrada por JMAP
-// directo al motor (CORS y CSP de verdad), «Mi buzón» en la barra lateral,
+// directo al motor (CORS y CSP de verdad), «Mi buzón» en el menú «Apps»,
 // sin pestaña Seguridad y sin peticiones a terceros. La bienvenida del correo
 // web nuevo (bienvenida.js, con el doble del panel de prueba.sh): abajo a la
 // derecha con el logotipo del servicio, cada paso resaltando lo suyo sin
@@ -15,18 +15,37 @@
 // contraseña con pestañas abiertas, el cierre de la sesión con el aviso de
 // Roundcube y como mucho dos 401 del motor por navegador. Con
 // MWB_PESTANA_SEGUNDOS se mira además ese tiempo, tras el cierre, que no
-// llegue ningún 401 más.
+// llegue ningún 401 más. Roundcube (en /roundcube/): desde «Usar Roundcube»
+// del acceso y de Configuración (escritorio y móvil), su «Usar Bulwark», la
+// bandeja, la raíz que lo recuerda y, con Roundcube retirado, ningún enlace a
+// él. Una sesión, un buzón: sin «Agregar cuenta» en el selector de cuentas
+// (escritorio y móvil), la barra ni Configuración, sin la copia de la lista
+// de cuentas, el acceso en ese modo lleva a la bandeja y quien ya tenía dos
+// cuentas las sigue viendo y cambia de una a otra; y el aviso de las
+// notificaciones en segundo plano, en una frase. Lo que trae de Roundcube:
+// «Recordarme durante 7 días», «Usar llave de acceso» (la ida a «Mi buzón» y
+// la vuelta con el código del doble del panel), el nombre y el correo junto
+// al avatar, «Correo» para regresar desde el calendario, «Ofrecido por» al
+// pie de las carpetas, «Insertar imagen» en el mensaje, «Llaves de acceso» en
+// Configuración y el modo oscuro más claro (tema.css).
 //
 // La lanza prueba.sh, que pasa por el entorno:
 //   MWB_PLAYWRIGHT          módulo de Playwright (por defecto, «playwright»)
 //   MWB_PUERTO_TRAEFIK      puerto local de Traefik (127.0.0.1)
 //   MWB_PUERTO_MOTOR        puerto local de la API del motor
 //   MWB_PUERTO_PANEL        puerto local del doble del panel (su /_ensayo/*)
+//   MWB_PUERTO_BULWARK      puerto local de Bulwark, sin la pasarela (para
+//                           añadir una segunda cuenta como antes del cambio)
 //   MWB_ADMIN_MOTOR         contraseña del administrador de recuperación del motor
 //   MWB_BUZON, MWB_CLAVE    buzón de prueba y su contraseña
 //   MWB_CUENTA_ID           id de la cuenta en el motor (para cambiar la contraseña)
 //   MWB_ASUNTO              asunto del mensaje que hay en su bandeja
 //   MWB_PESTANA_SEGUNDOS    segundos que se sigue mirando tras el cierre (por defecto, 20)
+//   MWB_BUZON_ROUNDCUBE, MWB_CLAVE_ROUNDCUBE, MWB_ASUNTO_ROUNDCUBE
+//                           buzón con el que se accede a Roundcube (y la
+//                           segunda cuenta), su contraseña y el asunto del
+//                           mensaje de su bandeja
+//   MWB_CAPTURAS            carpeta para las capturas (opcional)
 //
 // Salida como la del ensayo: «ok - …», «FALLO - …» e «info - …»; código 1 si
 // alguna comprobación falla.
@@ -34,19 +53,39 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
+const path = require('node:path');
 
 const { chromium } = require(process.env.MWB_PLAYWRIGHT || 'playwright');
 
 const PUERTO = process.env.MWB_PUERTO_TRAEFIK;
+// La pantalla de acceso: /login desde Bulwark 1.21.2 (su imagen ya no lleva
+// el idioma en la dirección) y /<idioma>/login antes.
+const ACCESO_RE = /\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?login$/;
+const EN_ACCESO_RE = /\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?login(?:[?#]|$)/;
 const WEBMAIL = 'https://webmail.cliente.test';
 const WEBMAIL_OTRO = 'https://webmail.otro.test';
+// Una pasarela con Roundcube retirado (MAILWAY_DISENO_ANTERIOR=0).
+const RETIRADO = 'https://correo.retirado.test';
 const PANEL = `http://127.0.0.1:${process.env.MWB_PUERTO_PANEL}`;
-const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test']);
+const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test', 'correo.retirado.test']);
 const PESTANA_MS = Math.max(20, Number(process.env.MWB_PESTANA_SEGUNDOS || 0)) * 1000;
 const MI_BUZON = 'https://panel.cliente.test/mi-buzon';
 const AVISO_CLAVE = 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.';
 const AVISO_INACTIVIDAD = 'Tu sesión ha caducado por inactividad. Vuelve a acceder.';
 const MOVIL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const USAR_ROUNDCUBE = '/_mailway/usar-roundcube';
+const USAR_BULWARK = '/_mailway/usar-bulwark';
+// El aviso de Bulwark para activar las notificaciones en segundo plano, en una frase.
+const AVISO_PUSH = 'Recibe un aviso cuando llegue correo nuevo, aunque tengas el correo cerrado.';
+
+// Mountain View, el diseño de partida en escritorio (la política de Mailway):
+// en vez de la barra lateral de navegación, una barra superior con
+// «Configuración» (la rueda) y el menú «Apps» (calendario, contactos y «Mi buzón»).
+const BARRA_SUPERIOR = 'header[data-mv-topbar]';
+const MENU_APPS = `${BARRA_SUPERIOR} button[aria-haspopup="menu"]:has(> svg.tabler-icon-grid-dots)`;
+const AJUSTES_ARRIBA = `${BARRA_SUPERIOR} a[href$="/settings"]`;
+// Configuración en escritorio, con un diseño u otro.
+const AJUSTES_ESCRITORIO = `[data-tour="nav-settings"], ${AJUSTES_ARRIBA}`;
 
 // Lo que debe resaltar cada paso de la bienvenida: grupos de selectores (de
 // cada grupo, el primero que se vea; el paso resalta la unión de todos).
@@ -55,8 +94,8 @@ const ZONAS_ESCRITORIO = [
   [['[data-tour="compose-button"]']],
   [['[data-tour="search-input"]']],
   [['[data-tour="sidebar"]']],
-  [['[data-tour="nav-calendar"]'], ['[data-tour="nav-contacts"]']],
-  [['[data-tour="nav-settings"]']],
+  [[MENU_APPS]],
+  [[AJUSTES_ARRIBA]],
 ];
 const ZONAS_MOVIL = [
   [['[data-tour="compose-button"]']],
@@ -94,6 +133,177 @@ async function panel(ruta, opciones) {
 }
 
 let claveActual = process.env.MWB_CLAVE;
+
+/** Captura de pantalla en MWB_CAPTURAS, si se pide. */
+async function captura(pagina, nombre) {
+  if (!process.env.MWB_CAPTURAS) return;
+  await pagina.screenshot({ path: path.join(process.env.MWB_CAPTURAS, `${nombre}.png`) });
+  console.log(`info - captura ${path.join(process.env.MWB_CAPTURAS, `${nombre}.png`)}`);
+}
+
+/**
+ * Lo que pide un contexto a un webmail desde ahora: las respuestas con error
+ * y las rutas fuera de /roundcube/ (salvo las de la pasarela para pasar de
+ * uno a otro). Para mirar Roundcube desde que se entra en él.
+ */
+function vigilarRoundcube(contexto) {
+  const visto = { fallidas: [], fuera: [], activo: true };
+  const enRoundcube = (ruta) => /^\/roundcube\//.test(ruta);
+  contexto.on('response', (r) => {
+    if (!visto.activo) return;
+    const url = new URL(r.url());
+    if (!/^webmail\./.test(url.hostname)) return;
+    let desde = '';
+    try {
+      desde = new URL(r.request().headers().referer || '').pathname;
+    } catch {
+      desde = '';
+    }
+    // Solo lo de Roundcube: sus rutas y lo que piden sus páginas.
+    if (!enRoundcube(url.pathname) && !enRoundcube(desde)) return;
+    const ruta = `${url.pathname}${url.search}`;
+    if (r.status() >= 400) visto.fallidas.push(`${r.status()} ${ruta}`);
+    if (!enRoundcube(url.pathname)) visto.fuera.push(ruta);
+  });
+  return visto;
+}
+
+/**
+ * «Usar Bulwark» de Roundcube dentro de `contenedor` (su acceso o el pie de
+ * las carpetas): texto, ruta, destino y si se ve y cabe en la pantalla.
+ */
+function usarBulwark(pagina, contenedor) {
+  return pagina.evaluate((contenedor) => {
+    const enlaces = [...document.querySelectorAll(`${contenedor} a`)].filter((a) => new URL(a.href).pathname.startsWith('/_mailway/'));
+    if (enlaces.length !== 1) return enlaces.length ? { varios: enlaces.length } : null;
+    const enlace = enlaces[0];
+    const r = enlace.getBoundingClientRect();
+    return {
+      texto: enlace.textContent.replace(/\s+/g, ' ').trim(),
+      ruta: new URL(enlace.href).pathname,
+      destino: enlace.getAttribute('target'),
+      visible: r.width > 0 && r.height > 0,
+      cabe: r.left >= 0 && r.right <= innerWidth + 0.5,
+      desborda: document.documentElement.scrollWidth > innerWidth,
+    };
+  }, contenedor);
+}
+
+/**
+ * Accede a Roundcube con su buzón y espera su bandeja. Su guía de la bandeja,
+ * si sale (la primera vez), se cierra con Esc: es de Roundcube y aquí estorba.
+ */
+async function accederRoundcube(pagina) {
+  await pagina.locator('#rcmloginuser').waitFor({ timeout: 15000 });
+  await pagina.fill('#rcmloginuser', process.env.MWB_BUZON_ROUNDCUBE);
+  await pagina.fill('#rcmloginpwd', process.env.MWB_CLAVE_ROUNDCUBE);
+  await pagina.click('#rcmloginsubmit');
+  await pagina.waitForURL(/\/roundcube\/\?_task=mail/, { timeout: 30000 }).catch(() => {});
+  const entra = await pagina.getByText(process.env.MWB_ASUNTO_ROUNDCUBE).first().waitFor({ timeout: 30000 }).then(() => true, () => false);
+  if (await pagina.locator('#mailway-guia').waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+    await pagina.keyboard.press('Escape');
+    await pagina.locator('#mailway-guia').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  }
+  return entra;
+}
+
+/**
+ * Abre el selector de cuentas que se ve entero (en el móvil, el de la
+ * cabecera) y dice qué ofrece: las cuentas, las opciones a la vista, si
+ * «Agregar cuenta» sigue en la página (oculto) o se ve, y si queda alguna raya
+ * suelta donde estaba. En Mountain View la cuenta activa va en una tarjeta
+ * (`actual`) y la lista solo trae las demás.
+ */
+async function selectorDeCuentas(pagina) {
+  const i = await pagina.evaluate(() => [...document.querySelectorAll('[data-testid="account-switcher"]')].findIndex((b) => {
+    const r = b.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+  }));
+  if (i < 0) return null;
+  await pagina.locator('[data-testid="account-switcher"]').nth(i).click();
+  if (!(await pagina.locator('[role="menu"]').first().waitFor({ timeout: 5000 }).then(() => true, () => false))) return null;
+  await pagina.waitForTimeout(400);
+  return pagina.evaluate(() => {
+    const menu = document.querySelector('[role="menu"]');
+    const seVe = (n) => {
+      const r = n.getBoundingClientRect();
+      const e = getComputedStyle(n);
+      return r.width > 0 && r.height > 0 && e.display !== 'none' && e.visibility !== 'hidden';
+    };
+    const agregar = [...menu.querySelectorAll('[data-testid="add-account"]')];
+    const caja = menu.getBoundingClientRect();
+    const tarjeta = menu.querySelector('[data-mv-account-current]');
+    const correo = tarjeta && [...tarjeta.querySelectorAll('p')].map((n) => n.textContent.trim()).find((t) => /^[^\s@]+@[^\s@]+$/.test(t));
+    return {
+      cuentas: [...menu.querySelectorAll('[data-testid="account-option"]')].map((b) => b.getAttribute('data-account-email')),
+      actual: correo || null,
+      agregar: agregar.length,
+      agregarVisible: agregar.filter(seVe).length,
+      opciones: [...menu.querySelectorAll('[role="menuitem"]')].filter(seVe).map((b) => b.textContent.replace(/\s+/g, ' ').trim()),
+      rayas: [...menu.querySelectorAll('div.border-t')].filter((d) => seVe(d) && d.getBoundingClientRect().height <= 1).length,
+      cabe: caja.left >= 0 && caja.right <= innerWidth + 0.5 && document.documentElement.scrollWidth <= innerWidth,
+    };
+  });
+}
+
+/** Las cuentas del selector: la activa de Mountain View (si la hay) y las de la lista, en orden. */
+const cuentasDelSelector = (s) => [...(s.actual ? [s.actual] : []), ...s.cuentas].sort();
+/** Cerrar la sesión de la única cuenta: «Cerrar sesión» en Mountain View, «Cerrar sesión de <cuenta>» en el diseño de Bulwark. */
+const cierraLaSesion = (s, correo) => s.opciones.includes('Cerrar sesión') || s.opciones.includes(`Cerrar sesión de ${correo}`);
+// La cuenta con la que se abre Bulwark: «Abrir esta cuenta al iniciar» en la
+// 1.22 («Establecer como predeterminada» en la 1.17).
+const PREDETERMINADA = 'Abrir esta cuenta al iniciar';
+
+/** «Cuentas conectadas» (Configuración → Cuenta): sus filas y los botones a la vista. */
+async function cuentasEnAjustes(pagina) {
+  const sale = await pagina.locator('[data-settings-section="browser"] [draggable]').first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  if (!sale) return null;
+  await pagina.waitForTimeout(500);
+  return pagina.evaluate(() => {
+    const seccion = document.querySelector('[data-settings-section="browser"]');
+    const seVe = (n) => {
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(n).display !== 'none';
+    };
+    const mas = [...seccion.querySelectorAll('button')].filter((b) => b.querySelector(':scope > svg.tabler-icon-plus'));
+    return {
+      filas: seccion.querySelectorAll('[draggable]').length,
+      mas: mas.length,
+      masVisible: mas.filter(seVe).length,
+      botones: [...seccion.querySelectorAll('button')].filter(seVe)
+        .map((b) => b.textContent.replace(/\s+/g, ' ').trim() || b.getAttribute('aria-label') || b.title),
+    };
+  });
+}
+
+/** Abre Configuración y una de sus pestañas por su nombre. */
+async function abrirAjustes(pagina, pestana) {
+  await pagina.locator(AJUSTES_ESCRITORIO).first().click();
+  await pagina.getByRole('button', { name: pestana, exact: true }).first().click();
+}
+
+/**
+ * Los logotipos de marca de la pantalla de acceso, con lo que ocupan: Bulwark
+ * solo les pone un máximo, así que una imagen sin tamaño propio (un SVG sin
+ * width ni height) se queda en 0×0.
+ */
+async function logosAcceso(pagina) {
+  return pagina.evaluate(() => [...document.images].filter((i) => /\/branding\//.test(i.getAttribute('src') || '')).map((i) => {
+    const r = i.getBoundingClientRect();
+    return `${i.getAttribute('src')} ${Math.round(r.width)}×${Math.round(r.height)}`;
+  }));
+}
+
+/**
+ * Ya en Configuración, su página «Acerca de» (la última de la lista desde
+ * Bulwark 1.21; en la 1.17 la tarjeta iba al pie de la barra lateral), donde
+ * el script pone el bloque de Nubimio.
+ */
+async function abrirAcercaDe(pagina) {
+  await pagina.getByRole('button', { name: 'Acerca de', exact: true })
+    .or(pagina.getByRole('link', { name: 'Acerca de', exact: true })).first().click().catch(() => {});
+  await pagina.locator('[data-testid="settings-about"]').first().waitFor({ timeout: 15000 }).catch(() => {});
+}
 
 async function acceder(pagina, webmail, opciones = {}) {
   await pagina.goto(`${webmail}/`, { waitUntil: 'networkidle' });
@@ -143,6 +353,26 @@ async function bandejaVisible(pagina) {
     .first()
     .waitFor({ timeout: 30000 })
     .then(() => true, () => false);
+}
+
+/**
+ * Espera a que no quede ningún trozo del código de Bulwark cargándose (las
+ * etiquetas que webpack añade con data-webpack y quita al terminar). Con el
+ * reloj de Playwright, adelantar el tiempo con uno a medias vence su espera
+ * de 120 s y Bulwark lo da por fallido. Hacen falta dos lecturas seguidas sin
+ * ninguno, a medio segundo: lo que Bulwark pide con un pequeño retraso (en la
+ * 1.22, el editor de mensajes tras mover el ratón) también tiene que haber
+ * empezado y terminado.
+ */
+async function sinCargasPendientes(...paginas) {
+  for (const pagina of paginas) {
+    let quietas = 0;
+    for (let i = 0; i < 100 && quietas < 2; i++) {
+      const cargando = await pagina.evaluate(() => document.querySelectorAll('script[data-webpack]').length);
+      quietas = cargando === 0 ? quietas + 1 : 0;
+      if (quietas < 2) await new Promise((r) => setTimeout(r, cargando === 0 ? 500 : 200));
+    }
+  }
 }
 
 /** La tarjeta de la bienvenida (Playwright atraviesa el Shadow DOM abierto). */
@@ -220,6 +450,7 @@ function geometria(pagina, grupos) {
     const activo = document.activeElement && document.activeElement.id === 'mailway-bienvenida' ? sombra.activeElement : null;
     return {
       titulo: sombra.querySelector('h2').textContent,
+      texto: sombra.querySelector('#mw-texto').textContent,
       tarjeta: caja(tarjeta),
       foco: foco && caja(foco),
       zona,
@@ -240,13 +471,14 @@ const envuelve = (f, z, ancho, alto) => {
     f.l >= 0 && f.t >= 0 && f.r <= ancho && f.b <= alto;
 };
 
-/** Recorre los pasos con «Siguiente» comprobando qué resalta cada uno. */
-async function recorrerPasos(pagina, zonas, donde) {
+/** Recorre los pasos con «Siguiente» comprobando qué resalta cada uno (y, si se dan, qué dice). */
+async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const problemas = [];
   for (let i = 0; i < PASOS.length; i++) {
     await pagina.waitForTimeout(450);
     const g = await geometria(pagina, zonas[i]);
     if (g.titulo !== PASOS[i]) problemas.push(`paso ${i + 1}: «${g.titulo}» en vez de «${PASOS[i]}»`);
+    if (textos[i] && !textos[i].test(g.texto)) problemas.push(`paso ${i + 1}: dice «${g.texto}»`);
     if (!g.zona) problemas.push(`paso ${i + 1}: no se ve ${g.falta}`);
     else if (!g.foco || !envuelve(g.foco, g.zona, g.ancho, g.alto)) problemas.push(`paso ${i + 1}: el anillo ${JSON.stringify(g.foco)} no rodea ${JSON.stringify(g.zona)}`);
     else if (solapan(g.tarjeta, g.zona)) problemas.push(`paso ${i + 1}: la tarjeta tapa lo que resalta`);
@@ -261,13 +493,12 @@ async function recorrerPasos(pagina, zonas, donde) {
   await panel('reiniciar', { method: 'POST' });
   // Los nombres de la prueba van a Traefik en 127.0.0.1, sin proxy: el
   // navegador conserva el nombre (SNI, Host y Origin) y solo cambia el destino.
-  const navegador = await chromium.launch({
-    args: [
-      '--no-proxy-server',
-      `--host-resolver-rules=MAP webmail.cliente.test 127.0.0.1:${PUERTO}, MAP webmail.otro.test 127.0.0.1:${PUERTO}, ` +
-        `MAP mail.mwb.test 127.0.0.1:${PUERTO}`,
-    ],
-  });
+  const argumentos = [
+    '--no-proxy-server',
+    `--host-resolver-rules=MAP webmail.cliente.test 127.0.0.1:${PUERTO}, MAP webmail.otro.test 127.0.0.1:${PUERTO}, ` +
+      `MAP mail.mwb.test 127.0.0.1:${PUERTO}, MAP correo.retirado.test 127.0.0.1:${PUERTO}`,
+  ];
+  const navegador = await chromium.launch({ args: argumentos });
   const ajenos = new Set();
   const csp = [];
   const errores = [];
@@ -275,8 +506,8 @@ async function recorrerPasos(pagina, zonas, donde) {
   const motor = [];
   const vistas = [];
   // La CA del ensayo no está en el almacén del navegador.
-  const nuevoContexto = async (opciones) => {
-    const c = await navegador.newContext({ ignoreHTTPSErrors: true, locale: 'es-ES', ...opciones });
+  const nuevoContexto = async (opciones, en = navegador) => {
+    const c = await en.newContext({ ignoreHTTPSErrors: true, locale: 'es-ES', ...opciones });
     c.on('request', (r) => {
       const host = new URL(r.url()).hostname;
       if (!PROPIOS.has(host)) ajenos.add(host);
@@ -286,7 +517,7 @@ async function recorrerPasos(pagina, zonas, donde) {
         if (/Content Security Policy|Refused to (connect|load|frame|execute|apply)/i.test(m.text())) csp.push(m.text().slice(0, 200));
         if (m.type() === 'error' && /_mailway|bienvenida/i.test(`${m.text()} ${m.location().url}`)) errores.push(m.text().slice(0, 200));
       });
-      // React #418 es de Bulwark 1.17.2: con el navegador lento, su pantalla
+      // React #418 es de Bulwark (visto en la 1.17.2): con el navegador lento, su pantalla
       // de acceso no coincide con la que pintó el servidor y React la rehace
       // (pasa igual sin la pasarela ni el script, con la CPU frenada). Se
       // informa sin fallar; cualquier otro error falla.
@@ -335,21 +566,40 @@ async function recorrerPasos(pagina, zonas, donde) {
   const pagina = await contexto.newPage();
 
   await pagina.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
-  comprobar('el navegador llega a la pantalla de acceso en español', /\/es\/login$/.test(pagina.url()), pagina.url());
-  comprobar('con el nombre del cliente en el título', (await pagina.title()) === 'Correo de Cliente', await pagina.title());
+  const idiomaAcceso = await pagina.evaluate(() => document.documentElement.lang);
+  comprobar('el navegador llega a la pantalla de acceso en español', ACCESO_RE.test(pagina.url()) && idiomaAcceso === 'es',
+    `${pagina.url()} lang=${idiomaAcceso}`);
+  // «Iniciar sesión - <nombre>» en la 1.22; en la 1.17, solo el nombre.
+  comprobar('con el nombre del cliente en el título', /(?:^| - )Correo de Cliente$/.test(await pagina.title()), await pagina.title());
+  const logoCliente = await logosAcceso(pagina);
+  comprobar('acceso: el logotipo del cliente a la vista (64×64)',
+    logoCliente.join() === '/branding/clientes/cliente/logo.svg 64×64', logoCliente.join(', '));
   const acceso = await bloqueNubimio(pagina, 'mailway-nubimio-acceso');
   const formulario = await pagina.locator('#password').evaluate((n) => n.closest('form').getBoundingClientRect().bottom);
-  comprobar('acceso: «Correo gestionado por» y el logotipo de Nubimio, bajo el formulario',
-    Boolean(acceso && acceso.texto === 'Correo gestionado por' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
+  comprobar('acceso: «Ofrecido por» y el logotipo de Nubimio, bajo el formulario; debajo, «Usar Roundcube»',
+    Boolean(acceso && acceso.texto === 'Ofrecido por Usar Roundcube' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
       acceso.logo.color === 'rgb(19, 25, 40)' && acceso.logo.alto === 11 && acceso.caja.t > formulario),
     JSON.stringify(acceso));
-  comprobar('acceso: enlaza con nubimio.com en otra pestaña, sin opener',
-    Boolean(acceso && acceso.enlaces.length === 1 && acceso.enlaces[0].href === 'https://www.nubimio.com' &&
-      acceso.enlaces[0].nueva === 'noopener noreferrer'), JSON.stringify(acceso && acceso.enlaces));
+  comprobar('acceso: enlaza con nubimio.com en otra pestaña, sin opener, y con Roundcube en la misma',
+    Boolean(acceso && acceso.enlaces.length === 2 && acceso.enlaces[0].href === 'https://www.nubimio.com' &&
+      acceso.enlaces[0].nueva === 'noopener noreferrer' && acceso.enlaces[1].texto === 'Usar Roundcube' &&
+      acceso.enlaces[1].href === USAR_ROUNDCUBE && acceso.enlaces[1].nueva === null), JSON.stringify(acceso && acceso.enlaces));
+  const lineasAcceso = await pagina.evaluate(() => {
+    const [nubimio, roundcube] = document.getElementById('mailway-nubimio-acceso').shadowRoot.querySelectorAll('a');
+    const [a, b] = [nubimio.getBoundingClientRect(), roundcube.getBoundingClientRect()];
+    return { debajo: b.top >= a.bottom, centrados: Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2) <= 1, letra: getComputedStyle(roundcube).fontSize };
+  });
+  comprobar('acceso: «Usar Roundcube», pequeño y centrado bajo la línea de Nubimio',
+    lineasAcceso.debajo && lineasAcceso.centrados && lineasAcceso.letra === '12px', JSON.stringify(lineasAcceso));
+  await captura(pagina, 'bulwark-acceso-escritorio');
 
   const recordarme = pagina.locator('label', { hasText: 'Recordarme' }).locator('input[type="checkbox"]');
   comprobar('«Recordarme» a la vista y sin marcar (la sesión acaba al cerrar el navegador)',
     (await recordarme.count()) === 1 && !(await recordarme.isChecked()));
+  const rotuloRecordar = (await pagina.locator('form label', { hasText: 'Recordarme' }).first().innerText()).trim();
+  comprobar('y dice cuánto: «Recordarme durante 7 días» (lo que deja la política)', rotuloRecordar === 'Recordarme durante 7 días', rotuloRecordar);
+  const marcador = await pagina.locator('#password').getAttribute('placeholder');
+  comprobar('el campo de la contraseña habla de tú: «Escribe tu contraseña»', marcador === 'Escribe tu contraseña', String(marcador));
 
   await pagina.fill('#username', process.env.MWB_BUZON);
   await pagina.fill('#password', process.env.MWB_CLAVE);
@@ -366,13 +616,21 @@ async function recorrerPasos(pagina, zonas, donde) {
   await pagina.waitForTimeout(1500);
   const ajustesBulwark = await pagina.evaluate(() => {
     const e = JSON.parse(localStorage.getItem('settings-storage') || '{}').state || {};
-    return [e.externalContentPolicy, e.replyIdentityMatch, e.senderFavicons, e.signaturePosition, e.sendDelaySeconds].map(String).join(' ');
+    return [e.externalContentPolicy, e.replyIdentityMatch, e.senderFavicons, e.signaturePosition, e.sendDelaySeconds, e.interfaceLayout]
+      .map(String).join(' ');
   });
   comprobar('la política llega al navegador: contenido remoto a petición, respuestas con las identidades propias, ' +
-    'sin favicons, firma encima de la cita y 10 s para deshacer el envío', ajustesBulwark === 'ask exact false above_quote 10', ajustesBulwark);
+    'sin favicons, firma encima de la cita, 10 s para deshacer el envío y Mountain View de partida',
+    ajustesBulwark === 'ask exact false above_quote 10 mountain-view', ajustesBulwark);
+  const diseno = await pagina.evaluate(([barra]) => {
+    const seVe = (n) => Boolean(n && n.getBoundingClientRect().width > 0);
+    return { barra: seVe(document.querySelector(barra)), lateral: seVe(document.querySelector('[data-tour="nav-settings"]')) };
+  }, [BARRA_SUPERIOR]);
+  comprobar('escritorio: Mountain View, con la barra superior y sin la barra lateral de navegación',
+    diseno.barra && !diseno.lateral, JSON.stringify(diseno));
 
   // ------------------------------------------------ Bienvenida (escritorio)
-  comprobar('aparece la bienvenida del correo web nuevo', await esperarTarjeta(pagina));
+  comprobar('aparece la bienvenida de Mailway', await esperarTarjeta(pagina));
   let g = await geometria(pagina, []);
   comprobar('abajo a la derecha', g.ancho - g.tarjeta.r <= 24 && g.alto - g.tarjeta.b <= 24, JSON.stringify(g.tarjeta));
   comprobar('con su título', g.titulo === 'Hemos cambiado tu bandeja de correo', g.titulo);
@@ -407,7 +665,7 @@ async function recorrerPasos(pagina, zonas, donde) {
   await pagina.keyboard.press('ArrowRight');
   g = await geometria(pagina, []);
   comprobar('las flechas también recorren los pasos', g.titulo === PASOS[0], g.titulo);
-  await recorrerPasos(pagina, ZONAS_ESCRITORIO, 'escritorio');
+  await recorrerPasos(pagina, ZONAS_ESCRITORIO, 'escritorio', [null, null, null, /^Están en el menú «Apps», arriba a la derecha/]);
   const empezar = tarjetaDe(pagina).getByRole('button', { name: 'Empezar' });
   comprobar('el último paso termina con «Empezar» y ofrece el recorrido de Bulwark si sigue ahí',
     (await empezar.count()) === 1 && (banner === 0 || (await tarjetaDe(pagina).getByRole('button', { name: 'Ver el recorrido guiado' }).count()) === 1));
@@ -427,14 +685,18 @@ async function recorrerPasos(pagina, zonas, donde) {
   await bandejaVisible(pagina);
   await pagina.waitForTimeout(4000);
   comprobar('al recargar no vuelve a salir', (await tarjetaDe(pagina).count()) === 0);
-  const miBuzon = await pagina.locator('[title="Mi buzón"], [aria-label="Mi buzón"], a[href^="https://panel.mwb.test/mi-buzon"]').count();
-  comprobar('«Mi buzón» en la barra lateral', miBuzon > 0);
+  // En Mountain View, las apps fijas (como «Mi buzón») van en el menú «Apps».
+  await pagina.locator(MENU_APPS).first().click().catch(() => {});
+  const miBuzon = await pagina.locator('[role="menu"] [role="menuitem"]', { hasText: /^Mi buzón$/ }).count();
+  comprobar('«Mi buzón» en el menú «Apps»', miBuzon > 0);
+  await pagina.keyboard.press('Escape');
+  await pagina.locator(`${BARRA_SUPERIOR} [role="menu"]`).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
   const galleta = (await contexto.cookies()).find((c) => c.name === 'jmap_stalwart_ctx');
   comprobar('cookie de sesión de Bulwark Secure y HttpOnly', Boolean(galleta && galleta.secure && galleta.httpOnly));
 
   // Dentro de la aplicación: una carga completa perdería la sesión, que sin
   // «Recordarme» vive en la memoria de la pestaña.
-  await pagina.locator('[data-tour="nav-settings"]').first().click();
+  await pagina.locator(AJUSTES_ESCRITORIO).first().click();
   await pagina.getByText('Apariencia', { exact: true }).first().waitFor({ timeout: 15000 }).catch(() => {});
   const seguridad = await pagina.getByText('Seguridad', { exact: true }).count();
   const apariencia = await pagina.getByText('Apariencia', { exact: true }).count();
@@ -442,6 +704,7 @@ async function recorrerPasos(pagina, zonas, donde) {
     `Apariencia ${apariencia}, Seguridad ${seguridad}`);
 
   // ------------------------------------------- Nubimio en Configuración
+  await abrirAcercaDe(pagina);
   const ajustes = await bloqueNubimio(pagina, 'mailway-nubimio-ajustes');
   const acercaDe = await pagina.locator('[data-testid="settings-about"]').first().evaluate((n) => Math.round(n.getBoundingClientRect().bottom)).catch(() => null);
   comprobar('Configuración: el bloque de Nubimio va justo después de «Acerca de»',
@@ -449,19 +712,21 @@ async function recorrerPasos(pagina, zonas, donde) {
       ajustes.logo.etiqueta === 'Nubimio' && ajustes.logo.alto === 13),
     JSON.stringify({ ajustes, acercaDe }));
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
-  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» (su «Mi buzón», en otra pestaña) y el soporte',
-    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Soporte') &&
+  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» y «Llaves de acceso» ' +
+    '(su «Mi buzón», en otra pestaña), el soporte y «Usar Roundcube» (en la misma)',
+    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Llaves de acceso Soporte Usar Roundcube') &&
       enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
-        'Soporte=mailto:hola@nubimio.com=',
+        `Llaves de acceso=${MI_BUZON}#llaves-acceso=noopener | Soporte=mailto:hola@nubimio.com= | Usar Roundcube=${USAR_ROUNDCUBE}=`,
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
   const enColumna = await pagina.evaluate(() => {
     const anfitrion = document.getElementById('mailway-nubimio-ajustes');
     const bloque = anfitrion.getBoundingClientRect();
     const cajas = [...anfitrion.shadowRoot.querySelectorAll('.enlaces > *')].map((n) => n.getBoundingClientRect());
-    return cajas.length === 3 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
+    return cajas.length === 5 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
       (i === 0 || c.top >= cajas[i - 1].bottom - 1) && Math.round(c.left) === Math.round(cajas[0].left));
   }).catch(() => false);
-  comprobar('Configuración: la guía, «Cambiar contraseña» y el soporte, uno debajo de otro y dentro del bloque', enColumna);
+  comprobar('Configuración: la guía, «Cambiar contraseña», «Llaves de acceso», el soporte y «Usar Roundcube», uno debajo de otro y dentro del bloque', enColumna);
+  await captura(pagina, 'bulwark-ajustes-escritorio');
   const llamadasAntes = (await panel('estado')).llamadas.length;
   await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
   const guia = await esperarTarjeta(pagina);
@@ -481,6 +746,96 @@ async function recorrerPasos(pagina, zonas, donde) {
     await pagina.waitForTimeout(800);
     comprobar('cerrar la guía no la anota otra vez en el panel', vistas.join(',') === '204', vistas.join(','));
   }
+
+  // ------------------------------------ Lo de Roundcube, en Bulwark (escritorio)
+  // Nombre y correo junto al avatar (el título del selector de cuentas).
+  const rotuloCuenta = await pagina.locator('#mailway-cuenta .cuenta').first().waitFor({ timeout: 10000 })
+    .then(() => pagina.evaluate(() => {
+      const anfitrion = document.getElementById('mailway-cuenta');
+      const selector = document.querySelector('[data-testid="account-switcher"]');
+      const r = anfitrion.getBoundingClientRect();
+      return {
+        texto: anfitrion.shadowRoot.querySelector('.cuenta').innerText.replace(/\s+/g, ' ').trim(),
+        antes: anfitrion.nextElementSibling === selector,
+        visible: r.width > 0 && r.height > 0,
+      };
+    }), () => null);
+  comprobar('barra superior: el nombre y el correo del buzón, junto al avatar',
+    Boolean(rotuloCuenta && rotuloCuenta.antes && rotuloCuenta.visible && rotuloCuenta.texto.endsWith(process.env.MWB_BUZON)),
+    JSON.stringify(rotuloCuenta));
+  // «Ofrecido por nubimio_» al pie de las carpetas, como en Roundcube.
+  const pie = await pagina.locator('.mailway-nubimio-carpetas').first().waitFor({ timeout: 10000 })
+    .then(() => pagina.evaluate(() => {
+      const anfitrion = [...document.querySelectorAll('.mailway-nubimio-carpetas')].find((n) => n.getBoundingClientRect().width > 0);
+      if (!anfitrion) return null;
+      const bloque = anfitrion.shadowRoot.querySelector('.bloque');
+      const enlace = bloque.querySelector('a');
+      const carpetas = anfitrion.previousElementSibling.getBoundingClientRect();
+      const bandeja = anfitrion.previousElementSibling.querySelector('svg.tabler-icon-inbox');
+      return {
+        texto: bloque.innerText.replace(/\s+/g, ' ').trim(),
+        href: enlace && enlace.getAttribute('href'),
+        logo: Boolean(bloque.querySelector('svg.nubimio')),
+        debajo: anfitrion.getBoundingClientRect().top >= carpetas.bottom - 1,
+        // Empieza donde los iconos de las carpetas.
+        sangria: bandeja ? Math.round(enlace.getBoundingClientRect().left - bandeja.getBoundingClientRect().left) : null,
+      };
+    }), () => null);
+  comprobar('al pie de las carpetas, «Ofrecido por» y el logotipo de Nubimio (enlace a nubimio.com)',
+    Boolean(pie && pie.texto === 'Ofrecido por' && pie.logo && pie.href === 'https://www.nubimio.com' && pie.debajo), JSON.stringify(pie));
+  comprobar('y alineado con los iconos de las carpetas', Boolean(pie && pie.sangria === 0), JSON.stringify(pie && pie.sangria));
+  await captura(pagina, 'bulwark-bandeja-escritorio');
+  // Desde el calendario, «Correo» regresa a la bandeja sin cargar la página
+  // (la sesión sin «Recordarme» vive en la pestaña).
+  comprobar('en el correo no hace falta el botón «Correo»', (await pagina.locator('#mailway-volver').count()) === 0);
+  await pagina.locator(MENU_APPS).first().click().catch(() => {});
+  await pagina.locator('[role="menu"] [role="menuitem"]', { hasText: /^Calendario$/ }).first().click().catch(() => {});
+  await pagina.waitForURL(/\/calendar/, { timeout: 15000 }).catch(() => {});
+  const volver = pagina.locator('#mailway-volver button');
+  const hayVolver = await volver.waitFor({ timeout: 10000 }).then(() => true, () => false);
+  comprobar('en el calendario, «Correo» junto al nombre del webmail',
+    hayVolver && /\/calendar/.test(pagina.url()) && (await volver.innerText()).trim() === 'Correo', pagina.url());
+  await captura(pagina, 'bulwark-calendario-escritorio');
+  if (hayVolver) await volver.click();
+  comprobar('«Correo» regresa a la bandeja sin perder la sesión',
+    (await bandejaVisible(pagina)) && (await pagina.locator('#password').count()) === 0 && (await pagina.locator('#mailway-volver').count()) === 0,
+    pagina.url());
+  // «Insertar imagen», junto a adjuntar: la imagen va dentro del mensaje.
+  await pagina.getByRole('button', { name: 'Redactar' }).first().click().catch(() => {});
+  const insertar = pagina.locator('[data-composer-footer] .mailway-imagen button').first();
+  const hayInsertar = await insertar.waitFor({ timeout: 15000 }).then(() => true, () => false);
+  comprobar('al redactar, «Insertar imagen» junto a adjuntar', hayInsertar && (await insertar.getAttribute('title')) === 'Insertar imagen');
+  const iconosPie = hayInsertar ? await pagina.evaluate(() => {
+    const pie = document.querySelector('[data-composer-footer]');
+    const medir = (svg, boton) => svg && boton && {
+      icono: Math.round(svg.getBoundingClientRect().width),
+      boton: `${Math.round(boton.getBoundingClientRect().width)}×${Math.round(boton.getBoundingClientRect().height)}`,
+      centro: Math.round(boton.getBoundingClientRect().top + boton.getBoundingClientRect().height / 2),
+    };
+    const clip = pie.querySelector('svg.tabler-icon-paperclip');
+    const sombra = pie.querySelector('.mailway-imagen').shadowRoot;
+    return { clip: medir(clip, clip && clip.closest('button')), imagen: medir(sombra.querySelector('svg'), sombra.querySelector('button')) };
+  }) : null;
+  comprobar('con el icono, el botón y la altura del de adjuntar',
+    Boolean(iconosPie && iconosPie.clip && iconosPie.imagen && JSON.stringify(iconosPie.clip) === JSON.stringify(iconosPie.imagen)),
+    JSON.stringify(iconosPie));
+  if (hayInsertar) {
+    const eleccion = pagina.waitForEvent('filechooser');
+    await insertar.click();
+    await (await eleccion).setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(logo.split(',')[1], 'base64') });
+    const enElTexto = await pagina.waitForFunction(() => document.querySelectorAll('.ProseMirror img').length > 0, null, { timeout: 20000 })
+      .then(() => true, () => false);
+    const editores = await pagina.evaluate(() => [...document.querySelectorAll('.ProseMirror')].map((n) => ({
+      editable: n.getAttribute('contenteditable'),
+      imagenes: n.querySelectorAll('img').length,
+      total: document.images.length,
+      html: n.innerHTML.slice(0, 300),
+    })));
+    comprobar('la imagen elegida queda dentro del texto del mensaje', enElTexto, JSON.stringify(editores));
+    await captura(pagina, 'bulwark-redactar-imagen');
+  }
+  await pagina.keyboard.press('Escape');
+  await pagina.locator('[data-composer-footer]').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
 
   // --------------------------- Bienvenida: tema oscuro, Esc, menos movimiento
   await panel('reiniciar', { method: 'POST' });
@@ -513,6 +868,17 @@ async function recorrerPasos(pagina, zonas, donde) {
     };
   });
   comprobar('tema oscuro: la tarjeta sigue el tema de Bulwark', tema.oscuro && tema.fondo < 0.3, JSON.stringify(tema));
+  const paleta = await oscuro.evaluate(() => {
+    const raiz = getComputedStyle(document.documentElement);
+    return {
+      fondo: raiz.getPropertyValue('--color-background').trim(),
+      lienzo: raiz.getPropertyValue('--mv-canvas').trim(),
+      temaPropio: Boolean(document.getElementById('active-theme')),
+    };
+  });
+  comprobar('tema oscuro: los grises verdosos de Mailway (tema.css), no el casi negro de Bulwark',
+    !paleta.temaPropio && paleta.fondo === '#212a29' && paleta.lienzo === '#1a2120', JSON.stringify(paleta));
+  await captura(oscuro, 'bulwark-bandeja-oscuro');
   comprobar('tema oscuro: el logotipo sin versión oscura va sobre una placa clara',
     tema.conImagen && tema.placa === 'rgb(255, 255, 255)', JSON.stringify(tema));
   comprobar('con «reducir movimiento», sin animaciones', tema.transicion.split(',').every((d) => parseFloat(d) === 0), tema.transicion);
@@ -528,9 +894,11 @@ async function recorrerPasos(pagina, zonas, donde) {
   const movil = await (await nuevoContexto(MOVIL)).newPage();
   await movil.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
   const accesoMovil = await bloqueNubimio(movil, 'mailway-nubimio-acceso');
-  comprobar('móvil: la línea de Nubimio del acceso cabe, sin desplazamiento horizontal',
-    Boolean(accesoMovil && accesoMovil.caja.l >= 0 && accesoMovil.caja.r <= accesoMovil.ancho && !accesoMovil.desborda),
+  comprobar('móvil: la línea de Nubimio del acceso y «Usar Roundcube» caben, sin desplazamiento horizontal',
+    Boolean(accesoMovil && accesoMovil.caja.l >= 0 && accesoMovil.caja.r <= accesoMovil.ancho && !accesoMovil.desborda &&
+      accesoMovil.enlaces.some((e) => e.texto === 'Usar Roundcube' && e.href === USAR_ROUNDCUBE)),
     JSON.stringify(accesoMovil));
+  await captura(movil, 'bulwark-acceso-movil');
   await acceder(movil, WEBMAIL);
   await bandejaVisible(movil);
   comprobar('móvil: aparece la bienvenida', await esperarTarjeta(movil));
@@ -539,13 +907,14 @@ async function recorrerPasos(pagina, zonas, donde) {
     Boolean(g.barra) && g.tarjeta.l <= 16 && g.ancho - g.tarjeta.r <= 16 && g.tarjeta.b <= g.barra.t && g.barra.t - g.tarjeta.b <= 20,
     JSON.stringify(g));
   await tarjetaDe(movil).getByRole('button', { name: 'Ver lo básico' }).click();
-  await recorrerPasos(movil, ZONAS_MOVIL, 'móvil');
+  await recorrerPasos(movil, ZONAS_MOVIL, 'móvil', [null, null, null, /^Están en la barra inferior/]);
   await tarjetaDe(movil).getByRole('button', { name: 'Cerrar la bienvenida' }).click();
   comprobar('× la cierra', await tarjetaDe(movil).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
   await movil.waitForTimeout(800);
   comprobar('y también avisa al panel', vistas.join(',') === '204', vistas.join(','));
   // La guía desde Configuración: en el móvil vuelve por la barra inferior.
   await movil.locator('nav[data-mobile-navigation] a[href$="/settings"]').first().click();
+  await abrirAcercaDe(movil);
   const bloqueMovil = movil.locator('#mailway-nubimio-ajustes');
   await bloqueMovil.waitFor({ timeout: 15000 }).catch(() => {});
   await bloqueMovil.scrollIntoViewIfNeeded().catch(() => {});
@@ -559,6 +928,29 @@ async function recorrerPasos(pagina, zonas, donde) {
     await movil.waitForTimeout(800);
     comprobar('móvil: «Cerrar» cierra la guía sin anotarla', (await tarjetaDe(movil).count()) === 0 && vistas.join(',') === '204', vistas.join(','));
   }
+  // «Usar Roundcube», desde Configuración: Roundcube en el móvil.
+  await movil.locator('nav[data-mobile-navigation] a[href$="/settings"]').first().click();
+  await abrirAcercaDe(movil);
+  await bloqueMovil.waitFor({ timeout: 15000 }).catch(() => {});
+  await bloqueMovil.scrollIntoViewIfNeeded().catch(() => {});
+  await movil.waitForTimeout(500);
+  await captura(movil, 'bulwark-ajustes-movil');
+  const vistoMovil = vigilarRoundcube(movil.context());
+  await bloqueMovil.getByRole('link', { name: 'Usar Roundcube' }).click().catch(() => {});
+  await movil.waitForURL(/\/roundcube\//, { timeout: 15000 }).catch(() => {});
+  const entraMovil = await accederRoundcube(movil);
+  comprobar('móvil: «Usar Roundcube» de Configuración lleva a Roundcube, y se accede a su bandeja',
+    entraMovil && /\/roundcube\/\?_task=mail/.test(movil.url()), movil.url());
+  // En el teléfono, el pie de las carpetas (con «Usar Bulwark») sale al abrirlas.
+  const bulwarkMovil = await usarBulwark(movil, '#mailway-bulwark');
+  comprobar('móvil: la bandeja de Roundcube lleva «Usar Bulwark» (a /_mailway/usar-bulwark, en la página completa), sin desplazamiento horizontal',
+    Boolean(bulwarkMovil && bulwarkMovil.texto === 'Usar Bulwark' && bulwarkMovil.ruta === USAR_BULWARK && bulwarkMovil.destino === '_top' &&
+      !bulwarkMovil.desborda), JSON.stringify(bulwarkMovil));
+  await movil.waitForTimeout(1500);
+  await captura(movil, 'roundcube-bandeja-movil');
+  vistoMovil.activo = false;
+  comprobar('móvil: todo lo que pide Roundcube está bajo /roundcube/ y sin errores', vistoMovil.fuera.length === 0 && vistoMovil.fallidas.length === 0,
+    `${vistoMovil.fuera.join(', ')} | ${vistoMovil.fallidas.join(', ')}`);
 
   // --------------------------------- Acceso desde el webmail de otro cliente
   for (const [donde, opciones] of [['escritorio', {}], ['móvil', MOVIL]]) {
@@ -583,6 +975,130 @@ async function recorrerPasos(pagina, zonas, donde) {
     }
   }
 
+  // ---------------------------------------------------------- Roundcube
+  const contextoRoundcube = await nuevoContexto();
+  const vistoRoundcube = vigilarRoundcube(contextoRoundcube);
+  const roundcube = await contextoRoundcube.newPage();
+  await roundcube.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  await roundcube.locator('#mailway-nubimio-acceso').getByRole('link', { name: 'Usar Roundcube' }).click().catch(() => {});
+  await roundcube.waitForURL(/\/roundcube\//, { timeout: 15000 }).catch(() => {});
+  await roundcube.locator('#rcmloginuser').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('«Usar Roundcube» lleva, en la misma pestaña, al acceso de Roundcube en /roundcube/',
+    new URL(roundcube.url()).pathname === '/roundcube/' && (await roundcube.locator('#rcmloginuser').count()) === 1 &&
+      contextoRoundcube.pages().length === 1, roundcube.url());
+  const eleccion = (await contextoRoundcube.cookies()).find((c) => c.name === 'mw_diseno');
+  comprobar('y lo recuerda un año (cookie mw_diseno de todo el webmail: Secure, HttpOnly, Lax)',
+    Boolean(eleccion && eleccion.value === 'anterior' && eleccion.path === '/' && eleccion.secure && eleccion.httpOnly &&
+      eleccion.sameSite === 'Lax' && eleccion.expires * 1000 > Date.now() + 364 * 24 * 3600 * 1000), JSON.stringify(eleccion));
+  const bulwarkAcceso = await usarBulwark(roundcube, '#mailway-ofrecido-acceso');
+  comprobar('acceso de Roundcube: «Usar Bulwark» (a /_mailway/usar-bulwark, en la página completa), a la vista',
+    Boolean(bulwarkAcceso && bulwarkAcceso.texto === 'Usar Bulwark' && bulwarkAcceso.ruta === USAR_BULWARK && bulwarkAcceso.destino === '_top' &&
+      bulwarkAcceso.visible && bulwarkAcceso.cabe && !bulwarkAcceso.desborda), JSON.stringify(bulwarkAcceso));
+  await captura(roundcube, 'roundcube-acceso-escritorio');
+  const entraRoundcube = await accederRoundcube(roundcube);
+  comprobar('acceso con el buzón: la bandeja de Roundcube en /roundcube/?_task=mail, con su mensaje',
+    entraRoundcube && /\/roundcube\/\?_task=mail/.test(roundcube.url()), roundcube.url());
+  const bulwarkBandeja = await usarBulwark(roundcube, '#mailway-bulwark');
+  comprobar('la bandeja lleva «Usar Bulwark» al pie de las carpetas, sin desplazamiento horizontal',
+    Boolean(bulwarkBandeja && bulwarkBandeja.texto === 'Usar Bulwark' && bulwarkBandeja.ruta === USAR_BULWARK && bulwarkBandeja.visible &&
+      bulwarkBandeja.cabe && !bulwarkBandeja.desborda), JSON.stringify(bulwarkBandeja));
+  await roundcube.waitForTimeout(1500);
+  await captura(roundcube, 'roundcube-bandeja-escritorio');
+  await roundcube.goto(`${WEBMAIL}/`, { waitUntil: 'load' });
+  await roundcube.locator('#messagelist').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('con la cookie, la raíz del webmail lleva a Roundcube, con su sesión abierta',
+    /\/roundcube\//.test(roundcube.url()) && (await roundcube.locator('#messagelist').count()) === 1, roundcube.url());
+  await roundcube.goto(`${WEBMAIL}/anterior/?_task=mail`, { waitUntil: 'load' });
+  await roundcube.locator('#messagelist').waitFor({ timeout: 15000 }).catch(() => {});
+  comprobar('un marcador de antes (/anterior/) lleva a /roundcube/, con la sesión abierta',
+    new URL(roundcube.url()).pathname === '/roundcube/' && (await roundcube.locator('#messagelist').count()) === 1, roundcube.url());
+  vistoRoundcube.activo = false;
+  comprobar('todo lo que pide Roundcube está bajo /roundcube/', vistoRoundcube.fuera.length === 0, vistoRoundcube.fuera.join(', '));
+  comprobar('y nada responde con error', vistoRoundcube.fallidas.length === 0, vistoRoundcube.fallidas.join(', '));
+  await roundcube.locator('#mailway-bulwark a').click().catch(() => {});
+  await roundcube.waitForURL(ACCESO_RE, { timeout: 20000 }).catch(() => {});
+  comprobar('«Usar Bulwark» vuelve a Bulwark y olvida la elección',
+    ACCESO_RE.test(roundcube.url()) && !(await contextoRoundcube.cookies()).some((c) => c.name === 'mw_diseno'), roundcube.url());
+  await roundcube.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  comprobar('y la raíz vuelve a ser Bulwark', ACCESO_RE.test(roundcube.url()), roundcube.url());
+  await contextoRoundcube.close();
+
+  // Con Roundcube retirado (MAILWAY_DISENO_ANTERIOR=0), Bulwark no lo ofrece.
+  const contextoRetirado = await nuevoContexto();
+  const retirado = await contextoRetirado.newPage();
+  await retirado.goto(`${RETIRADO}/`, { waitUntil: 'networkidle' });
+  const accesoRetirado = await bloqueNubimio(retirado, 'mailway-nubimio-acceso');
+  const logoMailway = await logosAcceso(retirado);
+  comprobar('sin marca del cliente, el acceso lleva el logotipo de Mailway a la vista (64×64)',
+    logoMailway.join() === '/branding/mailway/logo.svg 64×64', logoMailway.join(', '));
+  comprobar('retirado: el acceso no ofrece Roundcube',
+    Boolean(accesoRetirado && accesoRetirado.texto === 'Ofrecido por' && accesoRetirado.enlaces.length === 1), JSON.stringify(accesoRetirado));
+  await acceder(retirado, RETIRADO);
+  await bandejaVisible(retirado);
+  await retirado.locator(AJUSTES_ESCRITORIO).first().click();
+  await abrirAcercaDe(retirado);
+  const ajustesRetirado = await bloqueNubimio(retirado, 'mailway-nubimio-ajustes');
+  comprobar('retirado: Configuración tampoco', Boolean(ajustesRetirado && ajustesRetirado.texto === 'Guía de la bandeja Soporte'),
+    JSON.stringify(ajustesRetirado && ajustesRetirado.texto));
+  await retirado.goto(`${RETIRADO}/roundcube/`, { waitUntil: 'networkidle' });
+  comprobar('retirado: /roundcube/ lleva a Bulwark', !/^\/roundcube(\/|$)/.test(new URL(retirado.url()).pathname), retirado.url());
+  await contextoRetirado.close();
+
+  // ---------------------------------------------------- Llave de acceso
+  // «Usar llave de acceso»: la ida a «Mi buzón» (panel.cliente.test, que en
+  // el ensayo no existe: basta con la petición) y la vuelta con el código que
+  // daría el panel tras usar la llave (el doble lo crea con la contraseña del
+  // buzón). Primero con un estado ajeno, luego como lo haría el navegador.
+  await panel('reiniciar', { method: 'POST' });
+  const contextoLlave = await nuevoContexto();
+  const conLlave = await contextoLlave.newPage();
+  await conLlave.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  const botonLlave = conLlave.locator('#mailway-llave a');
+  const hayLlave = await botonLlave.waitFor({ timeout: 15000 }).then(() => true, () => false);
+  const posicionLlave = hayLlave ? await conLlave.evaluate(() => {
+    const enviar = document.querySelector('form button[type="submit"]').getBoundingClientRect();
+    const llave = document.getElementById('mailway-llave').getBoundingClientRect();
+    return { debajo: llave.top >= enviar.bottom - 1, ancho: Math.abs(llave.width - enviar.width) <= 1 };
+  }) : null;
+  comprobar('acceso: «Usar llave de acceso», bajo «Iniciar sesión» y del mismo ancho',
+    hayLlave && (await botonLlave.innerText()).trim() === 'Usar llave de acceso' && posicionLlave.debajo && posicionLlave.ancho,
+    JSON.stringify(posicionLlave));
+  const aMiBuzon = async () => {
+    await conLlave.locator('label', { hasText: 'Recordarme' }).click();
+    const ida = conLlave.waitForRequest((r) => new URL(r.url()).hostname === 'panel.cliente.test', { timeout: 15000 });
+    await botonLlave.click();
+    const url = new URL((await ida).url());
+    // La única petición fuera del webmail que se espera: el «Mi buzón» de su cliente.
+    ajenos.delete('panel.cliente.test');
+    return url;
+  };
+  const ida = await aMiBuzon();
+  comprobar('la llave lleva al «Mi buzón» de su cliente, con el nombre del webmail, Bulwark y un estado',
+    `${ida.origin}${ida.pathname}` === 'https://panel.cliente.test/mi-buzon/correo-web' && ida.searchParams.get('destino') === 'webmail.cliente.test' &&
+      ida.searchParams.get('webmail') === 'bulwark' && /^[A-Za-z0-9_-]{32}$/.test(ida.searchParams.get('estado') || ''),
+    ida.href.replace(/estado=[^&]+/, 'estado=…'));
+  const { codigo: codigoLlave } = await panel('llave', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ usuario: process.env.MWB_BUZON, contrasena: claveActual, host: 'webmail.cliente.test' }),
+  });
+  await conLlave.goto(`${WEBMAIL}/_mailway/llave?codigo=${codigoLlave}&estado=${'A'.repeat(32)}`, { waitUntil: 'networkidle' }).catch(() => {});
+  const avisoLlave = await avisoEnAcceso(conLlave, 15000);
+  comprobar('con un estado que no es el de este navegador, al acceso con un aviso (y la dirección limpia)',
+    Boolean(avisoLlave && avisoLlave.includes('No se ha podido acceder con tu llave')) && ACCESO_RE.test(conLlave.url()),
+    `${avisoLlave} / ${conLlave.url()}`);
+  await captura(conLlave, 'bulwark-llave-error');
+  const vuelta = await aMiBuzon();
+  await conLlave.goto(`${WEBMAIL}/_mailway/llave?codigo=${codigoLlave}&estado=${vuelta.searchParams.get('estado')}`).catch(() => {});
+  comprobar('con la llave, a la bandeja', await bandejaVisible(conLlave), conLlave.url());
+  const sesionLlave = (await contextoLlave.cookies()).find((c) => c.name === 'jmap_session');
+  comprobar('con «Recordarme», Bulwark recuerda la sesión (y la política la corta a los 7 días)',
+    Boolean(sesionLlave && sesionLlave.expires > Date.now() / 1000 + 6 * 86400), JSON.stringify(sesionLlave && sesionLlave.expires));
+  const canjes = (await panel('estado')).llamadas.filter((l) => l.ruta === '/api/webmail/llave');
+  comprobar('el panel canjea el código una vez, ligado al webmail y con «Recordarme»',
+    canjes.length === 1 && canjes[0].host === 'webmail.cliente.test' && canjes[0].recordar === true, JSON.stringify(canjes));
+  await contextoLlave.close();
+
   // ------------------------------------------------- Idioma por defecto
   // Bulwark usa el inglés si el navegador no pide ninguno de sus idiomas; la
   // pasarela añade el español como última preferencia.
@@ -594,7 +1110,7 @@ async function recorrerPasos(pagina, zonas, donde) {
     const casilla = await p.locator('label', { hasText: recordar }).count();
     const lang = await p.evaluate(() => document.documentElement.lang);
     comprobar(`navegador en ${idioma}: acceso en «${esperado}»${esperado === 'es' ? ' (Bulwark no tiene ese idioma)' : ''}`,
-      new URL(p.url()).pathname === `/${esperado}/login` && lang === esperado && casilla === 1, `${p.url()} lang=${lang} «${recordar}» ${casilla}`);
+      ACCESO_RE.test(p.url()) && lang === esperado && casilla === 1, `${p.url()} lang=${lang} «${recordar}» ${casilla}`);
     await contextoIdioma.close();
   }
 
@@ -610,18 +1126,21 @@ async function recorrerPasos(pagina, zonas, donde) {
     await bandejaVisible(p);
   }
   const marca401Inactividad = motor.filter((m) => m.estado === 401).length;
+  await sinCargasPendientes(primera, segunda);
   await inactivo.clock.fastForward('20:00');
   await segunda.mouse.move(300, 300);
   await segunda.mouse.move(320, 340);
+  await sinCargasPendientes(primera, segunda);
   await inactivo.clock.fastForward('20:00');
   await primera.waitForTimeout(1500);
   comprobar('inactividad: 40 minutos sin tocar una pestaña, con actividad en la otra hace 20, la sesión sigue',
     /\/mail/.test(primera.url()) && /\/mail/.test(segunda.url()), `${primera.url()} | ${segunda.url()}`);
+  await sinCargasPendientes(primera, segunda);
   await inactivo.clock.fastForward('31:00');
   const [avisoPrimera, avisoSegunda] = await Promise.all([avisoEnAcceso(primera, 20000), avisoEnAcceso(segunda, 20000)]);
   comprobar('inactividad: tras 30 minutos sin actividad en ninguna pestaña, las dos vuelven al acceso con el aviso',
     avisoPrimera === `Acceso al correo Se ha cerrado la sesión ${AVISO_INACTIVIDAD}` && avisoSegunda === avisoPrimera &&
-      /\/es\/login/.test(primera.url()) && /\/es\/login/.test(segunda.url()),
+      EN_ACCESO_RE.test(primera.url()) && EN_ACCESO_RE.test(segunda.url()),
     `${avisoPrimera} / ${avisoSegunda} / ${primera.url()} | ${segunda.url()}`);
   const restos = await restosDeSesion(primera);
   comprobar('inactividad: sin restos de la sesión en el navegador', restos.length === 0, restos.join(', '));
@@ -636,11 +1155,238 @@ async function recorrerPasos(pagina, zonas, donde) {
   const conRecordarme = await recordado.newPage();
   await acceder(conRecordarme, WEBMAIL, { recordar: true });
   await bandejaVisible(conRecordarme);
+  await sinCargasPendientes(conRecordarme);
   await recordado.clock.fastForward('45:00');
   await conRecordarme.waitForTimeout(2000);
   comprobar('inactividad: con «Recordarme», la sesión no caduca', /\/mail/.test(conRecordarme.url()) && (await avisoEnAcceso(conRecordarme, 500)) === null,
     conRecordarme.url());
   await recordado.close();
+
+  // ------------------------------------------------ Una sesión, un buzón
+  // Bulwark deja añadir más cuentas a la sesión del navegador; aquí, cada
+  // sesión es de un buzón: sin «Agregar cuenta» en el selector de cuentas, la
+  // barra ni Configuración, sin la copia de la lista de cuentas y el acceso
+  // en ese modo lleva a la bandeja. Lo que oculta el script no debe romper
+  // nada: ni errores de React (#418) ni otros en la consola.
+  const marca418 = hidratacion.length;
+  const erroresCuentas = [];
+  // Del entorno del ensayo, no de la página: el certificado de prueba para el
+  // service worker y los 401/404 de lo que Bulwark tantea.
+  const RUIDO = /SSL certificate error|Service Worker registration failed|Failed to load resource: the server responded with a status of 40[14]/;
+  // La consola no dice qué recurso falló: se guardan las respuestas 4xx/5xx
+  // (sin la cadena de consulta) para que el fallo lo diga.
+  const respuestasFallidas = [];
+  const vigilarConsola = (contexto) => contexto.on('page', (p) => {
+    p.on('console', (m) => {
+      if (m.type() === 'error' && !RUIDO.test(m.text())) erroresCuentas.push(`${m.text().slice(0, 160)} (en ${p.url()})`);
+    });
+    p.on('response', (r) => {
+      if (r.status() >= 400 && r.status() !== 401 && r.status() !== 404) {
+        respuestasFallidas.push(`${r.status()} ${r.request().method()} ${r.url().split('?')[0]}`);
+      }
+    });
+  });
+  const buzon = process.env.MWB_BUZON;
+  const otroBuzon = process.env.MWB_BUZON_ROUNDCUBE;
+
+  const unaCuenta = await nuevoContexto();
+  vigilarConsola(unaCuenta);
+  // Chromium sin interfaz da las notificaciones por denegadas y Bulwark no
+  // pregunta: se le hace creer que aún no se ha decidido.
+  await unaCuenta.addInitScript(() => {
+    try {
+      Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+    } catch {
+      // Sin Notification: no hay aviso que mirar.
+    }
+  });
+  const cuenta = await unaCuenta.newPage();
+  await acceder(cuenta, WEBMAIL, { recordar: true });
+  await bandejaVisible(cuenta);
+  // «Notificaciones cuando <nombre> está cerrado» en la 1.22 («Notificaciones
+  // en segundo plano» en la 1.17); el texto que se acorta es el mismo.
+  const avisoPush = cuenta.locator('div.fixed', { has: cuenta.locator('h3', { hasText: /segundo plano|está cerrado/ }) }).first();
+  let textoPush = null;
+  if (await avisoPush.waitFor({ timeout: 15000 }).then(() => true, () => false)) {
+    // El script lo cambia en cuanto React lo pinta (o al segundo siguiente).
+    for (let i = 0; i < 10 && textoPush !== AVISO_PUSH; i++) {
+      textoPush = (await avisoPush.locator('p').first().innerText().catch(() => '')).trim();
+      if (textoPush !== AVISO_PUSH) await cuenta.waitForTimeout(300);
+    }
+  }
+  comprobar('el aviso de las notificaciones en segundo plano, en una frase y sin el relay de Bulwark',
+    textoPush === AVISO_PUSH && !(await cuenta.evaluate(() => /relay/i.test(document.body.innerText))), textoPush);
+  await captura(cuenta, 'cuentas-aviso-notificaciones');
+
+  const una = await selectorDeCuentas(cuenta);
+  comprobar('selector de cuentas (escritorio): la cuenta y «Cerrar sesión», sin «Agregar cuenta» (sigue en la página, oculto) ni una raya suelta',
+    Boolean(una && cuentasDelSelector(una).join() === buzon && una.agregar >= 1 && una.agregarVisible === 0 && una.rayas === 0 &&
+      cierraLaSesion(una, buzon) && !una.opciones.some((t) => /Agregar|Añadir/i.test(t))), JSON.stringify(una));
+  await captura(cuenta, 'cuentas-selector-escritorio');
+  await cuenta.keyboard.press('Escape');
+
+  await abrirAjustes(cuenta, 'Cuenta');
+  const ajustesUna = await cuentasEnAjustes(cuenta);
+  comprobar('Configuración → Cuenta: «Cuentas conectadas» con su cuenta, sin «Añadir cuenta» (sigue en la página, oculto)',
+    Boolean(ajustesUna && ajustesUna.filas === 1 && ajustesUna.mas === 1 && ajustesUna.masVisible === 0 &&
+      !ajustesUna.botones.some((t) => /Añadir cuenta/.test(t))), JSON.stringify(ajustesUna));
+  await cuenta.locator('[data-settings-section="browser"]').scrollIntoViewIfNeeded().catch(() => {});
+  await captura(cuenta, 'cuentas-ajustes-escritorio');
+  const avanzados = cuenta.locator('[data-testid="settings-advanced-switch"]');
+  await avanzados.click().catch(() => {});
+  await cuenta.waitForTimeout(800);
+  comprobar('con los ajustes avanzados, tampoco «Copia de la lista de cuentas»',
+    (await cuenta.getByText('Copia de la lista de cuentas').count()) === 0 || !(await cuenta.getByText('Copia de la lista de cuentas').first().isVisible()));
+  // La copia solo existe si la política de Bulwark la activa (Mailway no):
+  // la regla se prueba con una estructura como la suya, fuera de React. La
+  // copia de seguridad de los ajustes, en su propia pestaña, sí se ve.
+  const reglaCopia = await cuenta.evaluate(() => {
+    const prueba = document.createElement('div');
+    prueba.innerHTML = '<div><section data-settings-section="profile"></section><section data-settings-section="backup">copia</section></div>' +
+      '<div><section data-settings-section="backup">ajustes</section></div>';
+    document.body.appendChild(prueba);
+    const [copia, ajustes] = prueba.querySelectorAll('[data-settings-section="backup"]');
+    const resultado = { copia: getComputedStyle(copia).display, ajustes: getComputedStyle(ajustes).display };
+    prueba.remove();
+    return resultado;
+  });
+  // «Copia de seguridad e importación» en la 1.22 («… y restablecer» en la 1.17).
+  await cuenta.getByRole('button', { name: /^Copia de seguridad (?:e importación|y restablecer)$/ }).first().click().catch(() => {});
+  const copiaAjustes = await cuenta.locator('[data-settings-section="backup"]').first().waitFor({ timeout: 10000 }).then(() => true, () => false) &&
+    (await cuenta.locator('[data-settings-section="backup"]').first().isVisible());
+  comprobar('la copia de la lista de cuentas se oculta tras el perfil, y la de los ajustes («Copia de seguridad e importación») sigue a la vista',
+    reglaCopia.copia === 'none' && reglaCopia.ajustes !== 'none' && copiaAjustes, `${JSON.stringify(reglaCopia)} ajustes=${copiaAjustes}`);
+  // Como estaba: los ajustes se guardan con el buzón.
+  if ((await avanzados.getAttribute('aria-checked').catch(() => null)) === 'true') await avanzados.click().catch(() => {});
+  await cuenta.goto(`${WEBMAIL}/es/login?mode=add-account`, { waitUntil: 'load' });
+  await bandejaVisible(cuenta);
+  comprobar('escribir la dirección del acceso en ese modo lleva a la bandeja',
+    /\/mail/.test(cuenta.url()) && (await cuenta.locator('#password').count()) === 0, cuenta.url());
+  await unaCuenta.close();
+
+  const sinSesion = await nuevoContexto();
+  vigilarConsola(sinSesion);
+  const nadie = await sinSesion.newPage();
+  await nadie.goto(`${WEBMAIL}/es/login?mode=add-account&username=${encodeURIComponent(otroBuzon)}`, { waitUntil: 'networkidle' });
+  comprobar('sin sesión, el acceso en ese modo es el acceso de siempre',
+    ACCESO_RE.test(new URL(nadie.url()).pathname) && new URL(nadie.url()).search === '' &&
+      (await nadie.locator('#password').count()) === 1 && (await nadie.getByText('Iniciar sesión con otra cuenta').count()) === 0, nadie.url());
+  await sinSesion.close();
+
+  const cuentaMovil = await nuevoContexto(MOVIL);
+  vigilarConsola(cuentaMovil);
+  const enMovil = await cuentaMovil.newPage();
+  await acceder(enMovil, WEBMAIL);
+  await bandejaVisible(enMovil);
+  const unaMovil = await selectorDeCuentas(enMovil);
+  comprobar('selector de cuentas (móvil): la cuenta y «Cerrar sesión», sin «Agregar cuenta», sin desplazamiento horizontal',
+    Boolean(unaMovil && cuentasDelSelector(unaMovil).join() === buzon && unaMovil.agregar >= 1 && unaMovil.agregarVisible === 0 && unaMovil.rayas === 0 &&
+      unaMovil.cabe && cierraLaSesion(unaMovil, buzon) && !unaMovil.opciones.some((t) => /Agregar|Añadir/i.test(t))),
+    JSON.stringify(unaMovil));
+  await captura(enMovil, 'cuentas-selector-movil');
+  await cuentaMovil.close();
+
+  // Quien ya tenía dos cuentas de antes: la segunda se añade pidiendo ese
+  // acceso a Bulwark directamente, sin la pasarela. Esa página no llega de
+  // 127.0.0.1 y Chromium no la deja hablar con el motor, que sí está en
+  // 127.0.0.1 (acceso a la red local): este navegador va sin esa comprobación.
+  const navegadorAntes = await chromium.launch({ args: [...argumentos, '--disable-features=LocalNetworkAccessChecks'] });
+  const dosCuentas = await nuevoContexto({}, navegadorAntes);
+  vigilarConsola(dosCuentas);
+  const dos = await dosCuentas.newPage();
+  await acceder(dos, WEBMAIL, { recordar: true });
+  await bandejaVisible(dos);
+  await dos.route(/\/login\?mode=add-account/, async (ruta) => {
+    const url = new URL(ruta.request().url());
+    const r = await fetch(`http://127.0.0.1:${process.env.MWB_PUERTO_BULWARK}${url.pathname}${url.search}`, {
+      headers: { ...(await ruta.request().allHeaders()), host: url.host, 'x-forwarded-proto': 'https', 'accept-encoding': 'identity' },
+      redirect: 'manual',
+    });
+    const cabeceras = {};
+    r.headers.forEach((v, k) => {
+      if (!/^(content-encoding|content-length|transfer-encoding|connection)$/.test(k)) cabeceras[k] = v;
+    });
+    await ruta.fulfill({ status: r.status, headers: cabeceras, body: Buffer.from(await r.arrayBuffer()) });
+  });
+  await dos.goto(`${WEBMAIL}/es/login?mode=add-account`, { waitUntil: 'networkidle' });
+  await dos.unrouteAll();
+  const antes = (await dos.getByText('Iniciar sesión con otra cuenta').count()) > 0;
+  await dos.fill('#username', otroBuzon);
+  await dos.fill('#password', process.env.MWB_CLAVE_ROUNDCUBE);
+  await dos.locator('label', { hasText: 'Recordarme' }).click();
+  await dos.click('button[type="submit"]');
+  await dos.waitForURL(/\/mail/, { timeout: 30000 }).catch(() => {});
+  await dos.waitForTimeout(1500);
+  // Desde aquí, como lo ve: con la pasarela y su script.
+  await dos.goto(`${WEBMAIL}/es/mail`, { waitUntil: 'load' });
+  const conLaSegunda = await dos.getByText(process.env.MWB_ASUNTO_ROUNDCUBE).first().waitFor({ timeout: 30000 }).then(() => true, () => false);
+  comprobar('dos cuentas de antes del cambio (añadida la segunda sin la pasarela), en la bandeja de la segunda', antes && conLaSegunda, dos.url());
+  const ambas = await selectorDeCuentas(dos);
+  comprobar(`el selector las lista, con «${PREDETERMINADA}» y «Cerrar sesión de todas las cuentas», sin «Agregar cuenta»`,
+    Boolean(ambas && cuentasDelSelector(ambas).join() === [buzon, otroBuzon].sort().join() && ambas.agregar >= 1 && ambas.agregarVisible === 0 && ambas.rayas === 0 &&
+      [PREDETERMINADA, `Cerrar sesión de ${otroBuzon}`, 'Cerrar sesión de todas las cuentas'].every((t) => ambas.opciones.includes(t)) &&
+      !ambas.opciones.some((t) => /Agregar|Añadir/i.test(t))), JSON.stringify(ambas));
+  await captura(dos, 'cuentas-selector-dos-cuentas');
+  await dos.locator(`[role="menu"] [data-testid="account-option"][data-account-email="${buzon}"]`).click().catch(() => {});
+  comprobar('y se cambia de una a otra: la bandeja de la primera', await bandejaVisible(dos), dos.url());
+
+  await abrirAjustes(dos, 'Cuenta');
+  const ajustesDos = await cuentasEnAjustes(dos);
+  comprobar('Configuración → Cuenta: las dos, para ordenarlas o elegir la predeterminada, sin «Añadir cuenta»',
+    Boolean(ajustesDos && ajustesDos.filas === 2 && ajustesDos.mas === 1 && ajustesDos.masVisible === 0 &&
+      ajustesDos.botones.includes(PREDETERMINADA) && !ajustesDos.botones.some((t) => /Añadir cuenta/.test(t))),
+    JSON.stringify(ajustesDos));
+  await dos.locator('[data-settings-section="browser"]').scrollIntoViewIfNeeded().catch(() => {});
+  await captura(dos, 'cuentas-ajustes-dos-cuentas');
+  await dos.getByRole('button', { name: 'Apariencia', exact: true }).first().click();
+  // La barra de navegación (con sus cuentas y el «+») es del diseño de
+  // Bulwark; Mountain View no la tiene. El titular puede cambiar de diseño en
+  // Apariencia: se pasa al de Bulwark para mirarla y se vuelve.
+  const disenoInterfaz = dos.getByRole('group', { name: 'Diseño de la interfaz' });
+  const queDiseno = () => dos.evaluate((barra) => {
+    const seVe = (n) => Boolean(n && n.getBoundingClientRect().width > 0);
+    return { superior: seVe(document.querySelector(barra)), lateral: seVe(document.querySelector('[data-tour="nav-settings"]')) };
+  }, BARRA_SUPERIOR);
+  await disenoInterfaz.locator('button[data-option-value="default"]').click().catch(() => {});
+  await dos.waitForTimeout(800);
+  const deBulwark = await queDiseno();
+  comprobar('Configuración → Apariencia: el titular puede pasar al diseño de Bulwark (barra lateral de navegación, sin la superior)',
+    !deBulwark.superior && deBulwark.lateral, JSON.stringify(deBulwark));
+  const avatares = dos.getByRole('switch', { name: 'Mostrar avatares de cuentas en la barra de navegación' });
+  await avatares.click().catch(() => {});
+  await dos.waitForTimeout(800);
+  const barra = await dos.evaluate(() => {
+    const seVe = (n) => {
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(n).display !== 'none';
+    };
+    const mas = [...document.querySelectorAll('button.rounded-full.border-dashed')];
+    return { mas: mas.length, masVisible: mas.filter(seVe).length };
+  });
+  comprobar('la barra de navegación con las cuentas, sin el «+» para añadir otra (sigue en la página, oculto)',
+    barra.mas === 1 && barra.masVisible === 0, JSON.stringify(barra));
+  await captura(dos, 'cuentas-barra-dos-cuentas');
+  await avatares.click().catch(() => {});
+  await disenoInterfaz.locator('button[data-option-value="mountain-view"]').click().catch(() => {});
+  await dos.waitForTimeout(800);
+  const deVuelta = await queDiseno();
+  comprobar('y volver a Mountain View', deVuelta.superior && !deVuelta.lateral, JSON.stringify(deVuelta));
+
+  // El botón oculto, pulsado por un script: Bulwark pide el acceso en ese
+  // modo y la pasarela lo devuelve a la bandeja.
+  await dos.goto(`${WEBMAIL}/es/mail`, { waitUntil: 'load' });
+  await bandejaVisible(dos);
+  await selectorDeCuentas(dos);
+  await dos.evaluate(() => document.querySelector('[role="menu"] [data-testid="add-account"]').click()).catch(() => {});
+  await dos.waitForTimeout(3000);
+  comprobar('el «Agregar cuenta» oculto, pulsado por un script, se queda en la bandeja',
+    /\/mail/.test(dos.url()) && (await dos.locator('#password').count()) === 0 && (await dos.getByText('Iniciar sesión con otra cuenta').count()) === 0,
+    dos.url());
+  await navegadorAntes.close();
+
+  comprobar('sin errores de React (#418) en estas páginas', hidratacion.length === marca418, hidratacion.slice(marca418).join(' | '));
+  comprobar('ni otros en la consola', erroresCuentas.length === 0,
+    erroresCuentas.concat(respuestasFallidas.length ? [`respuestas: ${respuestasFallidas.join(', ')}`] : []).join(' | '));
 
   // ------------------------------------- Contraseña cambiada con pestañas abiertas
   // Bulwark 1.17 reintentaba sin fin con la contraseña vieja (cientos de 401
@@ -667,7 +1413,7 @@ async function recorrerPasos(pagina, zonas, donde) {
   const cierre = Math.round((Date.now() - t0) / 1000);
   comprobar(`las tres pestañas vuelven al acceso con el aviso de Roundcube (en ${cierre} s)`,
     avisos.every((a) => a === `Acceso al correo Se ha cerrado la sesión ${AVISO_CLAVE}`) &&
-      [pagina, unaPestana, otraPestana].every((p) => /\/es\/login/.test(p.url())),
+      [pagina, unaPestana, otraPestana].every((p) => EN_ACCESO_RE.test(p.url())),
     `${avisos.join(' / ')} / ${[pagina, unaPestana, otraPestana].map((p) => p.url()).join(' | ')}`);
   await pagina.waitForTimeout(PESTANA_MS);
   const rechazos = motor.filter((m) => m.t >= t0 && m.estado === 401);
@@ -683,7 +1429,7 @@ async function recorrerPasos(pagina, zonas, donde) {
   await unaPestana.reload({ waitUntil: 'load' });
   await unaPestana.waitForTimeout(3000);
   comprobar('al recargar, la sesión recordada no vuelve (sigue en el acceso, sin más 401)',
-    /\/es\/login/.test(unaPestana.url()) && motor.filter((m) => m.t >= t0 && m.estado === 401).length === rechazos.length, unaPestana.url());
+    EN_ACCESO_RE.test(unaPestana.url()) && motor.filter((m) => m.t >= t0 && m.estado === 401).length === rechazos.length, unaPestana.url());
   await acceder(unaPestana, WEBMAIL);
   comprobar('con la contraseña nueva se vuelve a acceder (la IP del usuario no queda bloqueada)', await bandejaVisible(unaPestana), unaPestana.url());
 

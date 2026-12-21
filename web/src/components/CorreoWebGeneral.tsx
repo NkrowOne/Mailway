@@ -7,7 +7,6 @@ import {
   DESCRIPCION_MOTOR,
   MOTORES_CORREO_WEB,
   NOMBRE_MOTOR,
-  PAPEL_MOTOR,
   SE_PIERDE,
   esHttps,
   type AjustesCorreoWeb,
@@ -25,11 +24,11 @@ import { FilaImagenMarca, ListaCambios } from './CorreoWeb';
 import { BandaAviso, Botonera, Casilla } from './gestion/comun';
 
 /*
-  Ajustes → Correo web nuevo (Bulwark, el principal; Roundcube queda como
-  alternativa): lo que vale para toda la instancia. El correo web con el que
-  empiezan los clientes nuevos (el nuevo, salvo que se elija Roundcube),
+  Ajustes → Bulwark (y Roundcube, dos opciones equivalentes): lo que vale para
+  toda la instancia. El correo web con el que empiezan los clientes nuevos
+  (Bulwark, salvo que se elija Roundcube),
   pasar a todos los clientes de una vez (los que ya existían no cambian
-  solos) y las funciones que ven los usuarios del nuevo, iguales para todos
+  solos) y las funciones que ven los usuarios de Bulwark, iguales para todos
   porque Bulwark tiene una sola política. La elección de cada cliente y su
   marca siguen en su tarjeta de Marca blanca.
 */
@@ -38,7 +37,7 @@ const CLAVE = ['correo-web-general'];
 const URL_AJUSTES = '/api/settings/correo-web';
 
 const ESPERA_CORS =
-  'Preparando el servidor de correo para el correo web nuevo: se abre su acceso desde el navegador (CORS). Puede tardar hasta un minuto y medio.';
+  'Preparando el servidor de correo para Bulwark: se abre su acceso desde el navegador (CORS). Puede tardar hasta un minuto y medio.';
 
 type Funciones = Pick<AjustesCorreoWeb, 'calendario' | 'contactos' | 'archivos' | 'relePush'>;
 
@@ -91,17 +90,17 @@ export function HojaCorreoWebGeneral() {
     if (cargada && hash === `#${ANCLA_AJUSTES_CORREO_WEB}`) ancla.current?.scrollIntoView({ block: 'start' });
   }, [cargada, hash]);
 
-  const titulo = 'Correo web nuevo';
+  const titulo = 'Bulwark';
   return (
     <div id={ANCLA_AJUSTES_CORREO_WEB} ref={ancla} className="min-w-0 scroll-mt-20 lg:col-span-2 lg:scroll-mt-8">
       {consulta.isPending ? (
         <Hoja title={titulo}>
-          <Cargando label="Cargando el correo web nuevo…" />
+          <Cargando label="Cargando Bulwark…" />
         </Hoja>
       ) : consulta.isError || !consulta.data ? (
         <Hoja title={titulo}>
           <AvisoError onRetry={() => void consulta.refetch()} retrying={consulta.isFetching}>
-            {mensajeDe(consulta.error, 'No se han podido cargar los ajustes del correo web nuevo.')}
+            {mensajeDe(consulta.error, 'No se han podido cargar los ajustes de Bulwark.')}
           </AvisoError>
         </Hoja>
       ) : (
@@ -146,7 +145,7 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
     etiqueta = 'Instalado, sin servicio';
     detalle = (
       <>
-        <ConOrdenes texto={estado.motivoServicio ?? 'El correo web nuevo necesita Stalwart 0.16.'} />
+        <ConOrdenes texto={estado.motivoServicio ?? 'Bulwark necesita Stalwart 0.16 o 1.x.'} />
         {mientras}
       </>
     );
@@ -155,7 +154,7 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
     etiqueta = 'No disponible';
     detalle = (
       <>
-        <ConOrdenes texto={estado.motivo ?? 'El correo web nuevo no está instalado en este servidor.'} /> Se activa
+        <ConOrdenes texto={estado.motivo ?? 'Bulwark no está instalado en este servidor.'} /> Se activa
         en el servidor con <code className="codigo text-sm">sudo mailway bulwark on</code>.{mientras}
       </>
     );
@@ -164,8 +163,8 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
   return (
     <div className="flex flex-col gap-3 px-4 py-4">
       <p className="max-w-[75ch] text-base text-tinta-2">
-        El correo web principal de los webmail propios de los clientes: interfaz actual, calendario y contactos,
-        aplicación instalable y la marca de cada cliente. Roundcube sigue disponible como alternativa. Cada cliente
+        El correo web de los webmail propios de los clientes, a elegir entre Bulwark (calendario y contactos,
+        aplicación instalable y la marca de cada cliente) y Roundcube. Cada cliente
         se cambia en la tarjeta «Correo web» de su «Marca blanca»; aquí se elige lo que se aplica a todos.
       </p>
       <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -191,10 +190,10 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
       toast(
         'ok',
         data.ajustes.paraNuevos === 'bulwark'
-          ? 'Los clientes nuevos empezarán con el correo web nuevo.'
+          ? 'Los clientes nuevos empezarán con Bulwark.'
           : 'Los clientes nuevos empezarán con Roundcube.',
       );
-      // Elegir el nuevo puede haber abierto el CORS del motor.
+      // Elegir Bulwark puede haber abierto el CORS del motor.
       if (data.ajustes.paraNuevos === 'bulwark') {
         await queryClient.invalidateQueries({ queryKey: ['engine-status'] });
       }
@@ -209,14 +208,14 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Correo web de los clientes nuevos
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Con el correo web
-          nuevo, antes de crear el cliente se abre, si hace falta, el acceso al servidor de correo desde el
+          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Con Bulwark,
+          antes de crear el cliente se abre, si es necesario, el acceso al servidor de correo desde el
           navegador (CORS). Si el servidor de correo no está listo, el cliente empieza con Roundcube y queda un
           aviso en «Avisos».
         </p>
       </div>
       {ajustes.paraNuevos === 'bulwark' && !estado.enServicio && (
-        <BandaAviso>Mientras el correo web nuevo no esté en servicio, los clientes nuevos empiezan con Roundcube.</BandaAviso>
+        <BandaAviso>Mientras Bulwark no esté en servicio, los clientes nuevos empiezan con Roundcube.</BandaAviso>
       )}
       <ul className="overflow-hidden rounded-lg border border-regla">
         {MOTORES_CORREO_WEB.map((motor) => {
@@ -230,11 +229,10 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
               <div className="min-w-0 max-w-[68ch] flex-1 basis-64">
                 <p className="text-base font-medium text-tinta">
                   {NOMBRE_MOTOR[motor]}
-                  <span className="font-normal text-tinta-3"> · {PAPEL_MOTOR[motor]}</span>
                 </p>
                 <p className="text-sm text-tinta-2">{DESCRIPCION_MOTOR[motor]}</p>
                 {!elegido && bloqueado && (
-                  <p className="mt-1 text-sm text-tinta-3">Se podrá elegir cuando el correo web nuevo esté en servicio.</p>
+                  <p className="mt-1 text-sm text-tinta-3">Se podrá elegir cuando Bulwark esté en servicio.</p>
                 )}
               </div>
               <div className="shrink-0">
@@ -250,7 +248,7 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
                       elegir.mutate(motor);
                     }}
                   >
-                    {motor === 'bulwark' ? 'Elegir el correo web nuevo' : 'Elegir Roundcube'}
+                    {motor === 'bulwark' ? 'Elegir Bulwark' : 'Elegir Roundcube'}
                   </Button>
                 )}
               </div>
@@ -285,7 +283,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
         cambiados === 0
           ? 'No había ningún cliente por cambiar.'
           : motor === 'bulwark'
-            ? `${cambiados === 1 ? '1 cliente pasa' : `${cambiados} clientes pasan`} al correo web nuevo. Sus webmail cambian en unos segundos.`
+            ? `${cambiados === 1 ? '1 cliente pasa' : `${cambiados} clientes pasan`} a Bulwark. Sus webmail cambian en unos segundos.`
             : `${cambiados === 1 ? '1 cliente vuelve' : `${cambiados} clientes vuelven`} a Roundcube. Sus webmail cambian en unos segundos.`,
       );
       await Promise.all([
@@ -304,7 +302,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
     setConfirmar(motor);
   }
 
-  const titulo = confirmar === 'bulwark' ? 'Pasar todos al correo web nuevo' : 'Pasar todos a Roundcube';
+  const titulo = confirmar === 'bulwark' ? 'Pasar todos a Bulwark' : 'Pasar todos a Roundcube';
 
   return (
     <section className="flex flex-col gap-3 border-t border-regla px-4 py-4" aria-labelledby="correo-web-todos">
@@ -313,12 +311,12 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Pasar a todos los clientes
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Cambia a la vez el correo web de todos los clientes que ya existen: ninguno cambia solo. Después, cada uno
+          Cambia a la vez el correo web de todos los clientes que ya existen: ninguno cambia automáticamente. Después, cada uno
           se puede cambiar en la tarjeta «Correo web» de su «Marca blanca». No afecta a los clientes nuevos.
         </p>
       </div>
       {clientes.total > 0 && conRoundcube > 0 && (
-        // Lo que queda por hacer tras pasar al nuevo como principal: que se vea sin buscarlo.
+        // Lo que queda por hacer tras pasar a Bulwark: que se vea sin buscarlo.
         <p className="max-w-[75ch] text-base font-medium text-tinta">
           {conRoundcube === clientes.total
             ? clientes.total === 1
@@ -333,7 +331,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
         <div className="flex flex-wrap gap-2">
           {conRoundcube > 0 && (
             <Button variant="principal" disabled={!estado.enServicio} onClick={() => abrir('bulwark')}>
-              Pasar todos al correo web nuevo
+              Pasar todos a Bulwark
             </Button>
           )}
           {clientes.conBulwark > 0 && (
@@ -344,7 +342,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
         </div>
       )}
       {conRoundcube > 0 && !estado.enServicio && (
-        <p className="text-sm text-tinta-3">Se podrá pasar a todos al correo web nuevo cuando esté en servicio.</p>
+        <p className="text-sm text-tinta-3">Se podrá pasar a todos a Bulwark cuando esté en servicio.</p>
       )}
 
       <Dialogo
@@ -371,7 +369,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
                 {conRoundcube === 1
                   ? 'El cliente que usa Roundcube pasa'
                   : `Los ${conRoundcube} clientes que usan Roundcube pasan`}{' '}
-                al correo web nuevo: sus webmail propios lo abrirán en unos segundos y quien tenga Roundcube abierto
+                a Bulwark: sus webmail propios lo abrirán en unos segundos y quien tenga Roundcube abierto
                 tendrá que volver a acceder. El correo, el calendario y los contactos siguen en el servidor.
               </p>
               <p>
@@ -383,10 +381,10 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           ) : (
             <p>
               {clientes.conBulwark === 1
-                ? 'El cliente que usa el correo web nuevo vuelve'
-                : `Los ${clientes.conBulwark} clientes que usan el correo web nuevo vuelven`}{' '}
+                ? 'El cliente que usa Bulwark vuelve'
+                : `Los ${clientes.conBulwark} clientes que usan Bulwark vuelven`}{' '}
               a Roundcube: sus webmail propios lo abrirán en unos segundos. Las libretas, identidades y firmas creadas
-              en el correo web nuevo no pasan a Roundcube; el correo, el calendario y los contactos siguen en el
+              en Bulwark no pasan a Roundcube; el correo, el calendario y los contactos siguen en el
               servidor.
             </p>
           )}
@@ -411,7 +409,7 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
     mutationFn: (datos: Funciones) => api.put<EstadoCorreoWebGeneral>(URL_AJUSTES, datos),
     onSuccess: (data) => {
       queryClient.setQueryData(CLAVE, data);
-      toast('ok', 'Funciones guardadas. El correo web nuevo las aplica en unos segundos.');
+      toast('ok', 'Funciones guardadas. Bulwark las aplica en unos segundos.');
     },
     onError: (err) => setError(mensajeDe(err, 'No se han podido guardar las funciones.')),
   });
@@ -446,7 +444,7 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
           Funciones para los usuarios
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Valen para todos los clientes que usan el correo web nuevo: Bulwark tiene una sola política para todo el
+          Valen para todos los clientes que usan Bulwark: Bulwark tiene una sola política para todo el
           servidor, no una por cliente.
         </p>
       </div>
@@ -510,7 +508,7 @@ const LOGOS: Record<'logoClaro' | 'logoOscuro', { titulo: string; ayuda: string;
 };
 
 /**
- * El logotipo con el que el servicio firma sus avisos en el correo web nuevo
+ * El logotipo con el que el servicio firma sus avisos en Bulwark
  * (la bienvenida «Hemos cambiado tu bandeja de correo»). Es el de quien da el
  * correo, igual para todos los clientes: el de cada cliente va en su marca.
  */
@@ -527,8 +525,8 @@ function LogoServicio() {
           Logotipo del servicio
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Firma la bienvenida que ven los titulares la primera vez que acceden tras pasar al correo web nuevo. Es
-          el mismo para todos los clientes. Sin uno propio, la bienvenida lleva el de Nubimio. PNG, JPEG o WebP de
+          Firma la bienvenida que ven los titulares la primera vez que acceden tras pasar a Bulwark. Es
+          el mismo para todos los clientes. Sin uno propio, la bienvenida incluye el de Nubimio. PNG, JPEG o WebP de
           hasta 512 KB; no se admiten SVG.
         </p>
       </div>

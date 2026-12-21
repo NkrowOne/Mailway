@@ -29,9 +29,9 @@ import {
 } from './helpers';
 
 /*
- * Ajustes y plantillas del correo web nuevo (Bulwark) tras actualizar
+ * Ajustes y plantillas de Bulwark tras actualizar
  * dispositivos: Bulwark los guarda por el usuario con el que se entra, y el
- * panel los traslada al nuevo con la API de usuario de Bulwark y una
+ * panel los traslada al usuario nuevo con la API de usuario de Bulwark y una
  * contraseña de aplicación temporal. Aquí, con el motor de demostración
  * haciéndose pasar por 0.16 y un Bulwark falso que, como el de verdad, solo
  * deja entrar con una dirección que la cuenta todavía tiene y solo da los
@@ -269,7 +269,7 @@ test('los mapas por cuenta y las suscripciones pasan al usuario nuevo', () => {
     emailTemplates: [{ id: 't1' }],
     // Sin distinguir mayúsculas (la clave lleva el usuario tal como se escribió).
     preferredIdentityIds: { 'ana@nuevo.es@correo.ejemplo.es': 'i7', 'otra@correo.ejemplo.es': 'i2' },
-    // Si el nuevo ya tiene la suya, no se pisa.
+    // Si el usuario nuevo ya tiene la suya, no se pisa.
     allMailFolderIds: { 'ana@viejo.es@correo.ejemplo.es': 'm1', 'ana@nuevo.es@correo.ejemplo.es': 'm9' },
     hiddenSharedMailAccounts: 'no es un mapa',
     icalSubscriptions: [
@@ -282,7 +282,7 @@ test('los mapas por cuenta y las suscripciones pasan al usuario nuevo', () => {
   assert.equal(Object.keys(ajustes.preferredIdentityIds)[0], 'Ana@Viejo.es@correo.ejemplo.es');
 });
 
-test('sin el correo web nuevo, actualizar dispositivos no habla con Bulwark', async () => {
+test('con Roundcube, actualizar dispositivos no habla con Bulwark', async () => {
   const p = await pasado('sinbw', ['ana']);
   const ana = p.buzones[0]!;
   bulwark.ajustes.set(ana.anterior, ajustesDeAna(ana.anterior));

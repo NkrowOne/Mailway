@@ -28,6 +28,7 @@ import {
 } from './direcciones';
 import { asegurarDominioEnMotor, assertDomainOwnership, getDomain, type DomainRecord } from './domains';
 import { programarIdentidadBuzon } from './identidades';
+import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { alCambiarContrasenaBuzon, enlaceConContrasena, olvidarBuzonConfigurado } from './portal';
 import { MENSAJE_DIRECCION_RESERVADA, assertDireccionNoReservada, esDireccionReservada } from './remitente';
@@ -824,7 +825,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
            WHERE id = ?`,
         ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
       });
-      // El remitente del correo web nuevo (identidad JMAP) sigue al nombre visible.
+      // El remitente de Bulwark (identidad JMAP) sigue al nombre visible.
       if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
 
       const changes: Record<string, unknown> = {};
@@ -851,12 +852,54 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       // La contraseña anterior deja de valer: se borra de los enlaces de
       // configuración que la llevaban y se cierran las sesiones de «Mi buzón».
       alCambiarContrasenaBuzon(id);
+      // Y las llaves de acceso: quien conocía la contraseña anterior pudo
+      // registrarse una y seguiría entrando con ella.
+      const llavesRetiradas = retirarLlaves('buzon', id);
       // Los dispositivos del titular dejan de entrar: vuelve a estar sin
       // configurar hasta que use la contraseña nueva.
       olvidarBuzonConfigurado(id);
-      audit(req, 'mailbox.password_reset', { id, email: mailbox.email, generated: !body.password }, domain.clientId);
+      audit(
+        req,
+        'mailbox.password_reset',
+        { id, email: mailbox.email, generated: !body.password, llavesRetiradas },
+        domain.clientId,
+      );
       return { password: body.password ? undefined : password, ok: true };
     });
+  });
+
+  /*
+   * Llaves de acceso del titular, vistas desde el panel: la administración y
+   * el cliente dueño del buzón pueden ver dónde funcionan y retirarlas (una o
+   * todas) si sospechan que alguien se registró una con una contraseña
+   * robada. Registrarlas solo lo hace el titular desde «Mi buzón».
+   */
+  app.get('/api/mailboxes/:id/llaves', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    requireMailboxAccess(req, id);
+    reply.header('Cache-Control', 'no-store');
+    return { llaves: listarLlaves('buzon', id) };
+  });
+
+  app.delete('/api/mailboxes/:id/llaves/:llaveId', async (req) => {
+    const { id, llaveId } = req.params as { id: string; llaveId: string };
+    const { mailbox, domain } = requireMailboxAccess(req, id);
+    const llave = borrarLlave('buzon', id, llaveId);
+    audit(
+      req,
+      'mailbox.passkey_removed',
+      { id, email: mailbox.email, llave: llave.id, nombre: llave.nombre, host: llave.host },
+      domain.clientId,
+    );
+    return { ok: true };
+  });
+
+  app.delete('/api/mailboxes/:id/llaves', async (req) => {
+    const { id } = req.params as { id: string };
+    const { mailbox, domain } = requireMailboxAccess(req, id);
+    const retiradas = retirarLlaves('buzon', id);
+    audit(req, 'mailbox.passkeys_removed', { id, email: mailbox.email, retiradas }, domain.clientId);
+    return { ok: true, retiradas };
   });
 
   app.delete('/api/mailboxes/:id', async (req) => {
@@ -1059,11 +1102,16 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
   app.patch('/api/aliases/:id', async (req) => {
     const { id } = req.params as { id: string };
     const inicial = getAliasRow(id);
-    requireClientAccess(req, inicial.client_id);
+    const user = requireClientAccess(req, inicial.client_id);
     const body = z.object({ destinations: destinationsSchema }).parse(req.body ?? {});
     // Con el cerrojo del cliente: pasar o volver de un cambio de dominio
     // renombra el alias y lo muda de dominio, y no deben cruzarse con esto.
     return withLock(clientLockKey(inicial.client_id), async () => {
+      // Dentro del cerrojo, como las altas: un cliente suspendido no reparte
+      // su correo hacia destinos nuevos (las altas ya lo impedían; cambiar
+      // los destinos de un alias existente, no).
+      assertClientActive(inicial.client_id, user.role === 'admin');
+      exigirSinMantenimiento();
       const row = getAliasRow(id);
       const email = `${row.local_part}@${row.domain}`;
       const { all, internal, external } = classifyDestinations(row.client_id, email, body.destinations);

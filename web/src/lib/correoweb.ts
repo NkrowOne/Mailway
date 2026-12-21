@@ -1,15 +1,15 @@
 import type { SincronizacionCorreoWeb } from './api';
 
 /*
-  Correo web de cada cliente: el correo web nuevo (Bulwark, el principal) o
-  Roundcube (la alternativa), y la marca de cada cliente para el nuevo. Tipos
+  Correo web de cada cliente: Bulwark o Roundcube, dos opciones equivalentes,
+  y la marca de cada cliente para Bulwark. Tipos
   de GET /api/clients/:id/webmail y textos que comparten la ficha del
   cliente, «Marca blanca» y el resumen.
 */
 
 export type MotorCorreoWeb = 'roundcube' | 'bulwark';
 
-/** En el orden en que se ofrecen: el principal primero. */
+/** En el orden en que se ofrecen. */
 export const MOTORES_CORREO_WEB: readonly MotorCorreoWeb[] = ['bulwark', 'roundcube'];
 
 export const HUECOS_IMAGEN = ['logoClaro', 'logoOscuro', 'favicon', 'icono'] as const;
@@ -61,31 +61,25 @@ export interface EstadoCorreoWeb {
 
 export const NOMBRE_MOTOR: Record<MotorCorreoWeb, string> = {
   roundcube: 'Roundcube',
-  bulwark: 'Correo web nuevo',
-};
-
-/** Su papel, junto al nombre en las listas: «Correo web nuevo · principal». */
-export const PAPEL_MOTOR: Record<MotorCorreoWeb, string> = {
-  bulwark: 'principal',
-  roundcube: 'alternativa',
+  bulwark: 'Bulwark',
 };
 
 /** Lo que es cada uno, en una frase: lo comparten la ficha del cliente y Ajustes. */
 export const DESCRIPCION_MOTOR: Record<MotorCorreoWeb, string> = {
-  roundcube: 'El correo web de siempre, en español, con cambio de contraseña, filtros y aviso de ausencia.',
+  roundcube: 'Correo web completo en español, con cambio de contraseña, filtros y aviso de ausencia.',
   bulwark:
-    'Interfaz actual con calendario y contactos, aplicación instalable y la marca del cliente. Necesita Stalwart 0.16.',
+    'Interfaz actual con calendario y contactos, aplicación instalable y la marca del cliente. Necesita Stalwart 0.16 o 1.x.',
 };
 
 /* ------------------------- Ajustes de la instancia ------------------------- */
 
-/** Ancla de la tarjeta «Correo web nuevo» en Ajustes (enlazada desde la ficha del cliente). */
-export const ANCLA_AJUSTES_CORREO_WEB = 'correo-web-nuevo';
+/** Ancla de la tarjeta «Bulwark» en Ajustes (enlazada desde la ficha del cliente). */
+export const ANCLA_AJUSTES_CORREO_WEB = 'bulwark';
 export const RUTA_AJUSTES_CORREO_WEB = `/ajustes#${ANCLA_AJUSTES_CORREO_WEB}`;
 
 /** Lo que vale para toda la instancia: Bulwark tiene una sola política, no una por dominio. */
 export interface AjustesCorreoWeb {
-  /** Con el que empiezan los clientes nuevos: el nuevo (lo predeterminado), si está en servicio; si no, Roundcube. */
+  /** Con el que empiezan los clientes nuevos: Bulwark (lo predeterminado), si está en servicio; si no, Roundcube. */
   paraNuevos: MotorCorreoWeb;
   /** Calendario y tareas. */
   calendario: boolean;
@@ -131,7 +125,7 @@ export function normalizarColor(valor: string): string {
   return /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(v) ? `#${v}` : v;
 }
 
-/** #rgb o #rrggbb (o vacío): el formato que acepta el correo web nuevo. */
+/** #rgb o #rrggbb (o vacío): el formato que acepta Bulwark. */
 export function esColor(valor: string): boolean {
   return valor === '' || /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(valor);
 }
@@ -161,13 +155,13 @@ export const IMAGENES: Record<HuecoImagen, { titulo: string; ayuda: string; fond
 };
 
 /**
- * Por qué no se puede elegir el correo web nuevo (para la administración), o
+ * Por qué no se puede elegir Bulwark (para la administración), o
  * null si se puede. Volver a Roundcube siempre se puede.
  */
 export function motivoSinBulwark(estado: EstadoCorreoWeb): string | null {
   const b = estado.bulwark;
   if (!b) return null;
-  if (!b.disponible) return b.motivo ?? 'El correo web nuevo no está instalado en este servidor.';
+  if (!b.disponible) return b.motivo ?? 'Bulwark no está instalado en este servidor.';
   if (b.api === 'demo') return 'No funciona con el motor de demostración.';
   if (b.motor016 === false) {
     return 'El servidor de correo es una versión anterior a Stalwart 0.16. Se podrá elegir tras actualizarlo.';
@@ -181,10 +175,10 @@ export function motivoSinBulwark(estado: EstadoCorreoWeb): string | null {
 /** Elegido pero servido con Roundcube: por qué (para la administración). */
 export function motivoSinServicio(estado: EstadoCorreoWeb): string {
   const b = estado.bulwark;
-  if (b && !b.disponible) return b.motivo ?? 'El correo web nuevo no está disponible en este servidor.';
+  if (b && !b.disponible) return b.motivo ?? 'Bulwark no está disponible en este servidor.';
   if (b && b.api === 'demo') return 'El motor de demostración no lo admite.';
-  if (b && b.motor016 === false) return 'El servidor de correo no es Stalwart 0.16.';
-  return 'El correo web nuevo no está disponible ahora mismo.';
+  if (b && b.motor016 === false) return 'El servidor de correo no es Stalwart 0.16 ni 1.x.';
+  return 'Bulwark no está disponible ahora mismo.';
 }
 
 /** Resumen corto de deploy/bulwark/README.md («Frente a Roundcube»). */

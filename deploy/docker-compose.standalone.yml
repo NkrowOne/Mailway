@@ -16,17 +16,18 @@
 # ponerles delante un proxy propio (Caddy, Nginx…) con TLS. No se publican en
 # HTTP hacia Internet: por ellos viajan contraseñas.
 #
-# Pasarela del motor (mailway-mail-gw) y perfil `bulwark` (Bulwark, el correo
-# web principal, que se asigna por cliente, solo con Stalwart 0.16 y solo si
+# Pasarela del motor (mailway-mail-gw) y perfil `bulwark` (Bulwark, uno de los
+# dos correos web, que se asigna por cliente, solo con Stalwart 0.16 o 1.x y solo si
 # se activa con «sudo mailway bulwark on»): como en docker-compose.mail.yml.
 #
 # Los puertos de correo (25, 465, 587, 993, 4190) van directos al host.
 #
 # Motor (MAILWAY_MOTOR en deploy/.env): igual que en docker-compose.mail.yml,
 # lo propio de cada versión de Stalwart vive en motor/<motor>/compose.yml.
-# Las instalaciones nuevas usan stalwart-0.16; las anteriores siguen en
-# stalwart-0.15 hasta que se migran con «sudo mailway migrar-motor». Con la
-# 0.16, el certificado de IMAP/SMTP sale del Traefik del perfil `proxy` (con
+# Las instalaciones nuevas usan stalwart-1; las anteriores siguen en
+# stalwart-0.16 o stalwart-0.15 hasta que se migran con «sudo mailway
+# migrar-motor» (la 0.15 pasa a la 0.16; la 0.16, a la 1.x). Con la 0.16 y la
+# 1.x, el certificado de IMAP/SMTP sale del Traefik del perfil `proxy` (con
 # el extractor, perfil `tls`): sin ese Traefik, el motor no tiene de dónde
 # sacarlo.
 #
@@ -214,10 +215,12 @@ services:
       ROUNDCUBEMAIL_DEFAULT_HOST: ssl://mailway-mail
       ROUNDCUBEMAIL_DEFAULT_PORT: '993'
       ROUNDCUBEMAIL_SMTP_SERVER: ssl://mailway-mail
+      # El webmail general (sin «Ofrecido por», ver roundcube/mailway.php).
+      MAILWAY_WEBMAIL_HOST: ${WEBMAIL_HOSTNAME:-}
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_sesion,mailway_theme
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,mailway_spam,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_remitente,mailway_sesion,mailway_adjuntos,mailway_theme
       ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
       ROUNDCUBEMAIL_DES_KEY: ${ROUNDCUBE_DES_KEY:?Define ROUNDCUBE_DES_KEY (24 caracteres) en deploy/.env}
       MAILWAY_BRAND: ${MAILWAY_BRAND:-Webmail}
@@ -234,7 +237,8 @@ services:
       - ./roundcube/mailway_theme:/var/www/html/plugins/mailway_theme:ro
       # Nombre visible y foto del buzón desde el panel (ver roundcube/README.md).
       - ./roundcube/mailway_perfil:/var/www/html/plugins/mailway_perfil:ro
-      # Cierre de sesión con aviso si la contraseña cambia por fuera (ver roundcube/README.md).
+      # Cierre de sesión con aviso si la contraseña cambia por fuera y «Recordarme
+      # durante 7 días» en la pantalla de acceso (ver roundcube/README.md).
       - ./roundcube/mailway_sesion:/var/www/html/plugins/mailway_sesion:ro
       # Cambio de dominio: entrar con la dirección vieja o la nueva y conservar
       # contactos, firmas y preferencias (ver roundcube/README.md).
@@ -245,10 +249,19 @@ services:
       # Cada webmail de marca, solo para los buzones de su cliente. Va justo
       # detrás de mailway_llave en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
       - ./roundcube/mailway_acceso:/var/www/html/plugins/mailway_acceso:ro
+      # Adjuntar archivos e imágenes al redactar: botón en todas las pantallas,
+      # arrastrar, pegar y fichas encima del texto (ver roundcube/README.md).
+      - ./roundcube/mailway_adjuntos:/var/www/html/plugins/mailway_adjuntos:ro
+      # Solo se envía con la dirección del buzón: identidades y envío. Va detrás
+      # de mailway_cuentas en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_remitente:/var/www/html/plugins/mailway_remitente:ro
+      # Carpeta Spam: nombres, aviso, sin imágenes remotas y «Vaciar Spam». Va
+      # delante de markasjunk en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_spam:/var/www/html/plugins/mailway_spam:ro
       # Diagnóstico de instalar.sh --comprobar y --probar-acceso (fuera de la
       # raíz web y de /var/roundcube/config).
       - ./roundcube/diagnostico:/opt/mailway:ro
-      # Traspaso al correo web nuevo: exportador interno en el puerto 8081,
+      # Traspaso a Bulwark: exportador interno en el puerto 8081,
       # sin publicar ni rutas de Traefik (como en docker-compose.mail.yml).
       - ./roundcube/traspaso:/opt/mailway-traspaso:ro
       - ./roundcube/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro
@@ -270,6 +283,26 @@ services:
       - traefik.http.routers.mailway-webmail-secure.rule=Host(`${WEBMAIL_HOSTNAME}`)
       - traefik.http.routers.mailway-webmail-secure.entrypoints=websecure
       - traefik.http.routers.mailway-webmail-secure.tls.certresolver=le
+      # Nombre anterior del webmail (WEBMAIL_HOSTNAME_ANTERIOR, lo deja el
+      # instalador tras cambiarlo): redirige al nuevo con la misma ruta.
+      # Temporal (302) para que nadie lo guarde como definitivo. Va aquí y no
+      # en /api/traefik/config porque Skyway solo admite redirectScheme en
+      # ese proveedor. Sin la variable, la regla repite WEBMAIL_HOSTNAME con
+      # prioridad 1 y nunca gana a las de arriba.
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.regex=^https?://[^/]+/?(.*)$$
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.replacement=https://${WEBMAIL_HOSTNAME}/$${1}
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.permanent=false
+      - traefik.http.routers.mailway-webmail-anterior.rule=Host(`${WEBMAIL_HOSTNAME_ANTERIOR:-${WEBMAIL_HOSTNAME}}`)
+      - traefik.http.routers.mailway-webmail-anterior.priority=1
+      - traefik.http.routers.mailway-webmail-anterior.entrypoints=web
+      - traefik.http.routers.mailway-webmail-anterior.service=mailway-webmail
+      - traefik.http.routers.mailway-webmail-anterior.middlewares=mailway-webmail-anterior
+      - traefik.http.routers.mailway-webmail-anterior-secure.rule=Host(`${WEBMAIL_HOSTNAME_ANTERIOR:-${WEBMAIL_HOSTNAME}}`)
+      - traefik.http.routers.mailway-webmail-anterior-secure.priority=1
+      - traefik.http.routers.mailway-webmail-anterior-secure.entrypoints=websecure
+      - traefik.http.routers.mailway-webmail-anterior-secure.tls.certresolver=le
+      - traefik.http.routers.mailway-webmail-anterior-secure.service=mailway-webmail
+      - traefik.http.routers.mailway-webmail-anterior-secure.middlewares=mailway-webmail-anterior
       - traefik.http.services.mailway-webmail.loadbalancer.server.port=80
     healthcheck:
       test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1/']
@@ -282,7 +315,7 @@ services:
   # OPCIONAL (perfil `proxy`): Traefik propio con Let's Encrypt en 80/443.
   # --------------------------------------------------------------------------
   mailway-proxy:
-    image: traefik:v3.7.21
+    image: traefik:v3.7.22
     container_name: mailway-proxy
     restart: unless-stopped
     profiles: ['proxy']
@@ -312,7 +345,7 @@ services:
 
   # --------------------------------------------------------------------------
   # Perfil `tls`: extractor del certificado de MAIL_HOSTNAME que obtuvo el
-  # Traefik del perfil `proxy`, para IMAP y SMTP. Con Stalwart 0.16 es la
+  # Traefik del perfil `proxy`, para IMAP y SMTP. Con Stalwart 0.16 y 1.x es la
   # única vía; con la 0.15, solo si no se usa el ACME del propio motor
   # (Ajustes → Servidor de correo). Escribe en el volumen del motor
   # únicamente ese par, lo recarga, comprueba 993 y 465 y vuelve al anterior
@@ -320,7 +353,7 @@ services:
   # docs/DESPLIEGUE-SKYWAY.md.
   # --------------------------------------------------------------------------
   certs-dumper:
-    image: python:3.14.10-alpine
+    image: python:3.14.11-alpine
     container_name: mailway-certs-dumper
     restart: unless-stopped
     profiles: ['tls']
@@ -365,7 +398,7 @@ services:
   # «sudo mailway bulwark on|off»; desactivarlo conserva volúmenes y secretos.
   # --------------------------------------------------------------------------
   mailway-bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.17.2@sha256:395232a8b62c371619c3692f63c42ee26bd0258faa5d60d4c9132948c8418729
+    image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
     container_name: mailway-bulwark
     restart: unless-stopped
     profiles: ['bulwark']
@@ -418,16 +451,24 @@ services:
     security_opt: ['no-new-privileges:true']
     environment:
       # Con ellas la pasarela pregunta al panel si cada buzón puede usar el
-      # webmail de ese cliente y si le toca la bienvenida del correo web nuevo
+      # webmail de ese cliente y si le toca la bienvenida de Bulwark
       # (bulwark/nginx/mailway.js). Sin ellas deja pasar y no hay bienvenida.
       MAILWAY_PANEL_INTERNAL_URL: ${MAILWAY_PANEL_INTERNAL_URL:-http://mailway-panel:4100}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
+      # Roundcube (mailway-webmail) también en webmail.<dominio>/roundcube/
+      # para los titulares de los clientes con Bulwark que lo prefieran. Con 0
+      # se quita: /roundcube/ lleva a Bulwark y Bulwark deja de ofrecerlo.
+      MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:
+      # La de Traefik, y por ella también llega a Roundcube (mailway-webmail:80)
+      # para servirlo en /roundcube/. Nunca la interna, la exenta del bloqueo.
       - mailway-edge
     labels:
       - mailway.bulwark-gw-config=${MAILWAY_BULWARK_GW_HASH:-}
+    # Sin depender de mailway-webmail: la pasarela arranca y sigue sana sin
+    # Roundcube (/roundcube/ responde 502 mientras tanto).
     depends_on:
       - mailway-bulwark
     healthcheck:
@@ -451,14 +492,19 @@ networks:
 volumes:
   mailway-panel-data:
     name: ${MAILWAY_PANEL_VOLUME:-mailway-panel-data}
-  # Stalwart 0.15 (se conserva intacto tras migrar a la 0.16) y Stalwart 0.16
-  # (configuración y datos). Ver docker-compose.mail.yml.
+  # Stalwart 0.15 (se conserva intacto tras migrar a la 0.16), Stalwart 0.16
+  # (configuración y datos; se conservan tras migrar a la 1.x) y Stalwart 1.x.
+  # Ver docker-compose.mail.yml.
   mailway-mail-data:
     name: ${MAILWAY_MAIL_VOLUME:-mailway-mail-data}
   mailway-stalwart-etc:
     name: ${MAILWAY_STALWART_ETC_VOLUME:-mailway-stalwart-etc}
   mailway-stalwart-data:
     name: ${MAILWAY_STALWART_DATA_VOLUME:-mailway-stalwart-data}
+  mailway-stalwart1-etc:
+    name: ${MAILWAY_STALWART1_ETC_VOLUME:-mailway-stalwart1-etc}
+  mailway-stalwart1-data:
+    name: ${MAILWAY_STALWART1_DATA_VOLUME:-mailway-stalwart1-data}
   mailway-webmail-db:
     name: ${MAILWAY_WEBMAIL_DB_VOLUME:-mailway-webmail-db}
   mailway-mail-certs:

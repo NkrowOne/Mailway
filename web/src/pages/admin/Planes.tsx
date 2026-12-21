@@ -86,7 +86,7 @@ export default function Planes() {
               </Button>
             }
           >
-            Para dar de alta clientes hace falta al menos un plan.
+            Para dar de alta clientes es necesario al menos un plan.
           </Vacio>
         </Hoja>
       ) : (
@@ -99,6 +99,7 @@ export default function Planes() {
             <span className="rotulo w-20 shrink-0 text-right">Cuota</span>
             <span className="rotulo w-24 shrink-0 text-right">API/día</span>
             <span className="rotulo w-16 shrink-0 text-right">API/min</span>
+            <span className="rotulo w-20 shrink-0 text-right">Buzón/día</span>
             <span className="rotulo w-16 shrink-0 text-right">Clientes</span>
             <span className="rotulo w-40 shrink-0 text-right">Acciones</span>
           </div>
@@ -122,6 +123,7 @@ export default function Planes() {
                 valor={plan.apiDailyLimit === 0 ? 'Sin límite' : plan.apiDailyLimit.toLocaleString('es-ES')}
               />
               <Celda rotulo="API/min" ancho="xl:w-16" valor={plan.apiPerMinuteLimit} />
+              <Celda rotulo="Buzón/día" ancho="xl:w-20" valor={plan.smtpDailyLimit.toLocaleString('es-ES')} />
               <Celda rotulo="Clientes" ancho="xl:w-16" valor={plan.clientCount ?? '—'} />
               <div className="flex w-full justify-end gap-1 xl:w-40">
                 <Button variant="perfil" className="px-2" onClick={() => setEditor({ modo: 'editar', plan })}>
@@ -159,7 +161,7 @@ export default function Planes() {
                   .filter((c) => c.planId === toDelete.id)
                   .map((c) => (
                     <li key={c.id} className="regla-fila px-3 py-2 last:border-b-0">
-                      <Link to={`/clientes/${c.id}`} className="text-base text-tinta hover:text-petroleo hover:underline">
+                      <Link to={`/clientes/${c.id}`} className="text-base text-tinta hover:text-marca hover:underline">
                         {c.name}
                       </Link>
                     </li>
@@ -211,6 +213,7 @@ interface Campos {
   mailboxQuotaMb: string;
   apiDailyLimit: string;
   apiPerMinuteLimit: string;
+  smtpDailyLimit: string;
 }
 
 /**
@@ -225,6 +228,7 @@ const RANGOS: Record<Exclude<keyof Campos, 'name' | 'notes'>, { min: number; max
   mailboxQuotaMb: { min: 64, max: 1048576 },
   apiDailyLimit: { min: 0, max: 10000000 },
   apiPerMinuteLimit: { min: 1, max: 100000 },
+  smtpDailyLimit: { min: 1, max: 1000000 },
 };
 
 function errorLimite(clave: keyof typeof RANGOS, valor: string): string | undefined {
@@ -247,6 +251,7 @@ const porDefecto: Campos = {
   mailboxQuotaMb: '2048',
   apiDailyLimit: '1000',
   apiPerMinuteLimit: '60',
+  smtpDailyLimit: '1000',
 };
 
 function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; clientes: Client[]; onClose: () => void }) {
@@ -264,6 +269,7 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
           mailboxQuotaMb: String(plan.mailboxQuotaMb),
           apiDailyLimit: String(plan.apiDailyLimit),
           apiPerMinuteLimit: String(plan.apiPerMinuteLimit),
+          smtpDailyLimit: String(plan.smtpDailyLimit),
         }
       : porDefecto,
   );
@@ -299,6 +305,7 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
         mailboxQuotaMb: n('mailboxQuotaMb'),
         apiDailyLimit: n('apiDailyLimit'),
         apiPerMinuteLimit: n('apiPerMinuteLimit'),
+        smtpDailyLimit: n('smtpDailyLimit'),
       };
       return plan ? api.patch(`/api/plans/${plan.id}`, body) : api.post('/api/plans', body);
     },
@@ -401,7 +408,7 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
             value={campos.apiDailyLimit}
             onChange={set('apiDailyLimit')}
             error={errorCampo('apiDailyLimit')}
-            help="Por cliente y día. 0 = sin límite diario."
+            help="Por cliente y día, contando cada destinatario (to, cc y bcc) de cada envío. 0 = sin límite diario."
           />
           <Input
             label="Envíos por API por minuto"
@@ -412,6 +419,16 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
             onChange={set('apiPerMinuteLimit')}
             error={errorCampo('apiPerMinuteLimit')}
             help="Limita los envíos en ráfaga para proteger la reputación del servidor."
+          />
+          <Input
+            label="Envíos por buzón al día"
+            type="number"
+            inputMode="numeric"
+            mono
+            value={campos.smtpDailyLimit}
+            onChange={set('smtpDailyLimit')}
+            error={errorCampo('smtpDailyLimit')}
+            help="Destinatarios al día de cada buzón desde sus programas de correo y el correo web. El servidor de correo lo aplica sumándole los envíos por API al día del plan."
           />
         </div>
         <Textarea label="Notas (opcional)" maxLength={500} value={campos.notes} onChange={set('notes')} placeholder="Para quién es este plan" />

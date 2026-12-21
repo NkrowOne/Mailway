@@ -12,8 +12,8 @@ import { instalarDnsFalso } from './dns-falso';
 import { adminContext, createClient, createDomain, createMailbox, crearCambioDeDominio, marcarDnsActivo, type TestContext } from './helpers';
 
 /*
- * Ajustes y plantillas del correo web nuevo tras un cambio de dominio, contra
- * Stalwart 0.16 y Bulwark 1.17.2 DE VERDAD: el cambio por las rutas reales
+ * Ajustes y plantillas de Bulwark tras un cambio de dominio, contra
+ * Stalwart 0.16 y Bulwark 1.22.2 DE VERDAD: el cambio por las rutas reales
  * («Pasar», «Actualizar dispositivos» y la baja), y los ajustes escritos y
  * leídos en Bulwark como lo hace el navegador del titular.
  *
@@ -106,7 +106,7 @@ async function contrasenasTemporales(direccion: string): Promise<string[]> {
   return lista.map((a) => a.description ?? '').filter((d) => d.startsWith('mw-bulwark-ajustes-'));
 }
 
-describe('ajustes del correo web nuevo tras un cambio de dominio, con Stalwart 0.16 y Bulwark reales', {
+describe('ajustes de Bulwark tras un cambio de dominio, con Stalwart 0.16 y Bulwark reales', {
   skip: omitir,
   concurrency: false,
   timeout: 240_000,
@@ -160,7 +160,7 @@ describe('ajustes del correo web nuevo tras un cambio de dominio, con Stalwart 0
     assert.equal(listo.estado, 'listo', JSON.stringify(listo.compuertas));
     esperarOk(await admin('POST', `/api/domain-migrations/${creado.vista.id}/switch`, {}), 'pasar');
 
-    // Ana y Luis usan el correo web nuevo con el usuario anterior.
+    // Ana y Luis usan Bulwark con el usuario anterior.
     const claves: Record<string, string> = {};
     for (const b of [ana, luis]) {
       claves[b.email] = esperarOk(

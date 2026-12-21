@@ -98,9 +98,15 @@ export interface PaginaActividad {
 const ETIQUETAS: Record<string, string> = {
   // Sesión y cuenta
   'auth.login': 'Acceso al panel',
+  'auth.login_rechazado': 'Acceso rechazado: se exige la cuenta Nubimio',
   'auth.logout': 'Cierre de sesión',
   'auth.password_changed': 'Cambio de contraseña',
   'auth.password_reset': 'Contraseña restablecida desde la terminal',
+  'cuenta_nubimio.configurada': 'Cuenta Nubimio conectada',
+  'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
+  'cuenta_nubimio.clientes': 'Exigencia de la cuenta Nubimio a los clientes cambiada',
+  'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
+  'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
   // Puesta en marcha y ajustes
   'setup.admin_created': 'Administrador creado',
   'setup.engine_configured': 'Motor configurado',
@@ -157,8 +163,8 @@ const ETIQUETAS: Record<string, string> = {
   'mailbox.setup_link_revoked': 'Enlace de configuración revocado',
   'mailbox.app_password_created': 'Contraseña de aplicación creada',
   'mailbox.app_password_revoked': 'Contraseña de aplicación revocada',
-  'mailbox.roundcube_copied': 'Contactos, identidades y firmas copiados de Roundcube al correo web nuevo',
-  'mailbox.webmail_settings_moved': 'Ajustes del correo web nuevo trasladados al usuario nuevo',
+  'mailbox.roundcube_copied': 'Contactos, identidades y firmas copiados de Roundcube a Bulwark',
+  'mailbox.webmail_settings_moved': 'Ajustes de Bulwark trasladados al usuario nuevo',
   'alias.created': 'Alias creado',
   'alias.updated': 'Alias actualizado',
   'alias.deleted': 'Alias eliminado',
@@ -184,11 +190,11 @@ const ETIQUETAS: Record<string, string> = {
   'whitelabel.domain_verified': 'Dominio de marca blanca verificado',
   'whitelabel.domain_deleted': 'Dominio de marca blanca eliminado',
   'client.webmail_changed': 'Correo web del cliente cambiado',
-  'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para el correo web nuevo',
+  'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para Bulwark',
   'client.webmail_brand_updated': 'Marca del correo web actualizada',
   'client.webmail_brand_image_updated': 'Imagen de la marca del correo web actualizada',
-  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web retirada',
-  'bulwark.synced': 'Marca y política aplicadas en el correo web nuevo',
+  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web eliminada',
+  'bulwark.synced': 'Marca y política aplicadas en Bulwark',
   // Vigilancia
   'alert.dismissed': 'Aviso descartado',
   'notify.channels_updated': 'Canales de aviso actualizados',
@@ -212,7 +218,7 @@ const AREAS: Record<string, string> = {
   token: 'Token de gestión',
   cloudflare: 'Cloudflare',
   autoconfig: 'Autoconfiguración',
-  bulwark: 'Correo web nuevo',
+  bulwark: 'Bulwark',
   whitelabel: 'Marca blanca',
   alert: 'Aviso',
   notify: 'Avisos',
@@ -320,7 +326,8 @@ export function autorAnotacion(anotacion: {
 
 /** Claves internas del detalle que no aportan nada a quien lee el registro. */
 // «code»: el código de error interno de un fallo (client.webmail_fallback).
-const CLAVES_OCULTAS = new Set(['id', 'via', 'planFrom', 'planTo', 'replaceConflicts', 'trustedNetworks', 'code']);
+// «motivo»: el de un acceso rechazado (auth.login_rechazado), que ya dice el rótulo de la acción.
+const CLAVES_OCULTAS = new Set(['id', 'via', 'planFrom', 'planTo', 'replaceConflicts', 'trustedNetworks', 'code', 'motivo']);
 
 /** Identificadores internos («mbx_73296258819c51d3», «cli_…»): nunca se enseñan. */
 const ID_INTERNO = /^[a-z]{2,6}_[0-9a-f]{8,}$/i;
@@ -373,10 +380,14 @@ const RECUENTOS: Record<string, [string, string]> = {
   imagenesRetiradas: ['imagen retirada', 'imágenes retiradas'],
   descartados: ['cliente con la marca de la instancia', 'clientes con la marca de la instancia'],
   contactos: ['contacto', 'contactos'],
+  contactosActualizados: ['contacto actualizado', 'contactos actualizados'],
   grupos: ['grupo', 'grupos'],
+  gruposActualizados: ['grupo actualizado', 'grupos actualizados'],
   omitidos: ['contacto ya existente', 'contactos ya existentes'],
+  sesionesCerradas: ['sesión cerrada', 'sesiones cerradas'],
   fotosOmitidas: ['foto sin copiar', 'fotos sin copiar'],
   identidades: ['identidad', 'identidades'],
+  identidadesActualizadas: ['identidad actualizada', 'identidades actualizadas'],
   identidadesOmitidas: ['identidad sin copiar', 'identidades sin copiar'],
   firmasRecortadas: ['firma recortada', 'firmas recortadas'],
 };
@@ -398,6 +409,9 @@ const SOLO_SI_HAY = new Set([
   'fotosOmitidas',
   'identidadesOmitidas',
   'firmasRecortadas',
+  'contactosActualizados',
+  'gruposActualizados',
+  'identidadesActualizadas',
 ]);
 
 /** Valores sí/no con significado propio: se nombran solo cuando aportan algo. */
@@ -408,10 +422,13 @@ const BOOLEANOS: Record<string, [string | null, string | null]> = {
   disabled: ['deshabilitado', 'habilitado'],
   recommendedApplied: ['ajustes recomendados aplicados', null],
   ownershipVerified: ['propiedad comprobada', null],
-  permissiveCors: ['CORS para el correo web nuevo', 'sin CORS para el correo web nuevo'],
+  permissiveCors: ['CORS para Bulwark', 'sin CORS para Bulwark'],
   corsApplied: ['CORS del motor abierto', null],
   marcaCambiada: ['marca cambiada', null],
   politicaCambiada: ['política cambiada', null],
+  cambiosRoundcube: ['cambios posteriores en Roundcube', null],
+  exigirClientes: ['exigida', 'no exigida'],
+  enVigor: [null, 'sin aplicar: la cuenta no está conectada'],
 };
 
 /** Listas de valores cuyo significado depende de la clave. */
@@ -442,7 +459,7 @@ const CAMPOS_CLIENTE: Record<string, string> = {
 /** Correo web de un cliente y huecos de imagen de su marca, por su código. */
 const CORREO_WEB: Record<string, string> = {
   roundcube: 'Roundcube',
-  bulwark: 'correo web nuevo',
+  bulwark: 'Bulwark',
   logoClaro: 'logotipo',
   logoOscuro: 'logotipo para el modo oscuro',
   favicon: 'icono de la pestaña',

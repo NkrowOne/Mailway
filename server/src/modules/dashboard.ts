@@ -53,7 +53,7 @@ export function registerDashboardRoutes(app: FastifyInstance): void {
       engine: engineHealth,
       queue,
       instance: getInstanceSettings(),
-      // El correo web nuevo (Bulwark), solo si está configurado (null si no).
+      // Bulwark, solo si está configurado (null si no).
       bulwark: await resumenCorreoWebNuevo(),
     };
   });

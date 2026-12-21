@@ -79,7 +79,7 @@ export interface PortalMe {
   photoUrl: string | null;
   /** Contraseñas de aplicación sin revocar que dejaron de funcionar al actualizar el servidor de correo. */
   invalidatedAppPasswords: number;
-  /** Su webmail es el correo web nuevo: tras cambiar la contraseña hay que cerrarlo y volver a entrar. */
+  /** Su webmail es Bulwark: tras cambiar la contraseña hay que cerrarlo y volver a entrar. */
   newWebmail?: boolean;
 }
 
@@ -169,7 +169,7 @@ export function esUsadoPorApp(err: unknown): boolean {
 
 /** Lo que ve el titular cuando una aplicación envía con su buzón (§3.15). */
 export const TEXTO_USADO_POR_APP =
-  'Este buzón lo usa una aplicación para enviar. Pide a quien gestiona la web que lo actualice desde Skyway.';
+  'Este buzón lo usa una aplicación para enviar. Solicita a quien gestiona la web que lo actualice desde Skyway.';
 
 /**
  * Copia al portapapeles con alternativa: la API moderna solo funciona en

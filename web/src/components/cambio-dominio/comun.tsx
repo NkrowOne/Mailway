@@ -58,7 +58,7 @@ export function PasosCambio({ actual }: { actual: FaseCambio | 'elegir' }) {
               aria-hidden
               className={`valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
                 esActual
-                  ? 'bg-petroleo-claro text-petroleo'
+                  ? 'bg-marca-claro text-marca'
                   : hecho
                     ? 'bg-hoja-3 text-tinta-2'
                     : 'border border-regla-fuerte text-tinta-3'
@@ -168,7 +168,7 @@ export function EnMarcha({ texto, paso }: { texto: string; paso: string }) {
     <div role="status" className="flex items-center gap-3 rounded-lg border border-regla bg-hoja-2 px-3 py-3">
       <span
         aria-hidden
-        className="girar h-5 w-5 shrink-0 rounded-full border-2 border-[rgb(var(--petroleo)/0.18)] border-t-[rgb(var(--petroleo))]"
+        className="girar h-5 w-5 shrink-0 rounded-full border-2 border-[rgb(var(--marca)/0.18)] border-t-[rgb(var(--marca))]"
       />
       <span className="min-w-0 text-base text-tinta [overflow-wrap:anywhere]">
         {texto}

@@ -11,17 +11,32 @@
  * - authenticate: pregunta al panel (POST /api/webmail/cuenta, con el secreto
  *   compartido X-Mailway-Token, el mismo canal que el complemento password)
  *   qué usuario corresponde a lo tecleado —la dirección vieja, la nueva o el
- *   usuario—, entra con ese y, si el buzón ya cambió de usuario, le traslada la
- *   fila de users del usuario anterior: los contactos, las identidades, las
- *   respuestas y las preferencias van con ella. Nunca se borra nada: si ya
- *   había una fila con el usuario vigente, se aparta renombrándola.
- * - login_after: pasa la identidad que aún tiene la dirección anterior a la
- *   vigente, conservando nombre, firma y respuestas.
+ *   usuario— y entra con ese. Solo cambia el usuario con el que Roundcube va
+ *   al IMAP: aquí no se escribe nada en la base de Roundcube.
+ * - login_after: con la contraseña ya aceptada, si el buzón cambió de usuario,
+ *   le traslada la fila de users del usuario anterior (los contactos, las
+ *   identidades, las respuestas y las preferencias van con ella), deja la
+ *   sesión en esa fila y pasa a la dirección vigente la identidad que aún
+ *   tiene la anterior, conservando nombre, firma y respuestas. Nunca se borra
+ *   nada: la fila que ocupaba el usuario vigente se aparta renombrándola.
  *
- * El traslado ocurre antes de comprobar la contraseña: solo se produce cuando
- * el panel dice que el usuario vigente de ese buzón es otro, lleva al mismo
- * estado que la siguiente entrada legítima y no borra datos, así que quien no
- * conoce la contraseña solo puede adelantarlo. Ver docs/SEGURIDAD.md.
+ * Por qué el traslado va en login_after y no en authenticate, donde ya se
+ * conoce el usuario vigente: authenticate se ejecuta con cualquier intento de
+ * acceso, también con una contraseña errónea. Trasladando allí, quien solo
+ * conociera una dirección podría mover y apartar filas de un buzón ajeno sin
+ * credenciales. login_after solo se ejecuta cuando el IMAP ha aceptado la
+ * contraseña: hasta entonces el complemento no escribe nada.
+ *
+ * Para entonces rcmail::login() ya ha buscado la fila del usuario vigente (o
+ * la ha creado vacía, si no existía) y ha abierto la sesión con ella. Por eso
+ * esa es la fila que se aparta, y la sesión se pasa a la trasladada
+ * (mailway_cuentas_datos::pasarSesion): el titular ve sus contactos y sus
+ * preferencias desde ese mismo acceso, sin tener que volver a entrar.
+ *
+ * Orden en ROUNDCUBEMAIL_PLUGINS: detrás de mailway_acceso (si su login_after
+ * cierra la sesión, aquí no se llega y no se traslada nada) y antes de
+ * mailway_perfil y mailway_remitente, cuyos login_after encuentran ya el
+ * usuario trasladado en la sesión.
  *
  * Sin MAILWAY_PANEL_INTERNAL_URL o sin MAILWAY_WEBMAIL_TOKEN no registra nada,
  * y si el panel no responde (2 s como mucho) se entra como siempre: el
@@ -40,6 +55,15 @@ class mailway_cuentas extends rcube_plugin
     /** @var array{login: string, email: string, anteriores: string[], otrasDirecciones: string[]}|null */
     private ?array $datos = null;
 
+    /**
+     * Respuesta del panel en este acceso, para mailway_remitente (así no
+     * vuelve a preguntar): la validada o null si no la hubo; false si no se
+     * ha preguntado.
+     *
+     * @var array{login: string, email: string, anteriores: string[], otrasDirecciones: string[]}|false|null
+     */
+    public static $respuesta = false;
+
     public function init()
     {
         $panel = rtrim(trim((string) getenv('MAILWAY_PANEL_INTERNAL_URL')), '/');
@@ -54,7 +78,8 @@ class mailway_cuentas extends rcube_plugin
     }
 
     /**
-     * Traduce lo tecleado al usuario vigente y traslada la fila del anterior.
+     * Traduce lo tecleado al usuario vigente. La contraseña aún no se ha
+     * comprobado: no escribe nada (ver la cabecera).
      */
     public function authenticate($args)
     {
@@ -68,23 +93,9 @@ class mailway_cuentas extends rcube_plugin
             return $args;
         }
         $datos = $this->consultar($usuario);
+        self::$respuesta = $datos;
         if ($datos === null) {
             return $args;
-        }
-
-        $rcube = rcube::get_instance();
-        if ($datos['anteriores']) {
-            $host = mailway_cuentas_datos::hostDeAlmacen(
-                $args['host'] ?? null,
-                $rcube->config->get('imap_host', 'localhost:143'),
-            );
-            try {
-                mailway_cuentas_datos::trasladarFila($rcube->get_dbh(), $host, $datos['login'], $datos['anteriores']);
-            } catch (Throwable $e) {
-                // Se entra igual (con una fila nueva); la anterior sigue intacta
-                // y se trasladará en la próxima entrada.
-                self::registrarError('No se ha podido trasladar la fila del usuario anterior: ' . $e->getMessage());
-            }
         }
 
         $this->datos = $datos;
@@ -94,22 +105,70 @@ class mailway_cuentas extends rcube_plugin
     }
 
     /**
-     * Identidad predeterminada con la dirección vigente.
+     * Con la contraseña aceptada: fila del usuario anterior, sesión en ella e
+     * identidad con la dirección vigente.
      */
     public function login_after($args)
     {
         $datos = $this->datos;
         $this->datos = null;
-        $user = rcube::get_instance()->user;
-        if ($datos !== null && $user instanceof rcube_user && $user->ID) {
-            try {
-                mailway_cuentas_datos::actualizarIdentidades($user, $datos['email'], $datos['otrasDirecciones']);
-            } catch (Throwable $e) {
-                self::registrarError('No se ha podido actualizar la identidad: ' . $e->getMessage());
-            }
+        $rcube = rcube::get_instance();
+        $user = $rcube->user;
+        // Los datos del panel son del usuario que authenticate pasó a
+        // Roundcube: si se ha entrado con otro (lo cambió después otro
+        // complemento), no son de esta sesión y no se toca nada.
+        if ($datos === null || !$user instanceof rcube_user || !$user->ID
+            || !mailway_cuentas_datos::esElUsuario($user, $datos['login'])
+        ) {
+            return $args;
+        }
+
+        if ($datos['anteriores']) {
+            $user = self::trasladar($rcube, $user, $datos['anteriores']);
+        }
+        try {
+            mailway_cuentas_datos::actualizarIdentidades($user, $datos['email'], $datos['otrasDirecciones']);
+        } catch (Throwable $e) {
+            self::registrarError('No se ha podido actualizar la identidad: ' . $e->getMessage());
         }
 
         return $args;
+    }
+
+    /**
+     * Traslada la fila del usuario anterior y deja la sesión en ella. Devuelve
+     * el usuario con el que sigue la sesión: el trasladado o, si no había nada
+     * que trasladar o algo falla, el mismo.
+     *
+     * @param string[] $anteriores
+     */
+    private static function trasladar(rcube $rcube, rcube_user $user, array $anteriores): rcube_user
+    {
+        try {
+            // Con el mail_host y el usuario de la propia fila de la sesión,
+            // que son los que guardó Roundcube, y no con otros recalculados.
+            mailway_cuentas_datos::trasladarFila(
+                $rcube->get_dbh(),
+                (string) ($user->data['mail_host'] ?? ''),
+                (string) ($user->data['username'] ?? ''),
+                $anteriores,
+            );
+        } catch (Throwable $e) {
+            // Se entra igual, con la fila de la sesión; la anterior sigue
+            // intacta y se trasladará en el próximo acceso.
+            self::registrarError('No se ha podido trasladar la fila del usuario anterior: ' . $e->getMessage());
+        }
+        try {
+            // También si lo anterior ha fallado: otro acceso del mismo buzón
+            // puede haber hecho el traslado a la vez y apartado esta fila.
+            return mailway_cuentas_datos::pasarSesion($rcube, $user) ?? $user;
+        } catch (Throwable $e) {
+            // La sesión sigue en la fila apartada (un webmail vacío): el
+            // próximo acceso encuentra ya la trasladada.
+            self::registrarError('No se ha podido pasar la sesión a la fila trasladada: ' . $e->getMessage());
+
+            return $user;
+        }
     }
 
     /**

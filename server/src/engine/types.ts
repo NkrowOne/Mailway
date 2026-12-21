@@ -1,3 +1,5 @@
+import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+
 /**
  * Contrato que debe cumplir cualquier motor de correo gestionado por Mailway.
  *
@@ -28,6 +30,13 @@ export interface MailEngine {
    * porque el motor se ha migrado con el panel en marcha).
    */
   detectApi(): Promise<EngineApi>;
+
+  /**
+   * Serie del motor (0.15, 0.16 o 1.x): lo que se enseña de su versión. Con
+   * la API `jmap016` la averigua el driver JMAP, que habla los dos dialectos
+   * (ver EngineApi); el resto del panel solo necesita la API.
+   */
+  detectSerie(): Promise<EngineSerie>;
 
   /** Comprueba conectividad y credenciales contra el motor. */
   ping(): Promise<EngineHealth>;
@@ -188,11 +197,23 @@ export interface MailEngine {
    * Deja el filtro como lo quiere Mailway: sus reglas y puntuaciones, las
    * listas de bloqueo estrictas (y las de serie que sustituyen,
    * desactivadas) y las reglas de Stalwart, que el motor descarga si le
-   * faltan (o siempre, con `updateRules`). Solo escribe lo que difiere y
-   * recarga si ha escrito algo. Nunca cambia los umbrales ni desactiva el
-   * filtro.
+   * faltan (o siempre, con `updateRules`). Con él van el remitente propio y
+   * el borrado de Spam a los 30 días. Solo escribe lo que difiere y recarga
+   * si ha escrito algo. Nunca cambia los umbrales ni desactiva el filtro.
    */
   applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult>;
+
+  /* ---------------------------- Límite de envío ----------------------------- */
+
+  /**
+   * Deja en el motor el límite de envío por buzón (engine/limiteenvio.ts):
+   * destinatarios al día de cada buzón autenticado, según su dominio, y un
+   * tope para los dominios que no se indican. Solo escribe lo que difiere y
+   * recarga si ha escrito algo; no toca los limitadores que no son de Mailway.
+   * `reload` recarga aunque no haya nada que escribir: para cuando la vez
+   * anterior se escribió y la recarga falló (lo guardado aún no se aplica).
+   */
+  applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult>;
 
   /* ----------------------------- Cambio de dominio ---------------------------- */
 
@@ -306,6 +327,13 @@ export interface EngineAntispamStatus {
   strictDnsbl: boolean;
   /** Puntuación a partir de la que un mensaje va al correo no deseado. */
   spamThreshold: number | null;
+  /**
+   * Remitente propio: el motor exige que MAIL FROM sea del buzón y el guion
+   * de Mailway, que From (y Sender) sea esa misma dirección.
+   */
+  senderGuard: boolean;
+  /** Días tras los que el motor borra lo que hay en Spam y en la Papelera; null si no los borra. */
+  junkRetentionDays: number | null;
 }
 
 export interface AntispamResult {
@@ -335,15 +363,31 @@ export interface RemoteDomainsResult {
 /**
  * API de gestión del motor:
  * - `rest015`: Stalwart 0.15, API REST en `/api/*`.
- * - `jmap016`: Stalwart 0.16, gestión por JMAP en `/jmap` (objetos `x:`).
+ * - `jmap016`: gestión por JMAP en `/jmap` (objetos `x:`) de Stalwart 0.16 o
+ *   de Stalwart 1.x. Se llama así por la serie que la estrenó y no cambia con
+ *   la 1.x a propósito: es la misma API (la capacidad `urn:stalwart:jmap` y
+ *   los mismos objetos, salvo cuatro nombres que el driver traduce) y lo que
+ *   el panel guarda con ella sigue valiendo al migrar de 0.16 a 1.x (las
+ *   contraseñas de aplicación y las credenciales SMTP internas pasan intactas
+ *   con stalwart-migrate y no hay que renovarlas, ver
+ *   modules/credenciales.ts). Para la versión que se enseña, EngineSerie.
  * - `demo`: motor de demostración en memoria.
  */
 export type EngineApi = 'rest015' | 'jmap016' | 'demo';
+
+/**
+ * Serie del motor: `0.15` (API `rest015`), `0.16` o `1` (Stalwart 1.x; las
+ * dos con la API `jmap016`) o `demo`. Solo informa (Ajustes, la herramienta
+ * del motor, sus avisos): lo que el panel hace depende de la API.
+ */
+export type EngineSerie = '0.15' | '0.16' | '1' | 'demo';
 
 export interface EngineHealth {
   ok: boolean;
   /** API detectada, si se llegó a saber. */
   api?: EngineApi;
+  /** Serie del motor, si se llegó a saber. */
+  serie?: EngineSerie;
   version?: string;
   detail?: string;
 }
@@ -411,6 +455,8 @@ export interface SettingsStatusInput {
 
 export interface EngineSettingsStatus {
   api: EngineApi;
+  /** Serie del motor (en 0.16 y 1.x, la que acaba de leer). */
+  serie?: EngineSerie;
   /** Nombre del servidor guardado en el motor (no el que usa en ejecución). */
   hostname: string | null;
   /** El motor toma la IP real de X-Forwarded-For. */

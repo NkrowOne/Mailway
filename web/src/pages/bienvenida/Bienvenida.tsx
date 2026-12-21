@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type SetupStatus, type User } from '../../lib/api';
+import { api, ApiError, enlaceCuentaNubimio, type CuentaNubimio, type SetupStatus, type User } from '../../lib/api';
 import {
   destinoTrasAceptar,
   MAXIMO_CONTRASENA,
@@ -26,13 +26,16 @@ import { CampoContrasena } from './CampoContrasena';
 */
 
 /** Desenlaces que sustituyen al formulario: ya no hay nada que rellenar. */
-type Final = 'invalido' | 'usado' | 'existe' | 'suspendido';
+type FinalPropio = 'invalido' | 'usado' | 'existe' | 'suspendido';
+/** `cuenta`: el cliente accede ya con su cuenta Nubimio y este enlace no crea nada. */
+type Final = FinalPropio | 'cuenta';
 
 const FINAL_POR_CODIGO: Record<string, Final> = {
   invite_invalid: 'invalido',
   invite_used: 'usado',
   user_exists: 'existe',
   client_suspended: 'suspendido',
+  nubimio_account_required: 'cuenta',
 };
 
 function finalDeError(err: unknown): Final | null {
@@ -86,6 +89,13 @@ export default function Bienvenida() {
   }
 
   const desenlace = final ?? (invitacion.isError ? finalDeError(invitacion.error) : null);
+  if (desenlace === 'cuenta') {
+    return (
+      <FinalCuentaNubimio marca={marca} cuenta={estado.data?.cuentaNubimio}>
+        Al panel del correo se accede con esa cuenta, sin crear otro acceso.
+      </FinalCuentaNubimio>
+    );
+  }
   if (desenlace) {
     return <Desenlace final={desenlace} marca={marca} email={invitacion.data?.email} usuario={usuario} />;
   }
@@ -131,7 +141,7 @@ const PASOS: { titulo: string; texto: string }[] = [
   },
   {
     titulo: 'Crear los buzones de tu equipo',
-    texto: 'Todos de una vez, cada uno con un enlace para que su titular lo configure.',
+    texto: 'Todos a la vez, cada uno con un enlace para que su titular lo configure.',
   },
   {
     titulo: 'Configurar tus dispositivos',
@@ -244,9 +254,8 @@ function Acogida({
   return (
     <div className="min-h-screen bg-mesa">
       <div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-6 sm:px-8 sm:pb-16 sm:pt-10">
-        <header className="flex items-center gap-3">
+        <header>
           <Logotipo />
-          <span className="min-w-0 break-words text-md font-semibold text-tinta">{datos.brandName}</span>
         </header>
 
         <main className="mt-8 grid animate-aparecer items-start gap-8 sm:mt-12 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
@@ -268,7 +277,7 @@ function Acogida({
                 <li key={paso.titulo} className="flex gap-3">
                   <span
                     aria-hidden
-                    className="valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-petroleo-claro text-sm font-semibold text-petroleo"
+                    className="valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-marca-claro text-sm font-semibold text-marca"
                   >
                     {i + 1}
                   </span>
@@ -280,7 +289,7 @@ function Acogida({
               ))}
             </ol>
             <p className="mt-6 max-w-[60ch] text-sm text-tinta-3">
-              En total, unos 15 minutos. Los cambios de DNS pueden tardar algo más en aplicarse; si lo dejas a medias,
+              En total, unos 15 minutos. Los cambios de DNS pueden tardar algo más en aplicarse; si lo interrumpes,
               podrás continuar desde tu panel.
             </p>
           </section>
@@ -393,14 +402,52 @@ export function Portada({ marca, children }: { marca?: string; children: ReactNo
     <div className="flex min-h-screen flex-col items-center justify-center bg-mesa px-4 py-10">
       <main className="w-full max-w-[28rem] animate-aparecer">
         {marca && (
-          <div className="mb-6 flex items-center justify-center gap-3">
-            <Logotipo />
-            <span className="min-w-0 break-words text-lg font-semibold text-tinta">{marca}</span>
+          <div className="mb-6 flex justify-center">
+            <Logotipo tamano="grande" />
           </div>
         )}
         <section className="hoja-panel overflow-hidden rounded-2xl border border-regla bg-hoja">{children}</section>
       </main>
     </div>
+  );
+}
+
+/**
+ * El enlace es de un cliente que accede con su cuenta Nubimio: aquí no hay
+ * acceso que crear ni contraseña que elegir. Se dice y se lleva a la cuenta
+ * (un enlace con aspecto de botón: sale de esta aplicación).
+ */
+export function FinalCuentaNubimio({
+  marca,
+  cuenta,
+  children,
+}: {
+  marca: string;
+  /** Del estado público; si aún no ha llegado, queda el acceso del panel, que la ofrece. */
+  cuenta?: CuentaNubimio | null;
+  children: ReactNode;
+}) {
+  const nombre = <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>;
+  return (
+    <Portada marca={marca}>
+      <div className="flex flex-col gap-4 px-5 py-6 sm:px-7 sm:py-7">
+        <div>
+          <h1 className="text-xl font-semibold text-tinta">Este enlace ya no es necesario</h1>
+          <p className="mt-2 text-base text-tinta-2">
+            Tu empresa tiene una cuenta {nombre}. {children}
+          </p>
+        </div>
+        {cuenta ? (
+          <a href={enlaceCuentaNubimio(cuenta)} className={`w-full ${claseEnlaceBoton('principal')}`}>
+            <span>Accede con tu cuenta {nombre}</span>
+          </a>
+        ) : (
+          <Link to="/login" className={`w-full ${claseEnlaceBoton('principal')}`}>
+            Accede al panel
+          </Link>
+        )}
+      </div>
+    </Portada>
   );
 }
 
@@ -410,7 +457,7 @@ function Desenlace({
   email,
   usuario,
 }: {
-  final: Final;
+  final: FinalPropio;
   marca: string;
   /** Solo se sabe si la invitación llegó a cargarse (el fallo vino al aceptar). */
   email?: string;
@@ -428,19 +475,19 @@ function Desenlace({
     </Link>
   );
 
-  const contenido: Record<Final, { titulo: string; texto: ReactNode; accion?: ReactNode; nota?: ReactNode }> = {
+  const contenido: Record<FinalPropio, { titulo: string; texto: ReactNode; accion?: ReactNode; nota?: ReactNode }> = {
     invalido: {
       titulo: 'Este enlace ya no es válido',
       texto: (
         <>
-          Puede que haya caducado o que se haya sustituido por uno más reciente. Pide a tu proveedor de correo,{' '}
+          Puede que haya caducado o que se haya sustituido por uno más reciente. Solicita a tu proveedor de correo,{' '}
           {marca}, que te envíe un enlace de bienvenida nuevo.
         </>
       ),
       nota: (
         <>
           ¿Ya has creado tu acceso?{' '}
-          <Link to={IR_A_LOGIN} className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta">
+          <Link to={IR_A_LOGIN} className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
             Accede al panel
           </Link>
           .
@@ -453,7 +500,7 @@ function Desenlace({
         ? `Tu acceso al panel ya está creado y tienes la sesión abierta como ${usuario.email}.`
         : 'Tu acceso al panel ya está creado. Accede con tu correo y la contraseña que elegiste.',
       accion,
-      nota: 'Si no recuerdas la contraseña, pide a tu proveedor de correo que la restablezca.',
+      nota: 'Si no recuerdas la contraseña, solicita a tu proveedor de correo que la restablezca.',
     },
     existe: {
       titulo: 'Ya tienes acceso al panel',
@@ -466,7 +513,7 @@ function Desenlace({
         'Ya hay un usuario del panel con tu correo. Accede con él para continuar.'
       ),
       accion,
-      nota: 'Si no recuerdas la contraseña, pide a tu proveedor de correo que la restablezca.',
+      nota: 'Si no recuerdas la contraseña, solicita a tu proveedor de correo que la restablezca.',
     },
     suspendido: {
       titulo: 'Cuenta suspendida',

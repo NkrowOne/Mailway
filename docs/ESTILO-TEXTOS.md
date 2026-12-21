@@ -36,6 +36,60 @@ terminología de Mailway.
   como mucho. «No se ha podido comprobar la llave de acceso. Vuelve a
   intentarlo.»
 
+## Vocabulario profesional
+
+El texto dice lo que hace el sistema con la palabra exacta, no con la de andar
+por casa.
+
+| En lugar de | Se escribe |
+|---|---|
+| «se hace solo», «se cierra sola», «va solo» | «automáticamente», «de forma automática»; o el sustantivo: «cierre automático» |
+| «a mano», «puesto a mano», «creado a mano» (fuera de su sentido literal) | «manualmente», «configurado manualmente», «manual» |
+| «borrar» (suprimir) | «eliminar». «Borrador» no cambia |
+| «quitar» | «retirar», «eliminar» o «desactivar», según lo que ocurra |
+| «Quitar filtros», «Borrar búsqueda», «Quitar la selección» | «Restablecer filtros», «Limpiar búsqueda», «Anular la selección» |
+| «manda», «manda sobre» | «prevalece», «tiene prioridad» |
+| «Ojo:», «Cuidado:» | «Aviso:», «Importante:» |
+| «Listo,», «Hecho.», «Vale,» al empezar | nada: se dice el resultado («Copia restaurada.») |
+| «al día», «poner al día» | «actualizado», «actualizar» |
+| «hueco» | «disponibilidad», «hora disponible», «espacio» |
+| «apuntar» (anotar) | «registrar». «Apuntar a» en DNS no cambia |
+| «mirar» | «consultar», «comprobar», «revisar» |
+| «poner», «pon» | «configurar», «establecer», «introducir», «indicar» |
+| «sale», «salen» (se ve) | «aparece», «figura», «se muestra» |
+| «se queda», «se quedan» | «permanece», «se conserva» |
+| «cae» (una fecha), «toca» | «queda», «corresponde» |
+| «hace falta», «vale» (es válido) | «es necesario», «es válido» |
+| «arreglar» | «corregir», «solucionar» |
+| «cosa», «algo» | el nombre concreto: «elemento», «punto», «cambio», «asunto» |
+| «a medias», «tal cual», «de siempre» | «incompleto», «literalmente», «habitual» |
+| «por si», «sin querer», «si no,» | «ante», «en caso de»; «accidental», «por error»; «en caso contrario,» |
+| «te ha dado acceso», «pidió» (en un aviso formal) | «te ha concedido acceso», «solicitó» |
+| «No hemos podido…», «Te avisamos…» (habla el sistema) | «No se ha podido…», «Se te notificará…» |
+| «arrancar», «parar», «meter», «sacar», «montar» | «iniciar», «detener», «introducir», «obtener», «crear» o «configurar» |
+
+- La primera persona del plural solo se admite cuando habla la empresa a su
+  cliente de algo que hace la empresa («Te enviaremos el enlace de
+  configuración»). Un error del sistema es siempre impersonal.
+- No se nombra la herramienta que hay detrás cuando no aporta nada al lector.
+  Los productos que quien administra tiene que reconocer (Cloudflare,
+  Stalwart…) sí se nombran. Roundcube y Bulwark siguen su regla (ver
+  «Roundcube y Bulwark»).
+
+## Lo innecesario
+
+- Fuera las frases que repiten lo que ya dice la etiqueta o el título de al
+  lado.
+- Fuera las coletillas que no ayudan a decidir («Cuanto más concreto sea el
+  mensaje, más útil será la respuesta»).
+- Fuera las aperturas de relleno («Ten en cuenta que», «Recuerda que»,
+  «Listo,»).
+- De dos frases que dicen lo mismo, queda una.
+- Mejor en positivo: «No se atenderá sin cita previa.» → «Atención solo con
+  cita previa.»
+- No se quita el aviso de algo irreversible, de dinero, de seguridad o legal,
+  ni una instrucción necesaria para terminar la tarea.
+
 ## Acceso (regla fija)
 
 - El verbo es **acceder**. Nunca «entrar» ni «iniciar sesión».
@@ -63,8 +117,8 @@ terminología de Mailway.
   ni «webmail», ni «Roundcube», ni «Bulwark», ni «motor», ni «IMAP» salvo en
   los datos de conexión y las guías de dispositivos, donde hacen falta.
 - **Cliente** (la empresa en su panel) y **administración** (el panel de la
-  instancia): pueden aparecer los términos del producto: webmail, **correo
-  web nuevo** (Bulwark, el principal), Roundcube (la alternativa), servidor
+  instancia): pueden aparecer los términos del producto: webmail, **Roundcube**
+  y **Bulwark** (siempre por su nombre), servidor
   de correo, registros DNS. Nunca «motor» en la interfaz del cliente: «servidor de
   correo».
 
@@ -72,9 +126,18 @@ terminología de Mailway.
 
 buzón, alias, dominio, dominio anterior, cambio de dominio, contraseña de
 aplicación, clave de API, token de gestión, enlace de configuración, plan,
-entregabilidad, marca blanca, webmail, correo web nuevo, llave de acceso,
+entregabilidad, marca blanca, webmail, Roundcube, Bulwark, llave de acceso,
 actualizar dispositivos, usuario del motor (solo en la administración),
 servidor de correo, «Mi buzón», Actividad, Avisos, Ajustes.
+
+## Roundcube y Bulwark
+
+Son dos opciones equivalentes del correo web: se llaman siempre «Roundcube» y
+«Bulwark». Nunca «correo web nuevo», «el principal», «la alternativa»,
+«diseño anterior», «nuevo diseño» ni «viejo». Los botones son «Elegir
+Bulwark», «Usar Bulwark», «Usar Roundcube» y «Pasar todos a Bulwark». Al
+titular no se le nombran (ver «A quién se habla»), salvo en los enlaces «Usar
+Roundcube» y «Usar Bulwark» con que cambia de uno a otro.
 
 ## Ejemplos
 
@@ -85,4 +148,8 @@ servidor de correo, «Mi buzón», Actividad, Avisos, Ajustes.
 - ✗ «Abrir el correo web» (titular) → ✓ «Accede a tu correo»
 - ✗ «No se ha podido entrar» → ✓ «No se ha podido acceder»
 - ✗ «Inicia sesión en «Mi buzón» para continuar» → ✓ «Accede a «Mi buzón» para continuar»
+- ✗ «El envío se reintenta solo.» → ✓ «El envío se reintenta automáticamente.»
+- ✗ «Quítalo a mano en tu proveedor de DNS.» → ✓ «Elimínalo manualmente en tu
+  proveedor de DNS.»
+- ✗ «Hecho. Todo estaba ya al día.» → ✓ «Todo está actualizado.»
 - ✓ «Tu sesión ha caducado. Vuelve a acceder.» · «El buzón está suspendido. Ponte en contacto con quien administra tu correo.»

@@ -407,26 +407,51 @@ export interface MobileconfigOptions {
 }
 
 /**
- * Perfil de configuración (.mobileconfig) con una cuenta IMAP para iPhone,
- * iPad y Mac. Sin firmar: el sistema lo marca como «no verificado», pero se
- * instala igual desde Ajustes → Perfil descargado.
+ * Ruta del principal WebDAV de un usuario del motor. Stalwart (0.15 y 0.16)
+ * lo sirve en /dav/pal/<usuario>/, con su calendario y su libreta debajo; el
+ * Mac exige esta URL cuando el perfil no lleva la contraseña, porque sin
+ * ella no puede descubrir el servicio al instalarlo.
+ */
+export function principalDav(host: string, usuario: string): string {
+  return `https://${host}/dav/pal/${encodeURIComponent(usuario)}/`;
+}
+
+/**
+ * Perfil de configuración (.mobileconfig) para iPhone, iPad y Mac con tres
+ * cuentas del mismo buzón: correo (IMAP y SMTP), calendario (CalDAV) y
+ * contactos (CardDAV). Las tres van al nombre del servidor de correo, donde
+ * Traefik publica /dav/ y /.well-known/ del motor. Sin firmar: el sistema lo
+ * marca como «no verificado», pero se instala igual desde Ajustes → Perfil
+ * descargado. Sin contraseña en el perfil, el sistema la pide una vez por
+ * cuenta al instalarlo.
  */
 export function mobileconfigPlist(opts: MobileconfigOptions): string {
   const { email, settings } = opts;
   const e = xmlEscape(email);
-  const usuario = xmlEscape(opts.usuario ?? email);
+  const usuarioMotor = opts.usuario ?? email;
+  const usuario = xmlEscape(usuarioMotor);
   const brand = xmlEscape(settings.brandName);
   const name = xmlEscape(opts.displayName || email);
   const reverse = (settings.imap.host || 'mailway.local').split('.').reverse().join('.');
   const idBase = xmlEscape(`${reverse}.mailway`);
   const semilla = opts.semilla ?? email;
   const accountUuid = stableUuid(`mobileconfig-cuenta:${semilla}`);
+  const calendarUuid = stableUuid(`mobileconfig-calendario:${semilla}`);
+  const contactsUuid = stableUuid(`mobileconfig-contactos:${semilla}`);
   const profileUuid = stableUuid(`mobileconfig-perfil:${semilla}`);
+  const davHost = xmlEscape(settings.imap.host);
+  const principal = xmlEscape(principalDav(settings.imap.host, usuarioMotor));
   const passwordEntries = opts.password
     ? `
       <key>IncomingPassword</key>
       <string>${xmlEscape(opts.password)}</string>`
     : '';
+  const davPassword = (prefijo: 'CalDAV' | 'CardDAV') =>
+    opts.password
+      ? `
+      <key>${prefijo}Password</key>
+      <string>${xmlEscape(opts.password)}</string>`
+      : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -483,9 +508,61 @@ export function mobileconfigPlist(opts: MobileconfigOptions): string {
       <key>SMIMEEnabled</key>
       <false/>
     </dict>
+    <dict>
+      <key>CalDAVAccountDescription</key>
+      <string>Calendario ${e}</string>
+      <key>CalDAVHostName</key>
+      <string>${davHost}</string>
+      <key>CalDAVPort</key>
+      <integer>443</integer>
+      <key>CalDAVPrincipalURL</key>
+      <string>${principal}</string>
+      <key>CalDAVUseSSL</key>
+      <true/>
+      <key>CalDAVUsername</key>
+      <string>${usuario}</string>${davPassword('CalDAV')}
+      <key>PayloadDescription</key>
+      <string>Calendario de ${e}</string>
+      <key>PayloadDisplayName</key>
+      <string>Calendario ${e}</string>
+      <key>PayloadIdentifier</key>
+      <string>${idBase}.calendario.${calendarUuid}</string>
+      <key>PayloadType</key>
+      <string>com.apple.caldav.account</string>
+      <key>PayloadUUID</key>
+      <string>${calendarUuid}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+    </dict>
+    <dict>
+      <key>CardDAVAccountDescription</key>
+      <string>Contactos ${e}</string>
+      <key>CardDAVHostName</key>
+      <string>${davHost}</string>
+      <key>CardDAVPort</key>
+      <integer>443</integer>
+      <key>CardDAVPrincipalURL</key>
+      <string>${principal}</string>
+      <key>CardDAVUseSSL</key>
+      <true/>
+      <key>CardDAVUsername</key>
+      <string>${usuario}</string>${davPassword('CardDAV')}
+      <key>PayloadDescription</key>
+      <string>Contactos de ${e}</string>
+      <key>PayloadDisplayName</key>
+      <string>Contactos ${e}</string>
+      <key>PayloadIdentifier</key>
+      <string>${idBase}.contactos.${contactsUuid}</string>
+      <key>PayloadType</key>
+      <string>com.apple.carddav.account</string>
+      <key>PayloadUUID</key>
+      <string>${contactsUuid}</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+    </dict>
   </array>
   <key>PayloadDescription</key>
-  <string>Configura la cuenta de correo ${e} en este dispositivo.</string>
+  <string>Configura el correo, el calendario y los contactos de ${e} en este dispositivo.</string>
   <key>PayloadDisplayName</key>
   <string>Correo ${e}</string>
   <key>PayloadIdentifier</key>

@@ -33,14 +33,28 @@ export interface EngineAcmeStatus {
   accountLabel?: string | null;
 }
 
-/** API de gestión del motor: Stalwart 0.15 (REST), Stalwart 0.16 (JMAP) o demostración. */
+/**
+ * API de gestión del motor: Stalwart 0.15 (REST), Stalwart 0.16 o 1.x (JMAP,
+ * que se gestionan igual) o demostración.
+ */
 export type EngineApi = 'rest015' | 'jmap016' | 'demo';
 
-/** Nombre del motor y de su API, tal y como se enseña en Ajustes. */
-export function nombreMotor(api: EngineApi | null | undefined): string {
+/** Serie del motor: con la API jmap016 es lo que distingue 0.16 de 1.x. */
+export type EngineSerie = '0.15' | '0.16' | '1' | 'demo';
+
+/**
+ * Nombre del motor y de su API, tal y como se enseña en Ajustes (el mismo que
+ * da el servidor en `engineName`). Con jmap016 y sin la serie no se puede
+ * saber si es 0.16 o 1.x.
+ */
+export function nombreMotor(api: EngineApi | null | undefined, serie?: EngineSerie | null): string {
   if (api === 'rest015') return 'Stalwart 0.15 (API REST)';
-  if (api === 'jmap016') return 'Stalwart 0.16 (JMAP)';
   if (api === 'demo') return 'Demostración';
+  if (api === 'jmap016') {
+    if (serie === '1') return 'Stalwart 1.x (JMAP)';
+    if (serie === '0.16') return 'Stalwart 0.16 (JMAP)';
+    return 'Stalwart 0.16 o 1.x (JMAP)';
+  }
   return 'Versión sin determinar';
 }
 
@@ -55,6 +69,8 @@ export interface EngineStatus {
   engine: { kind: 'stalwart' | 'demo' | null; error: string | null };
   /** API detectada; null si el motor no respondió. */
   api: EngineApi | null;
+  /** Serie del motor (con jmap016, 0.16 o 1); null si no se sabe. */
+  serie?: EngineSerie | null;
   hostname: {
     /** `server.hostname` guardado en el motor. */
     configured: string | null;
@@ -159,7 +175,7 @@ export function notaEnEjecucion(data: EngineStatus): string | undefined {
   // Con el motor sin responder ya hay una banda de error en la hoja.
   if (data.engine.error) return undefined;
   if (h.runningError) return `No se ha podido leer el nombre con el que se anuncia el motor: ${h.runningError}`;
-  if (!h.running) return 'El motor no ha propuesto ningún registro MX, así que no se sabe con qué nombre se anuncia.';
+  if (!h.running) return 'El motor no ha propuesto ningún registro MX, por lo que se desconoce con qué nombre se anuncia.';
   if (h.runningOk === true) return undefined;
   if (h.runningOk !== false) {
     return 'Indica el nombre del servidor de correo en «Identidad del servidor» para compararlo con el que usa el motor.';
@@ -205,6 +221,10 @@ export interface EstadoAntispam {
     mailwayRules: boolean;
     strictDnsbl: boolean;
     spamThreshold: number | null;
+    /** El motor solo deja enviar con la dirección del buzón como remitente. */
+    senderGuard: boolean;
+    /** Días tras los que el motor borra el correo de Spam (null: nunca). */
+    junkRetentionDays: number | null;
   } | null;
   /** El motor no respondió (el estado guardado sigue valiendo). */
   error: string | null;

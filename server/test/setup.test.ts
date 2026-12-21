@@ -408,7 +408,19 @@ test('con la puesta en marcha completa, el estado público solo trae la marca', 
   const anonimo = await app.inject({ method: 'GET', url: '/api/setup/status' });
   assert.equal(anonimo.statusCode, 200);
   const publico = anonimo.json() as Record<string, unknown>;
-  assert.deepEqual(Object.keys(publico).sort(), ['hasAdmin', 'instance', 'requiresSetupToken', 'setupComplete']);
+  // `cuentaNubimio` es lo que necesita la pantalla de acceso (la dirección
+  // del panel que identifica, su nombre y si a quien administra un cliente se
+  // le exige la cuenta); sin conectar, nada.
+  assert.deepEqual(Object.keys(publico).sort(), ['cuentaNubimio', 'hasAdmin', 'instance', 'requiresSetupToken', 'setupComplete']);
+  assert.equal(publico.cuentaNubimio, null);
+  // Conectada, esos tres datos y ninguno más (ni si la administración accede con ella).
+  const conectar = (url: string) =>
+    app.inject({ method: 'PUT', url: '/api/integrations/cuenta-nubimio', headers: { cookie: adminCookie }, payload: { url } });
+  assert.equal((await conectar('https://skyway.ejemplo.test')).statusCode, 200);
+  const conCuenta = (await app.inject({ method: 'GET', url: '/api/setup/status' })).json() as Record<string, unknown>;
+  assert.deepEqual(conCuenta.cuentaNubimio, { url: 'https://skyway.ejemplo.test', nombre: 'Nubimio', exigeClientes: true });
+  assert.deepEqual(Object.keys(conCuenta).sort(), Object.keys(publico).sort());
+  assert.equal((await conectar('')).statusCode, 200);
   assert.deepEqual(publico.instance, { brandName: 'Correo Ejemplo' });
   assert.ok(!anonimo.body.includes('203.0.113.10'), 'sin la IP pública');
   assert.ok(!anonimo.body.includes(motorUrl), 'sin la URL interna del motor');

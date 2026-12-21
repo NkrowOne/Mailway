@@ -8,7 +8,7 @@ import { HttpError } from '../src/core/errors';
 import { RutaDeGestionAusente } from '../src/engine/errores';
 import { ClienteJmap } from '../src/engine/jmap';
 import { AJUSTE_REINICIOS, almacenReiniciosEnBase } from '../src/engine/reinicios';
-import { almacenReiniciosEnMemoria, Stalwart016Engine } from '../src/engine/stalwart016';
+import { almacenReiniciosEnMemoria, serieDeHttp, Stalwart016Engine } from '../src/engine/stalwart016';
 import { getSetting, setJsonSetting } from '../src/modules/settings';
 import type { EngineSettings } from '../src/engine/types';
 
@@ -25,6 +25,12 @@ import type { EngineSettings } from '../src/engine/types';
  *   (descendente) cortan la página sobre la lista ascendente.
  * Lo que este falso no puede comprobar (que el motor acepte de verdad lo que
  * se le manda, IMAP y SMTP) lo cubre motor016-real.test.ts.
+ *
+ * Con `new MotorFalso('1')` es un Stalwart 1.x: estado inicial, sesión y
+ * avisos de la recarga grabados de un 1.3.1 real (fixtures/motor1) y los
+ * cuatro nombres que cambian en 1.x (`clientIpSource` + `forwardedHops`,
+ * `implicitTls`, `enable` en los alias y `x:Exchange`, que 0.16 no tiene).
+ * Como el motor de verdad, cada serie rechaza los nombres de la otra.
  */
 
 const DIR = path.join(__dirname, 'fixtures', 'motor016');
@@ -42,8 +48,20 @@ const NOMBRE_GRABADO: string = DOMINIO_GRABADO.dominio.name;
 const HOST_GRABADO: string = /IN MX \d+ (\S+)\.$/m.exec(ZONA)![1]!;
 const CLAVE = 'clave-del-motor';
 
+/** Lo grabado de un Stalwart 1.3.1 (lo que cambia respecto a 0.16). */
+const DIR_1 = path.join(__dirname, 'fixtures', 'motor1');
+const fixture1 = (nombre: string): any => JSON.parse(fs.readFileSync(path.join(DIR_1, nombre), 'utf8'));
+const SESION_1 = fixture1('sesion.json');
+const INICIALES_1 = fixture1('ajustes-iniciales.json');
+const APLICADOS_1 = fixture1('ajustes-aplicados.json');
+/** Avisos de la recarga de 1.x (DNSSEC, IPv6 no disponible…): `{ texto: true }`. */
+const AVISOS_RECARGA_1: Record<string, boolean> = fixture1('recarga.json').methodResponses[0][1].created.r.warnings;
+
+type SerieFalsa = '0.16' | '1';
+
 const copia = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-const inicial = (id: string): any => (INICIALES.methodResponses as any[]).find((r) => r[2] === id)[1];
+const inicialDe = (serie: SerieFalsa, id: string): any =>
+  ((serie === '1' ? INICIALES_1 : INICIALES).methodResponses as any[]).find((r) => r[2] === id)[1];
 
 /** Error grabado con los ids de este estado. */
 function errorGrabado(plantilla: any, cambios: Record<string, unknown>): any {
@@ -131,6 +149,8 @@ class MotorFalso {
   recargas = 0;
   /** `using` de la última petición JMAP. */
   using: string[] = [];
+  /** Serie que imita (0.16 o 1.x): cambia con `migrarA1()`, como el motor real con `stalwart-migrate`. */
+  serie: SerieFalsa;
 
   private contador = 0;
   dominios = new Map<string, Dominio>();
@@ -151,7 +171,9 @@ class MotorFalso {
   nodos: any[];
   cola: any[] = [];
 
-  constructor() {
+  constructor(serie: SerieFalsa = '0.16') {
+    this.serie = serie;
+    const inicial = (id: string): any => inicialDe(serie, id);
     this.sistema = copia(inicial('s').list[0]);
     this.http = copia(inicial('h').list[0]);
     this.autenticacion = copia(inicial('a').list[0]);
@@ -210,6 +232,37 @@ class MotorFalso {
     return this.llamadas.map(([m]) => m);
   }
 
+  /**
+   * Lo que deja `stalwart-migrate` al pasar de 0.16 a 1.x: los mismos
+   * objetos e ids con los cuatro nombres nuevos (la IP real con un salto,
+   * como propone la herramienta, si estaba activa).
+   */
+  migrarA1(): void {
+    assert.equal(this.serie, '0.16');
+    this.serie = '1';
+    const { useXForwarded, ...http } = this.http;
+    this.http = { ...http, clientIpSource: useXForwarded ? 'xForwardedFor' : 'peer', forwardedHops: 1 };
+    this.escuchas = this.escuchas.map(({ tlsImplicit, ...e }) => ({ ...e, implicitTls: tlsImplicit ?? false }));
+    const renombrar = (aliases: any): any =>
+      Object.fromEntries(Object.entries<any>(aliases ?? {}).map(([k, { enabled, ...a }]) => [k, { enable: enabled ?? true, ...a }]));
+    for (const c of this.cuentas.values()) c.aliases = renombrar(c.aliases);
+    for (const l of this.listas.values()) if (l.aliases) l.aliases = renombrar(l.aliases);
+  }
+
+  /** Propiedades que solo tiene la otra serie: el motor real las rechaza (invalidPatch). */
+  private deLaOtraSerie(propiedades: string[], de016: string[], de1: string[]): string[] {
+    const ajenas = this.serie === '1' ? de016 : de1;
+    return propiedades.filter((p) => ajenas.includes(p));
+  }
+
+  /** Alias escritos con el nombre de la otra serie (`enabled` en 1.x, `enable` en 0.16). */
+  private aliasAjenos(aliases: any): string[] {
+    const ajeno = this.serie === '1' ? 'enabled' : 'enable';
+    return Object.entries<any>(aliases ?? {})
+      .filter(([, a]) => a && ajeno in a)
+      .map(([k]) => `aliases/${k}/${ajeno}`);
+  }
+
   private atender(req: http.IncomingMessage, res: http.ServerResponse): void {
     let crudo = '';
     req.on('data', (d) => (crudo += d));
@@ -251,7 +304,7 @@ class MotorFalso {
         for (const cuenta of Object.values<any>(sesion.accounts)) delete cuenta.accountCapabilities['urn:stalwart:jmap'];
         return { status: 200, cuerpo: sesion };
       }
-      return { status: 200, cuerpo: SESION };
+      return { status: 200, cuerpo: this.serie === '1' ? SESION_1 : SESION };
     }
     if (ruta !== '/jmap' || req.method !== 'POST') return { status: 404, cuerpo: ERR_PETICION.rutaDesconocida.body };
     if (!String(req.headers['content-type']).startsWith('application/json')) {
@@ -298,7 +351,9 @@ class MotorFalso {
     const [objeto, accion] = metodo.replace(/^x:/, '').split('/') as [string, string];
     const ok = (cuerpo: any): [string, any, string][] => [[metodo, { accountId: a.accountId ?? 'd333333', ...cuerpo }, id]];
     const manejador = (this as any)[`${accion}${objeto}`] as ((a: any) => any) | undefined;
-    if (!metodo.startsWith('x:') || !manejador) {
+    // x:Exchange (EWS, ActiveSync…) llega con 1.x: 0.16 no lo conoce.
+    const soloDe1 = objeto === 'Exchange' && this.serie !== '1';
+    if (!metodo.startsWith('x:') || !manejador || soloDe1) {
       return [['error', { ...ERR_PETICION.metodoDesconocido.body.methodResponses[0][1], description: metodo }, id]];
     }
     return ok(manejador.call(this, a));
@@ -549,6 +604,11 @@ class MotorFalso {
         (r.notCreated ??= {})[clave] = errorGrabado(ERR_OBJETO.cuentaDuplicada.notCreated.a, { objectId: ocupa });
         continue;
       }
+      const ajenosAlta = this.aliasAjenos(datos.aliases);
+      if (ajenosAlta.length) {
+        (r.notCreated ??= {})[clave] = { type: 'invalidProperties', description: 'Invalid property', properties: ajenosAlta };
+        continue;
+      }
       const { id, n } = this.nuevoId('c');
       this.cuentas.set(id, {
         id,
@@ -570,6 +630,11 @@ class MotorFalso {
       const c = this.cuentas.get(id);
       if (!c) {
         (r.notUpdated ??= {})[id] = { type: 'notFound' };
+        continue;
+      }
+      const ajenos = this.aliasAjenos(cambio.aliases);
+      if (ajenos.length) {
+        (r.notUpdated ??= {})[id] = { type: 'invalidPatch', description: 'Invalid property', properties: ajenos };
         continue;
       }
       // Cambio de dominio: nombre y dominio a la vez, con el mismo índice
@@ -690,6 +755,11 @@ class MotorFalso {
         (r.notUpdated ??= {})[id] = { type: 'notFound' };
         continue;
       }
+      const ajenos = this.aliasAjenos(cambio.aliases);
+      if (ajenos.length) {
+        (r.notUpdated ??= {})[id] = { type: 'invalidPatch', description: 'Invalid property', properties: ajenos };
+        continue;
+      }
       // Renombrar: el mismo índice único de direcciones que el alta.
       const ocupa = this.ocupante(cambio.name ?? l.name, cambio.domainId ?? l.domainId);
       if (ocupa && ocupa.id !== id) {
@@ -734,7 +804,14 @@ class MotorFalso {
     return this.singleton(this.http, a);
   }
   setHttp(a: any): any {
+    const ajenas = this.deLaOtraSerie(Object.keys(a.update?.singleton ?? {}), ['useXForwarded'], ['clientIpSource', 'forwardedHops']);
+    if (ajenas.length) {
+      return { notUpdated: { singleton: { type: 'invalidPatch', description: 'Invalid property', properties: ajenas } } };
+    }
     return this.setSingleton(this.http, a);
+  }
+  getExchange(a: any): any {
+    return this.singleton({ enable: false }, a);
   }
   getAuthentication(a: any): any {
     return this.singleton(this.autenticacion, a);
@@ -776,7 +853,15 @@ class MotorFalso {
     return this.leer(this.escuchas, a, (e) => e);
   }
   setNetworkListener(a: any): any {
-    return this.crearEn(this.escuchas, 'e', a, (n, e) => n.name === e.name, 'NetworkListener');
+    const r: any = {};
+    const create: Record<string, any> = {};
+    for (const [clave, datos] of Object.entries<any>(a.create ?? {})) {
+      const ajenas = this.deLaOtraSerie(Object.keys(datos), ['tlsImplicit'], ['implicitTls']);
+      if (ajenas.length) (r.notCreated ??= {})[clave] = { type: 'invalidProperties', description: 'Invalid property', properties: ajenas };
+      else create[clave] = datos;
+    }
+    const hecho = this.crearEn(this.escuchas, 'e', { ...a, create }, (n, e) => n.name === e.name, 'NetworkListener');
+    return { ...hecho, ...(r.notCreated ? { notCreated: { ...hecho.notCreated, ...r.notCreated } } : {}) };
   }
   getTracer(a: any): any {
     return this.leer(this.trazadores, a, (t) => t);
@@ -821,7 +906,9 @@ class MotorFalso {
         (r.notCreated ??= {})[clave] = { type: 'invalidProperties', properties: ['@type'] };
         continue;
       }
-      (r.created ??= {})[clave] = { id: this.nuevoId('a').id };
+      // 1.x devuelve con la recarga sus avisos (no son errores).
+      const avisos = accion['@type'] === 'ReloadSettings' && this.serie === '1' ? { warnings: copia(AVISOS_RECARGA_1) } : {};
+      (r.created ??= {})[clave] = { ...avisos, id: this.nuevoId('a').id };
     }
     return r;
   }
@@ -860,9 +947,9 @@ function crearMotor(extra: Partial<EngineSettings> = {}): Stalwart016Engine {
   return new Stalwart016Engine(ajustes(extra), { tiempos: RAPIDOS });
 }
 
-async function nuevoMotor(): Promise<Stalwart016Engine> {
+async function nuevoMotor(serie: SerieFalsa = '0.16'): Promise<Stalwart016Engine> {
   motorFalso?.cerrar();
-  motorFalso = new MotorFalso();
+  motorFalso = new MotorFalso(serie);
   await motorFalso.arrancar();
   return crearMotor();
 }
@@ -880,7 +967,7 @@ describe('transporte JMAP', () => {
   });
 
   test('autenticación Basic, Content-Type JSON y las dos capacidades en using', async () => {
-    assert.deepEqual(await motor.ping(), { ok: true, api: 'jmap016' });
+    assert.deepEqual(await motor.ping(), { ok: true, api: 'jmap016', serie: '0.16' });
     assert.equal(await motor.detectApi(), 'jmap016');
     const post = motorFalso.peticionesHttp.find((p) => p.metodo === 'POST')!;
     assert.equal(post.ruta, '/jmap');
@@ -1382,7 +1469,7 @@ describe('ajustes recomendados y estado', () => {
     assert.deepEqual(estado.trustedNetworks, []);
     assert.equal(estado.acme, null);
     assert.equal(estado.certificateFiles, false);
-    // Sin clientes con el correo web nuevo, el CORS cerrado no es una comprobación.
+    // Sin clientes con Bulwark, el CORS cerrado no es una comprobación.
     assert.deepEqual(estado.extra, {
       submission587: false,
       maxAppPasswords: false,
@@ -1420,7 +1507,7 @@ describe('ajustes recomendados y estado', () => {
     for (const p of ['sysAccountPasswordUpdate', 'sysAppPasswordCreate', 'sysAppPasswordDestroy', 'sysApiKeyCreate']) {
       assert.equal(rolUsuario.disabledPermissions[p], true, p);
     }
-    // El bloqueo por fallos de acceso caduca a la hora; sin correo web nuevo, sin CORS.
+    // El bloqueo por fallos de acceso caduca a la hora; sin Bulwark, sin CORS.
     assert.equal(motorFalso.seguridad.authBanPeriod, 3_600_000);
     assert.equal(motorFalso.http.usePermissiveCors, false);
 
@@ -1528,7 +1615,7 @@ describe('ajustes recomendados y estado', () => {
     assert.ok(!motorFalso.metodos().some((m) => m.endsWith('/set')));
   });
 
-  test('CORS del correo web nuevo: se abre cuando hace falta, se cierra cuando sobra y el estado lo compara', async () => {
+  test('CORS de Bulwark: se abre cuando hace falta, se cierra cuando sobra y el estado lo compara', async () => {
     await motor.applyRecommended({ hostname: HOST, trustedNetworks: [], maxAppPasswords: 100, permissiveCors: true });
     assert.equal(motorFalso.http.usePermissiveCors, true);
     // Sin indicar qué se quiere, el estado compara con lo último pedido.
@@ -1815,5 +1902,192 @@ describe('cambio de dominio (contrato de 0.15 sobre las cuentas y listas de 0.16
     assert.equal(r.unsupported, true);
     assert.equal(r.changed, false);
     assert.equal(await motor.getAcmeToken(), null);
+  });
+});
+
+/* ------------------------------- Stalwart 1.x ------------------------------- */
+
+describe('Stalwart 1.x: la misma API con los cuatro nombres que cambian', () => {
+  const HOST = 'mail.ejemplo.test';
+  const REDES = ['10.203.53.0/24', '2001:db8::/48'];
+  const recomendados = { hostname: HOST, trustedNetworks: REDES, maxAppPasswords: 100, permissiveCors: false };
+  /** Lo que dejó el driver en el 1.3.1 real tras los ajustes recomendados. */
+  const aplicado1 = (id: string): any => (APLICADOS_1.methodResponses as any[]).find((r) => r[2] === id)[1];
+  const id = (dominio: string) => [...motorFalso.dominios.values()].find((d) => d.name === dominio)!.id;
+  const cuenta = (email: string) =>
+    [...motorFalso.cuentas.values()].find((c) => `${c.name}@${motorFalso.dominios.get(c.domainId)!.name}` === email);
+  const lista = (email: string) =>
+    [...motorFalso.listas.values()].find((l) => `${l.name}@${motorFalso.dominios.get(l.domainId)!.name}` === email);
+
+  test('serieDeHttp: la dice la propiedad de la IP real que trae Http', () => {
+    assert.equal(serieDeHttp({ clientIpSource: 'peer', forwardedHops: 1 }), '1');
+    assert.equal(serieDeHttp({ useXForwarded: false }), '0.16');
+    assert.equal(serieDeHttp({}), null);
+    assert.equal(serieDeHttp(undefined), null);
+    // Lo grabado de cada motor real recién puesto en marcha.
+    assert.equal(serieDeHttp(inicialDe('1', 'h').list[0]), '1');
+    assert.equal(serieDeHttp(inicialDe('0.16', 'h').list[0]), '0.16');
+  });
+
+  test('ping y detectSerie: la API es jmap016 en las dos series; la serie, 1 o 0.16', async () => {
+    let motor = await nuevoMotor('1');
+    assert.deepEqual(await motor.ping(), { ok: true, api: 'jmap016', serie: '1' });
+    assert.equal(await motor.detectApi(), 'jmap016');
+    assert.equal(await motor.detectSerie(), '1');
+
+    // Sin un ping antes: una sola lectura de Http y después, de memoria.
+    motor = crearMotor();
+    motorFalso.llamadas = [];
+    assert.equal(await motor.detectSerie(), '1');
+    assert.equal(await motor.detectSerie(), '1');
+    assert.deepEqual(motorFalso.metodos(), ['x:Http/get']);
+
+    motor = await nuevoMotor('0.16');
+    assert.equal(await motor.detectSerie(), '0.16');
+    assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).serie, '0.16');
+  });
+
+  test('si Http no trae ninguna de las dos, la dice x:Exchange (1.x lo tiene; 0.16 no lo conoce)', async () => {
+    let motor = await nuevoMotor('1');
+    delete motorFalso.http.clientIpSource;
+    delete motorFalso.http.forwardedHops;
+    assert.equal(await motor.detectSerie(), '1');
+    assert.ok(motorFalso.metodos().includes('x:Exchange/get'));
+
+    motor = await nuevoMotor('0.16');
+    delete motorFalso.http.useXForwarded;
+    assert.equal(await motor.detectSerie(), '0.16');
+    assert.ok(motorFalso.metodos().includes('x:Exchange/get'));
+
+    // Sin credenciales no se sabe nada: el error llega a quien preguntó.
+    const malo = crearMotor({ adminPassword: 'otra' });
+    await assert.rejects(malo.detectSerie(), codigo('engine_auth_failed'));
+  });
+
+  test('ajustes recomendados: IP real por X-Forwarded-For con un salto, implicitTls en el 587 y los avisos de la recarga', async () => {
+    const motor = await nuevoMotor('1');
+    const inicial = await motor.getSettingsStatus({ trustedNetworks: REDES });
+    assert.equal(inicial.serie, '1');
+    assert.equal(inicial.forwardedHeaders, false);
+    assert.equal(inicial.extra.submission587, false);
+
+    const resultado = await motor.applyRecommended(recomendados);
+    assert.deepEqual(resultado.errors, []);
+    // Los avisos de la recarga de 1.x (DNSSEC, IPv6…) vuelven como avisos, nunca como errores.
+    assert.deepEqual(resultado.warnings, Object.keys(AVISOS_RECARGA_1));
+    assert.equal(resultado.restartRequired?.length, 1);
+
+    // Lo mismo que dejó el driver en el 1.3.1 real.
+    const httpReal = aplicado1('h').list[0];
+    assert.deepEqual(
+      { clientIpSource: motorFalso.http.clientIpSource, forwardedHops: motorFalso.http.forwardedHops },
+      { clientIpSource: httpReal.clientIpSource, forwardedHops: httpReal.forwardedHops },
+    );
+    assert.equal(motorFalso.http.clientIpSource, 'xForwardedFor');
+    assert.equal(motorFalso.http.forwardedHops, 1);
+    assert.equal('useXForwarded' in motorFalso.http, false);
+    const escucha = motorFalso.escuchas.find((e) => e.bind['[::]:587']);
+    const escuchaReal = aplicado1('l').list.find((e: any) => e.bind['[::]:587']);
+    const forma = (e: any) => ({ name: e.name, protocol: e.protocol, useTls: e.useTls, implicitTls: e.implicitTls });
+    assert.deepEqual(forma(escucha), forma(escuchaReal));
+    assert.deepEqual(forma(escucha), { name: 'submission', protocol: 'smtp', useTls: true, implicitTls: false });
+    assert.equal('tlsImplicit' in escucha, false);
+    assert.ok(motorFalso.trazadores.some((t) => t['@type'] === 'Stdout' && t.buffered === false));
+
+    const estado = await motor.getSettingsStatus({ trustedNetworks: REDES });
+    assert.equal(estado.forwardedHeaders, true);
+    assert.deepEqual(estado.extra, {
+      submission587: true,
+      maxAppPasswords: true,
+      selfServiceBlocked: true,
+      defaultDomain: true,
+      logToStdout: true,
+      authBanExpiry: true,
+    });
+
+    // Idempotente: la segunda vez solo recarga.
+    const antes = motorFalso.llamadas.length;
+    assert.deepEqual((await motor.applyRecommended(recomendados)).errors, []);
+    assert.deepEqual(
+      motorFalso.metodos().slice(antes).filter((m) => m.endsWith('/set')),
+      ['x:Action/set'],
+    );
+  });
+
+  test('la IP real con otros saltos o por la cabecera Forwarded no vale: se deja en X-Forwarded-For con uno', async () => {
+    const motor = await nuevoMotor('1');
+    // La pasarela deja un solo salto en X-Forwarded-For y quita Forwarded.
+    for (const http of [
+      { clientIpSource: 'xForwardedFor', forwardedHops: 2 },
+      { clientIpSource: 'forwarded', forwardedHops: 1 },
+    ]) {
+      Object.assign(motorFalso.http, http);
+      assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES })).forwardedHeaders, false, JSON.stringify(http));
+      assert.deepEqual((await motor.applyRecommended(recomendados)).errors, []);
+      assert.equal(motorFalso.http.clientIpSource, 'xForwardedFor');
+      assert.equal(motorFalso.http.forwardedHops, 1);
+    }
+  });
+
+  test('alias: se escriben con `enable`, en cuentas y listas, y los desactivados se conservan', async () => {
+    const motor = await nuevoMotor('1');
+    await motor.createDomain('viejo.test');
+    await motor.createDomain('nuevo.test');
+    await motor.createMailbox({ email: 'ana@viejo.test', passwordHash: '$6$sal$hash' });
+    await motor.upsertAlias('info@viejo.test', ['ana@viejo.test']);
+
+    assert.deepEqual(await motor.setAddresses('ana@viejo.test', { add: ['ana@nuevo.test'] }), ['ana@viejo.test', 'ana@nuevo.test']);
+    assert.deepEqual(cuenta('ana@viejo.test')!.aliases, { '0': { enable: true, name: 'ana', domainId: id('nuevo.test') } });
+    await motor.setAddresses('info@viejo.test', { add: ['info@nuevo.test'] });
+    assert.deepEqual(lista('info@viejo.test')!.aliases, { '0': { enable: true, name: 'info', domainId: id('nuevo.test') } });
+
+    // Uno desactivado (`enable: false`) no es una dirección de la cuenta y se conserva tal cual.
+    cuenta('ana@viejo.test')!.aliases = {
+      '0': { enable: false, name: 'antigua', domainId: id('viejo.test') },
+      '1': { enable: true, name: 'ana', domainId: id('nuevo.test') },
+    };
+    assert.deepEqual((await motor.getPrincipal('ana@viejo.test'))?.emails, ['ana@viejo.test', 'ana@nuevo.test']);
+    await motor.setAddresses('ana@viejo.test', { remove: ['ana@nuevo.test'] });
+    assert.deepEqual(cuenta('ana@viejo.test')!.aliases, { '0': { enable: false, name: 'antigua', domainId: id('viejo.test') } });
+
+    // Renombrar (cambio de dominio): la anterior queda como alias activo de 1.x.
+    await motor.renamePrincipal('ana@viejo.test', 'ana@nuevo.test', { expectEmail: 'ana@nuevo.test' });
+    assert.deepEqual((await motor.getPrincipal('ana@nuevo.test'))?.emails, ['ana@nuevo.test', 'ana@viejo.test']);
+    const activos = Object.values<any>(cuenta('ana@nuevo.test')!.aliases).filter((a) => a.enable === true);
+    assert.deepEqual(activos, [{ enable: true, name: 'ana', domainId: id('viejo.test') }]);
+  });
+
+  test('el motor pasa de 0.16 a 1.x con el panel en marcha: los alias ya salen con los nombres de 1.x y el ping lo nota', async () => {
+    const motor = await nuevoMotor('0.16');
+    for (const d of ['viejo.test', 'nuevo.test', 'otro.test']) await motor.createDomain(d);
+    await motor.createMailbox({ email: 'ana@viejo.test', passwordHash: '$6$sal$hash' });
+    assert.equal((await motor.ping()).serie, '0.16');
+    await motor.setAddresses('ana@viejo.test', { add: ['ana@nuevo.test'] });
+    assert.deepEqual(cuenta('ana@viejo.test')!.aliases, { '0': { enabled: true, name: 'ana', domainId: id('nuevo.test') } });
+
+    motorFalso.migrarA1();
+    // Sin esperar al ping: lo que escribe nombres que cambian vuelve a mirar la serie.
+    await motor.setAddresses('ana@viejo.test', { add: ['ana@otro.test'] });
+    assert.deepEqual(cuenta('ana@viejo.test')!.aliases, {
+      '0': { enable: true, name: 'ana', domainId: id('nuevo.test') },
+      '1': { enable: true, name: 'ana', domainId: id('otro.test') },
+    });
+    assert.deepEqual(await motor.ping(), { ok: true, api: 'jmap016', serie: '1' });
+    assert.equal(await motor.detectSerie(), '1');
+    // Y los ajustes recomendados, con los nombres de 1.x (la IP real ya estaba).
+    assert.deepEqual((await motor.applyRecommended(recomendados)).errors, []);
+    assert.equal(motorFalso.http.clientIpSource, 'xForwardedFor');
+    assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES })).forwardedHeaders, true);
+  });
+
+  test('el falso, como el motor real, rechaza los nombres de la otra serie', async () => {
+    await nuevoMotor('1');
+    const crudo = new ClienteJmap({ url: motorFalso.url, usuario: 'admin', clave: CLAVE });
+    const res = await crudo.peticion([['x:Http/set', { update: { singleton: { useXForwarded: true } } }, 'c']]);
+    assert.equal(res.de<any>('c').notUpdated.singleton.type, 'invalidPatch');
+    await nuevoMotor('0.16');
+    const crudo016 = new ClienteJmap({ url: motorFalso.url, usuario: 'admin', clave: CLAVE });
+    const res016 = await crudo016.peticion([['x:Http/set', { update: { singleton: { clientIpSource: 'xForwardedFor' } } }, 'c']]);
+    assert.equal(res016.de<any>('c').notUpdated.singleton.type, 'invalidPatch');
   });
 });

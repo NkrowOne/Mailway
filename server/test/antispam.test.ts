@@ -6,10 +6,17 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import {
   ajustesAntispam015,
+  ajustesRemitente015,
   clavesDesactivadas015,
+  diasDeDuracion015,
   DOMINIOS_DE_LAS_MARCAS,
   esClaveAntispam015,
+  esClaveRemitente015,
+  expresion016,
   GANCHOS_PHISHING,
+  GUION_REMITENTE,
+  RECHAZO_REMITENTE,
+  SELECTOR_REMITENTE,
   LISTAS_ESTRICTAS,
   LISTAS_ESTRICTAS_015,
   listas016,
@@ -164,6 +171,41 @@ describe('formato de 0.15 y 0.16', () => {
       ['STWT_RBL_SEM_IP', 'STWT_RBL_SPAMCOP_IP', 'STWT_RBL_BARRACUDA_IP', 'STWT_RBL_BLOCKLISTDE_IP'],
     );
   });
+
+  test('remitente propio: el guion cuenta las direcciones y solo corre en las sesiones autenticadas', () => {
+    // Sin contar, «From: ana@a, beto@b» pasaría: `address :all :is` se cumple con una.
+    assert.match(GUION_REMITENTE, /not address :count "eq" :comparator "i;ascii-numeric" "from" "1"/);
+    assert.match(GUION_REMITENTE, /not header :count "eq" :comparator "i;ascii-numeric" "from" "1"/);
+    assert.match(GUION_REMITENTE, /:is "from" "\$\{envelope\.from\}"/);
+    assert.match(GUION_REMITENTE, /:is "sender" "\$\{envelope\.from\}"/);
+    assert.ok(GUION_REMITENTE.includes(`reject "550 5.7.1 ${RECHAZO_REMITENTE}"`));
+    // El rechazo viaja por SMTP: sin caracteres fuera de ASCII.
+    assert.match(RECHAZO_REMITENTE, /^[\x20-\x7e]+$/);
+    assert.deepEqual(expresion016(SELECTOR_REMITENTE), {
+      match: { 0: { if: '!is_empty(authenticated_as)', then: "'mailway-remitente'" } },
+      else: 'false',
+    });
+    const a = ajustesRemitente015();
+    assert.deepEqual(a, {
+      'sieve.trusted.scripts.mailway-remitente.contents': GUION_REMITENTE,
+      'session.data.script.0000.if': '!is_empty(authenticated_as)',
+      'session.data.script.0000.then': "'mailway-remitente'",
+      'session.data.script.0001.else': 'false',
+      'session.auth.must-match-sender': 'true',
+    });
+    for (const c of Object.keys(a)) assert.ok(esClaveRemitente015(c), c);
+    assert.ok(!esClaveRemitente015('session.data.scripts'), 'por segmentos, no por texto');
+    assert.ok(!esClaveAntispam015('session.data.script.0000.if'), 'el filtro y el remitente se comparan aparte');
+  });
+
+  test('0.15: los días de una duración de Stalwart', () => {
+    assert.equal(diasDeDuracion015(undefined), 30, 'sin la clave, lo de serie');
+    assert.equal(diasDeDuracion015('30d'), 30);
+    assert.equal(diasDeDuracion015('720h'), 30);
+    assert.equal(diasDeDuracion015('2w'), 14);
+    assert.equal(diasDeDuracion015('false'), null);
+    assert.equal(diasDeDuracion015('0d'), null);
+  });
 });
 
 /* ------------------------------ Stalwart 0.15 ------------------------------ */
@@ -256,8 +298,15 @@ describe('driver de 0.15', () => {
   test('un 0.15 sin reglas: escribe lo de Mailway, descarga la v2.0.5 y recarga una vez', async () => {
     const antes = await motor.getAntispamStatus();
     assert.deepEqual(
-      { cargadas: antes.rules.loaded, mailway: antes.mailwayRules, listas: antes.strictDnsbl, activo: antes.enabled },
-      { cargadas: false, mailway: false, listas: false, activo: true },
+      {
+        cargadas: antes.rules.loaded,
+        mailway: antes.mailwayRules,
+        listas: antes.strictDnsbl,
+        activo: antes.enabled,
+        remitente: antes.senderGuard,
+        dias: antes.junkRetentionDays,
+      },
+      { cargadas: false, mailway: false, listas: false, activo: true, remitente: false, dias: 30 },
     );
     llamadas.length = 0;
 
@@ -279,6 +328,11 @@ describe('driver de 0.15', () => {
     assert.equal(despues.mailwayRules, true);
     assert.equal(despues.strictDnsbl, true);
     assert.equal(despues.spamThreshold, 5);
+    assert.equal(despues.senderGuard, true);
+    assert.equal(despues.junkRetentionDays, 30);
+    assert.equal(ajustes.get('session.data.script.0000.then'), "'mailway-remitente'");
+    assert.equal(ajustes.get('sieve.trusted.scripts.mailway-remitente.contents'), GUION_REMITENTE);
+    assert.equal(ajustes.has('email.auto-expunge'), false, 'con 30 días de serie no hace falta escribirlo');
 
     // Idempotente: la segunda vez solo lee.
     llamadas.length = 0;
@@ -330,6 +384,42 @@ describe('driver de 0.15', () => {
     assert.deepEqual(rutas(), ['GET /api/settings/keys', 'GET /api/update/spam-filter', 'GET /api/reload']);
   });
 
+  test('remitente propio y Spam a 30 días: repara lo tocado sin tocar el filtro', async () => {
+    await motor.applyAntispam();
+    // Otro guion en la fase DATA, must-match-sender desactivado y Spam a 60 días.
+    for (const k of [...ajustes.keys()]) if (k.startsWith('session.data.script')) ajustes.delete(k);
+    ajustes.set('session.data.script', "'otro'");
+    ajustes.set('session.auth.must-match-sender', 'false');
+    ajustes.set('email.auto-expunge', '60d');
+    let estado = await motor.getAntispamStatus();
+    assert.equal(estado.senderGuard, false);
+    assert.equal(estado.junkRetentionDays, 60);
+    assert.equal(estado.mailwayRules, true);
+
+    llamadas.length = 0;
+    const r = await motor.applyAntispam();
+    assert.deepEqual(r, { changed: true, rulesRequested: false, errors: [], warnings: [] });
+    assert.deepEqual(rutas(), ['GET /api/settings/keys', 'POST /api/settings', 'GET /api/reload']);
+    const ops = llamadas[1]!.body as { type: string; prefix?: string; values?: [string, string][] }[];
+    assert.deepEqual(
+      ops.filter((o) => o.type === 'clear').map((o) => o.prefix),
+      ['session.data.script', 'sieve.trusted.scripts.mailway-remitente', 'session.auth.must-match-sender'],
+      'solo los prefijos del remitente: el filtro estaba bien',
+    );
+    assert.equal(ajustes.has('session.data.script'), false, 'el selector anterior no queda');
+    assert.equal(ajustes.get('session.auth.must-match-sender'), 'true');
+    assert.equal(ajustes.get('email.auto-expunge'), '30d');
+    estado = await motor.getAntispamStatus();
+    assert.equal(estado.senderGuard, true);
+    assert.equal(estado.junkRetentionDays, 30);
+
+    // Desactivado el borrado («false»): se vuelve a fijar.
+    ajustes.set('email.auto-expunge', 'false');
+    assert.equal((await motor.getAntispamStatus()).junkRetentionDays, null);
+    await motor.applyAntispam();
+    assert.equal(ajustes.get('email.auto-expunge'), '30d');
+  });
+
   test('pedir las reglas con la v2.0.5 ya cargada no recarga el motor', async () => {
     await motor.applyAntispam();
     llamadas.length = 0;
@@ -341,14 +431,16 @@ describe('driver de 0.15', () => {
 
 /* ------------------------------ Stalwart 0.16 ------------------------------ */
 
-describe('driver de 0.16', () => {
+describe('driver JMAP (0.16 y 1.x)', () => {
   /*
    * Servidor JMAP mínimo con los objetos del filtro de 0.16 (comprobados con
-   * un 0.16 real): los nombres son únicos (primaryKeyViolation) y de solo
-   * lectura (invalidPatch), «update» sustituye las propiedades que se mandan
-   * (también una expresión entera), y la tarea UpdateRules importa
-   * las reglas de serie: crea las que faltan y, de las que ya existen por
-   * nombre, actualiza el contenido pero conserva su `enable`.
+   * un 0.16 real; 1.3.1 los tiene igual, con más reglas de serie, y además
+   * devuelve avisos con la recarga: `avisosRecarga`): los nombres son
+   * únicos (primaryKeyViolation) y de solo lectura (invalidPatch), «update»
+   * sustituye las propiedades que se mandan (también una expresión entera),
+   * y la tarea UpdateRules importa las reglas de serie: crea las que faltan
+   * y, de las que ya existen por nombre, actualiza el contenido pero
+   * conserva su `enable`.
    */
   const SESION = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'motor016', 'sesion.json'), 'utf8'));
   type Objeto = Record<string, unknown> & { id: string };
@@ -356,9 +448,21 @@ describe('driver de 0.16', () => {
     SpamRule: new Map(),
     SpamDnsblServer: new Map(),
     SpamTag: new Map(),
+    SieveSystemScript: new Map(),
   };
+  /** Objetos únicos («singleton») con sus valores de serie en 0.16.27. */
+  const singletonsDeSerie = (): Record<string, Record<string, unknown>> => ({
+    MtaStageData: { script: { match: {}, else: 'false' }, enableSpamFilter: { match: {}, else: 'is_empty(authenticated_as)' } },
+    MtaStageAuth: { mustMatchSender: { match: {}, else: 'true' } },
+    DataRetention: { expungeTrashAfter: 30 * 24 * 3600_000, expungeSubmissionsAfter: 3 * 24 * 3600_000 },
+  });
+  let singletons = singletonsDeSerie();
+  /** El guion del sistema que el motor rechaza al crearlo (no compila). */
+  let rechazarGuion = false;
   let contador = 0;
   let recargas = 0;
+  /** Avisos de ReloadSettings, como los da 1.x (`{ texto: true }`); null, como 0.16. */
+  let avisosRecarga: Record<string, boolean> | null = null;
   let tareas: Record<string, unknown>[] = [];
   let metodos: string[] = [];
   /** Nombre de regla que el motor rechaza al crearla (una expresión que no compila). */
@@ -396,12 +500,22 @@ describe('driver de 0.16', () => {
     if (tipo === 'SpamSettings') return { list: [{ id: 'singleton', enable: true, scoreSpam: 5 }] };
     if (tipo === 'Action') {
       recargas++;
-      return { created: { r: { id: 'a1' } } };
+      return { created: { r: { ...(avisosRecarga ? { warnings: avisosRecarga } : {}), id: 'a1' } } };
     }
     if (tipo === 'Task') {
       tareas.push(a.create.u);
       importarReglasDeSerie();
       return { created: { u: { id: 't1' } } };
+    }
+    const unico = singletons[tipo];
+    if (unico) {
+      if (accion === 'get') {
+        const props = a.properties as string[] | undefined;
+        const visto = props ? Object.fromEntries(Object.entries(unico).filter(([k]) => props.includes(k))) : unico;
+        return { list: [{ ...visto, id: 'singleton' }] };
+      }
+      Object.assign(unico, a.update.singleton);
+      return { updated: { singleton: null } };
     }
     const coleccion = colecciones[tipo]!;
     if (accion === 'query') {
@@ -420,6 +534,10 @@ describe('driver de 0.16', () => {
     for (const [clave, datos] of Object.entries<Record<string, unknown>>(a.create ?? {})) {
       const nombre = (datos.name ?? datos.tag) as string;
       const repetido = [...coleccion.values()].some((o) => (o.name ?? o.tag) === nombre);
+      if (tipo === 'SieveSystemScript' && rechazarGuion) {
+        (r.notCreated ??= {})[clave] = { type: 'invalidProperties', description: 'Invalid script', properties: ['contents'] };
+        continue;
+      }
       if (repetido || (tipo === 'SpamRule' && nombre === rechazar)) {
         (r.notCreated ??= {})[clave] = repetido
           ? { type: 'primaryKeyViolation', description: 'ya existe' }
@@ -473,7 +591,10 @@ describe('driver de 0.16', () => {
   });
   beforeEach(() => {
     for (const c of Object.values(colecciones)) c.clear();
+    singletons = singletonsDeSerie();
+    rechazarGuion = false;
     recargas = 0;
+    avisosRecarga = null;
     tareas = [];
     metodos = [];
     rechazar = null;
@@ -514,7 +635,20 @@ describe('driver de 0.16', () => {
       mailwayRules: true,
       strictDnsbl: true,
       spamThreshold: 5,
+      senderGuard: true,
+      junkRetentionDays: 30,
     });
+    const guion = porNombre('SieveSystemScript', 'mailway-remitente')!;
+    assert.equal(guion.contents, GUION_REMITENTE);
+    assert.equal(guion.isActive, true);
+    assert.deepEqual(singletons.MtaStageData!.script, expresion016(SELECTOR_REMITENTE));
+    assert.deepEqual(
+      singletons.MtaStageData!.enableSpamFilter,
+      { match: {}, else: 'is_empty(authenticated_as)' },
+      'el resto de la fase DATA, intacto',
+    );
+    assert.ok(!metodos.includes('x:MtaStageAuth/set'), 'must-match-sender ya estaba como debe');
+    assert.ok(!metodos.includes('x:DataRetention/set'), 'los 30 días de serie no se reescriben');
 
     // Idempotente: la segunda vez solo lee.
     metodos = [];
@@ -556,5 +690,57 @@ describe('driver de 0.16', () => {
     assert.match(r.errors[0]!, /MAILWAY_GANCHO_PHISHING/);
     assert.ok(porNombre('SpamRule', 'MAILWAY_SUPLANTA_MARCA'));
     assert.equal((await m.getAntispamStatus()).mailwayRules, false);
+  });
+
+  test('remitente propio y Spam a 30 días: repara el guion, must-match-sender y el borrado con una recarga', async () => {
+    const m = motor();
+    await m.applyAntispam();
+    Object.assign(porNombre('SieveSystemScript', 'mailway-remitente')!, { contents: 'keep;', isActive: false });
+    singletons.MtaStageAuth!.mustMatchSender = { match: {}, else: 'false' };
+    singletons.DataRetention!.expungeTrashAfter = null;
+    let estado = await m.getAntispamStatus();
+    assert.equal(estado.senderGuard, false);
+    assert.equal(estado.junkRetentionDays, null);
+    assert.equal(estado.mailwayRules, true, 'el filtro no se ve afectado');
+
+    metodos = [];
+    const r = await m.applyAntispam();
+    assert.deepEqual(r, { changed: true, rulesRequested: false, errors: [], warnings: [] });
+    assert.equal(recargas, 2, 'una recarga más, para todo');
+    assert.ok(metodos.includes('x:SieveSystemScript/set'));
+    assert.ok(!metodos.includes('x:MtaStageData/set'), 'el selector ya apuntaba al guion');
+    assert.equal(porNombre('SieveSystemScript', 'mailway-remitente')!.contents, GUION_REMITENTE);
+    assert.equal(colecciones.SieveSystemScript!.size, 1, 'se actualiza, no se duplica');
+    estado = await m.getAntispamStatus();
+    assert.equal(estado.senderGuard, true);
+    assert.equal(estado.junkRetentionDays, 30);
+  });
+
+  test('con 1.x, los avisos de la recarga vuelven en warnings y no son errores', async () => {
+    avisosRecarga = { 'NetworkListener: IPv6 unavailable on this host; falling back from [::]:25 to 0.0.0.0:25': true };
+    const r = await motor().applyAntispam();
+    assert.deepEqual(r, {
+      changed: true,
+      rulesRequested: true,
+      errors: [],
+      warnings: ['NetworkListener: IPv6 unavailable on this host; falling back from [::]:25 to 0.0.0.0:25'],
+    });
+    assert.equal(recargas, 1);
+  });
+
+  test('si el motor rechaza el guion, el selector de la fase DATA no apunta a él', async () => {
+    rechazarGuion = true;
+    const m = motor();
+    const r = await m.applyAntispam();
+    assert.equal(r.errors.length, 1, JSON.stringify(r.errors));
+    assert.match(r.errors[0]!, /remitente propio/);
+    assert.deepEqual(singletons.MtaStageData!.script, { match: {}, else: 'false' });
+    assert.equal((await m.getAntispamStatus()).senderGuard, false);
+    assert.ok(porNombre('SpamRule', 'MAILWAY_SUPLANTA_MARCA'), 'lo demás se aplica');
+
+    // En la siguiente comprobación, con el guion aceptado, se completa.
+    rechazarGuion = false;
+    await m.applyAntispam();
+    assert.equal((await m.getAntispamStatus()).senderGuard, true);
   });
 });

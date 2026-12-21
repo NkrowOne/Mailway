@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Prueba con contenedores reales de la pasarela HTTP del motor
-# (deploy/motor/pasarela, servicio mailway-mail-gw): Stalwart 0.16 o 0.15, la
+# (deploy/motor/pasarela, servicio mailway-mail-gw): Stalwart 0.16, 1.x o 0.15, la
 # pasarela con su configuración de verdad y Traefik con dos entradas, una que
 # confía en los rangos de Cloudflare (forwardedHeaders.trustedIPs, como el PR
 # de Skyway que quiere ver la IP real de los visitantes) y otra que no (como el
@@ -15,12 +15,15 @@
 #   - el bloqueo automático del motor de verdad (umbral bajo): el visitante
 #     directo y el que llega por Cloudflare diciendo ser de la red exenta
 #     quedan bloqueados con SU IP; sin la pasarela, el de Cloudflare se hace
-#     pasar por la red exenta y nunca se bloquea (lo que la pasarela evita);
+#     pasar por la red exenta y nunca se bloquea con la 0.16 y la 0.15 (lo que
+#     la pasarela evita), y con la 1.x, que toma el último salto, se bloquea
+#     el nodo de Cloudflare en lugar del visitante;
 #   - que pasa lo que pasaba por Traefik: sesión JMAP con el nombre público,
 #     una subida de 20 MB, el push de JMAP (EventSource) sin búfer, WebSocket,
 #     DAV y la salud; y un registro con la IP real, sin la cadena de consulta.
 #
 #   bash deploy/prueba-pasarela.sh                          # Stalwart 0.16
+#   bash deploy/prueba-pasarela.sh --motor stalwart-1
 #   bash deploy/prueba-pasarela.sh --motor stalwart-0.15
 #   bash deploy/prueba-pasarela.sh --conservar              # deja la pila en marcha
 #   bash deploy/prueba-pasarela.sh --retirar                # retira una pila conservada
@@ -49,14 +52,14 @@ while [ $# -gt 0 ]; do
     --conservar) CONSERVAR=1 ;;
     --retirar) RETIRAR=1 ;;
     *)
-      echo "Uso: $0 [--motor stalwart-0.16|stalwart-0.15] [--conservar|--retirar]" >&2
+      echo "Uso: $0 [--motor stalwart-0.16|stalwart-1|stalwart-0.15] [--conservar|--retirar]" >&2
       exit 2
       ;;
   esac
   shift
 done
-case "$MOTOR" in stalwart-0.16 | stalwart-0.15) ;; *)
-  echo "Motor no válido: «$MOTOR» (stalwart-0.16 o stalwart-0.15)." >&2
+case "$MOTOR" in stalwart-0.16 | stalwart-1 | stalwart-0.15) ;; *)
+  echo "Motor no válido: «$MOTOR» (stalwart-0.16, stalwart-1 o stalwart-0.15)." >&2
   exit 2
   ;;
 esac
@@ -254,24 +257,35 @@ CLAVE_MOTOR=$(openssl rand -hex 16)
 CLAVE_ANA="Prueba-Ana-$(openssl rand -hex 6)"
 HASH_ANA=$(openssl passwd -6 "$CLAVE_ANA")
 for v in "${VOLUMENES[@]}"; do docker volume create --label "$ETIQUETA" "$v" >/dev/null; done
-if [ "$MOTOR" = stalwart-0.16 ]; then
+# La 0.16 y la 1.x se gestionan por JMAP; cambian de nombre el del servidor en
+# el primer arranque y la IP real: un booleano en la 0.16; en la 1.x, la
+# fuente y los saltos (un salto: la pasarela, que deja solo la IP real).
+if [ "$MOTOR" = stalwart-1 ]; then
+  NOMBRE_SERVIDOR=defaultHostname
+  IP_REAL='"clientIpSource":"xForwardedFor","forwardedHops":1'
+else
+  NOMBRE_SERVIDOR=serverHostname
+  IP_REAL='"useXForwarded":true'
+fi
+if [ "$MOTOR" != stalwart-0.15 ]; then
   docker run -d --name "${P}motor" --label "$ETIQUETA" --hostname mail.mwp.test \
     --network "${P}interna" --ip "$IP_MOTOR" -p "127.0.0.1:$PUERTO_MOTOR:8080" \
     -v "${P}motor-datos:/var/lib/stalwart" -v "${P}motor-etc:/etc/stalwart" \
     -e STALWART_RECOVERY_ADMIN="admin:$CLAVE_MOTOR" "$IMAGEN_MOTOR" >/dev/null || detener 'No arranca el motor.'
   esperar 'el motor (arranque inicial)' curl -fsS "http://127.0.0.1:$PUERTO_MOTOR/healthz/live"
-  R=$(jmap '[["x:Bootstrap/set",{"update":{"singleton":{"serverHostname":"mail.mwp.test","defaultDomain":"mail.mwp.test","requestTlsCertificate":false,"generateDkimKeys":false,"tracer":{"@type":"Stdout","ansi":false,"buffered":false}}}},"c"]]')
+  R=$(jmap '[["x:Bootstrap/set",{"update":{"singleton":{"'"$NOMBRE_SERVIDOR"'":"mail.mwp.test","defaultDomain":"mail.mwp.test","requestTlsCertificate":false,"generateDkimKeys":false,"tracer":{"@type":"Stdout","ansi":false,"buffered":false}}}},"c"]]')
   contiene 'arranque inicial del motor (x:Bootstrap)' "$R" '"updated"'
   docker restart "${P}motor" >/dev/null
   esperar 'el motor (tras el arranque inicial)' curl -fsS "http://127.0.0.1:$PUERTO_MOTOR/healthz/ready"
   R=$(jmap '[["x:Domain/set",{"create":{"d":{"name":"mwp.test"}}},"a"]]')
-  DOMINIO=$(sed -n 's/.*"created":{"d":{"id":"\([^"]*\)".*/\1/p' <<<"$R")
+  # La 1.x devuelve el objeto creado entero (el id, al final): se lee como JSON.
+  DOMINIO=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["methodResponses"][0][1]["created"]["d"]["id"])' <<<"$R" 2>/dev/null)
   [ -n "$DOMINIO" ] || detener "No se ha podido crear el dominio: $R"
   R=$(jmap "[[\"x:Account/set\",{\"create\":{\"u\":{\"@type\":\"User\",\"name\":\"ana\",\"domainId\":\"$DOMINIO\",\"description\":\"Ana\",\"credentials\":{\"0\":{\"@type\":\"Password\",\"secret\":\"$HASH_ANA\"}}}}},\"a\"]]")
   contiene "buzón ana@mwp.test con hash \$6\$" "$R" '"created":{"u"'
   # Como lo dejan los ajustes de Mailway: IP real de X-Forwarded-For y la red
   # interna exenta. Umbral de bloqueo bajo para alcanzarlo en la prueba.
-  R=$(jmap "[[\"x:Http/set\",{\"update\":{\"singleton\":{\"useXForwarded\":true}}},\"a\"],[\"x:AllowedIp/set\",{\"create\":{\"i\":{\"address\":\"$SUBRED_INTERNA\",\"reason\":\"Red interna de Mailway\"}}},\"b\"],[\"x:Security/set\",{\"update\":{\"singleton\":{\"authBanRate\":{\"count\":$UMBRAL,\"period\":86400000}}}},\"c\"],[\"x:Action/set\",{\"create\":{\"r\":{\"@type\":\"ReloadSettings\"}}},\"d\"]]")
+  R=$(jmap "[[\"x:Http/set\",{\"update\":{\"singleton\":{$IP_REAL}}},\"a\"],[\"x:AllowedIp/set\",{\"create\":{\"i\":{\"address\":\"$SUBRED_INTERNA\",\"reason\":\"Red interna de Mailway\"}}},\"b\"],[\"x:Security/set\",{\"update\":{\"singleton\":{\"authBanRate\":{\"count\":$UMBRAL,\"period\":86400000}}}},\"c\"],[\"x:Action/set\",{\"create\":{\"r\":{\"@type\":\"ReloadSettings\"}}},\"d\"]]")
   no_contiene "motor: X-Forwarded-For, red exenta y umbral de $UMBRAL fallos" "$R" 'notUpdated'
   # Diagnóstico: cómo ha terminado la recarga y si el motor ya toma la IP de
   # X-Forwarded-For (con ella activa, cada petición sin esa cabecera anota
@@ -481,7 +495,7 @@ done
 EOF
 }
 bloqueadas() {
-  if [ "$MOTOR" = stalwart-0.16 ]; then
+  if [ "$MOTOR" != stalwart-0.15 ]; then
     jmap '[["x:BlockedIp/query",{},"a"],["x:BlockedIp/get",{"#ids":{"resultOf":"a","name":"x:BlockedIp/query","path":"/ids"}},"b"]]' |
       python3 -c 'import json,sys; print(" ".join(i.get("address","") for i in json.load(sys.stdin)["methodResponses"][1][1].get("list",[])))'
   else
@@ -494,8 +508,19 @@ contiene 'visitante directo que dice ser de la red exenta: bloqueado al pasar el
 SALIDA=$(fallos "${P}cf" "$IP_CF_1" mail.mwp.test 443 porcf@mwp.test -H "X-Forwarded-For: $IP_EXENTA, 203.0.113.60" -H 'CF-Connecting-IP: 203.0.113.60')
 contiene 'por Cloudflare, diciendo ser de la red exenta: bloqueado al pasar el umbral' "$SALIDA" '429'
 SALIDA=$(fallos "${P}cf" "$IP_CF_2" crudo.mwp.test 443 sinpasarela@mwp.test -H "X-Forwarded-For: $IP_EXENTA, 203.0.113.61" -H 'CF-Connecting-IP: 203.0.113.61')
-no_contiene 'SIN la pasarela, el mismo ataque por Cloudflare se hace pasar por la red exenta y nunca se bloquea' "$SALIDA" '429'
+if [ "$MOTOR" = stalwart-1 ]; then
+  # La 1.x cuenta los saltos desde la derecha: sin la pasarela, el último es
+  # el nodo de Cloudflare que añade Traefik. No se hace pasar por la red
+  # exenta, pero bloquea al nodo (y con él a todos los que llegan por él).
+  contiene 'SIN la pasarela, la 1.x toma el último salto: bloquea el nodo de Cloudflare' "$SALIDA" '429'
+else
+  no_contiene 'SIN la pasarela, el mismo ataque por Cloudflare se hace pasar por la red exenta y nunca se bloquea' "$SALIDA" '429'
+fi
 BLOQUEADAS=$(bloqueadas)
+if [ "$MOTOR" = stalwart-1 ]; then
+  contiene 'sin la pasarela, la 1.x bloquea el nodo de Cloudflare, no al visitante' "$BLOQUEADAS" "$IP_CF_2"
+  no_contiene 'ni al visitante que llega sin la pasarela' "$BLOQUEADAS" '203.0.113.61'
+fi
 contiene 'el motor bloqueó la IP del visitante directo' "$BLOQUEADAS" "$C.60"
 contiene 'y la del visitante según Cloudflare' "$BLOQUEADAS" '203.0.113.60'
 no_contiene 'no la del nodo de Cloudflare' "$BLOQUEADAS" "$IP_CF_1"
@@ -552,7 +577,7 @@ CON=$(probar mail.mwp.test "$CUENTA")
 comprobar 'una subida de 20 MB pasa entera (sin tope ni búfer en la pasarela)' '20971520' "$(dato SUBIDA "$CON")"
 comprobar 'el push de JMAP (EventSource) llega sin esperar al final de la respuesta' '1' "$(dato PUSH "$CON")"
 comprobar 'JMAP sobre WebSocket: la misma respuesta que sin la pasarela' "$(dato WS "$SIN")" "$(dato WS "$CON")"
-if [ "$MOTOR" = stalwart-0.16 ]; then
+if [ "$MOTOR" != stalwart-0.15 ]; then
   comprobar 'JMAP sobre WebSocket: el motor acepta el cambio de protocolo' 'HTTP/1.1 101 Switching Protocols' "$(dato WS "$CON")"
 fi
 comprobar 'DAV (PROPFIND) pasa' '207' "$(dato DAV "$CON")"

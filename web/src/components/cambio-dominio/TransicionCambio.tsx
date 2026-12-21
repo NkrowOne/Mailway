@@ -84,7 +84,7 @@ export function TransicionCambio({
 
       <Seccion>
         <p className="max-w-[75ch] text-base text-tinta [overflow-wrap:anywhere]">
-          Desde ahora el correo sale como @{hacia}. Lo que llegue a @{desde} sigue llegando a los mismos buzones.
+          Desde ahora el correo se envía como @{hacia}. Lo que llegue a @{desde} sigue llegando a los mismos buzones.
         </p>
       </Seccion>
 
@@ -94,7 +94,7 @@ export function TransicionCambio({
           vista.buzones.total > 0
             ? vista.buzones.pendientes > 0
               ? `${plural(vista.buzones.pendientes, 'pendiente', 'pendientes')} de ${vista.buzones.total}`
-              : 'Todas al día'
+              : 'Todas actualizadas'
             : undefined
         }
       >

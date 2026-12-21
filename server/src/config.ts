@@ -76,7 +76,7 @@ function confiarEnSaltos(saltos: number): TrustProxy {
 
 export const config = {
   /** Versión publicada; va sincronizada con los package.json y la documentación. */
-  version: '1.7.0',
+  version: '1.12.0',
   port,
   trustProxy: parseTrustProxy(),
   host: process.env.HOST || '0.0.0.0',
@@ -139,8 +139,8 @@ export const config = {
   },
 
   /**
-   * Bulwark, el correo web principal (los clientes nuevos nacen con él;
-   * Roundcube queda como alternativa; deploy/bulwark/README.md). Solo está disponible
+   * Bulwark, uno de los dos correos web (los clientes nuevos nacen con el que
+   * elijan los Ajustes, Roundcube por defecto; deploy/bulwark/README.md). Solo está disponible
    * con los tres valores, que son un contrato con el despliegue (compose e
    * instalador):
    * - `url`: su API de administración por la red interna, nunca la pasarela
@@ -159,7 +159,7 @@ export const config = {
   },
 
   /**
-   * Exportador del traspaso de Roundcube al correo web nuevo
+   * Exportador del traspaso de Roundcube a Bulwark
    * (deploy/roundcube/traspaso): un sitio aparte del contenedor del webmail,
    * en el puerto 8081, que no se publica ni tiene rutas de Traefik y exige
    * MAILWAY_WEBMAIL_TOKEN. El panel lo alcanza por la red interna en los dos

@@ -131,7 +131,7 @@ export async function cambiarNombreVisible(
     await getEngine().updateMailbox(loginParaMotor(mailbox.id), { displayName: nombre });
     db.prepare('UPDATE mailboxes SET display_name = ? WHERE id = ?').run(nombre, mailbox.id);
   });
-  // Con Stalwart 0.16 el remitente del correo web nuevo es la identidad JMAP,
+  // Con Stalwart 0.16 el remitente de Bulwark es la identidad JMAP,
   // que no sigue a la descripción de la cuenta: se pone al día aparte, sin
   // esperar (modules/identidades.ts).
   programarIdentidadBuzon(mailbox.id, { anterior: mailbox.displayName });

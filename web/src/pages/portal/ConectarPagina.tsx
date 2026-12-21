@@ -102,7 +102,7 @@ export default function ConectarPagina() {
             {caducado
               ? mensajeError(
                   err,
-                  'Este enlace de configuración no es válido o ha caducado. Pide uno nuevo a quien administra tu correo.',
+                  'Este enlace de configuración no es válido o ha caducado. Solicita uno nuevo a quien administra tu correo.',
                 )
               : mensajeError(err, 'Comprueba la conexión a Internet y vuelve a intentarlo.')}
           </p>
@@ -120,7 +120,7 @@ export default function ConectarPagina() {
             Si ya tienes la contraseña de tu buzón, también puedes acceder a{' '}
             <a
               href="/mi-buzon"
-              className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta"
+              className="font-medium text-marca underline underline-offset-2 hover:text-tinta"
             >
               «Mi buzón»
             </a>{' '}
@@ -141,11 +141,10 @@ export default function ConectarPagina() {
   const usadoPorApp = Boolean(datos.usadoPorApp) || (actualizar.isError && esUsadoPorApp(actualizar.error));
   const notaContrasena = datos.password
     ? 'La indicada en el apartado «Contraseña del buzón».'
-    : 'La contraseña del buzón que te ha dado quien administra tu correo.';
+    : 'La contraseña del buzón que te ha facilitado quien administra tu correo.';
 
   return (
     <MarcoPortal
-      marca={datos.brandName}
       titulo="Configurar tu correo"
       meta={
         <>
@@ -223,7 +222,7 @@ export default function ConectarPagina() {
         <Hoja title="Contraseña del buzón">
           <Nota>
             Este enlace no incluye la contraseña del buzón. Utiliza la contraseña actual de tu buzón; si no la
-            conoces, pídela a quien administra tu correo.
+            conoces, solicítala a quien administra tu correo.
           </Nota>
         </Hoja>
       )}

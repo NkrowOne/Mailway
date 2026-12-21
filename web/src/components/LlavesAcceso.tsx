@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { FingerprintPattern } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../lib/api';
@@ -27,6 +28,38 @@ import { TACTIL } from '../pages/portal/comun';
   (`/api/auth`) o las del titular del buzón en «Mi buzón» (`/api/portal`).
   Misma tarjeta en los dos sitios; en el portal, con controles táctiles.
 */
+
+/**
+ * Ancla de la tarjeta «Llaves de acceso» (`#llaves-acceso`), en «Mi cuenta»
+ * y en «Mi buzón»: la ayuda del panel y el webmail enlazan directamente a ella.
+ */
+export const ANCLA_LLAVES = 'llaves-acceso';
+
+/**
+ * Envoltorio con el ancla. Las tarjetas se pintan después de cargar la
+ * sesión (y la vista se descarga aparte), así que el navegador no llega solo
+ * al ancla: se lleva la vista hasta ella al montarse o al cambiar el
+ * fragmento, y el foco con ella para que el teclado siga desde allí.
+ */
+export function AnclaLlavesAcceso({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash !== `#${ANCLA_LLAVES}`) return;
+    // Un fotograma después: el marco del panel lleva la vista arriba y el
+    // foco al contenido al cambiar de página, y esto debe ir detrás.
+    const fotograma = window.requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ block: 'start' });
+      ref.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(fotograma);
+  }, [location.hash, location.key]);
+  return (
+    <div id={ANCLA_LLAVES} ref={ref} tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+      {children}
+    </div>
+  );
+}
 
 /**
  * Tarjeta «Llaves de acceso»: lista, alta con nombre opcional, cambio de
@@ -120,7 +153,7 @@ export function HojaLlavesAcceso({
           <p className="max-w-[70ch] text-sm text-tinta-2">{motivoSinLlaves()}</p>
         ) : alLimite ? (
           <p className="max-w-[70ch] text-sm text-tinta-2">
-            Has llegado al máximo de {MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.
+            Has alcanzado el máximo de {MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.
           </p>
         ) : (
           <form onSubmit={enviarAlta} noValidate className="flex flex-col gap-2">
@@ -143,7 +176,7 @@ export function HojaLlavesAcceso({
               </Button>
             </div>
             <p className="text-sm text-tinta-3">
-              Si no le pones nombre, se llamará como el gestor de contraseñas en el que la guardes.
+              Si no le asignas un nombre, recibirá el del gestor de contraseñas en el que la guardes.
             </p>
           </form>
         )}

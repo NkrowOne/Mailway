@@ -15,18 +15,24 @@ import { Stalwart016Engine } from '../src/engine/stalwart016';
 import type { EngineSettings } from '../src/engine/types';
 
 /*
- * Driver de Stalwart 0.16 contra un Stalwart 0.16 DE VERDAD.
+ * Driver JMAP (Stalwart 0.16 y 1.x) contra un Stalwart DE VERDAD de
+ * cualquiera de las dos series.
  *
  * Solo se ejecuta con un motor arrancado; si no, se omite entera:
  *
  *   eval "$(server/test/motor016-arrancar.sh)"
  *   cd server && node --test --import tsx --import ./test/env.ts test/motor016-real.test.ts
  *
+ * Con 1.x: MOTOR016_IMAGEN=stalwartlabs/stalwart:v1.3.1 al arrancarlo. La
+ * serie la exporta el script (MAILWAY_TEST_STALWART016_SERIE) y la prueba
+ * comprueba que el driver la averigua igual y usa los nombres de cada una.
+ *
  * Comprueba lo que las pruebas con el servidor falso no pueden: que el motor
  * acepta lo que le manda el driver y que el resultado se nota en los
  * protocolos (IMAP en 993, SMTP en 465, 587 y 25). Con
- * MAILWAY_TEST_STALWART016_GRABAR=1 graba además en fixtures/motor016/ las
- * respuestas reales que reproduce el servidor falso de motor016-unidad.
+ * MAILWAY_TEST_STALWART016_GRABAR=1 graba además en fixtures/motor016/ (o en
+ * fixtures/motor1/ con 1.x) las respuestas reales que reproduce el servidor
+ * falso de motor016-unidad.
  *
  * Usa nombres aleatorios: se puede repetir contra el mismo contenedor.
  */
@@ -42,11 +48,14 @@ const PUERTO_IMAPS = Number(process.env.MAILWAY_TEST_STALWART016_IMAPS || 993);
 const NOMBRE_SERVIDOR = process.env.MAILWAY_TEST_STALWART016_HOSTNAME || 'mail.mailway.test';
 const CONTENEDOR = process.env.MAILWAY_TEST_STALWART016_CONTENEDOR || '';
 const GRABAR = process.env.MAILWAY_TEST_STALWART016_GRABAR === '1';
-const DIR_FIXTURES = path.join(__dirname, 'fixtures', 'motor016');
+/** Serie del motor arrancado (la exporta motor016-arrancar.sh; sin ella, 0.16). */
+const SERIE: '0.16' | '1' = process.env.MAILWAY_TEST_STALWART016_SERIE === '1' ? '1' : '0.16';
+const NOMBRE_SERIE = SERIE === '1' ? '1.x' : '0.16';
+const DIR_FIXTURES = path.join(__dirname, 'fixtures', SERIE === '1' ? 'motor1' : 'motor016');
 
 const omitir =
   !URL_MOTOR || !CLAVE
-    ? 'Sin Stalwart 0.16 real: define MAILWAY_TEST_STALWART016_URL y MAILWAY_TEST_STALWART016_PASSWORD (server/test/motor016-arrancar.sh)'
+    ? 'Sin Stalwart 0.16 o 1.x real: define MAILWAY_TEST_STALWART016_URL y MAILWAY_TEST_STALWART016_PASSWORD (server/test/motor016-arrancar.sh)'
     : false;
 
 /** Redes desde las que llega la prueba (el puente de Docker): exentas del baneo. */
@@ -431,7 +440,7 @@ async function reiniciarContenedor(): Promise<void> {
 
 /* --------------------------------- Prueba ---------------------------------- */
 
-describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
+describe(`Stalwart ${NOMBRE_SERIE} real: driver JMAP`, { skip: omitir }, () => {
   const motor = new Stalwart016Engine(ajustes());
   const claveAna1 = `Primera-${sufijo}-Clave`;
   const claveAna2 = `Segunda-${sufijo}-Clave`;
@@ -458,8 +467,11 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
     assert.ok('urn:stalwart:jmap' in (cuerpoSesion.primaryAccounts ?? {}));
     grabar('sesion.json', cuerpoSesion);
 
-    assert.deepEqual(await motor.ping(), { ok: true, api: 'jmap016' });
+    // La API es la misma en las dos series; la serie la averigua el driver.
+    assert.deepEqual(await motor.ping(), { ok: true, api: 'jmap016', serie: SERIE });
     assert.equal(await motor.detectApi(), 'jmap016');
+    assert.equal(await motor.detectSerie(), SERIE);
+    assert.equal(await new Stalwart016Engine(ajustes()).detectSerie(), SERIE, 'también sin un ping antes');
 
     // Errores de petición tal como los da el motor (los reproduce el falso).
     const sinCredenciales = await jmapCrudo([], USUARIO, 'clave-mala');
@@ -516,12 +528,13 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
 
     const estado = await motor.getSettingsStatus({ trustedNetworks: [...REDES, '192.0.2.0/24'] });
     assert.equal(estado.api, 'jmap016');
+    assert.equal(estado.serie, SERIE);
     assert.equal(estado.hostname, NOMBRE_SERVIDOR);
     assert.equal(estado.forwardedHeaders, true);
     assert.deepEqual(estado.trustedNetworks, REDES);
     assert.equal(estado.acme, null);
     assert.equal(estado.certificateFiles, false);
-    // Sin clientes con el correo web nuevo, el CORS cerrado no es una comprobación.
+    // Sin clientes con Bulwark, el CORS cerrado no es una comprobación.
     assert.deepEqual(estado.extra, {
       submission587: true,
       maxAppPasswords: true,
@@ -535,7 +548,7 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
     const [seguridad] = await leer<{ authBanPeriod?: number | null }>('Security', ['singleton'], ['authBanPeriod']);
     assert.equal(seguridad?.authBanPeriod, 3_600_000);
 
-    // CORS para el correo web nuevo: se abre cuando hace falta y se cierra después.
+    // CORS para Bulwark: se abre cuando hace falta y se cierra después.
     await motor.applyRecommended({ hostname: NOMBRE_SERVIDOR, trustedNetworks: REDES, maxAppPasswords: 100, permissiveCors: true });
     const [abierto] = await leer<{ usePermissiveCors?: boolean }>('Http', ['singleton'], ['usePermissiveCors']);
     assert.equal(abierto?.usePermissiveCors, true);
@@ -557,6 +570,28 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
     const [cerrado] = await leer<{ usePermissiveCors?: boolean }>('Http', ['singleton'], ['usePermissiveCors']);
     assert.equal(cerrado?.usePermissiveCors, false);
     assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES, permissiveCors: false })).extra.permissiveCors, undefined);
+
+    // La IP real y el 587, con los nombres de cada serie: en 1.x
+    // `clientIpSource` + `forwardedHops` (1 salto: el de la pasarela) e
+    // `implicitTls`; en 0.16 `useXForwarded` y `tlsImplicit`.
+    const [http] = await leer<Record<string, unknown>>('Http', ['singleton'], [
+      'useXForwarded',
+      'clientIpSource',
+      'forwardedHops',
+    ]);
+    const escuchas = await leer<Record<string, unknown> & { bind: Record<string, boolean> }>('NetworkListener', null);
+    const e587 = escuchas.find((e) => Object.keys(e.bind).some((b) => b.endsWith(':587')));
+    if (SERIE === '1') {
+      assert.equal(http?.clientIpSource, 'xForwardedFor');
+      assert.equal(http?.forwardedHops, 1);
+      assert.equal('useXForwarded' in (http ?? {}), false);
+      if (!habia587) assert.equal(e587?.implicitTls, false);
+    } else {
+      assert.equal(http?.useXForwarded, true);
+      assert.equal('clientIpSource' in (http ?? {}), false);
+      if (!habia587) assert.equal(e587?.tlsImplicit, false);
+    }
+    assert.ok(e587, 'la escucha del 587');
 
     // El dominio por defecto es el reservado del servidor y la raíz ya no
     // lleva al autoservicio del motor.
@@ -912,7 +947,7 @@ describe('Stalwart 0.16 real: driver JMAP', { skip: omitir }, () => {
 
 /* --------------------------- Cambio de dominio --------------------------- */
 
-describe('Stalwart 0.16 real: cambio de dominio', { skip: omitir }, () => {
+describe(`Stalwart ${NOMBRE_SERIE} real: cambio de dominio`, { skip: omitir }, () => {
   const motor = new Stalwart016Engine(ajustes());
   const VIEJO = `m016v-${sufijo}.test`;
   const NUEVO = `m016n-${sufijo}.test`;
@@ -942,6 +977,15 @@ describe('Stalwart 0.16 real: cambio de dominio', { skip: omitir }, () => {
     await motor.reloadDirectory();
     assert.deepEqual((await motor.getPrincipal(anaV))?.emails, [anaV, anaN]);
     assert.equal(await motor.getPrincipal(anaN), null, 'una dirección que solo es alias no es el nombre de nadie');
+    // El alias de la cuenta, activo con el nombre de cada serie (`enable` en 1.x, `enabled` en 0.16).
+    const [cuentaAna] = await leer<{ aliases?: Record<string, Record<string, unknown>> }>(
+      'Account',
+      [(await idCuenta(anaV))!],
+      ['aliases'],
+    );
+    const aliasAna = Object.values(cuentaAna?.aliases ?? {});
+    assert.equal(aliasAna.length, 1);
+    assert.equal(aliasAna[0]?.[SERIE === '1' ? 'enable' : 'enabled'], true, JSON.stringify(aliasAna[0]));
 
     for (const [para, asunto] of [
       [anaN, `A la nueva ${sufijo}`],

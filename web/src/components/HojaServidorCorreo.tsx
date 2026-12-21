@@ -136,7 +136,7 @@ export function HojaServidorCorreo() {
           <BandaAviso>
             <strong className="font-semibold">El servidor de correo se está actualizando.</strong> Hasta que termine
             {data.maintenance.until ? ` (como muy tarde, ${formatDate(data.maintenance.until)})` : ''} no se pueden
-            hacer cambios en dominios, buzones, alias ni contraseñas, y no se avisa si el motor deja de responder.
+            hacer cambios en dominios, buzones, alias ni contraseñas, y no se notifica si el motor deja de responder.
           </BandaAviso>
         </div>
       )}
@@ -202,7 +202,7 @@ export function HojaServidorCorreo() {
       )}
       {!data.acmeSupported && (
         <p className="max-w-[75ch] border-t border-regla px-4 py-3 text-sm text-tinta-2">
-          Con Stalwart 0.16, Traefik obtiene el certificado del servidor de correo y el extractor lo copia al motor, que
+          Desde Stalwart 0.16, Traefik obtiene el certificado del servidor de correo y el extractor lo copia al motor, que
           lo recarga a diario: el motor ya no lo emite por sí mismo. Si caduca o aparece como autofirmado, revisa el
           extractor (<code className="codigo text-sm">docker logs mailway-certs-dumper</code>) o ejecuta{' '}
           <code className="codigo text-sm">sudo bash deploy/instalar.sh --comprobar</code>.
@@ -242,7 +242,7 @@ function construirFilas(data: EngineStatus): Fila[] {
   // gestionar (el ACME propio, el límite de contraseñas de aplicación…).
   filas.push({
     concepto: 'Motor de correo',
-    valor: nombreMotor(data.api),
+    valor: nombreMotor(data.api, data.serie),
     veredicto: data.api ? 'normal' : 'sin-dato',
     nota: data.api ? undefined : 'No se ha podido averiguar la versión del motor: no responde o rechaza las credenciales.',
   });
@@ -484,7 +484,7 @@ function EmisionCertificado({
       ) : instancia.length === 0 ? (
         <p className="text-sm text-tinta-2">
           No hay ninguna cuenta de Cloudflare de la instancia.{' '}
-          <Link to="/conexiones" className="font-semibold text-petroleo underline underline-offset-2">
+          <Link to="/conexiones" className="font-semibold text-marca underline underline-offset-2">
             Conectar una cuenta en Conexiones
           </Link>{' '}
           con los permisos «Zone · Zone · Read» y «Zone · DNS · Edit» sobre la zona de {estado.hostname.expected}.
@@ -627,6 +627,19 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
         valor: s.strictDnsbl ? 'Solo cuentan los listados reales' : 'Pendientes',
         veredicto: s.strictDnsbl ? 'normal' : 'fuera',
       },
+      {
+        concepto: 'Remitente propio',
+        valor: s.senderGuard ? 'Aplicado' : 'Pendiente',
+        veredicto: s.senderGuard ? 'normal' : 'fuera',
+        nota: s.senderGuard
+          ? undefined
+          : 'Comprobación de Mailway: cada buzón envía solo con su propia dirección como remitente, nunca con la de otra persona.',
+      },
+      {
+        concepto: 'Eliminación de spam',
+        valor: s.junkRetentionDays === null ? 'Nunca' : `A los ${s.junkRetentionDays} días`,
+        veredicto: s.junkRetentionDays === 30 ? 'normal' : 'fuera',
+      },
     ];
     contenido = (
       <>
@@ -641,9 +654,9 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           ))}
         </div>
         <p className="max-w-[75ch] px-4 pt-3 text-sm text-tinta-2">
-          El correo no deseado va a la carpeta «Junk Mail» de cada buzón. El filtro aprende de lo que cada titular
-          mueve a esa carpeta o saca de ella, también con «Marcar como Spam» y «Este mensaje no es spam» en el
-          webmail.
+          El correo no deseado va a la carpeta «Junk Mail» de cada buzón («Spam» en Roundcube) y se elimina a los 30
+          días. El filtro aprende de lo que cada titular mueve a esa carpeta o retira de ella desde cualquier programa
+          de correo; en Roundcube, con «Marcar como spam» y «No es spam».
         </p>
       </>
     );

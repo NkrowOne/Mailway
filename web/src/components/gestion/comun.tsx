@@ -85,7 +85,7 @@ export function EnlaceVolver({ to, children }: { to: string; children: ReactNode
   return (
     <Link
       to={to}
-      className="mb-2 inline-flex max-w-full items-center gap-1.5 text-sm text-tinta-2 hover:text-petroleo"
+      className="mb-2 inline-flex max-w-full items-center gap-1.5 text-sm text-tinta-2 hover:text-marca"
     >
       <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
       <span className="min-w-0 break-words">{children}</span>
@@ -247,7 +247,7 @@ export function SelectorDominio({
               {i > 0 && (i === pendientes.length - 1 ? ' y ' : ', ')}
               <Link
                 to={`/dominios/${d.id}`}
-                className="valor break-all text-petroleo underline underline-offset-2 hover:text-tinta"
+                className="valor break-all text-marca underline underline-offset-2 hover:text-tinta"
               >
                 {d.domainUnicode || d.domain}
               </Link>

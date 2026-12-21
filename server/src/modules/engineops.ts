@@ -7,10 +7,12 @@ import { decryptSecret } from '../core/crypto';
 import { badRequest, HttpError, notFound, upstream } from '../core/errors';
 import { isInternalHost, normalizeHostname } from '../core/hostnames';
 import { apiDelMotor, engineConfigured, getEngine } from '../engine';
+import { nombreDelMotor, ultimaSerieDelMotor } from '../engine/apiconocida';
 import { motorNoAdmite } from '../engine/errores';
 import type {
   EngineApi,
   EngineReloadResult,
+  EngineSerie,
   EngineSettings,
   EngineSettingsStatus,
   MailEngine,
@@ -27,10 +29,11 @@ import { CADUCIDAD_BLOQUEO_MS } from '../engine/stalwart016';
 
 /**
  * Operaciones sobre el servidor de correo: ajustes recomendados del motor
- * (nombre del servidor, confianza en el proxy, rango exento de baneo y, en
- * Stalwart 0.16, lo que trae desactivado o distinto), estado y emisión del
- * certificado TLS. Todo pasa por operaciones del contrato del motor: cada
- * versión de Stalwart lo guarda a su manera (claves en 0.15, objetos en 0.16).
+ * (nombre del servidor, confianza en el proxy, rango exento de baneo y,
+ * desde Stalwart 0.16, lo que trae desactivado o distinto), estado y emisión
+ * del certificado TLS. Todo pasa por operaciones del contrato del motor: cada
+ * versión de Stalwart lo guarda a su manera (claves en 0.15, objetos en 0.16
+ * y 1.x, con algunos nombres distintos entre las dos que traduce su driver).
  *
  * Por qué existe: Stalwart arranca con valores que funcionan en un portátil
  * pero no detrás de Traefik y junto a un webmail. Sin nombre fijado, anuncia
@@ -77,7 +80,7 @@ export function trustedEngineNetworks(): string[] {
 
 /**
  * Máximo de contraseñas de aplicación por buzón que se pide al motor
- * (Stalwart 0.16 admite 5 por defecto; 0.15 no tiene límite). Cada buzón
+ * (Stalwart 0.16 y 1.x admiten 5 por defecto; 0.15 no tiene límite). Cada buzón
  * puede necesitar a la vez:
  * - 25 de dispositivos y servicios de Skyway (MAX_ACTIVE_APP_PASSWORDS);
  * - una credencial SMTP interna por cada formulario que entrega en él: como
@@ -92,7 +95,7 @@ export const MAX_CONTRASENAS_APLICACION_MOTOR = 100;
 
 /**
  * Lo que Mailway pide al motor para funcionar bien detrás de Traefik. El
- * CORS depende de si algún cliente usa el correo web nuevo
+ * CORS depende de si algún cliente usa Bulwark
  * (corsPermisivoNecesario); `permissiveCors` lo fija a mano para quien lo
  * aplica justo antes de guardar esa elección (correoweb.ts).
  */
@@ -115,14 +118,14 @@ function descripcionAplicados(input: RecommendedInput, api: EngineApi | null): s
     'IP real de los visitantes por X-Forwarded-For',
     ...input.trustedNetworks.map((n) => `Red exenta del bloqueo automático: ${n}`),
   ];
-  // 0.15 no limita las contraseñas de aplicación ni tiene correo web nuevo:
+  // 0.15 no limita las contraseñas de aplicación ni tiene Bulwark:
   // no hay nada de eso que fijar.
   if (api === 'jmap016') {
     aplicados.push(`Máximo de contraseñas de aplicación por buzón: ${input.maxAppPasswords}`);
     aplicados.push(
       `Bloqueo automático por fallos de acceso con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
     );
-    if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita el correo web nuevo)');
+    if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita Bulwark)');
   }
   return aplicados;
 }
@@ -168,7 +171,7 @@ const ETIQUETAS_COMPROBACIONES: Record<string, string> = {
   defaultDomain: 'Dominio por defecto de la instancia',
   logToStdout: 'Registro del motor en la salida estándar',
   authBanExpiry: 'Caducidad del bloqueo por fallos de acceso',
-  permissiveCors: 'CORS del motor para el correo web nuevo',
+  permissiveCors: 'CORS del motor para Bulwark',
 };
 
 export function etiquetaComprobacion(clave: string): string {
@@ -378,7 +381,7 @@ const ALERT_CRITICAL = 'engine_tls_critical';
 const TLS_REMEDY =
   'En Ajustes → Servidor de correo puedes recargar el certificado actual (y, con Stalwart 0.15, emitir uno de Let’s Encrypt mediante Cloudflare). ' +
   'Si el motor renueva con Cloudflare, comprueba que el token de la cuenta que usa sigue activo en Cloudflare y tiene acceso a la zona del servidor (Conexiones → Cloudflare). ' +
-  'Si el certificado lo copia el extractor desde Traefik (perfil tls del compose; siempre con Stalwart 0.16), ' +
+  'Si el certificado lo copia el extractor desde Traefik (perfil tls del compose; siempre desde Stalwart 0.16), ' +
   'revisa «docker logs mailway-certs-dumper» o ejecuta «sudo bash deploy/instalar.sh --comprobar».';
 
 /**
@@ -528,7 +531,7 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
   const primerPaso =
     delInstalador && delInstalador === actual
       ? `${actual} es el nombre que fijó el instalador (MAILWAY_MAIL_HOSTNAME del entorno del panel): si se ha cambiado con él el dominio de la plataforma, corrige el nombre en Ajustes → Identidad del servidor y no apliques los ajustes recomendados, que devolverían el motor a ${esperado}. ` +
-        `Si el correcto es ${esperado}, pulsa «Aplicar ajustes recomendados» en Ajustes → Servidor de correo y vuelve a ejecutar el instalador con ese nombre (sección 8.3 de docs/DESPLIEGUE-SKYWAY.md), que es el que usan Traefik y el certificado. `
+        `Si el correcto es ${esperado}, pulsa «Aplicar ajustes recomendados» en Ajustes → Servidor de correo y vuelve a ejecutar el instalador con ese nombre (sección 8.4 de docs/DESPLIEGUE-SKYWAY.md), que es el que usan Traefik y el certificado. `
       : `Si el nombre correcto es ${esperado}, en Ajustes → Servidor de correo pulsa «Aplicar ajustes recomendados» (antes muestra lo que cambia).${
           // El identificador del contenedor nunca es el nombre correcto.
           isInternalHost(actual) ? '' : ` Si el correcto es ${actual}, corrígelo en Ajustes → Identidad del servidor.`
@@ -540,12 +543,12 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
     title: `El servidor de correo se anuncia como ${actual}, no como ${esperado}`,
     message:
       `El motor genera los registros DNS de los dominios (MX, SRV y autoconfiguración) con el nombre ${actual}, pero en Ajustes figura ${esperado}. ` +
-      `La comprobación de cada dominio pide esos registros: el MX apuntaría a un nombre distinto del que usan los titulares en sus datos de conexión.${consecuencia}`,
+      `La comprobación de cada dominio exige esos registros: el MX apuntaría a un nombre distinto del que usan los titulares en sus datos de conexión.${consecuencia}`,
     remedy:
       primerPaso +
       'Si el motor ya tiene guardado el nombre correcto y sigue anunciándose con otro, ' +
       'lo fija su configuración local (config.toml o las variables del contenedor): corrígela y reinicia el motor. ' +
-      'Mailway vuelve a medir los dominios con la frecuencia habitual; para hacerlo ya, pulsa «Medir el DNS ahora» en su ficha.',
+      'Mailway vuelve a medir los dominios con la frecuencia habitual; para hacerlo de inmediato, pulsa «Medir el DNS ahora» en su ficha.',
   });
 }
 
@@ -683,6 +686,20 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Serie que se enseña en Ajustes: la que ha leído el estado y, si el motor no
+ * ha respondido, la última conocida siempre que cuadre con la API (una
+ * anotada antes de migrar de 0.15 no vale para un jmap016).
+ */
+function serieParaMostrar(api: EngineApi | null, leida: EngineSerie | undefined): EngineSerie | null {
+  if (leida) return leida;
+  if (api === 'rest015') return '0.15';
+  if (api === 'demo') return 'demo';
+  if (api !== 'jmap016') return null;
+  const ultima = ultimaSerieDelMotor();
+  return ultima === '0.16' || ultima === '1' ? ultima : null;
+}
+
 export function registerEngineOpsRoutes(app: FastifyInstance): void {
   /**
    * Estado del servidor de correo para Ajustes y el final de la puesta en
@@ -719,6 +736,7 @@ export function registerEngineOpsRoutes(app: FastifyInstance): void {
       // Sin estado se intenta saber al menos qué versión hay detrás.
       api = status?.api ?? (await apiDelMotor());
     }
+    const serie = serieParaMostrar(api, status?.serie);
 
     const configured = status?.hostname ? normalizeHostname(status.hostname) || null : null;
     const extra = status?.extra ?? {};
@@ -759,8 +777,14 @@ export function registerEngineOpsRoutes(app: FastifyInstance): void {
 
     return {
       engine: { kind, error: engineError },
-      // API de gestión detectada: rest015 (Stalwart 0.15), jmap016 (0.16) o demo.
+      // API de gestión detectada: rest015 (Stalwart 0.15), jmap016 (0.16 o
+      // 1.x, que se gestionan igual) o demo.
       api,
+      // Serie del motor (0.15, 0.16, 1 o demo) y su nombre para enseñarlo
+      // («Stalwart 1.x (JMAP)»…; el de demostración, como lo nombra la web):
+      // con jmap016 es lo que distingue 0.16 de 1.x.
+      serie,
+      engineName: api === 'demo' ? 'Demostración' : api ? nombreDelMotor(api, serie) : null,
       hostname: {
         configured,
         expected: expected || null,
@@ -782,7 +806,7 @@ export function registerEngineOpsRoutes(app: FastifyInstance): void {
       restartRequired: status?.restartRequired ?? [],
       tls: tlsStatus,
       acme,
-      // En 0.16 el certificado lo pone el extractor de Traefik: no hay ACME del motor.
+      // Desde 0.16 el certificado lo pone el extractor de Traefik: no hay ACME del motor.
       acmeSupported: api !== 'jmap016',
       certificateFiles: status?.certificateFiles ?? false,
       maintenance: { active: mantenimiento.activo, until: mantenimiento.hasta },
@@ -822,7 +846,7 @@ export function registerEngineOpsRoutes(app: FastifyInstance): void {
   /**
    * Emisión automática del certificado con el ACME del propio motor, reto
    * DNS-01 en Cloudflare: no depende de Traefik ni del puerto 80, renueva sola
-   * y sirve también para IMAP y SMTP. Solo Stalwart 0.15: en 0.16 el ACME del
+   * y sirve también para IMAP y SMTP. Solo Stalwart 0.15: desde 0.16 el ACME del
    * motor exigiría darle la gestión del DNS de un dominio, y el certificado
    * lo pone el extractor de Traefik.
    */
@@ -832,12 +856,12 @@ export function registerEngineOpsRoutes(app: FastifyInstance): void {
     // nombre de un cliente, aunque el token de gestión sea de administración.
     rechazarSoloCliente(req.query);
     const body = acmeSchema.parse(req.body);
-    // Antes de tocar Cloudflare: en mantenimiento, o con 0.16, no se va a poder.
+    // Antes de tocar Cloudflare: en mantenimiento, o desde 0.16, no se va a poder.
     exigirSinMantenimiento();
     const engine = getEngine();
     if ((await engine.detectApi()) === 'jmap016') {
       throw motorNoAdmite(
-        'Con Stalwart 0.16 el certificado del servidor de correo lo obtiene Traefik y el extractor lo copia al motor: el motor ya no emite certificados por sí mismo. Si el certificado falla, revisa el extractor («docker logs mailway-certs-dumper»).',
+        'Desde Stalwart 0.16 el certificado del servidor de correo lo obtiene Traefik y el extractor lo copia al motor: el motor ya no emite certificados por sí mismo. Si el certificado falla, revisa el extractor («docker logs mailway-certs-dumper»).',
       );
     }
     const host = normalizeHostname(getInstanceSettings().mailHostname);

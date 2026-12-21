@@ -15,11 +15,11 @@ import {
 import { adminContext, cookieFrom, createClient, createDomain, createMailbox, type TestContext } from './helpers';
 
 /*
- * Nombre del remitente del correo web nuevo contra un Stalwart 0.16 DE VERDAD:
+ * Nombre del remitente de Bulwark contra un Stalwart 0.16 o 1.x DE VERDAD:
  * las rutas reales del panel, el driver JMAP y lo que ve el titular al leer
  * sus identidades con su propia credencial (lo mismo que lee Bulwark).
  *
- * Solo se ejecuta con un motor 0.16 arrancado; si no, se omite entera:
+ * Solo se ejecuta con un motor 0.16 o 1.x arrancado; si no, se omite entera:
  *
  *   eval "$(server/test/motor016-arrancar.sh)"
  *   cd server && node --test --import tsx --import ./test/env.ts \
@@ -41,7 +41,7 @@ function motivoParaOmitir(): string | false {
   if (config.demoMode) {
     return 'El panel sigue en modo demostración: ejecuta la prueba con --import ./test/env-real.ts después de env.ts';
   }
-  if (API !== 'jmap016') return 'Las identidades de envío solo existen con Stalwart 0.16 (MAILWAY_TEST_MOTOR_API=jmap016)';
+  if (API !== 'jmap016') return 'Las identidades de envío solo existen desde Stalwart 0.16 (MAILWAY_TEST_MOTOR_API=jmap016)';
   return false;
 }
 
@@ -80,7 +80,14 @@ async function identidadesDelTitular(usuario: string, clave: string): Promise<Id
   return args.list as Identidad[];
 }
 
-describe('identidades de envío con Stalwart 0.16 real', { skip: omitir, concurrency: false, timeout: 180_000 }, () => {
+describe('identidades de envío con Stalwart 0.16 o 1.x real', { skip: omitir, concurrency: false, timeout: 180_000 }, () => {
+  /**
+   * Nombre con el que el motor crea una identidad sin descripción en la
+   * cuenta: la dirección principal en 0.16; vacío en 1.x. Para el panel las
+   * dos son una identidad sin nombre (decidirIdentidad).
+   */
+  let serie = '';
+  const sinNombre = (direccion: string): string => (serie === '1' ? '' : direccion);
   let ctx: TestContext;
   let ip = 0;
   const dominios: { id: string; nombre: string }[] = [];
@@ -147,6 +154,7 @@ describe('identidades de envío con Stalwart 0.16 real', { skip: omitir, concurr
       'motor',
     );
     assert.equal(await getEngine().detectApi(), 'jmap016');
+    serie = await getEngine().detectSerie();
   });
 
   test('el nombre de «Mi buzón» llega a la identidad que ve el titular', async () => {
@@ -155,14 +163,14 @@ describe('identidades de envío con Stalwart 0.16 real', { skip: omitir, concurr
     const ana = await createMailbox(ctx, domainId, 'ana');
     const clave = await contrasenaApp(ana.mailboxId);
 
-    // Antes de nada, como al entrar en Bulwark: Stalwart la crea con la dirección.
+    // Antes de nada, como al entrar en Bulwark: 0.16 la crea con la dirección; 1.x, sin nombre.
     assert.deepEqual(
       (await identidadesDelTitular(ana.email, clave)).map((i) => [i.email, i.name]),
-      [[ana.email, ana.email]],
+      [[ana.email, sinNombre(ana.email)]],
     );
     // Solo con la descripción de la cuenta (sin el panel) no cambiaría.
     await getEngine().updateMailbox(ana.email, { displayName: 'Solo descripción' });
-    assert.equal((await identidadesDelTitular(ana.email, clave))[0]!.name, ana.email);
+    assert.equal((await identidadesDelTitular(ana.email, clave))[0]!.name, sinNombre(ana.email));
 
     await nombreEnMiBuzon(ana.email, ana.password, 'Ana García');
     assert.equal((await identidadesDelTitular(ana.email, clave))[0]!.name, 'Ana García');
@@ -195,11 +203,11 @@ describe('identidades de envío con Stalwart 0.16 real', { skip: omitir, concurr
     assert.equal(antes.length, 2, JSON.stringify(antes));
     await nombreEnMiBuzon(beto.email, beto.password, 'Beto');
     const tras = Object.fromEntries((await identidadesDelTitular(beto.email, claveBeto)).map((i) => [i.email, i.name]));
-    // Sin descripción, Stalwart las nombra todas con la dirección principal.
-    assert.deepEqual(tras, { [beto.email]: 'Beto', [`beto@${otro.domain}`]: beto.email });
+    // Sin descripción, 0.16 las nombra todas con la dirección principal (1.x las deja sin nombre).
+    assert.deepEqual(tras, { [beto.email]: 'Beto', [`beto@${otro.domain}`]: sinNombre(beto.email) });
   });
 
-  test('paso al correo web nuevo: se ponen al día los buzones del cliente', async () => {
+  test('paso a Bulwark: se ponen al día los buzones del cliente', async () => {
     const cliente = await createClient(ctx);
     const { domainId } = await nuevoDominio(cliente.clientId, 'idp');
     const carla = await createMailbox(ctx, domainId, 'carla');
@@ -217,7 +225,7 @@ describe('identidades de envío con Stalwart 0.16 real', { skip: omitir, concurr
       await getEngine().updateMailbox(b.email, { displayName: nombre });
       db.prepare('UPDATE mailboxes SET display_name = ? WHERE id = ?').run(nombre, b.mailboxId);
     }
-    assert.equal((await identidadesDelTitular(carla.email, claveCarla))[0]!.name, carla.email);
+    assert.equal((await identidadesDelTitular(carla.email, claveCarla))[0]!.name, sinNombre(carla.email));
 
     programarIdentidadesBulwark(cliente.clientId);
     await esperarIdentidades();

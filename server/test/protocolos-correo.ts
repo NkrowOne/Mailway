@@ -21,6 +21,38 @@ export interface DestinoCorreo {
 
 export type ResultadoAcceso = 'ok' | 'rechazado';
 
+/*
+ * Ritmo de las conexiones SMTP. Stalwart trae de serie un limitador de 5
+ * conexiones por segundo y por IP (queue.limiter.inbound.ip en 0.15, «Sender
+ * IP throttle» en 0.16) y cierra la sexta sin saludar. Todas las de una
+ * prueba le llegan desde la misma IP, así que, sin esto, que una prueba pase
+ * depende de cuántas conexiones dejó la anterior en ese mismo segundo: en una
+ * máquina rápida, «conexión cerrada sin respuesta».
+ *
+ * Aquí se deja pasar como mucho 3 en cualquier tramo de 1,1 s: las otras dos
+ * quedan para las que abre el propio panel (/v1/send, «Configura tu correo»),
+ * que no pasan por este fichero. IMAP no cuenta para ese limitador.
+ */
+const MAX_SMTP_POR_TRAMO = 3;
+const TRAMO_SMTP_MS = 1100;
+const aperturasSmtp: number[] = [];
+let colaSmtp: Promise<void> = Promise.resolve();
+
+/** Espera, si hace falta, a que quepa otra conexión SMTP sin pasar del ritmo. De una en una y en orden. */
+function turnoSmtp(): Promise<void> {
+  const turno = colaSmtp.then(async () => {
+    for (;;) {
+      const ahora = Date.now();
+      while (aperturasSmtp.length > 0 && ahora - aperturasSmtp[0]! >= TRAMO_SMTP_MS) aperturasSmtp.shift();
+      if (aperturasSmtp.length < MAX_SMTP_POR_TRAMO) break;
+      await new Promise((resolver) => setTimeout(resolver, aperturasSmtp[0]! + TRAMO_SMTP_MS - ahora));
+    }
+    aperturasSmtp.push(Date.now());
+  });
+  colaSmtp = turno;
+  return turno;
+}
+
 /** Conversación por líneas sobre un socket (IMAP o SMTP). */
 export class Conversacion {
   private texto = '';
@@ -214,6 +246,7 @@ export class ClienteCorreo {
    * EHLO lo anuncie). Devuelve la conversación ya cifrada y el EHLO cifrado.
    */
   private async abrirEnvio(modo: 465 | 587): Promise<{ c: Conversacion; ehlo: string }> {
+    await turnoSmtp();
     const c =
       modo === 465
         ? new Conversacion(await this.conectarTls(this.destino.puertos.smtps))
@@ -254,10 +287,107 @@ export class ClienteCorreo {
   }
 
   /**
+   * Envía un mensaje autenticado por el 465, como un programa de correo, con
+   * el MAIL FROM y las cabeceras de remitente que se indiquen. Devuelve en qué
+   * paso se quedó y la respuesta del motor: «DATA» con 250 si lo aceptó.
+   */
+  async smtpEnviarComo(opciones: {
+    usuario: string;
+    clave: string;
+    mailFrom: string;
+    para: string;
+    /** Cabeceras de remitente tal cual («From: …», «Sender: …»), sin el resto. */
+    remitente: string[];
+    asunto: string;
+  }): Promise<{ paso: 'AUTH' | 'MAIL' | 'RCPT' | 'DATA'; codigo: number; texto: string }> {
+    const { c } = await this.abrirEnvio(465);
+    try {
+      if ((await this.auth(c, opciones.usuario, opciones.clave)) !== 'ok') {
+        return { paso: 'AUTH', codigo: 535, texto: 'rechazado' };
+      }
+      const orden = async (linea: string): Promise<{ codigo: number; texto: string }> => {
+        c.enviar(linea);
+        const r = await c.esperar(/^\d{3} [^\r\n]*\r\n/m, 60_000);
+        // La última línea de una respuesta es la única con espacio tras el código.
+        const final = /^(\d{3}) ([^\r\n]*)/m.exec(r);
+        return { codigo: Number(final?.[1] ?? 0), texto: (final?.[2] ?? r).trim() };
+      };
+      let r = await orden(`MAIL FROM:<${opciones.mailFrom}>`);
+      if (r.codigo !== 250) return { paso: 'MAIL', ...r };
+      r = await orden(`RCPT TO:<${opciones.para}>`);
+      if (r.codigo !== 250) return { paso: 'RCPT', ...r };
+      r = await orden('DATA');
+      if (r.codigo !== 354) return { paso: 'DATA', ...r };
+      r = await orden(
+        [
+          ...opciones.remitente,
+          `To: <${opciones.para}>`,
+          `Subject: ${opciones.asunto}`,
+          `Message-ID: <${crypto.randomUUID()}@prueba.mailway.test>`,
+          `Date: ${new Date().toUTCString()}`,
+          '',
+          'Mensaje de la prueba del remitente propio.',
+          '.',
+        ].join('\r\n'),
+      );
+      c.enviar('QUIT');
+      return { paso: 'DATA', ...r };
+    } finally {
+      c.cerrar();
+    }
+  }
+
+  /**
+   * Autentica en el 465, como un programa de correo, y pide los destinatarios
+   * uno a uno sin llegar a enviar nada (RSET al final). Devuelve la respuesta
+   * del motor a cada RCPT TO: así se ve dónde corta el límite de envío por
+   * buzón («452 4.4.5 Rate limit exceeded»).
+   */
+  async smtpDestinatarios(opciones: {
+    usuario: string;
+    clave: string;
+    destinatarios: string[];
+  }): Promise<{ codigo: number; texto: string }[]> {
+    // Si el motor corta (su limitador de conexiones por IP lo hace sin
+    // saludar), el error dice de quién era la conexión y en qué paso iba.
+    let paso = 'la conexión';
+    const conContexto = (err: unknown) =>
+      new Error(`SMTP de ${opciones.usuario}, en ${paso}: ${err instanceof Error ? err.message : String(err)}`);
+    const { c } = await this.abrirEnvio(465).catch((err) => {
+      throw conContexto(err);
+    });
+    try {
+      paso = 'AUTH';
+      if ((await this.auth(c, opciones.usuario, opciones.clave)) !== 'ok') {
+        throw new Error(`el motor rechaza la contraseña de ${opciones.usuario}`);
+      }
+      const orden = async (linea: string): Promise<{ codigo: number; texto: string }> => {
+        paso = linea.split(':')[0]!;
+        c.enviar(linea);
+        const r = await c.esperar(/^\d{3} [^\r\n]*\r\n/m, 60_000).catch((err) => {
+          throw conContexto(err);
+        });
+        const final = /^(\d{3}) ([^\r\n]*)/m.exec(r);
+        return { codigo: Number(final?.[1] ?? 0), texto: (final?.[2] ?? r).trim() };
+      };
+      const mail = await orden(`MAIL FROM:<${opciones.usuario}>`);
+      if (mail.codigo !== 250) throw new Error(`SMTP rechaza el remitente ${opciones.usuario}: ${mail.codigo} ${mail.texto}`);
+      const respuestas: { codigo: number; texto: string }[] = [];
+      for (const destinatario of opciones.destinatarios) respuestas.push(await orden(`RCPT TO:<${destinatario}>`));
+      await orden('RSET');
+      c.enviar('QUIT');
+      return respuestas;
+    } finally {
+      c.cerrar();
+    }
+  }
+
+  /**
    * Entrega un mensaje por el 25 sin autenticar, como un servidor de
    * Internet que entrega a un dominio de esta instancia.
    */
   async smtpEntregar(opciones: { de: string; para: string; asunto: string }): Promise<void> {
+    await turnoSmtp();
     const c = new Conversacion(await this.conectarPlano(this.destino.puertos.smtp));
     try {
       await c.esperar(/^220 [^\r\n]*\r\n/m);

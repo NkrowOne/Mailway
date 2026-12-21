@@ -14,7 +14,7 @@ import { adminContext, createClient, createDomain, createMailbox, type TestConte
 /*
  * Acceso a cada webmail solo para los buzones de su cliente
  * (POST /api/webmail/acceso, que preguntan Roundcube y la pasarela de
- * Bulwark) y la bienvenida del correo web nuevo (POST /api/webmail/bienvenida
+ * Bulwark) y la bienvenida de Bulwark (POST /api/webmail/bienvenida
  * y /bienvenida/vista): a quién se le muestra, con qué marca y que solo una vez.
  * Y el logotipo del servicio (/api/settings/marca-servicio), que la firma.
  */
@@ -69,8 +69,8 @@ function png(ancho = 120, alto = 40): Buffer {
 
 /**
  * Cliente con un dominio comprobado, su webmail propio activo y un buzón. Es
- * un cliente de antes del correo web nuevo: sigue con Roundcube hasta que la
- * administración lo pasa (los que nacen con el nuevo, en su propia prueba).
+ * un cliente de antes de Bulwark: sigue con Roundcube hasta que la
+ * administración lo pasa (los que nacen con Bulwark, en su propia prueba).
  */
 async function empresa(nombre: string) {
   const { clientId } = await createClient(ctx, { name: nombre });
@@ -186,7 +186,7 @@ describe('acceso a cada webmail', () => {
   });
 });
 
-describe('bienvenida del correo web nuevo', () => {
+describe('bienvenida de Bulwark', () => {
   test('solo a los buzones que ya existían cuando el cliente pasó de Roundcube, y una sola vez', async () => {
     const restaurar = conBulwark();
     try {
@@ -206,7 +206,7 @@ describe('bienvenida del correo web nuevo', () => {
       assert.equal(res.statusCode, 200);
       assert.deepEqual(res.json(), { mostrar: false });
 
-      // La administración lo pasa al correo web nuevo: queda anotado cuándo.
+      // La administración lo pasa a Bulwark: queda anotado cuándo.
       const antes = Date.now();
       res = await ctx.app.inject({
         method: 'PUT',
@@ -278,7 +278,7 @@ describe('bienvenida del correo web nuevo', () => {
       res = await pedir('/api/webmail/bienvenida/vista', { host: vecino.host, user: a.email });
       assert.equal(res.json().marcada, false);
 
-      // Volver a Roundcube y otra vez al nuevo: el que ya la vio no la vuelve a ver.
+      // Volver a Roundcube y otra vez a Bulwark: el que ya la vio no la vuelve a ver.
       await ctx.app.inject({
         method: 'PUT',
         url: `/api/clients/${a.clientId}/webmail`,
@@ -345,11 +345,11 @@ describe('bienvenida del correo web nuevo', () => {
     }
   });
 
-  test('«Mi buzón» va siempre a los buzones del cliente con el correo web nuevo, con su panel de marca', async () => {
+  test('«Mi buzón» va siempre a los buzones del cliente con Bulwark, con su panel de marca', async () => {
     const restaurar = conBulwark();
     try {
-      // Nace con el correo web nuevo: nada que «cambiar», ni la bienvenida.
-      const { clientId } = await createClient(ctx, { name: 'Nacida con el nuevo' });
+      // Nace con Bulwark: nada que «cambiar», ni la bienvenida.
+      const { clientId } = await createClient(ctx, { name: 'Nacida con Bulwark' });
       const { domain, domainId } = await createDomain(ctx, clientId, `nacida${++secuencia}-acceso.test`);
       const host = `webmail.${domain}`;
       db.prepare(

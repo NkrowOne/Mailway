@@ -7,6 +7,15 @@ import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '.
 import { audit } from './audit';
 import { createSession, createUser, requireAdmin } from './auth';
 import { getClient } from './clients';
+import {
+  anotarAccesoRechazado,
+  clienteExigeCuentaNubimio,
+  cuentaNubimioRequerida,
+  esCuentaNubimioRequerida,
+  nombreCuentaNubimio,
+  sinAccesoLocal,
+} from './cuentaobligatoria';
+import { retirarLlaves } from './llaves';
 import { publicBaseUrl } from './connection';
 import { getInstanceSettings } from './settings';
 
@@ -23,6 +32,10 @@ import { getInstanceSettings } from './settings';
  * reiniciar la puesta en marcha), el enlace no crea otro: le deja elegir una
  * contraseña nueva. Nunca sirve para entrar en la cuenta de la administración
  * ni en la de otro cliente.
+ *
+ * Un cliente que accede con su cuenta Nubimio (`cuentaobligatoria.ts`) no
+ * usa enlaces de bienvenida: no se le crean (409) y los que tuviera emitidos
+ * de antes no abren sesión ni cambian ninguna contraseña (403).
  */
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
@@ -59,6 +72,15 @@ function invitacionNoValida(): HttpError {
     'Este enlace de bienvenida no es válido o ha caducado. Solicita uno nuevo a tu proveedor de correo.',
     'invite_invalid',
   );
+}
+
+/** 409 de la administración: a este cliente no se le envía un enlace de bienvenida. */
+function exigirClienteConAccesoLocal(clientId: string): void {
+  if (clienteExigeCuentaNubimio(clientId)) {
+    throw sinAccesoLocal(
+      `Este cliente accede con su cuenta ${nombreCuentaNubimio()}. No necesita un enlace de bienvenida.`,
+    );
+  }
 }
 
 function invitacionUsada(): HttpError {
@@ -127,6 +149,11 @@ function invitacionPorToken(token: string): FilaInvitacion {
     .prepare('SELECT * FROM client_invites WHERE token_hash = ?')
     .get(hashToken(token)) as FilaInvitacion | undefined;
   if (!row) throw invitacionNoValida();
+  // El cliente ha pasado a acceder con su cuenta Nubimio: el enlace ya no
+  // crea el acceso ni cambia la contraseña, y tampoco vale «accede con tu
+  // contraseña» si ya se usó. Aquí, y no en cada ruta, para que consultar y
+  // aceptar respondan lo mismo.
+  if (clienteExigeCuentaNubimio(row.client_id)) throw cuentaNubimioRequerida();
   const e = estado(row);
   if (e === 'accepted') throw invitacionUsada();
   if (e !== 'pending') throw invitacionNoValida();
@@ -251,6 +278,7 @@ export function registerInviteRoutes(app: FastifyInstance): void {
     if (client.suspended) {
       throw badRequest('El cliente está suspendido. Reactívalo antes de enviarle un enlace de bienvenida.', 'client_suspended');
     }
+    exigirClienteConAccesoLocal(id);
     // Un usuario de este cliente puede recibirlo (elegirá una contraseña
     // nueva); el correo de la administración o de otro cliente, nunca: el
     // enlace daría acceso a su cuenta.
@@ -310,6 +338,8 @@ export function registerInviteRoutes(app: FastifyInstance): void {
     purgarInvitaciones();
     const row = invitacionDelCliente(id, inviteId);
     if (estado(row) !== 'pending') throw invitacionNoValida();
+    // Un enlace que ya no abre nada no se vuelve a enviar.
+    exigirClienteConAccesoLocal(id);
     let token: string | null = null;
     try {
       token = row.token_enc ? decryptSecret(row.token_enc) : null;
@@ -373,7 +403,7 @@ export function registerInviteRoutes(app: FastifyInstance): void {
     const body = aceptarExistenteSchema.parse(req.body ?? {});
     // Comprobación y alta (o cambio de contraseña) en una transacción: dos
     // clics seguidos no crean dos usuarios ni dejan el enlace a medias.
-    const user = db.transaction(() => {
+    const aceptar = db.transaction(() => {
       const row = invitacionPorToken(token);
       // Se vuelve a mirar: desde que se creó el enlace, el correo puede haber
       // pasado a ser de la administración o de otro cliente.
@@ -391,6 +421,8 @@ export function registerInviteRoutes(app: FastifyInstance): void {
         );
         if (body.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(body.name, userId);
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+        // Y sus llaves de acceso, como cualquier restablecimiento por enlace.
+        retirarLlaves('panel', userId);
       } else {
         const nuevo = aceptarSchema.parse(req.body ?? {});
         userId = createUser({
@@ -411,7 +443,20 @@ export function registerInviteRoutes(app: FastifyInstance): void {
         inviteId: row.id,
         existing: cuenta.estado === 'propia',
       };
-    })();
+    });
+    let user: ReturnType<typeof aceptar>;
+    try {
+      user = aceptar();
+    } catch (err) {
+      // El intento se anota fuera de la transacción, que no ha guardado nada.
+      if (esCuentaNubimioRequerida(err)) {
+        const fila = db
+          .prepare('SELECT client_id, email FROM client_invites WHERE token_hash = ?')
+          .get(hashToken(token)) as { client_id: string; email: string } | undefined;
+        if (fila) anotarAccesoRechazado(req.ip || '', { id: null, email: fila.email, clientId: fila.client_id }, 'bienvenida');
+      }
+      throw err;
+    }
     createSession(req, reply, user.id);
     // audit() toma el actor de la sesión de la petición, que aún no existía.
     db.prepare(

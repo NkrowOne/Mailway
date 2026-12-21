@@ -99,7 +99,7 @@ export function BloquePropiedad({
         {demo && (
           <p className="max-w-[75ch] rounded-lg border border-regla bg-hoja-2 px-3 py-2 text-sm text-tinta-2">
             Instancia de demostración: «Simular verificación» da por comprobada la propiedad sin
-            consultar el DNS, para poder crear buzones y alias. Al arrancar el panel sin el modo
+            consultar el DNS, para poder crear buzones y alias. Al iniciar el panel sin el modo
             demostración, la propiedad simulada vuelve a quedar pendiente.
           </p>
         )}

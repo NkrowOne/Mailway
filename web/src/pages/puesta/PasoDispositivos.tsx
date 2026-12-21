@@ -56,14 +56,14 @@ function DispositivosDelCliente({ ctx, tituloRef }: { ctx: ContextoPuesta; titul
       <Hoja>
         <Vacio
           icono={Inbox}
-          title="Lo hace cada persona en sus dispositivos"
+          title="Cada persona lo configura en sus dispositivos"
           action={
             <Button variant="perfil" onClick={() => ctx.irA('equipo')}>
               Ir a «Tu equipo»
             </Button>
           }
         >
-          En «Tu equipo» se ve quién lo tiene ya configurado y se envía la configuración por correo a quien le falte.
+          En «Tu equipo» se muestra quién lo tiene ya configurado y se envía la configuración por correo a quien le falte.
         </Vacio>
       </Hoja>
       <PieDePaso
@@ -282,7 +282,7 @@ function EnlacePropio({ enlace }: { enlace: EnlaceGuardado }) {
           {enlace.hasPassword && (
             <p className="max-w-[60ch] text-sm text-tinta-3">
               El enlace incluye tu contraseña: no lo compartas. Cuando indiques en él que ya está configurado, la
-              contraseña se borra del enlace.
+              contraseña se elimina del enlace.
             </p>
           )}
         </div>

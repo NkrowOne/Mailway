@@ -1,9 +1,11 @@
 /* Capa visual de Mailway para Elastic (Roundcube 1.7).
 
    Objetivo: que el webmail se sienta como un cliente de correo actual y como
-   parte del mismo producto que el panel (DESIGN.md): fondo gris verdoso,
-   paneles blancos de esquinas suaves, un único acento petróleo, iconos de
-   línea (Lucide, en iconos.css) y letra del sistema.
+   parte del mismo producto que el panel (DESIGN.md): la marca de Nubimio,
+   con fondo de papel, paneles blancos de esquinas suaves, tinta para el
+   texto y el botón principal, el cian solo como cursor, iconos de línea
+   (Lucide, en iconos.css) y letra del sistema. Plano: se separa por tono y
+   espacio, sin degradados.
 
    Cómo está hecho:
    - Todas las reglas cuelgan de html.mailway (la clase la pone
@@ -13,9 +15,11 @@
      Elastic también lo usa o donde su JavaScript escribe estilos en línea.
    - Los colores son variables definidas una vez para el modo claro y otra
      para el oscuro: el resto de reglas no sabe en qué modo está.
-   - No se ocultan funciones ni se cambia la estructura adaptable de
-     Elastic (escritorio, tableta, móvil, menús deslizables); solo su
-     aspecto. Las etiquetas que dejan de verse en las barras de iconos se
+   - No se quitan funciones ni se cambia la estructura adaptable de
+     Elastic (escritorio, tableta, móvil, menús deslizables). Lo único que
+     se recoloca es el esqueleto (barra superior, ver «Barra superior»):
+     los mismos botones de Roundcube, cada uno en un menú con un solo
+     trabajo. Las etiquetas que dejan de verse en las barras de iconos se
      conservan para lectores de pantalla y en el atributo title. */
 
 /* ------------------------------------------------------------------ */
@@ -23,40 +27,46 @@
 /* ------------------------------------------------------------------ */
 
 html.mailway {
-  --mw-mesa: #f4f6f4;
+  /* La paleta de Nubimio, la empresa que da el correo (la misma que el
+     panel): papel de fondo, tarjetas blancas, pozo para lo hundido y la
+     selección, y tinta para el texto, los enlaces y el botón principal. El
+     cian (--mw-cursor) es solo el cursor: el guion del logotipo y la marca
+     de «aquí estás» del carril; nunca un texto ni la única señal. */
+  --mw-mesa: #f4f4f7;
   --mw-hoja: #ffffff;
-  --mw-hoja-2: #f7f9f8;
-  --mw-hoja-3: #edf1ef;
-  --mw-campo: #f1f4f3;
-  /* Borde de los campos: visible sobre el blanco de los paneles. */
-  --mw-borde-campo: rgb(23 31 30 / 0.18);
-  --mw-tinta: #171f1e;
-  --mw-tinta-2: #485452;
-  --mw-tinta-3: #636e6c;
-  --mw-acento: #0d5c5e;
-  --mw-acento-hondo: #09484a;
-  --mw-acento-tenue: #e2f0ed;
+  --mw-hoja-2: #f8f8fa;
+  --mw-hoja-3: #e9eaf0;
+  --mw-campo: #ffffff;
+  /* Borde de los campos (el «borde de campo» de la marca): 3:1 sobre el
+     blanco y el papel, como pide un control. */
+  --mw-borde-campo: #7a8193;
+  --mw-tinta: #131928;
+  --mw-tinta-2: #4b5264;
+  --mw-tinta-3: #5f6676;
+  --mw-acento: #131928;
+  --mw-acento-hondo: #2a3349;
+  --mw-acento-tenue: #e9eaf0;
   --mw-sobre-acento: #ffffff;
   /* Relleno de los botones principales («Redactar», «Enviar», «Guardar»):
-     en claro es el mismo petróleo; en oscuro, uno intermedio con texto
-     claro en lugar del aguamarina vivo. */
-  --mw-relleno: #0d5c5e;
-  --mw-relleno-hondo: #09484a;
-  --mw-seleccion: #e2f0ed;
-  --mw-fuera: #c21630;
-  --mw-fuera-tenue: #fde8eb;
+     tinta con texto blanco y, al pasar, la «tinta encima» de la marca. */
+  --mw-relleno: #131928;
+  --mw-relleno-hondo: #2a3349;
+  --mw-seleccion: #e9eaf0;
+  --mw-cursor: #0bb5d8;
+  --mw-fuera: #b42318;
+  --mw-fuera-tenue: #fdecea;
   --mw-vigilar: #a85e00;
   --mw-vigilar-tenue: #fdf2e0;
   --mw-normal: #087a4c;
   --mw-normal-tenue: #e4f5ec;
-  --mw-regla: rgb(23 31 30 / 0.1);
-  --mw-regla-suave: rgb(23 31 30 / 0.07);
-  --mw-regla-fuerte: rgb(23 31 30 / 0.2);
-  --mw-velo: rgb(23 31 30 / 0.4);
-  --mw-sombra-suave: 0 1px 2px rgb(23 31 30 / 0.04), 0 1px 3px rgb(23 31 30 / 0.03);
-  --mw-sombra-flotante: 0 12px 32px -8px rgb(23 31 30 / 0.18), 0 2px 6px rgb(23 31 30 / 0.06);
-  --mw-anillo: rgb(13 92 94 / 0.15);
-  --mw-barra: rgb(23 31 30 / 0.24);
+  --mw-regla: #dcdfe6;
+  --mw-regla-suave: rgb(19 25 40 / 0.07);
+  --mw-regla-fuerte: rgb(19 25 40 / 0.2);
+  --mw-velo: rgb(19 25 40 / 0.4);
+  --mw-sombra-suave: 0 1px 2px rgb(19 25 40 / 0.04), 0 1px 3px rgb(19 25 40 / 0.03);
+  --mw-sombra-flotante: 0 12px 32px -8px rgb(19 25 40 / 0.18), 0 2px 6px rgb(19 25 40 / 0.06);
+  --mw-anillo: rgb(19 25 40 / 0.15);
+  --mw-barra: rgb(19 25 40 / 0.24);
 
   --mw-letra: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --mw-radio-control: 8px;
@@ -70,41 +80,41 @@ html.mailway {
   color-scheme: light;
 }
 
-/* Modo oscuro: los mismos papeles, en un gris verdoso suave (no casi
-   negro) y con el acento apagado: el aguamarina queda para textos, iconos y
-   foco, y los botones principales van en un petróleo intermedio con texto
-   claro. Menos contraste entre superficies y ningún bloque vivo: se lee
-   durante horas sin cansar. Textos y acento conservan el contraste AA. */
+/* Modo oscuro: la noche de Nubimio (la de su software), en tres niveles
+   para separar por tono, con el texto en papel y gris claro. Los botones
+   principales van en papel con texto en tinta: el mismo color sirve para
+   textos y foco con el contraste AA sobre cualquiera de los tres fondos. */
 html.mailway.dark-mode {
-  --mw-mesa: #1a2120;
-  --mw-hoja: #212a29;
-  --mw-hoja-2: #273130;
-  --mw-hoja-3: #2e3937;
-  --mw-campo: #1a2221;
-  --mw-borde-campo: rgb(255 255 255 / 0.16);
-  --mw-tinta: #e1e8e5;
-  --mw-tinta-2: #b4c0bd;
-  --mw-tinta-3: #95a29f;
-  --mw-acento: #86cbc1;
-  --mw-acento-hondo: #a3d9d1;
-  --mw-acento-tenue: #2a3f3c;
-  --mw-sobre-acento: #f1f8f6;
-  --mw-relleno: #2b6f69;
-  --mw-relleno-hondo: #327d76;
-  --mw-seleccion: #2c4340;
-  --mw-fuera: #ee9aa4;
-  --mw-fuera-tenue: #3b2629;
+  --mw-mesa: #131928;
+  --mw-hoja: #1b2234;
+  --mw-hoja-2: #20283b;
+  --mw-hoja-3: #242c41;
+  --mw-campo: #131928;
+  --mw-borde-campo: rgb(255 255 255 / 0.22);
+  --mw-tinta: #f4f4f7;
+  --mw-tinta-2: #a7aebe;
+  --mw-tinta-3: #8e95a6;
+  --mw-acento: #f4f4f7;
+  --mw-acento-hondo: #ffffff;
+  --mw-acento-tenue: #2d364b;
+  --mw-sobre-acento: #131928;
+  --mw-relleno: #f4f4f7;
+  --mw-relleno-hondo: #ffffff;
+  --mw-seleccion: #2d364b;
+  --mw-cursor: #0bb5d8;
+  --mw-fuera: #ff7a6e;
+  --mw-fuera-tenue: #3a2228;
   --mw-vigilar: #e5b877;
   --mw-vigilar-tenue: #3a3020;
   --mw-normal: #86cca8;
   --mw-normal-tenue: #20392e;
-  --mw-regla: rgb(255 255 255 / 0.08);
+  --mw-regla: #2d364b;
   --mw-regla-suave: rgb(255 255 255 / 0.055);
   --mw-regla-fuerte: rgb(255 255 255 / 0.16);
   --mw-velo: rgb(0 0 0 / 0.5);
   --mw-sombra-suave: 0 1px 2px rgb(0 0 0 / 0.22);
   --mw-sombra-flotante: 0 16px 40px -8px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.28);
-  --mw-anillo: rgb(134 203 193 / 0.28);
+  --mw-anillo: rgb(244 244 247 / 0.28);
   --mw-barra: rgb(255 255 255 / 0.2);
 
   color-scheme: dark;
@@ -151,11 +161,11 @@ html.mailway a:hover {
 }
 
 html.mailway ::selection {
-  background-color: rgb(13 92 94 / 0.16);
+  background-color: rgb(19 25 40 / 0.16);
 }
 
 html.mailway.dark-mode ::selection {
-  background-color: rgb(122 211 200 / 0.28);
+  background-color: rgb(244 244 247 / 0.24);
 }
 
 html.mailway input,
@@ -164,7 +174,7 @@ html.mailway textarea {
   accent-color: var(--mw-acento);
 }
 
-/* Foco de teclado: anillo petróleo de 2 px, como en el panel. Elastic quita
+/* Foco de teclado: anillo de tinta de 2 px, como en el panel. Elastic quita
    el contorno en muchos sitios (outline: 0) con la misma especificidad. */
 html.mailway :focus-visible {
   outline: 2px solid var(--mw-acento);
@@ -387,8 +397,8 @@ html.mailway button.btn.insert.recipient { --mw-icono: var(--mw-i-persona-mas); 
 
 /* Búsqueda */
 html.mailway .searchbar form { --mw-icono: var(--mw-i-buscar); }
-html.mailway .searchbar a.options { --mw-icono: var(--mw-i-abajo); }
-html.mailway .searchbar.open a.options { --mw-icono: var(--mw-i-arriba); }
+/* Las opciones del buscador son sus filtros (esqueleto.js las nombra así). */
+html.mailway .searchbar a.options { --mw-icono: var(--mw-i-filtro); }
 html.mailway .searchbar a.unread { --mw-icono: var(--mw-i-correo); }
 
 /* Carpetas: mismo criterio que Elastic (las subcarpetas de la papelera,
@@ -786,24 +796,34 @@ html.mailway #layout-menu {
   }
 
   /* El logotipo de Mailway (solo el nuestro: el de un operador conserva los
-     límites de arriba) va en su recuadro: tesela blanca con borde fino,
-     como un sello, y una regla debajo que lo separa del carril. Así no se
-     confunde con «Redactar», el botón petróleo macizo que tiene debajo. */
-  html.mailway #layout-menu .popover-header {
+     límites de arriba) va solo, sin recuadro, como en el cajón del
+     teléfono. Con la barra superior queda a su altura y sin regla; sin ella
+     (página sin barra), una regla lo separa de «Redactar». */
+  html.mailway:not(.mw-con-barra) #layout-menu .popover-header {
     margin: 0 10px 6px;
     border-bottom: 1px solid var(--mw-regla);
   }
 
+  /* Con la barra superior el carril queda para las aplicaciones (Correo,
+     Contactos y las de otros complementos): Configuración, el modo oscuro,
+     «Acerca de» y «Cerrar sesión» están en el engranaje y en el avatar.
+     Siguen en la página (Elastic engancha a ellos el modo oscuro y la barra
+     usa sus órdenes) y en el teléfono cierran el cajón. */
+  html.mailway.mw-con-barra #taskmenu > a.settings,
+  html.mailway.mw-con-barra #taskmenu > .special-buttons {
+    display: none;
+  }
+
   html.mailway #layout-menu .popover-header img[src*="mailway_theme/logo.svg"] {
     box-sizing: content-box;
-    width: min(28px, calc(var(--mw-carril) - 36px));
-    height: min(28px, calc(var(--mw-carril) - 36px));
+    width: min(36px, calc(var(--mw-carril) - 28px));
+    height: min(36px, calc(var(--mw-carril) - 28px));
     max-width: none;
     max-height: none;
-    padding: 5px;
-    border: 1px solid var(--mw-regla-fuerte);
-    border-radius: 12px;
-    background-color: var(--mw-hoja);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
   }
 
   html.mailway #taskmenu .special-buttons {
@@ -879,6 +899,14 @@ html.mailway #layout-menu {
     background-color: var(--mw-acento-tenue);
   }
 
+  /* «Aquí estás»: el cursor cian de la marca, una barra recta (sin radio,
+     como el guion del logotipo) en el borde del carril, a la altura de la
+     pastilla. Acompaña a la pastilla y al peso del texto: nunca es la
+     única señal. */
+  html.mailway #taskmenu a.selected:not(.compose) {
+    background: linear-gradient(var(--mw-cursor), var(--mw-cursor)) no-repeat 0 10px / 3px 24px;
+  }
+
   /* Foco de teclado: el anillo rodea la pastilla, no todo el enlace. */
   html.mailway #taskmenu a:focus-visible {
     outline: none;
@@ -902,8 +930,8 @@ html.mailway #layout-menu {
     background: none;
   }
 
-  /* Redactar: la acción principal, un botón relleno y redondeado arriba del
-     carril, como el de los clientes de correo actuales. */
+  /* Redactar, si se queda en el carril (página sin barra superior): un
+     botón relleno y redondeado arriba del todo. */
   html.mailway #taskmenu .action-buttons {
     display: block;
     padding: 2px 0 10px;
@@ -1002,6 +1030,588 @@ html.mailway #layout-menu {
 }
 
 /* ------------------------------------------------------------------ */
+/* Barra superior                                                      */
+/* ------------------------------------------------------------------ */
+
+/* El esqueleto del correo (mailway_theme.php, barra_superior, y
+   esqueleto.js): cada menú con un solo trabajo y siempre en el mismo sitio.
+   La barra va al principio de #layout, sobre el fondo como el carril, con
+   «Redactar» a la altura de la columna de carpetas, la búsqueda de la
+   lista, el engranaje de los ajustes rápidos y el avatar de la cuenta. Los
+   paneles empiezan debajo y el logotipo del carril queda a su altura. En el
+   teléfono no se ve: allí siguen la cabecera de Elastic (☰, carpeta,
+   acciones), el buscador encima de la lista y el botón flotante. */
+html.mailway #mw-barra {
+  display: none;
+}
+
+html.mailway #mw-barra [hidden] {
+  display: none !important;
+}
+
+/* Elastic da a todos los <button> las clases de Bootstrap (btn
+   btn-secondary): sin su sombra ni su anillo, que aquí no van. El fondo,
+   el color y el tamaño los pone cada regla de la barra. */
+html.mailway #mw-barra button.btn,
+html.mailway #mw-barra button.btn:hover,
+html.mailway #mw-barra button.btn:focus,
+html.mailway #mw-barra button.btn:active {
+  border: 0;
+  box-shadow: none;
+}
+
+html.mailway #mw-barra .mw-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media screen and (min-width: 481px) {
+  html.mailway.mw-con-barra {
+    --mw-barra-alto: 64px;
+  }
+
+  html.mailway.mw-con-barra #layout {
+    position: relative;
+  }
+
+  html.mailway #mw-barra {
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    right: 0;
+    left: var(--mw-carril);
+    display: flex;
+    align-items: center;
+    gap: var(--mw-hueco);
+    height: var(--mw-barra-alto);
+    padding: 0 8px 0 12px;
+    color: var(--mw-tinta);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  /* Con un menú o los filtros abiertos, la barra pasa por encima de la
+     tarjeta de la llave de acceso (99), que ocupa su mismo rincón; los
+     diálogos de Roundcube (100, añadidos después) siguen por encima. */
+  html.mailway #mw-barra:has(.mw-abierto, .searchbar.open) {
+    z-index: 100;
+  }
+
+  html.mailway.mw-con-barra #layout > div:not(#layout-menu) {
+    margin-top: var(--mw-barra-alto);
+  }
+}
+
+/* Escritorio: la barra empieza donde las carpetas y acaba donde los
+   paneles, que ya llevan su hueco arriba. */
+@media screen and (min-width: 769px) {
+  html.mailway #mw-barra {
+    left: calc(var(--mw-carril) + var(--mw-hueco));
+    right: var(--mw-hueco);
+    padding: 0;
+  }
+
+  html.mailway.mw-con-barra #layout > div:not(#layout-menu) {
+    margin-top: calc(var(--mw-barra-alto) - var(--mw-hueco));
+  }
+}
+
+/* «Redactar»: el botón de Roundcube, relleno de tinta. Su hueco toma el
+   ancho de la columna de carpetas (esqueleto.js) para que la búsqueda
+   empiece donde la lista. */
+html.mailway #mw-barra .mw-barra-inicio {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: var(--mw-ancho-carpetas, auto);
+  min-width: 0;
+}
+
+html.mailway #mw-barra .mw-barra-inicio:empty {
+  display: none;
+}
+
+html.mailway #mw-barra a.compose {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  margin: 0;
+  padding: 0 20px 0 16px;
+  border-radius: 14px;
+  background-color: var(--mw-relleno);
+  box-shadow: var(--mw-sombra-suave);
+  color: var(--mw-sobre-acento);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
+}
+
+html.mailway #mw-barra a.compose::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: var(--mw-i-redactar) center / 20px no-repeat;
+  mask: var(--mw-i-redactar) center / 20px no-repeat;
+}
+
+html.mailway #mw-barra a.compose:hover,
+html.mailway #mw-barra a.compose.selected {
+  background-color: var(--mw-relleno-hondo);
+  color: var(--mw-sobre-acento);
+}
+
+html.mailway #mw-barra a.compose.disabled {
+  opacity: 0.55;
+}
+
+/* En el móvil y la tableta, «Redactar» es el botón flotante de Elastic
+   (esqueleto.js marca cuándo lo hay): no se repite arriba. */
+@media screen and (max-width: 768px) {
+  html.mailway.mw-con-flotante #mw-barra .mw-barra-inicio {
+    display: none;
+  }
+}
+
+/* La búsqueda de la lista, subida a la barra: más ancha y más alta, sobre
+   un gris un punto más oscuro que el fondo (blanca al escribir). */
+html.mailway #mw-barra .mw-barra-busqueda {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 760px;
+}
+
+html.mailway #mw-barra .searchbar {
+  height: 46px;
+  min-height: 46px;
+  line-height: 46px;
+  margin: 0;
+  padding: 0 6px 0 4px;
+  background-color: var(--mw-hoja-3);
+}
+
+html.mailway #mw-barra .searchbar:focus-within {
+  background-color: var(--mw-hoja);
+}
+
+html.mailway #mw-barra .searchbar form::before {
+  height: 44px;
+  margin-left: 12px;
+}
+
+html.mailway #mw-barra .searchbar input,
+html.mailway.dark-mode #mw-barra .searchbar input {
+  height: 44px;
+  padding: 0 10px;
+  font-size: 15px;
+}
+
+html.mailway #mw-barra .searchbar a {
+  width: 36px;
+  height: 36px;
+}
+
+html.mailway #mw-barra .searchbar a::before {
+  width: 36px;
+  height: 36px;
+}
+
+/* Sus opciones, como filtros: un desplegable bajo el campo, alineado a la
+   derecha (donde está su botón). */
+html.mailway #mw-barra .mw-barra-busqueda > .searchoptions {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  width: min(440px, 100%);
+  height: auto;
+  max-height: calc(100vh - var(--mw-barra-alto) - 24px);
+  margin: 0;
+  padding: 16px 16px 12px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--mw-radio-panel);
+  background-color: var(--mw-hoja);
+  box-shadow: 0 0 0 1px var(--mw-regla), var(--mw-sombra-flotante);
+  animation: mw-desplegable-entra 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Engranaje y avatar, a la derecha. */
+html.mailway #mw-barra .mw-barra-fin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+html.mailway #mw-barra .mw-desplegable {
+  position: relative;
+}
+
+html.mailway #mw-barra .mw-barra-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--mw-tinta-2);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+html.mailway #mw-barra .mw-barra-boton:hover {
+  background-color: var(--mw-hoja-3);
+  color: var(--mw-tinta);
+}
+
+/* Abierto, o en Configuración (el carril ya no la lleva): en tinta. */
+html.mailway #mw-barra .mw-abierto > .mw-boton-ajustes,
+html.mailway #mw-barra .mw-abierto > .mw-boton-ajustes:hover,
+html.mailway body.task-settings #mw-barra .mw-boton-ajustes {
+  background-color: var(--mw-acento-tenue);
+  color: var(--mw-acento);
+}
+
+html.mailway #mw-barra .mw-abierto > .mw-boton-cuenta {
+  background-color: var(--mw-hoja-3);
+}
+
+html.mailway #mw-barra .mw-boton-ajustes::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background-color: currentColor;
+  -webkit-mask: var(--mw-i-ajustes) center / 22px no-repeat;
+  mask: var(--mw-i-ajustes) center / 22px no-repeat;
+}
+
+/* Avatar: la foto del panel (las variables de mailway_perfil, que tapan
+   las iniciales) o las iniciales sobre tinta. */
+html.mailway #mw-barra .mw-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: var(--mw-relleno);
+  color: var(--mw-sobre-acento);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+html.mailway #mw-barra .mw-avatar::after {
+  content: var(--mw-foto-propia-marca, none);
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--mw-hoja-3) var(--mw-foto-propia, none) center / cover no-repeat;
+}
+
+html.mailway #mw-barra .mw-avatar-grande {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+
+/* Los menús: la tarjeta flotante del tema bajo su botón. */
+html.mailway #mw-barra .mw-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - var(--mw-barra-alto) - 16px);
+  padding: 16px;
+  overflow-y: auto;
+  border-radius: var(--mw-radio-panel);
+  background-color: var(--mw-hoja);
+  box-shadow: 0 0 0 1px var(--mw-regla), var(--mw-sombra-flotante);
+  color: var(--mw-tinta);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  animation: mw-desplegable-entra 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mw-desplegable-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+html.mailway #mw-barra .mw-panel-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -6px -8px 12px 0;
+}
+
+html.mailway #mw-barra .mw-panel-titulo {
+  margin: 0;
+  color: var(--mw-tinta);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 24px;
+}
+
+html.mailway #mw-barra .mw-panel-cerrar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--mw-tinta-2);
+  cursor: pointer;
+}
+
+html.mailway #mw-barra .mw-panel-cerrar::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: var(--mw-i-cerrar) center / 20px no-repeat;
+  mask: var(--mw-i-cerrar) center / 20px no-repeat;
+}
+
+html.mailway #mw-barra .mw-panel-cerrar:hover {
+  background-color: var(--mw-hoja-3);
+  color: var(--mw-tinta);
+}
+
+/* «Ver todos los ajustes»: botón secundario en pastilla, a lo ancho. */
+html.mailway #mw-barra .mw-panel-boton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--mw-regla-fuerte);
+  border-radius: 999px;
+  color: var(--mw-acento);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 0.12s ease;
+}
+
+html.mailway #mw-barra .mw-panel-boton:hover {
+  background-color: var(--mw-acento-tenue);
+  color: var(--mw-acento);
+}
+
+html.mailway #mw-barra .mw-panel-seccion {
+  margin-top: 16px;
+}
+
+html.mailway #mw-barra .mw-panel-subtitulo {
+  margin: 0 0 2px;
+  color: var(--mw-tinta-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Interruptor (modo oscuro): la fila entera es el botón. */
+html.mailway #mw-barra .mw-interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mw-radio-control);
+  background: none;
+  color: var(--mw-tinta);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+html.mailway #mw-barra .mw-interruptor-pista {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background-color: var(--mw-regla-fuerte);
+  transition: background-color 0.15s ease;
+}
+
+html.mailway #mw-barra .mw-interruptor-pista::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  transition: transform 0.15s ease;
+}
+
+html.mailway #mw-barra .mw-interruptor[aria-checked="true"] .mw-interruptor-pista {
+  background-color: var(--mw-relleno);
+}
+
+html.mailway #mw-barra .mw-interruptor[aria-checked="true"] .mw-interruptor-pista::after {
+  transform: translateX(16px);
+}
+
+html.mailway.dark-mode #mw-barra .mw-interruptor[aria-checked="true"] .mw-interruptor-pista::after {
+  background-color: var(--mw-sobre-acento);
+}
+
+/* La cuenta: avatar grande, nombre y dirección; debajo, sus opciones en un
+   grupo gris, como el menú de la cuenta de Bulwark. */
+html.mailway #mw-barra #mw-panel-cuenta {
+  width: 300px;
+  padding: 20px 12px 12px;
+}
+
+html.mailway #mw-barra .mw-ficha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 16px;
+  text-align: center;
+}
+
+html.mailway #mw-barra .mw-ficha .mw-avatar-grande {
+  margin-bottom: 10px;
+}
+
+html.mailway #mw-barra .mw-ficha-nombre {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--mw-tinta);
+  font-size: 16px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.mailway #mw-barra .mw-ficha-correo {
+  max-width: 100%;
+  color: var(--mw-tinta-3);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+html.mailway #mw-barra .mw-panel-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--mw-radio-tarjeta);
+  background-color: var(--mw-hoja-2);
+}
+
+html.mailway #mw-barra .mw-panel-opcion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--mw-radio-control);
+  background: none;
+  color: var(--mw-tinta);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+html.mailway #mw-barra .mw-panel-opcion::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background-color: var(--mw-tinta-2);
+  -webkit-mask: var(--mw-icono) center / 20px no-repeat;
+  mask: var(--mw-icono) center / 20px no-repeat;
+}
+
+html.mailway #mw-barra .mw-opcion-acerca { --mw-icono: var(--mw-i-ayuda); }
+html.mailway #mw-barra .mw-opcion-salir { --mw-icono: var(--mw-i-salir); }
+
+html.mailway #mw-barra .mw-panel-opcion:hover {
+  background-color: var(--mw-hoja-3);
+}
+
+/* Avisos encima de la barra: los emergentes de la tableta van bajo la
+   barra y la cabecera del panel (en el escritorio, abajo a la derecha), y
+   el aviso de la llave de acceso (mailway_llave), bajo la barra para no
+   tapar el engranaje ni el avatar. */
+@media screen and (min-width: 481px) and (max-width: 768px) {
+  html.mailway.mw-con-barra #messagestack {
+    top: calc(var(--mw-barra-alto) + var(--mw-cabecera) + 8px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media screen and (min-width: 481px) {
+  html.mailway.mw-con-barra .mailway-llave-aviso {
+    top: calc(var(--mw-barra-alto) + 8px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media print {
+  html.mailway #mw-barra {
+    display: none !important;
+  }
+
+  html.mailway.mw-con-barra #layout > div {
+    margin-top: 0 !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Búsqueda                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1067,7 +1677,9 @@ html.mailway .searchbar a:hover {
 }
 
 html.mailway .searchbar a.selected,
-html.mailway.dark-mode .searchbar a.selected {
+html.mailway.dark-mode .searchbar a.selected,
+html.mailway .searchbar.open a.options,
+html.mailway.dark-mode .searchbar.open a.options {
   color: var(--mw-acento);
   background-color: var(--mw-acento-tenue);
 }
@@ -1121,7 +1733,7 @@ html.mailway.dark-mode .listing-info {
   font-weight: 500;
 }
 
-/* Indicador de foco del teclado: barra petróleo a la izquierda. */
+/* Indicador de foco del teclado: barra de tinta a la izquierda. */
 html.mailway:not(.touch) .listing li > a:focus,
 html.mailway:not(.touch) .listing.focus tbody tr.focused > td:first-child,
 html.mailway:not(.touch) .listing.focus:not(.withselection) tbody tr.focused > td.selection + td {
@@ -1153,7 +1765,7 @@ html.mailway #sections-table tbody td::before {
 }
 
 /* Listas de navegación (carpetas, secciones de ajustes, libretas): filas
-   en forma de pastilla, sin líneas, con el activo en petróleo tenue. */
+   en forma de pastilla, sin líneas, con el activo en el pozo de la marca. */
 html.mailway #layout-sidebar .listing,
 html.mailway #layout-list #sections-table,
 html.mailway #layout-list .listing.iconized:not(.contactlist) {
@@ -1390,7 +2002,7 @@ html.mailway .messagelist tr.message:not(.deleted) td.subject span.subject a {
   font-size: 14px;
 }
 
-/* No leídos: remitente y asunto en tinta y seminegrita, fecha en petróleo
+/* No leídos: remitente y asunto en tinta y seminegrita, fecha en tinta
    y un punto en la columna de estado. */
 html.mailway .messagelist tr.message.unread:not(.deleted) td.subject span.fromto,
 html.mailway .messagelist tr.message.unread:not(.deleted) td.subject span.subject a {
@@ -1700,6 +2312,82 @@ html.mailway.layout-phone .messagelist td.flags span span::before {
 html.mailway.touch .messagelist tr.message td.subject .subject,
 html.mailway.layout-phone .messagelist tr.message td.subject .subject {
   padding-right: 0;
+}
+
+/* Una línea por mensaje cuando la lista es ancha (remitente, asunto y
+   fecha, como en los clientes de correo de escritorio): en las pantallas
+   grandes (desde unos 1850 px), donde la lista llega a 560 px con el panel
+   de lectura al lado, o al ensancharla con su separador. Más estrecha, las dos líneas de
+   Elastic, que dejan leer el asunto entero. Lo decide el ancho de la lista,
+   no el de la ventana (consulta de contenedor), y solo con ratón: en las
+   pantallas táctiles las filas son otras (más altas, con la bandera
+   encima). Es la misma fila de Elastic, con sus columnas en otro orden:
+   los hilos, la selección y el menú al pasar siguen igual. */
+@media screen and (min-width: 1025px) {
+  html.mailway:not(.touch) #messagelist-content {
+    container: mw-lista / inline-size;
+  }
+}
+
+/* En el escritorio la lista se puede ensanchar con su separador hasta el
+   40 % (Elastic la para en el 30 %, unos 430 px a 1440, y no llegaría a
+   una línea); por defecto mide lo mismo que en Elastic. En las pantallas
+   muy anchas toma algo más de sitio por defecto (el panel de lectura sigue
+   pasando de 850 px) para que quepa en una línea. */
+@media screen and (min-width: 1201px) {
+  html.mailway body.task-mail #layout-list {
+    max-width: 40%;
+  }
+}
+
+@media screen and (min-width: 1600px) {
+  html.mailway body.task-mail #layout-list {
+    flex: 4;
+  }
+}
+
+@container mw-lista (min-width: 560px) {
+  html.mailway:not(.touch) .messagelist tr.message td.subject {
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: 16px;
+  }
+
+  html.mailway:not(.touch) .messagelist tr.message td.subject span.fromto {
+    order: 1;
+    flex: 0 0 clamp(150px, 26%, 240px);
+    min-width: 0;
+    padding-right: 0;
+  }
+
+  html.mailway:not(.touch) .messagelist tr.message td.subject span.subject {
+    order: 2;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  html.mailway:not(.touch) .messagelist tr.message td.subject span.date,
+  html.mailway:not(.touch) .messagelist tr.message td.subject span.size {
+    order: 3;
+    flex: none;
+    padding-left: 0;
+  }
+
+  /* Bandera y clip, uno al lado del otro. La celda no puede pasar de la
+     altura de la del asunto (que con display: flex ya no es una celda de
+     tabla y no se estira): si no, sus reglas no coincidirían. */
+  html.mailway:not(.touch) .messagelist tr.message td.flags {
+    width: 52px;
+    padding-right: 8px;
+    line-height: 21px;
+    white-space: nowrap;
+  }
+
+  html.mailway:not(.touch) .messagelist td.flags > span {
+    display: inline-block;
+    vertical-align: top;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2177,7 +2865,7 @@ html.mailway.dark-mode .btn-secondary {
   color: var(--mw-tinta);
   background: var(--mw-hoja);
   border-color: var(--mw-regla-fuerte);
-  box-shadow: 0 1px 2px rgb(23 31 30 / 0.06);
+  box-shadow: 0 1px 2px rgb(19 25 40 / 0.06);
 }
 
 html.mailway .btn-secondary:hover,
@@ -2225,10 +2913,10 @@ html.mailway .btn-secondary:not(:disabled):not(.disabled):active:focus {
   box-shadow: 0 0 0 3px var(--mw-anillo);
 }
 
-/* Campos: fondo propio (un gris verdoso apenas marcado en claro, más hondo
+/* Campos: fondo propio (un gris apenas marcado en claro, más hondo
    que el panel en oscuro) y borde visible, para que se vean como sitio
    donde escribir aunque estén vacíos; al enfocarlos pasan a blanco con
-   borde petróleo y anillo de 3 px, como en el panel. */
+   borde de tinta y anillo de 3 px, como en el panel. */
 html.mailway .form-control,
 html.mailway .custom-select,
 html.mailway .custom-file-label,
@@ -2323,7 +3011,7 @@ html.mailway .input-group .icon::before {
   --mw-icono-tam: 18px;
 }
 
-/* Interruptores: pista redondeada en petróleo cuando está activo. */
+/* Interruptores: pista redondeada en tinta cuando está activo. */
 html.mailway .custom-switch .custom-control-label::before,
 html.mailway.dark-mode .custom-switch .custom-control-label::before {
   border: 0;
@@ -2586,7 +3274,7 @@ html.mailway .recipient-input li.recipient a.button.icon::before {
 }
 
 html.mailway .recipient-input li.recipient a.button.icon:hover {
-  background-color: rgb(13 92 94 / 0.12);
+  background-color: rgb(19 25 40 / 0.12);
 }
 
 html.mailway .recipient-input input,
@@ -2652,6 +3340,15 @@ html.mailway .tox .tox-tbtn--enabled,
 html.mailway .tox .tox-tbtn--enabled:hover,
 html.mailway.dark-mode .tox .tox-tbtn--enabled {
   background: var(--mw-acento-tenue);
+}
+
+/* Avisos del editor (una imagen que no se ha podido subir): TinyMCE los pinta
+   claros también en oscuro, pero Elastic aclara en oscuro sus botones sin
+   fondo y el «×» casi no se veía sobre el aviso. En reposo toma el color del
+   texto del aviso; al pasar el ratón o con el foco sigue el de Elastic, que
+   le pone fondo oscuro. */
+html.mailway.dark-mode .tox .tox-notification__dismiss:not(:hover):not(:focus) {
+  color: inherit;
 }
 
 html.mailway .html-editor .editor-toolbar,
@@ -2931,49 +3628,276 @@ html.mailway.dark-mode.layout-phone .popover-overlay {
   background-color: var(--mw-velo);
 }
 
-/* Avisos emergentes: tarjeta flotante con el icono del color del estado. */
-html.mailway #messagestack div {
+/* Avisos emergentes (#messagestack): la tarjeta flotante del panel, con un
+   círculo de estado (rojo si es un error, ámbar si es una advertencia,
+   verde si confirma, como el aviso «correcto» del panel, y tinta en el
+   resto) y el texto en el color normal. En el escritorio,
+   abajo a la derecha como en el panel. En el móvil y la tableta van arriba,
+   donde no los tapa el teclado, pero debajo de la barra superior (56 px en
+   Elastic): el menú, la carpeta y las acciones se pueden pulsar mientras
+   tanto. En el acceso van dentro de la tarjeta (más abajo). Se conservan el clic para cerrar, los tiempos y el anuncio de
+   Elastic (role="alert" y div.voice, que sigue oculto). */
+html.mailway #messagestack {
+  position: fixed;
+  top: auto;
+  right: 16px;
+  bottom: 16px;
+  left: auto;
+  z-index: 30001; /* sobre los diálogos y la guía de bienvenida */
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+@media screen and (max-width: 768px) {
+  html.mailway #messagestack {
+    position: absolute;
+    top: calc(64px + env(safe-area-inset-top, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: auto;
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+
+html.mailway #messagestack > div:not(.voice),
+html.mailway.dark-mode #messagestack > div:not(.voice) {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  min-height: 44px;
-  padding: 10px 16px;
+  width: 100%;
+  min-height: 0;
+  margin: 0 0 8px;
+  padding: 12px 14px;
   border: 1px solid var(--mw-regla);
   border-radius: var(--mw-radio-tarjeta);
   background-color: var(--mw-hoja);
   box-shadow: var(--mw-sombra-flotante);
   color: var(--mw-tinta);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
   opacity: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: mw-aviso-entra 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html.mailway #messagestack div i.icon::before,
-html.mailway.dark-mode #messagestack div i.icon::before {
+html.mailway #messagestack > div:not(.voice):last-child {
+  margin-bottom: 0;
+}
+
+/* «Cargando» y «Subiendo» no se cierran con un clic. */
+html.mailway #messagestack > div.loading {
+  cursor: default;
+}
+
+html.mailway #messagestack > div > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* El círculo de estado (20 px) sustituye al glifo de Font Awesome, que
+   Elastic agranda a 1,5em. */
+html.mailway #messagestack > div > i.icon,
+html.mailway.dark-mode #messagestack > div > i.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 50%;
+  background-color: var(--mw-acento-tenue);
   color: var(--mw-acento);
+  font-size: 14px !important;
+  line-height: 1;
 }
 
-html.mailway #messagestack .alert-danger i.icon::before,
-html.mailway.dark-mode #messagestack .alert-danger i.icon::before {
-  color: var(--mw-fuera);
+html.mailway #messagestack > div > i.icon::before,
+html.mailway.dark-mode #messagestack > div > i.icon::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  background: currentColor;
+  -webkit-mask: var(--mw-aviso-glifo, var(--mw-i-aviso-info)) center / 10px no-repeat;
+  mask: var(--mw-aviso-glifo, var(--mw-i-aviso-info)) center / 10px no-repeat;
+  color: inherit;
 }
 
-html.mailway #messagestack .alert-warning i.icon::before,
-html.mailway.dark-mode #messagestack .alert-warning i.icon::before {
-  color: var(--mw-vigilar);
-}
+html.mailway #messagestack > div.alert-success { --mw-aviso-glifo: var(--mw-i-aviso-ok); }
+html.mailway #messagestack > div.alert-warning { --mw-aviso-glifo: var(--mw-i-aviso-atencion); }
+html.mailway #messagestack > div.alert-danger { --mw-aviso-glifo: var(--mw-i-aviso-error); }
 
-html.mailway #messagestack .alert-success i.icon::before,
-html.mailway.dark-mode #messagestack .alert-success i.icon::before {
+html.mailway #messagestack > div.alert-success > i.icon,
+html.mailway.dark-mode #messagestack > div.alert-success > i.icon {
+  background-color: var(--mw-normal-tenue);
   color: var(--mw-normal);
 }
 
-html.mailway #messagestack div,
-html.mailway.dark-mode #messagestack .alert-info,
-html.mailway.dark-mode #messagestack .alert-danger,
-html.mailway.dark-mode #messagestack .alert-warning,
-html.mailway.dark-mode #messagestack .alert-success,
-html.mailway.dark-mode #messagestack .loading {
-  background-color: var(--mw-hoja);
-  color: var(--mw-tinta);
+html.mailway #messagestack > div.alert-warning > i.icon,
+html.mailway.dark-mode #messagestack > div.alert-warning > i.icon {
+  background-color: var(--mw-vigilar-tenue);
+  color: var(--mw-vigilar);
+}
+
+html.mailway #messagestack > div.alert-danger > i.icon,
+html.mailway.dark-mode #messagestack > div.alert-danger > i.icon {
+  background-color: var(--mw-fuera-tenue);
+  color: var(--mw-fuera);
+}
+
+/* Cargando: el aro del panel, tinta sobre el pozo, con el giro de
+   Elastic (spinner-border). */
+html.mailway #messagestack > div.loading > i.icon,
+html.mailway.dark-mode #messagestack > div.loading > i.icon {
+  background-color: transparent;
+}
+
+html.mailway #messagestack > div.loading > i.icon::before,
+html.mailway.dark-mode #messagestack > div.loading > i.icon::before {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--mw-acento-tenue);
+  border-top-color: var(--mw-acento);
+  border-radius: 50%;
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}
+
+@keyframes mw-aviso-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes mw-aviso-entra-arriba {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media screen and (max-width: 768px) {
+  html.mailway #messagestack > div:not(.voice),
+  html.mailway.dark-mode #messagestack > div:not(.voice) {
+    animation-name: mw-aviso-entra-arriba;
+  }
+}
+
+/* En el acceso, los avisos van dentro de la tarjeta, encima de «Acceder»
+   (mailway_theme.php mueve la pila): se leen junto a los campos y nunca
+   tapan nada. Banda en línea como el aviso de error del panel: fondo y borde
+   del estado, sin sombra, y el círculo relleno para que destaque sobre el
+   fondo teñido. No se cierran solos (acceso.js). */
+html.mailway #login-form #messagestack {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  pointer-events: auto;
+}
+
+html.mailway #login-form #messagestack > div:not(.voice),
+html.mailway.dark-mode #login-form #messagestack > div:not(.voice) {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-color: color-mix(in srgb, var(--mw-acento) 35%, transparent);
+  border-radius: var(--mw-radio-boton);
+  background-color: var(--mw-acento-tenue);
+  box-shadow: none;
+  animation: mw-aviso-aparece 160ms ease-out;
+}
+
+html.mailway #login-form #messagestack > div.alert-success,
+html.mailway.dark-mode #login-form #messagestack > div.alert-success {
+  border-color: color-mix(in srgb, var(--mw-normal) 35%, transparent);
+  background-color: var(--mw-normal-tenue);
+}
+
+html.mailway #login-form #messagestack > div.alert-warning,
+html.mailway.dark-mode #login-form #messagestack > div.alert-warning {
+  border-color: color-mix(in srgb, var(--mw-vigilar) 35%, transparent);
+  background-color: var(--mw-vigilar-tenue);
+}
+
+html.mailway #login-form #messagestack > div.alert-danger,
+html.mailway.dark-mode #login-form #messagestack > div.alert-danger {
+  border-color: color-mix(in srgb, var(--mw-fuera) 35%, transparent);
+  background-color: var(--mw-fuera-tenue);
+}
+
+html.mailway #login-form #messagestack > div > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div > i.icon {
+  background-color: var(--mw-acento);
+  color: var(--mw-hoja);
+}
+
+html.mailway #login-form #messagestack > div.alert-success > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-success > i.icon {
+  background-color: var(--mw-normal);
+}
+
+html.mailway #login-form #messagestack > div.alert-warning > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-warning > i.icon {
+  background-color: var(--mw-vigilar);
+}
+
+html.mailway #login-form #messagestack > div.alert-danger > i.icon,
+html.mailway.dark-mode #login-form #messagestack > div.alert-danger > i.icon {
+  background-color: var(--mw-fuera);
+}
+
+/* «Cargando» lo dice el botón: en la tarjeta, el aviso empujaría el botón
+   justo al pulsarlo. Roundcube lo desactiva al enviar el formulario. */
+html.mailway #login-form #messagestack > div.loading {
+  display: none;
+}
+
+/* El giro va en ::after, delante del texto con order: Elastic oculta el
+   ::before de este botón con !important. */
+html.mailway #rcmloginsubmit:disabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 1;
+  cursor: progress;
+}
+
+html.mailway #rcmloginsubmit:disabled::after {
+  content: "";
+  order: -1;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mw-gira 700ms linear infinite;
+}
+
+@keyframes mw-aviso-aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mw-gira {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Avisos en línea (cajas de Elastic) con los colores de estado del panel. */
@@ -3035,8 +3959,8 @@ html.mailway .task-login #logo {
   margin-bottom: 24px;
 }
 
-/* Logotipo de Mailway y nombre del servicio encima de la tarjeta, como en
-   el acceso del panel (la tesela en grande). Si el operador puso su propio
+/* Logotipo de Nubimio (el círculo noche) y nombre del servicio encima de la
+   tarjeta, como en el acceso del panel. Si el operador puso su propio
    logotipo, ni hay nombre ni cambia el tamaño. */
 html.mailway .task-login #logo[src*="mailway_theme/logo.svg"] {
   width: 52px;
@@ -3058,11 +3982,16 @@ html.mailway #mailway-marca {
   overflow-wrap: anywhere;
 }
 
-/* Elastic atenúa el logotipo en oscuro (pensado para el suyo, blanco): la
-   tesela petróleo ya está hecha para los dos fondos y apagada se vería
-   sucia. */
+/* Elastic atenúa el logotipo en oscuro (pensado para el suyo, blanco): el
+   círculo noche ya está hecho para los dos fondos y apagado se vería sucio.
+   Sobre la noche del modo oscuro, un filo claro lo separa del fondo. */
 html.mailway.dark-mode #logo[src*="mailway_theme/logo.svg"] {
   opacity: 1;
+}
+
+html.mailway.dark-mode img[src*="mailway_theme/logo.svg"] {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
 }
 
 html.mailway #login-form {
@@ -3185,18 +4114,13 @@ html.mailway #mailway-portada {
   flex: 0 0 min(46%, 600px);
   padding: 48px 56px;
   overflow: hidden;
-  /* Petróleo con profundidad: dos luces suaves sobre el degradado. La
-     bandeja dibujada pone el resto. */
-  background:
-    radial-gradient(120% 80% at 0% 0%, rgb(255 255 255 / 0.10), transparent 60%),
-    radial-gradient(90% 60% at 100% 100%, rgb(0 0 0 / 0.18), transparent 70%),
-    linear-gradient(160deg, #0f6a6c 0%, #0d5c5e 45%, #083f41 100%);
+  /* La noche de Nubimio, plana: sin degradados ni luces (la marca separa
+     por tono y espacio). La bandeja dibujada pone el resto. */
+  background-color: #131928;
 }
 
 html.mailway.dark-mode #mailway-portada {
-  background:
-    radial-gradient(90% 60% at 100% 100%, rgb(0 0 0 / 0.25), transparent 70%),
-    linear-gradient(160deg, #0b4b4d 0%, #083a3c 50%, #052728 100%);
+  background-color: #1b2234;
 }
 
 /* Todo centrado en el panel: marca arriba y la escena debajo. */
@@ -3209,57 +4133,56 @@ html.mailway .mw-portada-centro {
   gap: 44px;
 }
 
+/* «nubimio_» en blanco con su guion cian y, debajo, el nombre del servicio
+   en el gris claro de la noche (peso 500), como firma la marca sus
+   productos. */
 html.mailway .mw-portada-marca {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   max-width: 100%;
-  color: #ffffff;
-  font-size: 24px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  color: #a7aebe;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
-/* La tesela petróleo sobre petróleo: un filo claro la separa del fondo. */
-html.mailway .mw-portada-marca img {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.24), 0 10px 28px rgb(0 0 0 / 0.22);
+html.mailway .mw-portada-marca .mw-portada-logo {
+  display: block;
+  width: 208px;
+  height: auto;
+  aspect-ratio: 4137 / 874;
+  color: #ffffff;
 }
 
-/* Bandeja dibujada: una tarjeta delante y otra detrás, con un resplandor. */
+html.mailway .mw-portada-marca .mw-nubimio-texto {
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 700;
+}
+
+/* Bandeja dibujada: una tarjeta delante y otra detrás. */
 html.mailway .mw-escena {
   position: relative;
   width: min(380px, 100%);
   aspect-ratio: 380 / 290;
 }
 
-html.mailway .mw-escena::before {
-  content: "";
-  position: absolute;
-  inset: -30% -20%;
-  background: radial-gradient(closest-side, rgb(122 211 200 / 0.28), transparent);
-  pointer-events: none;
-}
-
 html.mailway .mw-tarjeta {
   position: absolute;
   inset: 0 0 auto 0;
   padding: 14px 16px 6px;
-  border-radius: 18px;
+  border-radius: 20px;
   background-color: #ffffff;
-  box-shadow: 0 24px 60px rgb(4 30 31 / 0.38), 0 2px 6px rgb(4 30 31 / 0.18);
 }
 
 html.mailway .mw-tarjeta-fondo {
   inset: 26px -22px auto 22px;
   height: 92%;
-  background-color: rgb(255 255 255 / 0.16);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  background-color: #242c41;
   transform: rotate(4deg);
 }
 
@@ -3268,14 +4191,14 @@ html.mailway .mw-tarjeta-barra {
   align-items: center;
   gap: 6px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #edf1f0;
+  border-bottom: 1px solid #e9eaf0;
 }
 
 html.mailway .mw-tarjeta-barra i {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background-color: #dfe6e4;
+  background-color: #dcdfe6;
 }
 
 html.mailway .mw-tarjeta-barra span {
@@ -3283,19 +4206,32 @@ html.mailway .mw-tarjeta-barra span {
   margin-left: 12px;
   flex: 1;
   border-radius: 999px;
-  background-color: #f1f4f3;
+  background-color: #f4f4f7;
 }
 
 html.mailway .mw-fila {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 2px;
-  border-bottom: 1px solid #f0f3f2;
+  border-bottom: 1px solid #f0f1f5;
 }
 
 html.mailway .mw-fila:last-child {
   border-bottom: 0;
+}
+
+/* El mensaje recién llegado lleva el cursor cian de la marca: una barra
+   recta, sin radio, en el borde de la fila. */
+html.mailway .mw-a1::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: -16px;
+  width: 3px;
+  background-color: #0bb5d8;
 }
 
 html.mailway .mw-avatar {
@@ -3305,10 +4241,10 @@ html.mailway .mw-avatar {
   border-radius: 50%;
 }
 
-html.mailway .mw-a1 .mw-avatar { background-color: #0d5c5e; }
-html.mailway .mw-a2 .mw-avatar { background-color: #7ab8b0; }
-html.mailway .mw-a3 .mw-avatar { background-color: #c9ded9; }
-html.mailway .mw-a4 .mw-avatar { background-color: #e3ebe9; }
+html.mailway .mw-a1 .mw-avatar { background-color: #131928; }
+html.mailway .mw-a2 .mw-avatar { background-color: #4b5264; }
+html.mailway .mw-a3 .mw-avatar { background-color: #a7aebe; }
+html.mailway .mw-a4 .mw-avatar { background-color: #dcdfe6; }
 
 html.mailway .mw-lineas {
   display: flex;
@@ -3322,7 +4258,7 @@ html.mailway .mw-lineas b {
   display: block;
   height: 8px;
   border-radius: 999px;
-  background-color: #e6ecea;
+  background-color: #e9eaf0;
 }
 
 html.mailway .mw-lineas b:first-child { width: 46%; }
@@ -3334,7 +4270,7 @@ html.mailway .mw-a4 .mw-lineas b:last-child { width: 64%; }
 
 /* Los no leídos, como en la bandeja de verdad: remitente más oscuro. */
 html.mailway .mw-no-leido .mw-lineas b:first-child {
-  background-color: #b7c7c4;
+  background-color: #7a8193;
 }
 
 html.mailway .mw-hora {
@@ -3342,14 +4278,15 @@ html.mailway .mw-hora {
   width: 26px;
   height: 7px;
   border-radius: 999px;
-  background-color: #edf1f0;
+  background-color: #e9eaf0;
 }
 
 html.mailway .mw-no-leido .mw-hora {
-  background-color: #9fd3cb;
+  background-color: #a7aebe;
 }
 
-/* Un sobre «recién llegado» que flota en la esquina de la tarjeta. */
+/* Un sobre «recién llegado» en la esquina de la tarjeta: papel con el
+   dibujo en tinta. */
 html.mailway .mw-chip {
   position: absolute;
   top: -18px;
@@ -3360,9 +4297,9 @@ html.mailway .mw-chip {
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background-color: #7ad3c8;
-  color: #083f41;
-  box-shadow: 0 12px 28px rgb(4 30 31 / 0.35);
+  background-color: #f4f4f7;
+  color: #131928;
+  box-shadow: 0 0 0 1px #dcdfe6;
   transform: rotate(-6deg);
 }
 
@@ -3372,12 +4309,16 @@ html.mailway .mw-chip svg {
 }
 
 html.mailway.dark-mode .mw-tarjeta:not(.mw-tarjeta-fondo) {
-  background-color: #212a29;
+  background-color: #242c41;
+}
+
+html.mailway.dark-mode .mw-tarjeta-fondo {
+  background-color: #2d364b;
 }
 
 html.mailway.dark-mode .mw-tarjeta-barra,
 html.mailway.dark-mode .mw-fila {
-  border-color: rgb(255 255 255 / 0.07);
+  border-color: #2d364b;
 }
 
 html.mailway.dark-mode .mw-tarjeta-barra i,
@@ -3388,8 +4329,12 @@ html.mailway.dark-mode .mw-a4 .mw-avatar {
   background-color: rgb(255 255 255 / 0.09);
 }
 
+html.mailway.dark-mode .mw-a1 .mw-avatar {
+  background-color: #f4f4f7;
+}
+
 html.mailway.dark-mode .mw-no-leido .mw-lineas b:first-child {
-  background-color: rgb(255 255 255 / 0.22);
+  background-color: rgb(255 255 255 / 0.3);
 }
 
 /* Lado de la tarjeta: ocupa el resto y la centra. */
@@ -3401,7 +4346,7 @@ html.mailway body.mailway-portada #layout-content {
 html.mailway body.mailway-portada #login-form {
   max-width: 420px;
   padding: 36px 36px 28px;
-  box-shadow: 0 1px 2px rgb(23 31 30 / 0.04), 0 12px 32px rgb(23 31 30 / 0.08);
+  box-shadow: 0 1px 2px rgb(19 25 40 / 0.04), 0 12px 32px rgb(19 25 40 / 0.08);
 }
 
 html.mailway.dark-mode body.mailway-portada #login-form {
@@ -3424,14 +4369,13 @@ html.mailway.dark-mode body.mailway-portada #login-form {
 
   html.mailway .mw-portada-marca {
     flex-direction: row;
+    align-items: baseline;
     gap: 12px;
-    font-size: 19px;
+    font-size: 17px;
   }
 
-  html.mailway .mw-portada-marca img {
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
+  html.mailway .mw-portada-marca .mw-portada-logo {
+    width: 132px;
   }
 
   html.mailway #mailway-portada,
@@ -3584,14 +4528,47 @@ html.mailway .floating-action-buttons a.button .inner {
     max-height: 40px;
   }
 
+  /* En el cajón del teléfono, el logotipo solo, sin recuadro, y al lado el
+     nombre y la dirección del titular (mailway_theme.php). */
   html.mailway.layout-phone #layout-menu .popover-header img[src*="mailway_theme/logo.svg"] {
     box-sizing: content-box;
-    width: 26px;
-    height: 26px;
-    padding: 5px;
-    border: 1px solid var(--mw-regla-fuerte);
-    border-radius: 12px;
-    background-color: var(--mw-hoja-2);
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    margin: 0 4px 0 12px;
+    line-height: 1.25;
+    text-align: left;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu .mw-cuenta-nombre {
+    color: var(--mw-tinta);
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  html.mailway.layout-phone #mailway-cuenta-menu .mw-cuenta-correo {
+    color: var(--mw-tinta-3);
+    font-size: 13px;
+    font-weight: 400;
   }
 
   html.mailway.layout-phone #layout-menu .popover-header a {
@@ -3655,15 +4632,125 @@ html.mailway .floating-action-buttons a.button .inner {
     font-weight: 600;
   }
 
+  /* Los ajustes, al final del cajón: Configuración, el modo oscuro,
+     «Acerca de» y «Cerrar sesión», en un grupo con una regla encima (la
+     regla va en el ::after de Configuración, que en el cajón no lleva la
+     pastilla del carril). */
   html.mailway #taskmenu .special-buttons {
     display: block;
-    margin-top: 8px;
-    padding-top: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  html.mailway #taskmenu > a.settings {
+    position: relative;
+    margin-top: 17px;
+    overflow: visible;
+  }
+
+  html.mailway #taskmenu > a.settings::after {
+    content: "";
+    position: absolute;
+    top: -9px;
+    right: -12px;
+    left: -12px;
     border-top: 1px solid var(--mw-regla-suave);
   }
 
   html.mailway #taskmenu a.logout {
     color: var(--mw-tinta-2);
+  }
+}
+
+/* Carpetas en el menú lateral del teléfono (menu.js): primero las carpetas,
+   con los sin leer y la abierta marcada, y después Contactos, Configuración
+   y el resto. «Correo» sobra: las carpetas ya son el correo. En la tableta y
+   el escritorio la barra lateral de carpetas ya está a la vista y el bloque
+   no se muestra. */
+html.mailway #taskmenu nav.mw-carpetas {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #layout-menu #taskmenu {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html.mailway.layout-phone #taskmenu nav.mw-carpetas {
+    display: block;
+    margin: 0 0 8px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--mw-regla-suave);
+  }
+
+  html.mailway.layout-phone #taskmenu.mw-con-carpetas > a.mail {
+    display: none;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta,
+  html.mailway.dark-mode #taskmenu a.mw-carpeta {
+    --mw-icono: var(--mw-i-carpeta);
+    gap: 0;
+    padding-left: calc(16px + var(--mw-nivel, 0) * 20px);
+    padding-right: 12px;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="inbox"] { --mw-icono: var(--mw-i-entrada); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="drafts"] { --mw-icono: var(--mw-i-borrador); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="sent"] { --mw-icono: var(--mw-i-enviar); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="junk"] { --mw-icono: var(--mw-i-spam); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="trash"] { --mw-icono: var(--mw-i-papelera); }
+  html.mailway #taskmenu a.mw-carpeta[data-tipo="archive"] { --mw-icono: var(--mw-i-archivo); }
+
+  html.mailway #taskmenu a.mw-carpeta::before {
+    content: "";
+    display: block;
+    flex: none;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta span.inner {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta.mw-sin-leer,
+  html.mailway.dark-mode #taskmenu a.mw-carpeta.mw-sin-leer {
+    color: var(--mw-tinta);
+    font-weight: 650;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[aria-current="page"],
+  html.mailway.dark-mode #taskmenu a.mw-carpeta[aria-current="page"] {
+    color: var(--mw-acento);
+    background-color: var(--mw-acento-tenue);
+    font-weight: 650;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta .mw-carpeta-cuenta {
+    flex: none;
+    min-width: 24px;
+    height: 22px;
+    margin-left: 12px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background-color: var(--mw-acento-tenue);
+    color: var(--mw-acento);
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 22px;
+    text-align: center;
+  }
+
+  html.mailway #taskmenu a.mw-carpeta[aria-current="page"] .mw-carpeta-cuenta {
+    background-color: var(--mw-hoja);
   }
 }
 
@@ -3738,6 +4825,217 @@ html.mailway body.action-print {
   html.mailway body,
   html.mailway.iframe body {
     background-color: #ffffff;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Ofrecido por Nubimio                                                */
+/* ------------------------------------------------------------------ */
+
+/* La empresa que da el servicio (mailway_theme.php): una línea pequeña y
+   discreta, en el gris de los metadatos, con su logotipo a la altura de las
+   minúsculas. Las letras van en su tinta o, en oscuro, en su claro; el guion,
+   en su cian. Sale también con marca blanca: no es la marca del cliente. */
+html.mailway a.mw-ofrecido,
+html.mailway.dark-mode a.mw-ofrecido {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  border-radius: 6px;
+  color: var(--mw-tinta-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+html.mailway a.mw-ofrecido:hover {
+  color: var(--mw-tinta-2);
+  text-decoration: none;
+}
+
+html.mailway a.mw-ofrecido:focus-visible {
+  outline: 2px solid var(--mw-acento);
+  outline-offset: 2px;
+}
+
+html.mailway .mw-nubimio {
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 11px;
+  overflow: visible;
+  color: #131928;
+}
+
+html.mailway.dark-mode .mw-nubimio {
+  color: #f4f4f7;
+}
+
+html.mailway .mw-nubimio-texto {
+  color: var(--mw-tinta-2);
+  font-weight: 650;
+}
+
+/* Bajo la tarjeta del acceso, centrado; dentro de Bulwark, «Usar Bulwark»
+   encima. */
+html.mailway #mailway-ofrecido-acceso {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 20px;
+}
+
+/* Al pie de las carpetas, debajo de la cuota si la hay (y de «Usar Bulwark»
+   dentro de Bulwark). Elastic le da una altura fija de una línea: aquí crece
+   con lo que lleva. */
+html.mailway #layout-sidebar > .footer:has(#mailway-ofrecido) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--mw-regla-suave);
+}
+
+html.mailway #mailway-bulwark {
+  order: 2;
+  display: flex;
+  line-height: 1;
+}
+
+html.mailway #mailway-ofrecido {
+  order: 3;
+  display: flex;
+  line-height: 1;
+}
+
+/* «Usar Bulwark» (Roundcube dentro del correo web de Bulwark): un enlace
+   discreto con un icono de cambio, en el gris de los textos secundarios y con
+   el acento al pasar por encima, como los demás enlaces del tema. */
+html.mailway a.mw-usar-bulwark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  border-radius: 6px;
+  color: var(--mw-tinta-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+html.mailway a.mw-usar-bulwark svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+html.mailway a.mw-usar-bulwark:hover {
+  color: var(--mw-acento);
+  text-decoration: none;
+}
+
+html.mailway a.mw-usar-bulwark:focus-visible {
+  outline: 2px solid var(--mw-acento);
+  outline-offset: 2px;
+}
+
+html.mailway #mailway-ofrecido-acceso a.mw-usar-bulwark {
+  font-size: 13px;
+}
+
+/* Nombre y dirección del titular junto al logotipo del menú: solo en el
+   cajón del teléfono (más arriba); en el carril no cabe. */
+html.mailway #mailway-cuenta-menu {
+  display: none;
+}
+
+/* Al pie del menú lateral: solo en el teléfono, donde el menú es un cajón y
+   el pie de las carpetas queda detrás de otro botón. Alineado con los
+   textos del menú. */
+html.mailway #mailway-ofrecido-menu {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #mailway-ofrecido-menu {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 56px;
+    padding: 6px 28px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--mw-regla-suave);
+    line-height: 1;
+  }
+
+  html.mailway #mailway-ofrecido-menu a.mw-ofrecido {
+    font-size: 13px;
+  }
+
+  html.mailway #mailway-ofrecido-menu .mw-nubimio {
+    width: 61px;
+    height: 13px;
+  }
+}
+
+/* En «Acerca de»: arriba, separado de los datos de Roundcube. */
+html.mailway #mailway-acerca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 0 0 20px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--mw-regla);
+}
+
+html.mailway #mailway-acerca a.mw-ofrecido {
+  font-size: 13px;
+}
+
+html.mailway #mailway-acerca .mw-nubimio {
+  width: 61px;
+  height: 13px;
+}
+
+/* «Ver la guía» (Acerca de y Preferencias) y «Usar Bulwark» (Preferencias):
+   botones secundarios normales. */
+html.mailway a.mw-ver-guia,
+html.mailway a.mw-usar-bulwark-boton {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+}
+
+@media (pointer: coarse) {
+  html.mailway a.mw-ofrecido,
+  html.mailway a.mw-usar-bulwark {
+    min-height: 44px;
+  }
+
+  html.mailway #layout-sidebar > .footer:has(#mailway-ofrecido) {
+    gap: 0;
+    padding-top: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (forced-colors: active) {
+  html.mailway .mw-nubimio {
+    color: CanvasText;
+  }
+
+  html.mailway .mw-nubimio-cursor {
+    fill: CanvasText;
   }
 }
 

@@ -455,8 +455,8 @@ type AvisoCambioDeUsuario = (mailboxId: string, anterior: string, nuevo: string)
 const avisosCambioDeUsuario: AvisoCambioDeUsuario[] = [];
 
 /**
- * Para quien guarda algo por el usuario con el que se entra (los ajustes del
- * correo web nuevo, ajustesbulwark.ts): se le avisa, sin esperarle, cada vez
+ * Para quien guarda algo por el usuario con el que se entra (los ajustes de
+ * Bulwark, ajustesbulwark.ts): se le avisa, sin esperarle, cada vez
  * que un buzón pasa a entrar con otro usuario, por cualquier vía. Se registra
  * así, y no importándolo aquí, para que este módulo no cree ciclos.
  */
@@ -524,16 +524,16 @@ async function conciliarFila(mailboxId: string): Promise<Conciliacion> {
   const { motivo, remedio } = principalAnterior
     ? {
         motivo: 'existen los dos usuarios',
-        remedio: 'Cuando solo quede uno de los dos, el panel termina o deshace el cambio por sí solo.',
+        remedio: 'Cuando solo quede uno de los dos, el panel termina o deshace el cambio automáticamente.',
       }
     : principalNuevo
       ? {
           motivo: `el usuario ${nuevo} existe, pero no tiene la dirección ${direccion}`,
-          remedio: `Cuando ${nuevo} tenga la dirección ${direccion}, el panel termina el cambio por sí solo.`,
+          remedio: `Cuando ${nuevo} tenga la dirección ${direccion}, el panel termina el cambio automáticamente.`,
         }
       : {
           motivo: 'no existe ninguno de los dos usuarios',
-          remedio: 'Cuando vuelva a existir uno de los dos, el panel termina o deshace el cambio por sí solo.',
+          remedio: 'Cuando vuelva a existir uno de los dos, el panel termina o deshace el cambio automáticamente.',
         };
   fireAlert({
     severity: 'warning',

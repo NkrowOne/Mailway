@@ -13,6 +13,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineSerie,
   type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
@@ -26,6 +27,7 @@ import {
   type UpdateMailboxPatch,
 } from './types';
 import { normalizarDominiosRemotos } from './recepcion';
+import { normalizarLimites, type SendLimitsInput, type SendLimitsResult } from './limiteenvio';
 
 /**
  * Principal del motor de demostración, con el modelo de Stalwart: un número
@@ -124,6 +126,10 @@ export class DemoEngine implements MailEngine {
   remoteDomains: string[] = [];
   /** El filtro de correo no deseado ya tiene lo de Mailway (applyAntispam). */
   antispamAplicado = false;
+  /** Lo último que se pidió con applySendLimits (dominios en orden), o null si nunca. */
+  limitesEnvio: SendLimitsInput | null = null;
+  /** Veces que applySendLimits habría recargado el motor. */
+  recargasLimiteEnvio = 0;
   /**
    * Simula las identidades de envío de Stalwart 0.16 (getIdentities). Sin
    * ella el motor de demostración no tiene identidades, como 0.15: el panel
@@ -180,6 +186,8 @@ export class DemoEngine implements MailEngine {
     this.remoteDomains = [];
     this.antispamAplicado = false;
     this.identidadesJmap = false;
+    this.limitesEnvio = null;
+    this.recargasLimiteEnvio = 0;
   }
 
   private fallo(metodo: string, nombre?: string): void {
@@ -278,13 +286,23 @@ export class DemoEngine implements MailEngine {
     return 'demo';
   }
 
+  async detectSerie(): Promise<EngineSerie> {
+    return 'demo';
+  }
+
   async ping(): Promise<EngineHealth> {
     try {
       this.fallo('ping');
     } catch (err) {
-      return { ok: false, api: 'demo', detail: (err as Error).message };
+      return { ok: false, api: 'demo', serie: 'demo', detail: (err as Error).message };
     }
-    return { ok: true, api: 'demo', version: 'demo', detail: 'Modo demostración: sin servidor de correo real.' };
+    return {
+      ok: true,
+      api: 'demo',
+      serie: 'demo',
+      version: 'demo',
+      detail: 'Modo demostración: sin servidor de correo real.',
+    };
   }
 
   async createDomain(domain: string): Promise<void> {
@@ -470,6 +488,7 @@ export class DemoEngine implements MailEngine {
     const aplicadas = new Set(this.recommended?.trustedNetworks ?? []);
     return {
       api: 'demo',
+      serie: 'demo',
       hostname: this.recommended ? normalizeHostname(this.recommended.hostname) || null : null,
       forwardedHeaders: this.recommended !== null,
       trustedNetworks: input.trustedNetworks.filter((n) => aplicadas.has(n)),
@@ -527,6 +546,9 @@ export class DemoEngine implements MailEngine {
       mailwayRules: this.antispamAplicado,
       strictDnsbl: this.antispamAplicado,
       spamThreshold: 5,
+      senderGuard: this.antispamAplicado,
+      // Lo que traen las dos series de serie, también antes de aplicar nada.
+      junkRetentionDays: 30,
     };
   }
 
@@ -535,6 +557,16 @@ export class DemoEngine implements MailEngine {
     const changed = !this.antispamAplicado;
     this.antispamAplicado = true;
     return { changed, rulesRequested: changed || Boolean(opts.updateRules), errors: [], warnings: [] };
+  }
+
+  async applySendLimits(input: SendLimitsInput, opts: { reload?: boolean } = {}): Promise<SendLimitsResult> {
+    this.fallo('applySendLimits');
+    const limites = normalizarLimites(input);
+    const nuevos = { defaultDaily: limites.porDefecto, domains: Object.fromEntries(limites.dominios) };
+    const changed = JSON.stringify(this.limitesEnvio) !== JSON.stringify(nuevos);
+    this.limitesEnvio = nuevos;
+    if (changed || opts.reload) this.recargasLimiteEnvio += 1;
+    return { changed, errors: [], warnings: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

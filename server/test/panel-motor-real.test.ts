@@ -9,8 +9,16 @@ import { verifySha512Crypt } from '../src/core/sha512crypt';
 import { getEngine } from '../src/engine';
 import type { EngineDnsRecord } from '../src/engine/types';
 import { listAlerts } from '../src/modules/alerts';
+import { aplicarAntispam } from '../src/modules/antispam';
 import { capturarParaMigrar, estadoCambioMotor } from '../src/modules/cambiomotor';
 import { leerHashBuzon } from '../src/modules/credenciales';
+import {
+  aplicarLimiteEnvio,
+  esperarLimiteEnvio,
+  estadoLimiteEnvio,
+  limiteEnvioAlDia,
+  limitesDeseados,
+} from '../src/modules/limiteenvio';
 import { forgetApiKey, forgetTransport, parseSmtpCredentials } from '../src/modules/transactional';
 import { runWatchdogOnce } from '../src/modules/watchdog';
 import { instalarDnsFalso } from './dns-falso';
@@ -27,14 +35,16 @@ import { ClienteCorreo } from './protocolos-correo';
 
 /*
  * El panel de extremo a extremo contra un motor de correo DE VERDAD: las
- * rutas reales (app.inject) con Stalwart 0.16 (JMAP) o 0.15 (API REST)
+ * rutas reales (app.inject) con Stalwart 0.16 o 1.x (JMAP) o 0.15 (API REST)
  * detrás, y el resultado comprobado por IMAP y SMTP, como lo vería un
- * programa de correo. El mismo código para las dos versiones; solo se separa
- * donde el motor se comporta distinto de verdad.
+ * programa de correo. El mismo código para todas las versiones; solo se
+ * separa donde el motor se comporta distinto de verdad (0.16 y 1.x, nunca:
+ * las diferencias de nombres las traduce el driver).
  *
  * Solo se ejecuta con un motor arrancado; si no, se omite entera:
  *
  *   eval "$(server/test/motor016-arrancar.sh)"    # o motor015-arrancar.sh
+ *   (con 1.x: MOTOR016_IMAGEN=stalwartlabs/stalwart:v1.3.1 al arrancarlo)
  *   cd server && node --test --import tsx --import ./test/env.ts \
  *     --import ./test/env-real.ts test/panel-motor-real.test.ts
  *   docker rm -f "$MAILWAY_TEST_MOTOR_CONTENEDOR"
@@ -59,6 +69,16 @@ const PUERTOS = {
   imaps: Number(process.env.MAILWAY_TEST_MOTOR_IMAPS || 993),
 };
 const CONTENEDOR = process.env.MAILWAY_TEST_MOTOR_CONTENEDOR || '';
+/**
+ * Serie que debe ver el panel (0.15, 0.16 o 1): la exporta
+ * motor016-arrancar.sh; 0.15 se deduce de la API. Vacía, no se comprueba.
+ */
+const SERIE = process.env.MAILWAY_TEST_MOTOR_SERIE || (API === 'rest015' ? '0.15' : '');
+const NOMBRE_ESPERADO: Record<string, string> = {
+  '0.15': 'Stalwart 0.15 (API REST)',
+  '0.16': 'Stalwart 0.16 (JMAP)',
+  '1': 'Stalwart 1.x (JMAP)',
+};
 
 function motivoParaOmitir(): string | false {
   if (!URL_MOTOR || !CLAVE_MOTOR) {
@@ -68,10 +88,10 @@ function motivoParaOmitir(): string | false {
     return 'El panel sigue en modo demostración: ejecuta la prueba con --import ./test/env-real.ts después de env.ts';
   }
   if (API !== 'jmap016' && API !== 'rest015') {
-    return 'MAILWAY_TEST_MOTOR_API debe ser jmap016 (Stalwart 0.16) o rest015 (Stalwart 0.15)';
+    return 'MAILWAY_TEST_MOTOR_API debe ser jmap016 (Stalwart 0.16 o 1.x) o rest015 (Stalwart 0.15)';
   }
   if (API === 'jmap016' && !CONTENEDOR) {
-    return 'Con Stalwart 0.16 hace falta MAILWAY_TEST_MOTOR_CONTENEDOR: el puerto 587 solo se abre al reiniciar el motor';
+    return 'Con Stalwart 0.16 o 1.x hace falta MAILWAY_TEST_MOTOR_CONTENEDOR: el puerto 587 solo se abre al reiniciar el motor';
   }
   return false;
 }
@@ -158,9 +178,51 @@ function etiqueta(nombre: string): string {
   return nombre.replace(/\.$/, '').toLowerCase().split('.')[0] ?? '';
 }
 
+const esperar = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
+
+const USING_JMAP = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail', 'urn:ietf:params:jmap:submission'];
+
+/**
+ * Sesión JMAP de un buzón, como la que abre Bulwark. Las peticiones van al
+ * HTTP del motor: la apiUrl de la sesión lleva el nombre del servidor, que
+ * aquí no resuelve. `llamar` devuelve los argumentos de cada respuesta.
+ */
+async function sesionJmap(usuario: string, clave: string) {
+  const authorization = `Basic ${Buffer.from(`${usuario}:${clave}`).toString('base64')}`;
+  const res = await fetch(`${URL_MOTOR}/jmap/session`, { headers: { authorization }, signal: AbortSignal.timeout(30_000) });
+  assert.equal(res.status, 200, `sesión JMAP de ${usuario}: ${res.status}`);
+  const cuenta = ((await res.json()) as { primaryAccounts: Record<string, string> }).primaryAccounts[
+    'urn:ietf:params:jmap:mail'
+  ]!;
+  const llamar = async (llamadas: unknown[]): Promise<any[]> => {
+    const r = await fetch(`${URL_MOTOR}/jmap`, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ using: USING_JMAP, methodCalls: llamadas }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    const cuerpo = await r.text();
+    assert.equal(r.status, 200, `JMAP: ${r.status} ${cuerpo}`);
+    return (JSON.parse(cuerpo) as { methodResponses: [string, any, string][] }).methodResponses.map((m) => m[1]);
+  };
+  /** Sube un mensaje en bruto (RFC 5322) y devuelve su blobId. */
+  const subir = async (mensaje: string): Promise<string> => {
+    const r = await fetch(`${URL_MOTOR}/jmap/upload/${cuenta}/`, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'message/rfc822' },
+      body: mensaje,
+      signal: AbortSignal.timeout(30_000),
+    });
+    const cuerpo = await r.text();
+    assert.ok(r.ok, `subida JMAP: ${r.status} ${cuerpo}`);
+    return (JSON.parse(cuerpo) as { blobId: string }).blobId;
+  };
+  return { cuenta, llamar, subir };
+}
+
 /* --------------------------------- Prueba ---------------------------------- */
 
-describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir }, () => {
+describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${SERIE}` : ''})`, { skip: omitir }, () => {
   let ctx: TestContext;
   let clientId = '';
   let domainId = '';
@@ -216,6 +278,12 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
     );
     const estado = esperarOk(await admin('GET', '/api/engine/status'), 'estado');
     assert.equal(estado.api, API);
+    if (SERIE) {
+      // Lo que Ajustes enseña de la versión: con jmap016, 0.16 o 1.x.
+      assert.equal(estado.serie, SERIE);
+      assert.equal(estado.engineName, NOMBRE_ESPERADO[SERIE]);
+      assert.equal(await getEngine().detectSerie(), SERIE);
+    }
     assert.deepEqual(estado.engine, { kind: 'stalwart', error: null });
     assert.equal(estado.hostname.expected, NOMBRE_SERVIDOR);
     // Aún sin los ajustes recomendados: el motor se anuncia con otro nombre.
@@ -389,6 +457,232 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
     );
   });
 
+  test('remitente propio: el motor solo deja enviar con la dirección del buzón en From y en Sender', { timeout: 300_000 }, async () => {
+    // El vigilante ya lo ha aplicado (una vez por hora); aquí, otra vez, para leer su resultado.
+    const aplicado = await aplicarAntispam();
+    assert.ok(aplicado, 'con el motor configurado');
+    assert.deepEqual(aplicado.resultado.errors, []);
+    assert.equal(aplicado.estado?.senderGuard, true);
+    assert.equal(aplicado.estado?.junkRetentionDays, 30);
+
+    const enviar = async (mailFrom: string, remitente: string[], asunto: string) => {
+      for (let intento = 0; ; intento++) {
+        // El motor admite 5 conexiones por segundo de una misma IP (y corta
+        // las demás sin saludar) y limita los envíos seguidos (4xx): se
+        // espacian y, si aun así se topa con el límite, se espera y se repite.
+        await esperar(1_200);
+        const r = await correo
+          .smtpEnviarComo({ usuario: ana.email, clave: ana.password, mailFrom, para: beto.email, remitente, asunto })
+          .catch((err: Error) => {
+            if (/cerrada/.test(err.message) && intento < 3) return null;
+            throw err;
+          });
+        if (r === null) continue;
+        if (r.codigo >= 400 && r.codigo < 500 && intento < 3) {
+          await esperar(30_000);
+          continue;
+        }
+        return r;
+      }
+    };
+
+    const propio = `Remitente propio ${sufijo}`;
+    let r = await enviar(ana.email, [`From: "Ana" <${ana.email.toUpperCase()}>`], propio);
+    assert.deepEqual([r.paso, r.codigo], ['DATA', 250], r.texto);
+
+    // Con su MAIL FROM, pero con otro remitente: otro buzón del mismo cliente,
+    // una dirección de fuera, dos autores y un Sender ajeno.
+    const ajeno = `Remitente ajeno ${sufijo}`;
+    for (const remitente of [
+      [`From: "Beto" <${beto.email}>`],
+      [`From: "Banco" <avisos@banco-${sufijo}.invalid>`],
+      [`From: ${ana.email}, ${beto.email}`],
+      [`From: <${ana.email}>`, `Sender: <${beto.email}>`],
+    ]) {
+      r = await enviar(ana.email, remitente, ajeno);
+      assert.deepEqual([r.paso, r.codigo], ['DATA', 550], `${remitente.join(' / ')}: ${r.texto}`);
+      assert.match(r.texto, /^5\.7\.1 El remitente \(From\) tiene que ser tu propia direccion/);
+    }
+    // El MAIL FROM ajeno lo rechaza el propio motor (must-match-sender).
+    r = await enviar(beto.email, [`From: <${beto.email}>`], ajeno);
+    assert.equal(r.paso, 'MAIL', r.texto);
+    assert.ok(r.codigo >= 500, r.texto);
+
+    assert.equal(await hasta(() => correo.imapBuscar(beto.email, beto.password, propio), (n) => n > 0, 60_000), 1);
+    assert.equal(await correo.imapBuscar(beto.email, beto.password, ajeno), 0, 'nada ajeno llega');
+    await esperar(1_200); // Que la siguiente prueba no se tope con el límite de conexiones.
+  });
+
+  test('remitente propio por JMAP (Bulwark): la misma regla y el envío retenido', { timeout: 300_000 }, async (t) => {
+    // Stalwart 0.15 no admite en JMAP direcciones sin un sufijo público
+    // conocido (.test): ni identidades ni destinatarios. Un cliente con un
+    // dominio de los reservados para ejemplos, bajo .com.
+    const JMAP = `jmap-${sufijo}.example.com`;
+    const cliente = await createClient(ctx, { name: `JMAP e2e ${sufijo}` });
+    const dominio = await createDomain(ctx, cliente.clientId, JMAP);
+    dominiosCreados.push(dominio.domainId);
+    t.after(async () => {
+      await admin('DELETE', `/api/domains/${dominio.domainId}?confirm=${JMAP}`).catch(() => undefined);
+      await admin('DELETE', `/api/clients/${cliente.clientId}`).catch(() => undefined);
+    });
+    const eva = await createMailbox(ctx, dominio.domainId, 'eva');
+    const pablo = await createMailbox(ctx, dominio.domainId, 'pablo');
+    const jmap = await sesionJmap(eva.email, eva.password);
+    const accountId = jmap.cuenta;
+
+    // Solo puede tener identidades con su dirección: ni de otro cliente ni de su mismo cliente.
+    const [identidadesAjenas] = await jmap.llamar([
+      [
+        'Identity/set',
+        { accountId, create: { otro: { name: 'Beto', email: beto.email }, mismo: { name: 'Pablo', email: pablo.email } } },
+        'i',
+      ],
+    ]);
+    assert.deepEqual(Object.keys(identidadesAjenas.created ?? {}), [], JSON.stringify(identidadesAjenas));
+    assert.equal(identidadesAjenas.notCreated?.otro?.type, 'invalidProperties');
+    assert.equal(identidadesAjenas.notCreated?.mismo?.type, 'invalidProperties');
+    // La suya: 0.16 la crea al leerlas; con 0.15 la crea el programa de correo, como Bulwark.
+    const [leidas, buzones] = await jmap.llamar([
+      ['Identity/get', { accountId }, 'g'],
+      ['Mailbox/get', { accountId, properties: ['role'] }, 'm'],
+    ]);
+    let identidades = leidas;
+    if (!identidades.list.some((i: { email: string }) => i.email.toLowerCase() === eva.email)) {
+      [, identidades] = await jmap.llamar([
+        ['Identity/set', { accountId, create: { propia: { name: 'Eva', email: eva.email } } }, 'c'],
+        ['Identity/get', { accountId }, 'g'],
+      ]);
+    }
+    assert.deepEqual(
+      identidades.list.map((i: { email: string }) => i.email.toLowerCase()).filter((e: string) => e !== eva.email),
+      [],
+    );
+    const identityId = identidades.list.find((i: { email: string }) => i.email.toLowerCase() === eva.email).id;
+    const borradores = buzones.list.find((b: { role: string | null }) => b.role === 'drafts').id;
+
+    type Envio = { creado?: { id: string }; fallo?: { type: string; description?: string } };
+    /** Borrador y envío en la misma petición, como Bulwark; con `retener`, en segundos (FUTURERELEASE). */
+    const enviar = async (
+      asunto: string,
+      opciones: { from?: string[]; sender?: string; mailFrom?: string; retener?: number; blobId?: string },
+    ): Promise<Envio> => {
+      const email = opciones.blobId
+        ? null
+        : {
+            mailboxIds: { [borradores]: true },
+            keywords: { $draft: true },
+            from: (opciones.from ?? [eva.email]).map((e) => ({ email: e })),
+            ...(opciones.sender ? { sender: [{ email: opciones.sender }] } : {}),
+            to: [{ email: pablo.email }],
+            subject: asunto,
+            bodyValues: { t: { value: 'Hola.' } },
+            textBody: [{ partId: 't', type: 'text/plain' }],
+          };
+      const mailFrom = opciones.mailFrom ?? eva.email;
+      const envelope =
+        opciones.retener || opciones.mailFrom
+          ? {
+              mailFrom: {
+                email: mailFrom,
+                ...(opciones.retener ? { parameters: { HOLDFOR: String(opciones.retener) } } : {}),
+              },
+              rcptTo: [{ email: pablo.email }],
+            }
+          : undefined;
+      for (let intento = 0; ; intento++) {
+        await esperar(1_200);
+        const importar = { blobId: opciones.blobId, mailboxIds: { [borradores]: true }, keywords: { $draft: true } };
+        const envio = { identityId, emailId: '#e', ...(envelope ? { envelope } : {}) };
+        const [borrador, enviado] = await jmap.llamar([
+          email
+            ? ['Email/set', { accountId, create: { e: email } }, 'e']
+            : ['Email/import', { accountId, emails: { e: importar } }, 'e'],
+          ['EmailSubmission/set', { accountId, create: { s: envio } }, 's'],
+        ]);
+        assert.ok(borrador.created?.e, `borrador: ${JSON.stringify(borrador)}`);
+        const fallo = enviado.notCreated?.s;
+        // El límite de envíos seguidos del motor (4xx): se espera y se repite.
+        if (fallo && /\b4\d\d\b/.test(fallo.description ?? '') && intento < 3) {
+          await esperar(30_000);
+          continue;
+        }
+        return { creado: enviado.created?.s, fallo };
+      }
+    };
+    const rechazado = (r: Envio, que: string) => {
+      assert.equal(r.creado, undefined, `${que}: el motor lo ha aceptado`);
+      assert.equal(r.fallo?.type, 'forbiddenToSend', `${que}: ${JSON.stringify(r.fallo)}`);
+      assert.match(r.fallo?.description ?? '', /550 5\.7\.1 El remitente \(From\) tiene que ser tu propia direccion/, que);
+    };
+
+    // Con su dirección (aunque sea en mayúsculas), se envía y llega.
+    const propio = `JMAP propio ${sufijo}`;
+    let r = await enviar(propio, { from: [eva.email.toUpperCase()] });
+    assert.ok(r.creado, JSON.stringify(r.fallo));
+
+    // Con su MAIL FROM pero otro remitente: el guion lo rechaza al crear el envío.
+    const ajeno = `JMAP ajeno ${sufijo}`;
+    const variantes: [string, Parameters<typeof enviar>[1]][] = [
+      ['From de otro cliente', { from: [beto.email] }],
+      ['From del mismo cliente', { from: [pablo.email] }],
+      ['Sender ajeno', { sender: pablo.email }],
+      ['From ajeno con su Sender', { from: [beto.email], sender: eva.email }],
+      ['dos autores', { from: [eva.email, beto.email], sender: eva.email }],
+      ['From ajeno retenido', { from: [beto.email], retener: 5 }],
+    ];
+    for (const [que, opciones] of variantes) rechazado(await enviar(ajeno, opciones), que);
+    // Un mensaje en bruto (Email/import) no pasa por las propiedades de Email/set: dos From.
+    const crudo = [
+      `From: <${eva.email}>`,
+      `From: <${beto.email}>`,
+      `To: <${pablo.email}>`,
+      `Subject: ${ajeno}`,
+      `Message-ID: <${crypto.randomBytes(8).toString('hex')}@${JMAP}>`,
+      `Date: ${new Date().toUTCString()}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Hola.',
+      '',
+    ].join('\r\n');
+    rechazado(await enviar(ajeno, { blobId: await jmap.subir(crudo) }), 'mensaje en bruto con dos From');
+    // El MAIL FROM ajeno lo rechaza el propio motor (la identidad no es suya).
+    r = await enviar(ajeno, { mailFrom: pablo.email });
+    assert.equal(r.creado, undefined, 'MAIL FROM ajeno');
+    assert.equal(r.fallo?.type, 'forbiddenFrom', JSON.stringify(r.fallo));
+
+    // «Deshacer envío» de Bulwark: retenido y cancelado no sale; retenido sin cancelar, sí.
+    const cancelado = `JMAP cancelado ${sufijo}`;
+    const retenido = `JMAP retenido ${sufijo}`;
+    const undoStatus = (llamada: string, id: string) => [
+      'EmailSubmission/get',
+      { accountId, ids: [id], properties: ['undoStatus'] },
+      llamada,
+    ];
+    const aCancelar = await enviar(cancelado, { retener: 10 });
+    assert.ok(aCancelar.creado, JSON.stringify(aCancelar.fallo));
+    const desde = Date.now();
+    const id = aCancelar.creado.id;
+    const [antes, cancelar, despues] = await jmap.llamar([
+      undoStatus('a', id),
+      ['EmailSubmission/set', { accountId, update: { [id]: { undoStatus: 'canceled' } } }, 'u'],
+      undoStatus('d', id),
+    ]);
+    assert.equal(antes.list[0]?.undoStatus, 'pending');
+    assert.ok(cancelar.updated && id in cancelar.updated, JSON.stringify(cancelar));
+    assert.equal(despues.list[0]?.undoStatus, 'canceled');
+    const aSoltar = await enviar(retenido, { retener: 3 });
+    assert.ok(aSoltar.creado, JSON.stringify(aSoltar.fallo));
+    const [soltar] = await jmap.llamar([undoStatus('s', aSoltar.creado.id)]);
+    assert.equal(soltar.list[0]?.undoStatus, 'pending', 'retenido hasta que pasan sus segundos');
+
+    assert.equal(await hasta(() => correo.imapBuscar(pablo.email, pablo.password, propio), (n) => n > 0, 60_000), 1);
+    assert.equal(await hasta(() => correo.imapBuscar(pablo.email, pablo.password, retenido), (n) => n > 0, 60_000), 1);
+    await esperar(Math.max(0, desde + 15_000 - Date.now())); // Pasada la retención del cancelado.
+    assert.equal(await correo.imapBuscar(pablo.email, pablo.password, cancelado), 0, 'el envío cancelado no sale');
+    assert.equal(await correo.imapBuscar(pablo.email, pablo.password, ajeno), 0, 'nada ajeno llega');
+  });
+
   test('contraseña de aplicación desde el panel: IMAP y SMTP con el secreto que da el motor', async () => {
     const creada = esperarOk(
       await admin('POST', `/api/mailboxes/${ana.id}/app-passwords`, { name: 'Móvil de Ana' }),
@@ -463,6 +757,159 @@ describe(`Panel contra un motor real (${API || 'sin motor'})`, { skip: omitir },
     assert.equal(await correo.smtpLogin(587, ana.email, interna), 'ok');
     esperarOk(await admin('DELETE', `/api/apikeys/${apiKeyId}`), 'revocar la clave');
     assert.equal(await correo.smtpLogin(587, ana.email, interna), 'rechazado');
+  });
+
+  test('límite de envío por buzón: el motor corta al llegar al tope del plan, por SMTP, JMAP y la API', { timeout: 300_000 }, async (t) => {
+    // Sin esto, un buzón que entra con su contraseña (o con una de
+    // aplicación) enviaba sin tope: la cuota era solo de la API. Dominios
+    // bajo .example.com: 0.15 no admite en JMAP direcciones .test.
+    const LIMITADO = `limite-${sufijo}.example.com`;
+    const HOLGADO = `holgado-${sufijo}.example.com`;
+    const plan = esperarOk(
+      await admin('POST', '/api/plans', {
+        name: `Límite e2e ${sufijo}`,
+        maxDomains: 1,
+        maxMailboxes: 5,
+        maxAliases: 5,
+        mailboxQuotaMb: 256,
+        apiDailyLimit: 2,
+        apiPerMinuteLimit: 10,
+        smtpDailyLimit: 3,
+      }),
+      'plan con el límite de envío',
+    ).plan;
+    const limitado = await createClient(ctx, { name: `Límite e2e ${sufijo}` });
+    esperarOk(await admin('PATCH', `/api/clients/${limitado.clientId}`, { planId: plan.id }), 'plan del cliente');
+    // Otro cliente, con el primer plan de la instancia (1000 más su cupo de API).
+    const holgado = await createClient(ctx, { name: `Holgado e2e ${sufijo}` });
+    const dLimitado = await createDomain(ctx, limitado.clientId, LIMITADO);
+    const dHolgado = await createDomain(ctx, holgado.clientId, HOLGADO);
+    dominiosCreados.push(dLimitado.domainId, dHolgado.domainId);
+    let claveApi = '';
+    t.after(async () => {
+      if (claveApi) forgetApiKey(claveApi);
+      await admin('DELETE', `/api/domains/${dLimitado.domainId}?confirm=${LIMITADO}`).catch(() => undefined);
+      await admin('DELETE', `/api/domains/${dHolgado.domainId}?confirm=${HOLGADO}`).catch(() => undefined);
+      await admin('DELETE', `/api/clients/${limitado.clientId}`).catch(() => undefined);
+      await admin('DELETE', `/api/clients/${holgado.clientId}`).catch(() => undefined);
+      await admin('DELETE', `/api/plans/${plan.id}`).catch(() => undefined);
+      await esperarLimiteEnvio();
+    });
+    const lia = await createMailbox(ctx, dLimitado.domainId, 'lia');
+    const teo = await createMailbox(ctx, dLimitado.domainId, 'teo');
+    const sol = await createMailbox(ctx, dHolgado.domainId, 'sol');
+
+    // Las altas lo llevan al motor en segundo plano: se espera a que lo tenga.
+    await esperarLimiteEnvio();
+    assert.equal(limiteEnvioAlDia(), true, JSON.stringify(estadoLimiteEnvio()));
+    assert.equal(limitesDeseados().domains[LIMITADO], 5, '3 del plan más los 2 del cupo de la API');
+
+    const fuera = (n: number) =>
+      Array.from({ length: n }, (_, i) => `d${i}-${crypto.randomBytes(3).toString('hex')}@externo-${sufijo}.example.org`);
+    /** Respuesta del motor a cada RCPT TO de una conexión nueva. */
+    const destinatarios = (usuario: string, clave: string, n: number) =>
+      correo.smtpDestinatarios({ usuario, clave, destinatarios: fuera(n) });
+    const codigos = async (usuario: string, clave: string, n: number) =>
+      (await destinatarios(usuario, clave, n)).map((r) => r.codigo);
+
+    // Cinco destinatarios; a partir del sexto, un rechazo temporal.
+    const primera = await destinatarios(lia.email, lia.password, 7);
+    assert.deepEqual(primera.map((r) => r.codigo), [250, 250, 250, 250, 250, 452, 452], JSON.stringify(primera));
+    assert.match(primera[5]!.texto, /4\.4\.5 Rate limit exceeded/);
+    // El contador es del buzón, no de la conexión ni de la credencial.
+    assert.deepEqual(await codigos(lia.email, lia.password, 1), [452], 'otra conexión');
+    const deAplicacion = esperarOk(
+      await admin('POST', `/api/mailboxes/${lia.mailboxId}/app-passwords`, { name: 'Límite e2e' }),
+      'contraseña de aplicación',
+    ).password as string;
+    assert.deepEqual(await codigos(lia.email, deAplicacion, 1), [452], 'con una contraseña de aplicación');
+
+    // Por JMAP (Bulwark) el motor aplica el mismo contador: el envío no sale.
+    const jmap = await sesionJmap(lia.email, lia.password);
+    const accountId = jmap.cuenta;
+    const [leidas, buzones] = await jmap.llamar([
+      ['Identity/get', { accountId }, 'g'],
+      ['Mailbox/get', { accountId, properties: ['role'] }, 'm'],
+    ]);
+    let identityId = leidas.list.find((i: { email: string }) => i.email.toLowerCase() === lia.email)?.id as string | undefined;
+    if (!identityId) {
+      const [creada] = await jmap.llamar([['Identity/set', { accountId, create: { propia: { name: 'Lia', email: lia.email } } }, 'c']]);
+      identityId = creada.created?.propia?.id;
+    }
+    assert.ok(identityId, 'identidad JMAP de lia');
+    const borradores = buzones.list.find((b: { role: string | null }) => b.role === 'drafts').id;
+    const [destinoJmap] = fuera(1);
+    const [borrador, envioJmap] = await jmap.llamar([
+      [
+        'Email/set',
+        {
+          accountId,
+          create: {
+            e: {
+              mailboxIds: { [borradores]: true },
+              keywords: { $draft: true },
+              from: [{ email: lia.email }],
+              to: [{ email: destinoJmap }],
+              subject: `Límite JMAP ${sufijo}`,
+              bodyValues: { t: { value: 'Hola.' } },
+              textBody: [{ partId: 't', type: 'text/plain' }],
+            },
+          },
+        },
+        'e',
+      ],
+      ['EmailSubmission/set', { accountId, create: { s: { identityId, emailId: '#e' } } }, 's'],
+    ]);
+    assert.ok(borrador.created?.e, `borrador JMAP: ${JSON.stringify(borrador)}`);
+    // El motor crea el envío y apunta en él el rechazo de cada destinatario
+    // (o lo rechaza entero): en los dos casos con el 452 del limitador.
+    let rechazoJmap = JSON.stringify(envioJmap.notCreated?.s ?? null);
+    if (envioJmap.created?.s) {
+      const [estado] = await jmap.llamar([
+        ['EmailSubmission/get', { accountId, ids: [envioJmap.created.s.id], properties: ['deliveryStatus'] }, 'g'],
+      ]);
+      const entrega = estado.list[0]?.deliveryStatus?.[destinoJmap!];
+      assert.equal(entrega?.delivered, 'no', JSON.stringify(estado.list[0]));
+      rechazoJmap = String(entrega?.smtpReply);
+    }
+    assert.match(rechazoJmap, /452 4\.4\.5/, 'el envío por JMAP también se queda en el tope');
+
+    // La API se autentica como el buzón: si este ya gastó su tope por SMTP,
+    // el motor la rechaza igual y la respuesta dice por qué.
+    const clave = esperarOk(
+      await admin('POST', '/api/apikeys', { clientId: limitado.clientId, name: 'Límite e2e', senderMailboxId: lia.mailboxId }),
+      'clave de API',
+    );
+    claveApi = clave.info.id;
+    const porApi = esperarOk(
+      await ctx.app.inject({
+        method: 'POST',
+        url: '/v1/send',
+        headers: { authorization: `Bearer ${clave.key}` },
+        payload: { to: teo.email, subject: `Límite API ${sufijo}`, text: 'No debe salir.' },
+      }),
+      '/v1/send con el tope gastado',
+    );
+    assert.equal(porApi.status, 'failed', JSON.stringify(porApi));
+    assert.match(porApi.error, /límite de envío de hoy/);
+
+    // Cada buzón tiene su contador, y el de otro cliente va con su plan.
+    assert.deepEqual(await codigos(teo.email, teo.password, 2), [250, 250], 'otro buzón del mismo dominio');
+    assert.deepEqual(await codigos(sol.email, sol.password, 8), Array(8).fill(250), 'un buzón de otro plan');
+
+    // El correo que ENTRA no se autentica: el límite no lo toca.
+    for (let i = 0; i < 7; i++) {
+      await correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: lia.email, asunto: `Entrante ${i} ${sufijo}` });
+    }
+
+    // Subir el plan vale en cuanto se concilia: 6 + 2 = 8 destinatarios.
+    esperarOk(await admin('PATCH', `/api/plans/${plan.id}`, { smtpDailyLimit: 6 }), 'subir el plan');
+    await esperarLimiteEnvio();
+    assert.equal(limiteEnvioAlDia(), true, JSON.stringify(estadoLimiteEnvio()));
+    assert.deepEqual(await codigos(lia.email, lia.password, 9), [...Array(8).fill(250), 452]);
+
+    // El motor tiene exactamente lo que pide la base: repetirlo no escribe nada.
+    assert.equal((await aplicarLimiteEnvio())?.changed, false);
   });
 
   test('correo «Configura tu correo»: sale de la cuenta oculta configuration@ y llega por IMAP', { timeout: 120_000 }, async () => {

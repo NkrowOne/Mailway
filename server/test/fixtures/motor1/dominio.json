@@ -1,0 +1,128 @@
+{
+  "dominio": {
+    "name": "m016-8293d4.test",
+    "aliases": {},
+    "enable": true,
+    "createdAt": "2026-12-18T16:05:46Z",
+    "description": "Dominio gestionado por Mailway",
+    "certificateManagement": {
+      "@type": "Manual"
+    },
+    "dkimManagement": {
+      "algorithms": {
+        "Dkim1Ed25519Sha256": true,
+        "Dkim1RsaSha256": true
+      },
+      "selectorTemplate": "v{version}-{algorithm}-{date-%Y%m%d}",
+      "rsaKeySize": "rsa2048",
+      "rotateAfter": 7776000000,
+      "retireAfter": 604800000,
+      "deleteAfter": 2592000000,
+      "@type": "Automatic"
+    },
+    "dnsManagement": {
+      "@type": "Manual"
+    },
+    "memberTenantId": null,
+    "directoryId": null,
+    "catchAllAddress": null,
+    "subAddressing": {
+      "@type": "Enabled"
+    },
+    "allowRelaying": false,
+    "reportAddressUri": "mailto:postmaster",
+    "publicHostname": null,
+    "allowScimProvisioning": false,
+    "branding": {
+      "displayName": null,
+      "logo": null,
+      "logoDark": null,
+      "icon": null,
+      "accentColor": null,
+      "accentColorDark": null,
+      "font": null,
+      "corners": null,
+      "colorScheme": null,
+      "footerText": null,
+      "links": {},
+      "cookieNotice": null,
+      "hidePoweredBy": null,
+      "translations": {}
+    },
+    "dnsZoneFile": "v1-ed25519-20261218._domainkey.m016-8293d4.test. IN TXT \"v=DKIM1; k=ed25519; h=sha256; p=IQUYYvi7CojqhR1vRnVFVsUL8O7IPJT7tkKtUZDXBd4=\"\nv1-rsa-20261218._domainkey.m016-8293d4.test. IN TXT (\n    \"v=DKIM1; k=rsa; h=sha256; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq4OLcknSog8PxAGPhEPECkbrszUWEua7DUrbV6/Ieb8oWSydsJQCREoP7ODkMh/oFSfdzubFirig9+M+PGRz5ktMrqWrWXGO0YM6fXQub9QcYDn1qD9mE5g4mMcG73ZZ9G3XhmWoVvuaS9uagusQR6inuhFYLMml+H1+o05ro3yD/qfqPyG2KzH\"\n    \"nEeMaTOjGcLXJOK8eHFqtn1pyw3roc6D9Sgn33t7+MM1BP/wutE4dgjuwqTrV+1TPMvGzSIepjyxXjK4iuCn/CUnAzeSEI0PinlweINN9ejbZE5tl5yij+4jzXRE41hP+Ho7khnqm1M5mNe7Yu1byUp6e154FHwIDAQAB\"\n)\nm016-8293d4.test. IN TXT \"v=spf1 mx -all\"\nm016-8293d4.test. IN MX 10 mail.mailway.test.\n_dmarc.m016-8293d4.test. IN TXT \"v=DMARC1; p=reject; rua=mailto:postmaster@m016-8293d4.test\"\n_caldavs._tcp.m016-8293d4.test. IN SRV 0 1 443 mail.mailway.test.\n_carddavs._tcp.m016-8293d4.test. IN SRV 0 1 443 mail.mailway.test.\n_imaps._tcp.m016-8293d4.test. IN SRV 0 1 993 mail.mailway.test.\n_jmap._tcp.m016-8293d4.test. IN SRV 0 1 443 mail.mailway.test.\n_pop3s._tcp.m016-8293d4.test. IN SRV 0 1 995 mail.mailway.test.\n_submission._tcp.m016-8293d4.test. IN SRV 0 1 587 mail.mailway.test.\n_submissions._tcp.m016-8293d4.test. IN SRV 0 1 465 mail.mailway.test.\nmta-sts.m016-8293d4.test. IN CNAME mail.mailway.test.\n_mta-sts.m016-8293d4.test. IN TXT \"v=STSv1; id=5588838779322310716\"\n_smtp._tls.m016-8293d4.test. IN TXT \"v=TLSRPTv1; rua=mailto:postmaster@m016-8293d4.test\"\nua-auto-config.m016-8293d4.test. IN CNAME mail.mailway.test.\n_ua-auto-config.m016-8293d4.test. IN TXT \"v=UAAC1; a=sha256; d=9DHaf7TOsfEsYjqeY+0G5chST/gU6+uqX4QsoaLeBZE=\"\nautoconfig.m016-8293d4.test. IN CNAME mail.mailway.test.\nautodiscover.m016-8293d4.test. IN CNAME mail.mailway.test.\n",
+    "id": "d"
+  },
+  "firmas": [
+    {
+      "auid": null,
+      "canonicalization": "relaxed/relaxed",
+      "expire": null,
+      "headers": {
+        "From": true,
+        "To": true,
+        "Date": true,
+        "Subject": true,
+        "Message-ID": true
+      },
+      "privateKey": {
+        "secret": "****",
+        "@type": "Text"
+      },
+      "report": true,
+      "thirdParty": null,
+      "thirdPartyHash": null,
+      "domainId": "d",
+      "memberTenantId": null,
+      "selector": "v1-rsa-20261218",
+      "createdAt": "2026-12-18T16:05:46Z",
+      "nextTransitionAt": null,
+      "stage": "active",
+      "@type": "Dkim1RsaSha256",
+      "publicKey": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq4OLcknSog8PxAGPhEPECkbrszUWEua7DUrbV6/Ieb8oWSydsJQCREoP7ODkMh/oFSfdzubFirig9+M+PGRz5ktMrqWrWXGO0YM6fXQub9QcYDn1qD9mE5g4mMcG73ZZ9G3XhmWoVvuaS9uagusQR6inuhFYLMml+H1+o05ro3yD/qfqPyG2KzHnEeMaTOjGcLXJOK8eHFqtn1pyw3roc6D9Sgn33t7+MM1BP/wutE4dgjuwqTrV+1TPMvGzSIepjyxXjK4iuCn/CUnAzeSEI0PinlweINN9ejbZE5tl5yij+4jzXRE41hP+Ho7khnqm1M5mNe7Yu1byUp6e154FHwIDAQAB",
+      "id": "jt1n9d2qaaqa"
+    },
+    {
+      "auid": null,
+      "canonicalization": "relaxed/relaxed",
+      "expire": null,
+      "headers": {
+        "From": true,
+        "To": true,
+        "Date": true,
+        "Subject": true,
+        "Message-ID": true
+      },
+      "privateKey": {
+        "secret": "****",
+        "@type": "Text"
+      },
+      "report": true,
+      "thirdParty": null,
+      "thirdPartyHash": null,
+      "domainId": "d",
+      "memberTenantId": null,
+      "selector": "v1-ed25519-20261218",
+      "createdAt": "2026-12-18T16:05:46Z",
+      "nextTransitionAt": null,
+      "stage": "active",
+      "@type": "Dkim1Ed25519Sha256",
+      "publicKey": "IQUYYvi7CojqhR1vRnVFVsUL8O7IPJT7tkKtUZDXBd4=",
+      "id": "jt1n9dvsaaaa"
+    }
+  ],
+  "duplicado": {
+    "accountId": "d333333",
+    "notCreated": {
+      "d": {
+        "type": "primaryKeyViolation",
+        "properties": [
+          "name"
+        ],
+        "objectId": {
+          "object": "Domain",
+          "id": "d"
+        }
+      }
+    }
+  }
+}

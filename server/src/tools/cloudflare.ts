@@ -124,7 +124,7 @@ export function tokenDeEntrada(texto: string): string {
     throw new ErrorCloudflareTerminal('La entrada estándar es demasiado larga para ser un token de Cloudflare.');
   }
   if (!texto.trim()) {
-    throw new ErrorCloudflareTerminal(`No ha llegado ningún token por la entrada estándar. ${USO}`);
+    throw new ErrorCloudflareTerminal(`No se ha recibido ningún token por la entrada estándar. ${USO}`);
   }
   // Los mensajes de tokenSchema son fijos: no repiten el valor.
   return tokenSchema.parse(texto);

@@ -26,7 +26,7 @@ export function claseEnlaceBoton(variante: 'principal' | 'perfil', tamano: 'tact
     `inline-flex ${alto} items-center justify-center gap-2 rounded-lg text-base font-medium no-underline ` +
     'transition-colors duration-100 select-none active:translate-y-px';
   return variante === 'principal'
-    ? `${base} bg-petroleo text-white shadow-boton hover:bg-petroleo-hondo`
+    ? `${base} bg-marca text-white shadow-boton hover:bg-marca-hondo`
     : `${base} border border-regla-fuerte bg-hoja text-tinta shadow-boton hover:bg-hoja-2`;
 }
 
@@ -36,30 +36,32 @@ export function claseEnlaceBoton(variante: 'principal' | 'perfil', tamano: 'tact
  * móvil.
  */
 export function MarcoPortal({
-  marca,
   titulo,
   meta,
   acciones,
+  aviso,
   children,
 }: {
-  marca: string;
   titulo: ReactNode;
   meta?: ReactNode;
   acciones?: ReactNode;
+  /** Aviso desplegable bajo la barra, antes del título (la llave de acceso en «Mi buzón»). */
+  aviso?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="min-h-screen bg-mesa">
       <header className="border-b border-regla bg-hoja">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Logotipo />
-            <span className="min-w-0 break-words text-md font-semibold text-tinta">{marca}</span>
-          </div>
+          <Logotipo />
           {acciones}
         </div>
       </header>
-      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8">
+      {/* Fuera de <main>, cuyo espacio entre tarjetas no se pliega: el aviso
+          trae su propio margen y se lo lleva al cerrarse. */}
+      {aviso && <div className="mx-auto max-w-3xl px-4 sm:px-6">{aviso}</div>}
+      {/* Enfocable: el foco vuelve aquí si estaba en el aviso al cerrarse. */}
+      <main tabIndex={-1} className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 focus:outline-none sm:px-6 sm:py-8">
         <div className="mb-2">
           <h1 className="titular text-2xl text-tinta sm:text-3xl">{titulo}</h1>
           {meta && <div className="mt-1.5 max-w-2xl text-base text-tinta-2">{meta}</div>}
@@ -191,7 +193,7 @@ export function Paso({ n, children }: { n: number; children: ReactNode }) {
     <li className="flex gap-3">
       <span
         aria-hidden
-        className="valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-petroleo-claro text-sm font-semibold text-petroleo"
+        className="valor flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-marca-claro text-sm font-semibold text-marca"
       >
         {n}
       </span>
