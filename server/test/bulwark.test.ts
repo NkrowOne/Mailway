@@ -959,7 +959,7 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
   const readme = leer('deploy/bulwark/README.md');
   for (const imagen of [
     /ghcr\.io\/bulwarkmail\/webmail:1\.22\.2@sha256:[0-9a-f]{64}/,
-    /nginx:1\.30\.7-alpine@sha256:[0-9a-f]{64}/,
+    /nginx:1\.30\.9-alpine@sha256:[0-9a-f]{64}/,
   ]) {
     const enEnsayo = imagen.exec(ensayo)?.[0];
     assert.ok(enEnsayo, `falta ${imagen} en prueba.sh`);
