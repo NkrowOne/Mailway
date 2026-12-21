@@ -30,7 +30,7 @@ export type ResultadoAcceso = 'ok' | 'rechazado';
  * máquina rápida, «conexión cerrada sin respuesta».
  *
  * Aquí se deja pasar como mucho 3 en cualquier tramo de 1,1 s: las otras dos
- * quedan para las que abre el propio panel (/v1/send, «Configura tu correo»),
+ * quedan para las que abre el propio panel (/v1/send, «Configure su correo»),
  * que no pasan por este fichero. IMAP no cuenta para ese limitador.
  */
 const MAX_SMTP_POR_TRAMO = 3;

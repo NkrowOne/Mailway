@@ -14,15 +14,15 @@ import {
 } from '../src/modules/plantillacorreo';
 
 const base: ContenidoCorreo = {
-  preencabezado: 'Ya tienes tu buzón ana@acme.test.',
+  preencabezado: 'Su buzón ana@acme.test ya está disponible.',
   etiqueta: 'Configuración',
-  titulo: 'Configura tu correo',
-  parrafos: ['Hola, Ana:', ['Ya tienes tu buzón ', { negrita: 'ana@acme.test' }, '.']],
+  titulo: 'Configure su correo',
+  parrafos: ['Hola, Ana:', ['Su buzón ', { negrita: 'ana@acme.test' }, ' ya está disponible.']],
   resumen: [{ etiqueta: 'Buzón', valor: 'ana@acme.test' }],
   boton: { texto: 'Configurar mi correo', url: 'https://panel.acme.test/conectar/abc' },
   enlaceEnTexto: true,
   notas: ['El enlace es personal.'],
-  pie: ['Te lo envía Acme.'],
+  pie: ['Se lo envía Acme.'],
 };
 
 const nubimio = resolverMarcaCorreo('', null);
@@ -35,11 +35,11 @@ test('plantilla: estructura, móvil y modo oscuro como la referencia de Diseño'
   assert.ok(c.html.includes('@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important}'));
   assert.ok(c.html.includes('.btn td{background:#ffffff!important} .btn a{color:#131928!important}'));
   // Preencabezado oculto, cabecera en tinta con la etiqueta en versalitas.
-  assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Ya tienes tu buzón ana@acme.test.</div>'));
+  assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Su buzón ana@acme.test ya está disponible.</div>'));
   assert.ok(c.html.includes('class="pad cab" bgcolor="#131928"'));
   assert.ok(c.html.includes('text-transform:uppercase;color:#a3aab8;">Configuración</td>'));
   assert.ok(c.html.includes('<h1 style="margin:0 0 18px;font-size:26px;'));
-  assert.ok(c.html.includes('Ya tienes tu buzón <strong>ana@acme.test</strong>.'));
+  assert.ok(c.html.includes('Su buzón <strong>ana@acme.test</strong> ya está disponible.'));
   // Resumen en caja gris y botón de pastilla hecho con una tabla.
   assert.ok(c.html.includes('class="res" style="margin:8px 0 4px;background:#f6f7fa;border-radius:14px;"'));
   assert.ok(c.html.includes('font-variant-numeric:tabular-nums;'));
@@ -142,16 +142,16 @@ test('plantilla: todo escapado y solo enlaces http(s)', () => {
 });
 
 test('plantilla: versión de texto plano', () => {
-  const c = componerCorreoMarca({ ...base, pie: ['Te lo envía Acme.', 'Ofrecido por Nubimio.'] }, nubimio);
+  const c = componerCorreoMarca({ ...base, pie: ['Se lo envía Acme.', 'Ofrecido por Nubimio.'] }, nubimio);
   assert.equal(
     c.text,
     [
       'Hola, Ana:',
-      'Ya tienes tu buzón ana@acme.test.',
+      'Su buzón ana@acme.test ya está disponible.',
       'Buzón: ana@acme.test',
       'Configurar mi correo:\nhttps://panel.acme.test/conectar/abc',
       'El enlace es personal.',
-      'Te lo envía Acme.',
+      'Se lo envía Acme.',
       'Ofrecido por Nubimio.',
     ].join('\n\n') + '\n',
   );

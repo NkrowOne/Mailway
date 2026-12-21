@@ -215,7 +215,7 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
       : '';
   const enlaceEnTexto =
     url && contenido.enlaceEnTexto
-      ? `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copia esta dirección en el navegador:<br><a href="${e(url)}" class="val" style="color:#131928;word-break:break-all;">${e(url)}</a></p>`
+      ? `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copie esta dirección en su navegador:<br><a href="${e(url)}" class="val" style="color:#131928;word-break:break-all;">${e(url)}</a></p>`
       : '';
   const notas = (contenido.notas ?? [])
     .map((n) => `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">${e(n)}</p>`)

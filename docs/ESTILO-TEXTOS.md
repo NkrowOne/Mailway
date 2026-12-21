@@ -14,6 +14,14 @@ terminología de Mailway.
 
 - **Tú** en lo que se dirige al lector, con tono profesional: «Comprueba»,
   «Introduce», «Vuelve a intentarlo». Nunca «usted» ni sus formas.
+- **Excepción, los correos**: a los clientes y a sus personas se les trata de
+  **usted**, en registro formal, en los correos que envía el servicio
+  (configuración, restablecer la contraseña, avisos): «Abra el enlace», «Su
+  buzón», «Si no ha solicitado este cambio». Los botones siguen en infinitivo
+  («Elegir contraseña nueva», «Abrir «Mi buzón»»); «Configurar mi correo» se
+  queda. Ninguna plantilla lleva nombres de personas: firma el cliente o la
+  marca del servicio. Es una decisión de la dirección de Nubimio, que manda
+  sobre esta guía.
 - «Tu», «tus», «te», «puedes», «debes» solo cuando se refieren al lector. Si
   se refieren a un tercero (el cliente, el buzón, el titular) se mantienen
   «su», «le», «puede»: «El cliente no tiene acceso a su panel».

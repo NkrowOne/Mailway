@@ -38,7 +38,7 @@ import { describeSmtpError, getTransport } from './transactional';
  * titular (configured_at) y puede enviar a cada uno, a la dirección que elija
  * (su correo personal, el de otro trabajo…), un correo con su enlace de
  * configuración. Sale de configuration@<dominio del buzón> con el nombre
- * «Configura tu correo» (ver remitente.ts) y no menciona la plataforma: el
+ * «Configure su correo» (ver remitente.ts) y no menciona la plataforma: el
  * correo es del cliente, con su nombre.
  *
  * La respuesta nunca lleva la URL ni el token del enlace, y el registro de
@@ -219,8 +219,6 @@ export interface DatosCorreoConfiguracion {
   expiresAt: number;
   hasPassword: boolean;
   clientName: string;
-  /** Quien lo envía desde el panel; null si no hay nombre. */
-  senderName: string | null;
   /**
    * Nombre del servicio (Ajustes → Identidad del servidor): quien da el
    * correo, que firma al pie («Ofrecido por Nubimio»), como el webmail del
@@ -242,17 +240,18 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
   const nombre = enUnaLinea(datos.displayName).split(' ')[0] ?? '';
   const saludo = nombre ? `Hola, ${nombre}:` : 'Hola:';
   const cliente = enUnaLinea(datos.clientName);
-  const remitente = datos.senderName ? enUnaLinea(datos.senderName) : '';
   // Sin punto final doble con nombres como «Talleres Ruiz S.L.».
   const conPunto = (frase: string): string => (frase.endsWith('.') ? frase : `${frase}.`);
-  const firma = conPunto(remitente ? `Te lo envía ${remitente} desde ${cliente}` : `Te lo envía ${cliente}`);
+  // Firma el cliente, nunca una persona: quien lo pide desde el panel va en
+  // Reply-To, no en el cuerpo.
+  const firma = conPunto(`Se lo envía ${cliente}`);
   const instrucciones = datos.hasPassword
-    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
-    : 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos para tu dispositivo; necesitarás la contraseña de tu buzón.';
+    ? 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
+    : 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo; necesitará la contraseña de su buzón.';
   const caduca = fechaLargaConfiguracion(datos.expiresAt);
   // La fecha de caducidad va en el resumen.
   const nota = datos.hasPassword
-    ? 'El enlace es personal. Como incluye tu contraseña, no lo reenvíes a nadie.'
+    ? 'El enlace es personal. Como incluye su contraseña, no lo reenvíe a nadie.'
     : 'El enlace es personal.';
   const marca = enUnaLinea(datos.brandName ?? '');
   const ofrecido =
@@ -260,10 +259,10 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
 
   const correo = componerCorreoMarca(
     {
-      preencabezado: `Ya tienes tu buzón ${datos.email}. Configúralo en el móvil o en el ordenador en unos minutos.`,
+      preencabezado: `Su buzón ${datos.email} ya está disponible. Puede configurarlo en el móvil o en el ordenador en unos minutos.`,
       etiqueta: 'Configuración',
-      titulo: 'Configura tu correo',
-      parrafos: [saludo, ['Ya tienes tu buzón de correo ', { negrita: datos.email }, '.'], instrucciones],
+      titulo: 'Configure su correo',
+      parrafos: [saludo, ['Su buzón de correo ', { negrita: datos.email }, ' ya está disponible.'], instrucciones],
       resumen: [
         { etiqueta: 'Buzón', valor: datos.email },
         { etiqueta: 'Contraseña', valor: datos.hasPassword ? 'Incluida en el enlace' : 'No incluida' },
@@ -395,7 +394,6 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
         expiresAt: enlace.expiresAt,
         hasPassword: enlace.hasPassword,
         clientName: client.name,
-        senderName: req.user?.name?.trim() || null,
         brandName: getInstanceSettings().brandName,
         marca: marcaCorreoDelServicio(),
       });

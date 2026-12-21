@@ -124,7 +124,7 @@ const LOCAL_PART_RE = /^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/;
 
 /**
  * Dirección desde la que se envían los correos de configuración de cada
- * dominio («Configura tu correo»). Está reservada: el servidor no deja crear
+ * dominio («Configure su correo»). Está reservada: el servidor no deja crear
  * un buzón ni un alias con ella, y aquí se avisa antes de intentarlo.
  */
 export const REMITENTE_CONFIGURACION = 'configuration';

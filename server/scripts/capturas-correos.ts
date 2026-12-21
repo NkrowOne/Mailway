@@ -37,7 +37,6 @@ async function main(): Promise<void> {
     expiresAt: caduca,
     hasPassword: true,
     clientName: 'Talleres Ruiz S.L.',
-    senderName: 'Marta Ruiz',
     brandName: 'Nubimio',
   };
   const aviso = {
@@ -52,7 +51,7 @@ async function main(): Promise<void> {
 
   const correos = {
     configuracion: componerCorreoConfiguracion(configuracion),
-    'configuracion-sin-contrasena': componerCorreoConfiguracion({ ...configuracion, hasPassword: false, senderName: null }),
+    'configuracion-sin-contrasena': componerCorreoConfiguracion({ ...configuracion, hasPassword: false }),
     // Marca blanca sin logotipo propio: el nombre del servicio en texto.
     'configuracion-marca-blanca': componerCorreoConfiguracion({ ...configuracion, brandName: 'Acme Hosting' }),
     restablecer: componerCorreoRestablecimiento({

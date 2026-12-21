@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.12.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.13.0. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -805,7 +805,7 @@ controles táctiles de 44 px y un paso a la vez.
   su titular ya lo ha configurado (`configuredAt`: terminó el enlace, instaló
   el perfil de Apple, entró en «Mi buzón» o en el webmail, o se marcó a mano)
   y el cliente le envía su enlace por correo, a la dirección que elija, desde
-  `configuration@<dominio>` («Configura tu correo»), una cuenta oculta del
+  `configuration@<dominio>` («Configure su correo»), una cuenta oculta del
   motor por dominio. La dirección queda reservada; el envío reutiliza el
   enlace vigente, tiene límites por hora y no devuelve nunca la URL.
 - **Correos propios con la plantilla de marca** (`modules/plantillacorreo.ts`,
@@ -816,6 +816,12 @@ controles táctiles de 44 px y un paso a la vez.
   texto en marca blanca, siempre incrustado por `cid`; resumen con los datos,
   botón, modo oscuro y texto plano. `npm run capturas-correos -w server --
   <carpeta>` los pinta con datos de ejemplo para revisarlos sin enviar nada.
+  Desde la 1.13 tratan de usted a quien los recibe y nunca llevan el nombre
+  de una persona: firma el cliente o la marca del servicio.
+- **Imágenes en línea en `/v1/send`** (1.13): un adjunto PNG, JPEG o GIF con
+  `contentId` sale incrustado (`Content-Disposition: inline`) para usarlo con
+  `<img src="cid:…">`; Skyway lo usa para el logotipo de sus correos y lo ve
+  en `features.inlineImages`.
 - **La configuración se lleva por cliente**: «Reiniciar puesta en marcha»
   (`POST /api/clients/:id/onboarding-reset`, solo administración con sesión
   del panel) deja todos los buzones activos del cliente como en el reinicio de

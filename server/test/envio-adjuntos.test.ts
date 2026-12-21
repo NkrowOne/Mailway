@@ -253,6 +253,86 @@ test('los adjuntos llegan al SMTP con el nombre saneado y el tipo canónico', as
   assert.equal(String(adjunto.content), ICS);
 });
 
+/* ---------------------------- Imágenes en línea --------------------------- */
+
+test('una imagen con contentId llega al SMTP en línea con su cid; sin él, como adjunto', async () => {
+  const { key } = await crearClave();
+  const enviados: Mail.Options[] = [];
+  setTransportFactoryForTests(
+    () =>
+      ({
+        sendMail: async (opciones: Mail.Options) => {
+          enviados.push(opciones);
+          return { messageId: '<prueba@mailway>' };
+        },
+        close: () => undefined,
+      }) as unknown as Transporter,
+  );
+  config.demoMode = false;
+  setEngineSettings({
+    kind: 'stalwart',
+    url: 'http://mailway-mail:8080',
+    adminUser: 'admin',
+    adminPassword: 'x',
+    smtpHost: 'mailway-mail',
+    smtpPort: 587,
+    smtpSecure: false,
+  });
+  try {
+    const res = await enviar(key, {
+      html: '<p><img src="cid:logo.servicio@mailway" alt="Logotipo"></p>',
+      attachments: [
+        { filename: 'logo.png', contentType: 'image/png', content: b64(PNG), contentId: 'logo.servicio@mailway' },
+        { filename: 'factura.pdf', contentType: 'application/pdf', content: b64(PDF) },
+      ],
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.json().status, 'sent');
+  } finally {
+    config.demoMode = true;
+    setTransportFactoryForTests(null);
+  }
+  assert.equal(enviados.length, 1);
+  const [logo, factura] = enviados[0]!.attachments ?? [];
+  assert.equal(logo!.cid, 'logo.servicio@mailway');
+  assert.equal(logo!.contentDisposition, 'inline');
+  assert.equal(logo!.contentType, 'image/png');
+  assert.deepEqual(logo!.content, PNG);
+  assert.equal(factura!.cid, undefined);
+  assert.equal(factura!.contentDisposition, 'attachment');
+});
+
+test('contentId solo se admite en imágenes PNG, JPEG o GIF', async () => {
+  const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4, 0), Buffer.from('WEBP'), Buffer.alloc(16, 1)]);
+  assert.deepEqual(
+    codigoDe(() => prepararAdjuntos([{ filename: 'foto.webp', contentType: 'image/webp', content: b64(WEBP), contentId: 'foto' }])),
+    { status: 400, code: 'attachment_inline_type' },
+  );
+  const { key, id } = await crearClave();
+  const pdf = await enviar(key, {
+    attachments: [{ filename: 'factura.pdf', contentType: 'application/pdf', content: b64(PDF), contentId: 'factura' }],
+  });
+  assert.equal(pdf.statusCode, 400);
+  assert.equal(pdf.json().code, 'attachment_inline_type');
+  assert.equal(enviosDe(id), 0);
+});
+
+test('contentId con caracteres fuera de [A-Za-z0-9._@-] o largo se rechaza', async () => {
+  const { key, id } = await crearClave();
+  for (const contentId of ['<logo>', 'logo png', 'logo\r\nX-Cabecera: 1', 'logoñ', '', 'x'.repeat(101)]) {
+    const res = await enviar(key, {
+      attachments: [{ filename: 'logo.png', contentType: 'image/png', content: b64(PNG), contentId }],
+    });
+    assert.equal(res.statusCode, 400, `contentId ${JSON.stringify(contentId)}`);
+    assert.equal(res.json().code, 'validation');
+  }
+  const bueno = await enviar(key, {
+    attachments: [{ filename: 'logo.png', contentType: 'image/png', content: b64(PNG), contentId: 'x'.repeat(100) }],
+  });
+  assert.equal(bueno.statusCode, 200, bueno.body);
+  assert.equal(enviosDe(id), 1);
+});
+
 /* ----------------------------- Idempotency-Key ---------------------------- */
 
 function enviosDe(keyId: string): number {
