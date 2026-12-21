@@ -84,7 +84,7 @@ CONSERVAR=0
 # despliegan: también en los PR de Dependabot que las suben.
 IMAGEN_STALWART=${MWB_IMAGEN_STALWART:-stalwartlabs/stalwart:v0.16.25@sha256:74e5a7d55303ba525d939c6bf97ed4e010df7521f52d80afc22a815b66bd53f3}
 IMAGEN_BULWARK=${MWB_IMAGEN_BULWARK:-ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83}
-IMAGEN_NGINX=${MWB_IMAGEN_NGINX:-nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3}
+IMAGEN_NGINX=${MWB_IMAGEN_NGINX:-nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce}
 IMAGEN_TRAEFIK=${MWB_IMAGEN_TRAEFIK:-traefik:v3.7.14@sha256:575fa15b135078fe5e50aa847987d96dbddd7b093c172429618404df73f3fa7c}
 # Roundcube, la imagen y los valores de deploy/docker-compose.mail.yml.
 COMPOSE_CORREO=$RAIZ/deploy/docker-compose.mail.yml
