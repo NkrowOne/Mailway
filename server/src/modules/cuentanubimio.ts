@@ -90,6 +90,11 @@ export function normalizarUrlCuenta(entrada: string): string {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     throw badRequest('La URL de Skyway debe empezar por https://', 'invalid_account_url');
   }
+  // Un puerto distinto del de https solo tiene sentido en local: en producción
+  // Skyway publica su panel detrás de Traefik, en el 443.
+  if (url.port && !local) {
+    throw badRequest('La URL de Skyway no puede llevar un puerto: usa la dirección pública del panel.', 'invalid_account_url');
+  }
   if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
     throw badRequest(
       'La URL de Skyway no puede incluir usuario, contraseña, ruta, parámetros ni fragmentos.',

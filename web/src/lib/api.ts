@@ -117,7 +117,17 @@ export interface CuentaNubimio {
 
 /** Donde la cuenta abre este panel: la página que pide el acceso de un solo uso. */
 export function enlaceCuentaNubimio(cuenta: CuentaNubimio): string {
-  return `${cuenta.url}/cuenta/mailway`;
+  // El servidor ya la guarda reducida a un origen https; se comprueba otra vez
+  // aquí porque el navegador sale de esta aplicación con ella.
+  let origen = '';
+  try {
+    const url = new URL(cuenta.url);
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+    if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) origen = url.origin;
+  } catch {
+    // Sin una dirección válida, el enlace se queda en esta aplicación.
+  }
+  return origen ? `${origen}/cuenta/mailway` : '/login';
 }
 
 export interface Plan {

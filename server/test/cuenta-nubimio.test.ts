@@ -77,7 +77,7 @@ test('configuración: por defecto sin conectar; Skyway guarda su URL con el toke
   assert.equal(JSON.parse(anotado.detail).url, 'https://skyway.nubimio.test');
 
   // Solo https (o la propia máquina), y solo el origen.
-  for (const url of ['http://skyway.nubimio.test', 'https://u:p@skyway.nubimio.test', 'https://skyway.nubimio.test/ruta', 'https://skyway.nubimio.test/?a=1', 'javascript:alert(1)', 'no es una url']) {
+  for (const url of ['http://skyway.nubimio.test', 'https://u:p@skyway.nubimio.test', 'https://skyway.nubimio.test/ruta', 'https://skyway.nubimio.test/?a=1', 'https://skyway.nubimio.test:8443', 'javascript:alert(1)', 'no es una url']) {
     const mal = await ctx.app.inject({ method: 'PUT', url: '/api/integrations/cuenta-nubimio', headers: conToken(), payload: { url } });
     assert.equal(mal.statusCode, 400, `${url}: ${mal.body}`);
     assert.equal(mal.json().code, 'invalid_account_url');
