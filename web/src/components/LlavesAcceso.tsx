@@ -421,11 +421,14 @@ function FilaRenombrar({
 export function EntrarConLlave({
   onEntrar,
   onEmpezar,
+  ayuda,
   className = '',
 }: {
   onEntrar: () => Promise<void>;
   /** Al pulsar: la pantalla puede retirar el error del formulario de contraseña. */
   onEmpezar?: () => void;
+  /** Línea bajo el botón: para quién es esta llave (p. ej., no la de la cuenta Nubimio). */
+  ayuda?: ReactNode;
   className?: string;
 }) {
   const [disponible] = useState(llavesDisponibles);
@@ -457,6 +460,7 @@ export function EntrarConLlave({
         {!busy && <FingerprintPattern className="h-4 w-4" aria-hidden />}
         Usar llave de acceso
       </Button>
+      {ayuda && <p className="-mt-2 text-sm text-tinta-3">{ayuda}</p>}
       {error && <AvisoError>{error}</AvisoError>}
     </div>
   );

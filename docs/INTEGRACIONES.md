@@ -241,6 +241,17 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
 - `GET /api/setup/status` devuelve `cuentaNubimio: { url, nombre,
   exigeClientes }` (o `null`), también sin sesión: es lo que necesita la
   pantalla de acceso, cuyo botón lleva a `<url>/cuenta/mailway`.
+- **Una sola llave de acceso.** La llave de acceso de la cuenta Nubimio se
+  registra solo en Skyway: cada navegador la ata al nombre de ese panel, así
+  que en este no aparece. Con la cuenta conectada, la pantalla de acceso lo
+  dice junto al botón «Usar llave de acceso» (que solo usa las llaves de este
+  panel) y junto al de la cuenta. Si una llave local es correcta pero su
+  usuario accede con la cuenta (`403 nubimio_account_required`), la pantalla
+  lleva al navegador a `<url>/cuenta/mailway`, la dirección fija que Skyway dio
+  al conectar la cuenta, nunca una que llegue en la petición. Mailway no llama
+  a Skyway, y las llaves locales siguen para la administración del servicio
+  (también como acceso de emergencia si Skyway no responde), los clientes sin
+  vincular y los titulares de los buzones.
 - En la Actividad: `cuenta_nubimio.configurada`, `cuenta_nubimio.administracion`,
   `cuenta_nubimio.clientes`, `cuenta_nubimio.acceso_emitido` y
   `cuenta_nubimio.salida`; el canje, como `auth.login` con

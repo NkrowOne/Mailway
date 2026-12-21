@@ -204,7 +204,14 @@ export default function Login({
       const res = await entrarConLlave<{ user?: User }>('/api/auth');
       await completarAcceso(res?.user);
     } catch (err) {
-      // Con la cuenta a la vista lo dice el aviso; si no, el botón de la llave enseña el texto.
+      // La llave era buena, pero ese usuario accede con la cuenta: se le lleva
+      // allí sin otro paso. El destino es fijo (la dirección que Skyway dio al
+      // conectar la cuenta), nunca uno que llegue en la petición.
+      if (esCuentaNubimioRequerida(err) && cuenta) {
+        window.location.assign(enlaceCuentaNubimio(cuenta));
+        return;
+      }
+      // Si esta pantalla se cargó antes de conectar la cuenta, el botón de la llave enseña el texto.
       if (!esCuentaNubimioRequerida(err) || !pedirCuenta()) throw err;
     }
   }
@@ -281,6 +288,17 @@ export default function Login({
       <EntrarConLlave
         className="mt-5"
         onEntrar={entrarConLlaveDeAcceso}
+        // La llave de la cuenta se registra solo en su panel: aquí no la
+        // encuentra el navegador (está atada a otro nombre) y pediría el
+        // código QR de otro dispositivo. Se dice dónde funciona.
+        ayuda={
+          cuenta ? (
+            <>
+              Solo las llaves registradas en este panel. La de tu cuenta{' '}
+              <span translate="no">{cuenta.nombre}</span> se usa al acceder con la cuenta.
+            </>
+          ) : undefined
+        }
         onEmpezar={() => {
           setError('');
           setRequerida(false);
@@ -312,7 +330,9 @@ export default function Login({
                   {salida}
                   {avisoCuenta}
                   <BotonCuenta ref={botonCuenta} cuenta={cuenta} descritoPor={avisoCuenta ? idAviso : undefined} />
-                  <p className="text-sm text-tinta-3">Para quien administra el correo de un negocio.</p>
+                  <p className="text-sm text-tinta-3">
+                    Para quien administra el correo de un negocio, con la contraseña o la llave de acceso de la cuenta.
+                  </p>
                 </li>
 
                 <li className="mt-6 flex flex-col gap-3 border-t border-regla pt-6">
@@ -359,7 +379,7 @@ export default function Login({
                     <BotonCuenta ref={botonCuenta} cuenta={cuenta} descritoPor={avisoCuenta ? idAviso : undefined} />
                     <p className="text-sm text-tinta-3">
                       Una sola cuenta para tus servicios de <span translate="no">{cuenta.nombre}</span>: también abre
-                      este panel.
+                      este panel, con su contraseña o con su llave de acceso.
                     </p>
                     {/* No es decorativo: dice que lo de debajo es otro acceso, el de este panel. */}
                     <p className="mt-3 flex items-center gap-3 text-sm text-tinta-3">
