@@ -2488,8 +2488,8 @@ muestra (una línea JSON, sin secretos):
 
 | Qué | Volumen o fichero | Cómo se copia |
 |---|---|---|
-| Correo, cuentas y ajustes del motor (también las claves DKIM) | Stalwart 0.16: `mailway-stalwart-data` y `mailway-stalwart-etc` (en una instalación migrada, los de `MAILWAY_STALWART_*_VOLUME` de `deploy/.env`); 0.15: `mailway-mail-data` (o el de `MAILWAY_MAIL_VOLUME`) | con el motor parado unos segundos |
-| La vuelta atrás de una migración del motor | el volumen de la 0.15 que se conserva al pasar a la 0.16 (hasta `mailway retirar-motor-anterior`) y los de la 0.16 de un intento que volvió atrás o de una migración revertida | en caliente: no los usa ningún motor |
+| Correo, cuentas y ajustes del motor (también las claves DKIM) | Stalwart 1.x: `mailway-stalwart1-data` y `mailway-stalwart1-etc` (en una instalación migrada, los de `MAILWAY_STALWART1_*_VOLUME` de `deploy/.env`); 0.16: `mailway-stalwart-data` y `mailway-stalwart-etc` (o los de `MAILWAY_STALWART_*_VOLUME`); 0.15: `mailway-mail-data` (o el de `MAILWAY_MAIL_VOLUME`) | con el motor parado unos segundos |
+| La vuelta atrás de una migración del motor | los volúmenes de la serie anterior que se conservan al migrar (la 0.15 al pasar a la 0.16; la 0.16 y el estado de stalwart-migrate, `MAILWAY_MIGRACION_ESTADO_VOLUME`, al pasar a la 1.x), hasta `mailway retirar-motor-anterior`, y los de la 0.16 o la 1.x de un intento que volvió atrás o de una serie que se dejó al volver atrás. Los estados de stalwart-migrate que ya no se usan no se copian: no guardan correo | en caliente: no los usa ningún motor |
 | Webmail: contactos, identidades, firmas y preferencias | `mailway-webmail-db` (SQLite de Roundcube) | con el webmail en pausa |
 | Bulwark (sección 11.1), también desactivado | `mailway-bulwark-ajustes`, `mailway-bulwark-admin` y `mailway-bulwark-estado` | con Bulwark en pausa (desactivado, en caliente) |
 | Panel (instalación autónoma) | `mailway-panel-data` (o el de `MAILWAY_PANEL_VOLUME`) | con el panel en pausa |

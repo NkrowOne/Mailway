@@ -20,7 +20,8 @@
 # inventario lee deploy/.env (o el de --env) y los compose, sin red y sin
 # Docker; si Docker responde, añade lo que ve: los contenedores que existen
 # (también el del panel), los volúmenes que faltan, los de intentos de
-# migración del motor y los del proyecto que no tienen regla. De deploy/.env
+# migración del motor (0.16 y 1.x), el estado de stalwart-migrate y los del
+# proyecto que no tienen regla. De deploy/.env
 # solo salen su ruta y nombres de volúmenes: ningún valor secreto. Cada
 # volumen lleva su consistencia, lo que hace la copia en su segunda pasada
 # (la primera es siempre en caliente; la segunda solo lee lo que ha cambiado):
@@ -30,8 +31,13 @@
 #                webmail, del panel autónomo y de Bulwark, y el acme.json del
 #                Traefik propio;
 #   en-caliente  nadie lo usa (o solo lo lee).
-# La regla de cada volumen está en regla_volumen, y los ficheros que se
-# copian, en ficheros_con_estado.
+# La regla de cada volumen está en regla_volumen; la de los que no salen de
+# los compose (el estado de stalwart-migrate y los restos de migraciones), en
+# volumenes_fuera_de_compose, y los ficheros que se copian, en
+# ficheros_con_estado. Los volúmenes salen de docker-compose.mail.yml (o
+# del autónomo) y de motor/<serie>/compose.yml de cada serie de Stalwart
+# (0.15, 0.16 y 1.x); la pasarela del motor (motor/pasarela) solo monta su
+# configuración, que está en git.
 #
 # parar y arrancar usan el compose, los perfiles y el motor que usa el
 # instalador (su función compose), con «stop» y «start»: no recrean ni borran
@@ -71,9 +77,13 @@ COMPOSE_SOLO="$DEPLOY_DIR/docker-compose.standalone.yml"
 PROYECTO=mailway
 MOTOR_015=stalwart-0.15
 MOTOR_016=stalwart-0.16
+MOTOR_1=stalwart-1
+# Sello de los volúmenes que crean las órdenes del motor (AAAAMMDD-HHMMSS).
+SELLO_RE='[0-9]{8}-[0-9]{6}'
 # Contenedores de la pila en el orden en que se listan (y se arrancan sus
-# servicios): primero el motor, del que dependen los demás.
-ORDEN_CONTENEDORES=(mailway-mail mailway-mail-gw mailway-webmail mailway-certs-dumper
+# servicios): primero el motor, del que dependen los demás, su pasarela y su
+# resolutor DNS (mailway-dns), como en la comprobación del instalador.
+ORDEN_CONTENEDORES=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper
   mailway-bulwark mailway-bulwark-gw mailway-panel mailway-proxy)
 
 # Estado de la ejecución (ver cargar_configuracion).
@@ -87,9 +97,11 @@ BULWARK_USADO=0
 # y «nombre|proyecto» de cada volumen: una consulta a Docker de cada.
 DOCKER_CONTENEDORES=""
 DOCKER_VOLUMENES=""
-# Volúmenes del compose del modo: clave de «volumes:» y nombre con deploy/.env aplicado.
+# Volúmenes de los compose (el del modo y los del motor de cada serie): clave
+# de «volumes:», nombre con deploy/.env aplicado y fichero del que sale.
 CLAVES=()
 NOMBRES=()
+ORIGENES=()
 # Inventario: objetos JSON de los volúmenes (los del motor en uso, primero:
 # datos y configuración) y de los ignorados, y los nombres ya clasificados.
 VOL_DATOS=()
@@ -125,9 +137,9 @@ Uso: bash deploy/copias.sh <orden>
 
   inventario [--env FICHERO]  Qué copiar de Mailway y cómo, en una línea JSON y sin
                               secretos. Funciona sin Docker; con Docker, añade lo que ve.
-  parar                       Detiene la pila de correo (motor, pasarela, webmail,
-                              extractor y Bulwark; en la instalación autónoma, también el
-                              panel y su Traefik) sin borrar ningún contenedor.
+  parar                       Detiene la pila de correo (motor, pasarela, resolutor DNS,
+                              webmail, extractor y Bulwark; en la instalación autónoma,
+                              también el panel y su Traefik) sin borrar ningún contenedor.
   arrancar                    La vuelve a levantar tal cual, sin recrear nada.
   reaplicar [--ip IPv4]       Aplica deploy/.env con instalar.sh --actualizar, sin
                               preguntas (tras restaurar en un servidor nuevo; --ip, con
@@ -230,13 +242,6 @@ servicio_de() {
   done <<<"$DOCKER_CONTENEDORES"
 }
 
-volumenes_del_proyecto() {
-  local nombre proyecto
-  while IFS='|' read -r nombre proyecto; do
-    if [ -n "$nombre" ] && [ "$proyecto" = "$PROYECTO" ]; then printf '%s\n' "$nombre"; fi
-  done <<<"$DOCKER_VOLUMENES"
-}
-
 # ¿Está $1 entre los demás argumentos?
 en_lista() {
   local buscado=$1 e
@@ -275,18 +280,18 @@ modo_instalacion() {
 }
 
 # Motor de la instalación, como motor_configurado de instalar.sh: el de
-# deploy/.env; sin él (instalaciones de antes de la 0.16), el del contenedor
-# del motor y, si no lo hay, la 0.15.
+# deploy/.env; sin él (instalaciones de antes de la 0.16), el de la imagen
+# del contenedor del motor (serie_de_imagen) y, si no lo hay, la 0.15.
 motor_configurado() {
   local m
   m=$(leer_env MAILWAY_MOTOR)
   case "$m" in
-    "$MOTOR_015" | "$MOTOR_016")
+    "$MOTOR_015" | "$MOTOR_016" | "$MOTOR_1")
       printf '%s' "$m"
       return 0
       ;;
     '') ;;
-    *) aviso "MAILWAY_MOTOR de $ENV_FILE no es $MOTOR_016 ni $MOTOR_015: se toma el motor del contenedor (o, sin él, la 0.15), como el instalador." ;;
+    *) aviso "MAILWAY_MOTOR de $ENV_FILE no es $MOTOR_1, $MOTOR_016 ni $MOTOR_015: se toma el motor del contenedor (o, sin él, la 0.15), como el instalador." ;;
   esac
   if [ "$CON_DOCKER" = 1 ] && existe_contenedor mailway-mail; then
     case "$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail 2>/dev/null || true)" in
@@ -294,9 +299,26 @@ motor_configurado() {
         printf '%s' "$MOTOR_016"
         return 0
         ;;
+      *stalwart:v1.*)
+        printf '%s' "$MOTOR_1"
+        return 0
+        ;;
     esac
   fi
   printf '%s' "$MOTOR_015"
+}
+
+# ¿Motor con la gestión por JMAP (0.16 o 1.x)? Los dos usan el extractor del
+# certificado y admiten Bulwark (motor_jmap de instalar.sh).
+motor_jmap() { [ "$MOTOR" = "$MOTOR_016" ] || [ "$MOTOR" = "$MOTOR_1" ]; }
+
+# Nombre de la serie para los mensajes.
+nombre_serie() {
+  case "$1" in
+    "$MOTOR_1") printf '1.x' ;;
+    "$MOTOR_016") printf '0.16' ;;
+    *) printf '0.15' ;;
+  esac
 }
 
 # Contenedor del panel junto a Skyway, como contenedor_panel_conocido de
@@ -371,22 +393,51 @@ variable_de() {
   if [[ $1 =~ $re ]]; then printf '%s' "${BASH_REMATCH[1]}"; fi
 }
 
+# Volúmenes con nombre que montan los servicios de un compose (sintaxis
+# corta, «- nombre:/ruta»; las carpetas empiezan por «.» o «/»), uno por línea.
+volumenes_montados() {
+  { sed -n -E 's#^[[:space:]]+-[[:space:]]+([A-Za-z0-9][A-Za-z0-9_.-]*):/.*#\1#p' "$1" 2>/dev/null || true; } | LC_ALL=C sort -u
+}
+
+# Añade un volumen a CLAVES, NOMBRES y ORIGENES, si su clave no está ya.
+#   agregar_volumen <clave> <expresión del nombre o «-»> <fichero>
+agregar_volumen() {
+  local clave=$1 expr=$2 origen=$3 nombre variable
+  if en_lista "$clave" ${CLAVES[@]+"${CLAVES[@]}"}; then return 0; fi
+  if [ "$expr" = - ]; then nombre="${PROYECTO}_$clave"; else nombre=$(resolver_nombre "$expr"); fi
+  if ! nombre_docker_valido "$nombre"; then
+    variable=$(variable_de "$expr")
+    fallo "El volumen «$clave» de ${origen#"$DEPLOY_DIR"/} no tiene un nombre válido para Docker${variable:+ (revisa $variable en $ENV_FILE)}."
+  fi
+  CLAVES+=("$clave")
+  NOMBRES+=("$nombre")
+  ORIGENES+=("${origen#"$DEPLOY_DIR"/}")
+}
+
+# Los volúmenes del compose del modo y, detrás, los de motor/<serie>/compose.yml
+# de cada serie que no declare el del modo. Hoy los del motor se declaran
+# todos en los dos compose (Compose no admite un volumen sin declarar en el
+# fichero que hace «extends»), pero así uno nuevo de cualquier serie nunca se
+# queda fuera del inventario: sin regla, se copia como «sin-regla».
 cargar_volumenes_compose() {
-  local clave expr nombre variable
+  local clave expr motor
   CLAVES=()
   NOMBRES=()
+  ORIGENES=()
   [ -f "$COMPOSE" ] || fallo "No existe $COMPOSE."
   while read -r clave expr; do
-    [ -n "$clave" ] || continue
-    if [ "$expr" = - ]; then nombre="${PROYECTO}_$clave"; else nombre=$(resolver_nombre "$expr"); fi
-    if ! nombre_docker_valido "$nombre"; then
-      variable=$(variable_de "$expr")
-      fallo "El volumen «$clave» de $(basename "$COMPOSE") no tiene un nombre válido para Docker${variable:+ (revisa $variable en $ENV_FILE)}."
-    fi
-    CLAVES+=("$clave")
-    NOMBRES+=("$nombre")
+    if [ -n "$clave" ]; then agregar_volumen "$clave" "$expr" "$COMPOSE"; fi
   done < <(volumenes_compose "$COMPOSE")
   [ "${#CLAVES[@]}" -gt 0 ] || fallo "No se han encontrado los volúmenes de $COMPOSE."
+  for motor in "$DEPLOY_DIR"/motor/*/compose.yml; do
+    [ -f "$motor" ] || continue
+    while read -r clave expr; do
+      if [ -n "$clave" ]; then agregar_volumen "$clave" "$expr" "$motor"; fi
+    done < <(volumenes_compose "$motor")
+    while IFS= read -r clave; do
+      if [ -n "$clave" ]; then agregar_volumen "$clave" - "$motor"; fi
+    done < <(volumenes_montados "$motor")
+  done
 }
 
 # Nombre del volumen de una clave del compose del modo.
@@ -402,7 +453,7 @@ nombre_volumen() {
 }
 
 # Lo que hace falta en todas las órdenes: deploy/.env, Docker (si responde),
-# el modo, el motor, Bulwark y los volúmenes del compose del modo.
+# el modo, el motor, Bulwark y los volúmenes de los compose.
 cargar_configuracion() {
   [ -f "$ENV_FILE" ] || fallo "No existe $ENV_FILE: Mailway no está instalado en $RAIZ, o su configuración está en otro fichero (MAILWAY_ENV_FILE; en inventario, también --env)."
   [ -r "$ENV_FILE" ] || fallo "No se puede leer $ENV_FILE (permisos 600): ejecuta como root."
@@ -414,10 +465,10 @@ cargar_configuracion() {
   MODO=$(modo_instalacion)
   MOTOR=$(motor_configurado)
   if [ "$MODO" = autonoma ]; then COMPOSE=$COMPOSE_SOLO; else COMPOSE=$COMPOSE_MAIL; fi
-  # Bulwark activo: lo pide deploy/.env y el motor es la 0.16 (bulwark_activo
-  # de instalar.sh). Usado alguna vez: deploy/.env guarda su estado o sus
-  # secretos, que la desactivación conserva junto a sus volúmenes.
-  if [ "$MOTOR" = "$MOTOR_016" ] && [ "$(leer_env MAILWAY_BULWARK)" = 1 ]; then BULWARK_ACTIVO=1; fi
+  # Bulwark activo: lo pide deploy/.env y el motor es la 0.16 o la 1.x
+  # (bulwark_activo de instalar.sh). Usado alguna vez: deploy/.env guarda su
+  # estado o sus secretos, que la desactivación conserva junto a sus volúmenes.
+  if motor_jmap && [ "$(leer_env MAILWAY_BULWARK)" = 1 ]; then BULWARK_ACTIVO=1; fi
   if hay_valor MAILWAY_BULWARK BULWARK_SESSION_SECRET BULWARK_ADMIN_PASSWORD; then BULWARK_USADO=1; fi
   cargar_volumenes_compose
 }
@@ -507,19 +558,29 @@ copiar() {
 
 # La regla de cada volumen de los compose, por su clave en «volumes:»: se
 # copia (rol, descripción, consistencia y contenedores que lo usan) o se
-# ignora (motivo). Un volumen nuevo en los compose necesita su regla aquí:
-# sin ella se copia en caliente como «sin-regla» y deploy/prueba-copias.sh
-# falla. Roles: motor-datos y motor-config (el motor en uso), motor-anterior
-# (el de la otra versión que se conserva), motor-intento (Stalwart 0.16 de un
-# intento de migración que volvió atrás), webmail, bulwark, panel,
+# ignora (motivo). Un volumen nuevo en los compose (también en los del motor
+# de cada serie) necesita su regla aquí: sin ella se copia en caliente como
+# «sin-regla» y deploy/prueba-copias.sh falla. Roles: motor-datos y
+# motor-config (el motor en uso), motor-anterior (el de otra serie que se
+# conserva como vuelta atrás, y el estado de stalwart-migrate que la hace
+# posible), motor-intento (Stalwart 0.16 o 1.x de un intento de migración que
+# volvió atrás o de una serie que se dejó), webmail, bulwark, panel,
 # certificados y sin-regla.
-#   regla_volumen <clave> <nombre>
+#
+# Qué se conserva de cada serie lo decide el instalador (instalar.sh): la
+# 0.15 tras pasar a la 0.16 (MAILWAY_MOTOR_MIGRADO), y la 0.16 y el estado de
+# stalwart-migrate (MAILWAY_MIGRACION_ESTADO_VOLUME) tras pasar a la 1.x
+# (MAILWAY_MOTOR_MIGRADO_1), hasta «mailway retirar-motor-anterior». Al volver
+# atrás, la serie que se deja conserva sus volúmenes (con el correo que llegó
+# mientras se usó).
+#   regla_volumen <clave> <nombre> [fichero del que sale]
 regla_volumen() {
-  local clave=$1 nombre=$2 supuesto=0 variable descripcion
+  local clave=$1 nombre=$2 origen=${3:-$(basename "$COMPOSE")} supuesto=0 variable descripcion
   case "$clave" in
     mailway-mail-data)
       # Stalwart 0.15. Tras migrar a la 0.16 se conserva intacto como vuelta
-      # atrás (y con el correo de antes de migrar) hasta que se retira.
+      # atrás (y con el correo de antes de migrar) hasta que se retira; con la
+      # 1.x, también (la retirada empieza por la 0.16).
       if [ "$MOTOR" = "$MOTOR_015" ]; then
         copiar "$nombre" motor-datos "Correo, cuentas y configuración del motor (Stalwart 0.15)." parar mailway-mail
         return 0
@@ -531,20 +592,46 @@ regla_volumen() {
         ignorar "$nombre" "Retirado tras pasar a Stalwart 0.16 (sudo mailway retirar-motor-anterior)."
       elif [ "$supuesto" = 1 ]; then
         ignorar "$nombre" "No existe en este servidor."
+      elif [ "$MOTOR" = "$MOTOR_1" ] && ! hay_valor MAILWAY_MOTOR_MIGRADO_1; then
+        ignorar "$nombre" "La instalación empezó con Stalwart 1.x: no hay volumen de la 0.15."
       else
         ignorar "$nombre" "La instalación empezó con Stalwart 0.16: no hay volumen de la 0.15."
       fi
       ;;
     mailway-stalwart-etc | mailway-stalwart-data)
       # Stalwart 0.16: config.json (solo dice dónde está la base) y RocksDB,
-      # con el correo y todos los ajustes. Con la 0.15 solo existen si se
-      # volvió atrás tras una migración: guardan el correo que llegó a la 0.16.
+      # con el correo y todos los ajustes. Con la 1.x se conservan intactos
+      # tras migrar (la vuelta atrás) hasta que se retiran. Con la 0.15 solo
+      # existen si se volvió atrás tras una migración: guardan el correo que
+      # llegó a la 0.16.
       if [ "$clave" = mailway-stalwart-data ]; then variable=MAILWAY_STALWART_DATA_VOLUME; else variable=MAILWAY_STALWART_ETC_VOLUME; fi
       if [ "$MOTOR" = "$MOTOR_016" ]; then
         if [ "$clave" = mailway-stalwart-data ]; then
           copiar "$nombre" motor-datos "Correo, cuentas y ajustes del motor (Stalwart 0.16, base RocksDB)." parar mailway-mail
         else
           copiar "$nombre" motor-config "Configuración de arranque del motor (Stalwart 0.16, config.json)." parar mailway-mail
+        fi
+        return 0
+      fi
+      if [ "$MOTOR" = "$MOTOR_1" ]; then
+        # Los de la 0.16 de antes de migrar se conservan mientras quede algo
+        # de ella (quedan_volumenes_016 de instalar.sh): sus nombres en
+        # deploy/.env o, con los nombres por defecto, el estado de la
+        # migración.
+        if hay_valor "$variable" MAILWAY_MIGRACION_ESTADO_VOLUME; then supuesto=1; fi
+        if existe_o_supuesto "$nombre" "$supuesto"; then
+          if [ "$clave" = mailway-stalwart-data ]; then
+            descripcion="Correo y ajustes de Stalwart 0.16 de antes de pasar a la 1.x: se conservan intactos (la vuelta atrás) hasta que se retiran (sudo mailway retirar-motor-anterior)."
+          else
+            descripcion="Configuración de arranque de Stalwart 0.16 de antes de pasar a la 1.x: se conserva hasta que se retira (sudo mailway retirar-motor-anterior)."
+          fi
+          copiar "$nombre" motor-anterior "$descripcion" en-caliente
+        elif hay_valor MAILWAY_MOTOR_MIGRADO_1; then
+          ignorar "$nombre" "Retirado tras pasar a Stalwart 1.x (sudo mailway retirar-motor-anterior)."
+        elif [ "$supuesto" = 1 ]; then
+          ignorar "$nombre" "No existe en este servidor."
+        else
+          ignorar "$nombre" "La instalación empezó con Stalwart 1.x: no hay volumen de la 0.16."
         fi
         return 0
       fi
@@ -560,6 +647,35 @@ regla_volumen() {
         ignorar "$nombre" "No existe en este servidor."
       else
         ignorar "$nombre" "Esta instalación usa Stalwart 0.15 y no ha pasado a la 0.16: no hay volumen de la 0.16."
+      fi
+      ;;
+    mailway-stalwart1-etc | mailway-stalwart1-data)
+      # Stalwart 1.x: lo mismo que la 0.16, en un formato que la 0.16 no lee.
+      # La migración desde la 0.16 crea unos con fecha y los fija en
+      # deploy/.env; la vuelta a la 0.16 (revertir-motor) borra esas líneas y
+      # los deja como estaban: se listan con los restos de migraciones
+      # (volumenes_fuera_de_compose), porque guardan el correo de ese tiempo.
+      if [ "$clave" = mailway-stalwart1-data ]; then variable=MAILWAY_STALWART1_DATA_VOLUME; else variable=MAILWAY_STALWART1_ETC_VOLUME; fi
+      if [ "$MOTOR" = "$MOTOR_1" ]; then
+        if [ "$clave" = mailway-stalwart1-data ]; then
+          copiar "$nombre" motor-datos "Correo, cuentas y ajustes del motor (Stalwart 1.x, base RocksDB)." parar mailway-mail
+        else
+          copiar "$nombre" motor-config "Configuración de arranque del motor (Stalwart 1.x, config.json)." parar mailway-mail
+        fi
+        return 0
+      fi
+      if hay_valor "$variable"; then supuesto=1; fi
+      if existe_o_supuesto "$nombre" "$supuesto"; then
+        if [ "$clave" = mailway-stalwart1-data ]; then
+          descripcion="Correo y ajustes de Stalwart 1.x, que no usa el motor de esta instalación (Stalwart $(nombre_serie "$MOTOR")): puede guardar el correo que llegó mientras se usó la 1.x."
+        else
+          descripcion="Configuración de arranque de Stalwart 1.x, que no usa el motor de esta instalación (Stalwart $(nombre_serie "$MOTOR"))."
+        fi
+        copiar "$nombre" motor-anterior "$descripcion" en-caliente
+      elif [ "$supuesto" = 1 ]; then
+        ignorar "$nombre" "No existe en este servidor."
+      else
+        ignorar "$nombre" "Esta instalación usa Stalwart $(nombre_serie "$MOTOR"): no usa volúmenes de la 1.x."
       fi
       ;;
     mailway-webmail-db)
@@ -598,29 +714,53 @@ regla_volumen() {
       copiar "$nombre" certificados "Certificados de Let's Encrypt del Traefik propio (acme.json): al restaurar no hay que volver a pedirlos." pausar mailway-proxy
       ;;
     *)
-      copiar "$nombre" sin-regla "Volumen de $(basename "$COMPOSE") sin regla en deploy/copias.sh: se copia en caliente." en-caliente
+      copiar "$nombre" sin-regla "Volumen de $origen sin regla en deploy/copias.sh: se copia en caliente." en-caliente
       ;;
   esac
 }
 
-# Con Docker, los volúmenes del proyecto que no salen de los compose: los de
-# Stalwart 0.16 con fecha que no usa el motor (intentos de migración que
-# volvieron atrás o una migración revertida: pueden guardar correo, se copian
-# hasta que se borran) y cualquier otro, que se copia en caliente por si
-# guarda datos.
-volumenes_sin_compose() {
-  local v sello re='^mailway-stalwart-(etc|data)-([0-9]{8}-[0-9]{6})$'
+# Los volúmenes del motor que no salen de los compose y los del proyecto sin
+# regla:
+#   - el estado de stalwart-migrate de la migración a la 1.x
+#     (MAILWAY_MIGRACION_ESTADO_VOLUME, etiqueta mailway.migracion=estado y no
+#     del proyecto): sin él no se puede volver a la 0.16 (revertir-motor), y
+#     se copia mientras deploy/.env lo nombra (hasta retirar-motor-anterior).
+#     Sin Docker, se da por existente;
+#   - con Docker, los restos que lista instalar.sh (listar_restos_migraciones):
+#     los de Stalwart 0.16 y 1.x con fecha que no usa el motor (intentos de
+#     migración que volvieron atrás o la serie que se dejó al volver atrás:
+#     pueden guardar correo, se copian hasta que se borran) y los estados de
+#     stalwart-migrate que ya no nombra deploy/.env (los de una migración o una
+#     vuelta que terminó o que volvió atrás: no guardan correo y sin los
+#     volúmenes de su serie no sirven para nada, se ignoran);
+#   - con Docker, cualquier otro del proyecto, que se copia en caliente por si
+#     guarda datos.
+volumenes_fuera_de_compose() {
+  local v proyecto sello serie estado
+  local re_motor="^mailway-stalwart(1?)-(etc|data)-($SELLO_RE)\$" re_estado="^mailway-stalwart-(migrate|rollback)-($SELLO_RE)\$"
   local -a usan
-  while IFS= read -r v; do
+  estado=$(leer_env MAILWAY_MIGRACION_ESTADO_VOLUME)
+  if [ -n "$estado" ]; then
+    nombre_docker_valido "$estado" ||
+      fallo "El estado de la migración del motor no tiene un nombre válido para Docker (revisa MAILWAY_MIGRACION_ESTADO_VOLUME en $ENV_FILE)."
+    copiar "$estado" motor-anterior "Estado de stalwart-migrate de la migración a Stalwart 1.x: con él, sudo mailway revertir-motor devuelve a la 0.16 lo que tenga la 1.x. Se borra con sudo mailway retirar-motor-anterior." en-caliente
+  fi
+  [ "$CON_DOCKER" = 1 ] || return 0
+  while IFS='|' read -r v proyecto; do
     if [ -z "$v" ] || ! nombre_docker_valido "$v" || ya_clasificado "$v"; then continue; fi
-    if [[ $v =~ $re ]]; then
-      sello=${BASH_REMATCH[2]}
-      copiar "$v" motor-intento "Stalwart 0.16 de un intento de migración que volvió atrás o de una migración revertida ($sello): no lo usa ningún motor, pero puede guardar correo. Cuando ya no haga falta: docker volume rm $v" en-caliente
+    if [[ $v =~ $re_estado ]]; then
+      ignorar "$v" "Estado de stalwart-migrate de una migración o una vuelta atrás del motor que ya no está en uso (${BASH_REMATCH[2]}): no guarda correo y ya no sirve para volver atrás. Cuando ya no haga falta: docker volume rm $v"
+    elif [ "$proyecto" != "$PROYECTO" ]; then
+      continue
+    elif [[ $v =~ $re_motor ]]; then
+      sello=${BASH_REMATCH[3]}
+      if [ -n "${BASH_REMATCH[1]}" ]; then serie=1.x; else serie=0.16; fi
+      copiar "$v" motor-intento "Stalwart $serie de un intento de migración que volvió atrás o de una serie que se dejó al volver atrás ($sello): no lo usa ningún motor, pero puede guardar correo. Cuando ya no haga falta: docker volume rm $v" en-caliente
     else
       mapfile -t usan < <(docker ps -a --filter "volume=$v" --format '{{.Names}}' 2>/dev/null || true)
       copiar "$v" sin-regla "Volumen del proyecto $PROYECTO sin regla en deploy/copias.sh: se copia en caliente por si guarda datos." en-caliente ${usan[@]+"${usan[@]}"}
     fi
-  done < <(volumenes_del_proyecto)
+  done <<<"$DOCKER_VOLUMENES"
 }
 
 # Ficheros con estado que no están en un volumen ni en git (con ruta
@@ -641,8 +781,8 @@ contenedores_pila() {
     contenedores_del_proyecto | ordenar_contenedores
     return 0
   fi
-  printf '%s\n' mailway-mail mailway-mail-gw mailway-webmail
-  if [ "$MOTOR" = "$MOTOR_016" ]; then printf '%s\n' mailway-certs-dumper; fi
+  printf '%s\n' mailway-mail mailway-mail-gw mailway-dns mailway-webmail
+  if motor_jmap; then printf '%s\n' mailway-certs-dumper; fi
   if [ "$BULWARK_ACTIVO" = 1 ]; then printf '%s\n' mailway-bulwark mailway-bulwark-gw; fi
   if [ "$MODO" = autonoma ]; then printf '%s\n' mailway-panel mailway-proxy; fi
 }
@@ -685,8 +825,8 @@ orden_inventario() {
   done
   cargar_configuracion
 
-  for i in "${!CLAVES[@]}"; do regla_volumen "${CLAVES[i]}" "${NOMBRES[i]}"; done
-  if [ "$CON_DOCKER" = 1 ]; then volumenes_sin_compose; fi
+  for i in "${!CLAVES[@]}"; do regla_volumen "${CLAVES[i]}" "${NOMBRES[i]}" "${ORIGENES[i]}"; done
+  volumenes_fuera_de_compose
   mapfile -t contenedores < <(contenedores_pila)
   mapfile -t ficheros < <(ficheros_con_estado)
 
@@ -746,9 +886,9 @@ orden_parar() {
   [ $# -eq 0 ] || mal_uso "parar no admite opciones."
   preparar_pila
   if [ "$MODO" = autonoma ]; then
-    info "Deteniendo Mailway (motor, pasarela, webmail, extractor, Bulwark, panel y su Traefik)…"
+    info "Deteniendo Mailway (motor, pasarela, resolutor DNS, webmail, extractor, Bulwark, panel y su Traefik)…"
   else
-    info "Deteniendo la pila de correo de Mailway (motor, pasarela, webmail, extractor y Bulwark)…"
+    info "Deteniendo la pila de correo de Mailway (motor, pasarela, resolutor DNS, webmail, extractor y Bulwark)…"
   fi
   # Con margen para que el motor cierre su base de datos limpia (RocksDB).
   compose_pila stop --timeout 120 ||
@@ -761,15 +901,15 @@ orden_parar() {
 # una migración, otros nombres), arrancarlo serviría el correo de antes de
 # restaurar.
 motor_distinto() {
-  local montajes par serie=0.15
+  local montajes par serie
   local -a esperados
   montajes=" $(docker inspect --type container -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Destination}}={{.Name}} {{end}}{{end}}' mailway-mail 2>/dev/null || true) "
-  if [ "$MOTOR" = "$MOTOR_016" ]; then
-    serie=0.16
-    esperados=("/var/lib/stalwart=$(nombre_volumen mailway-stalwart-data)" "/etc/stalwart=$(nombre_volumen mailway-stalwart-etc)")
-  else
-    esperados=("/opt/stalwart=$(nombre_volumen mailway-mail-data)")
-  fi
+  serie=$(nombre_serie "$MOTOR")
+  case "$MOTOR" in
+    "$MOTOR_1") esperados=("/var/lib/stalwart=$(nombre_volumen mailway-stalwart1-data)" "/etc/stalwart=$(nombre_volumen mailway-stalwart1-etc)") ;;
+    "$MOTOR_016") esperados=("/var/lib/stalwart=$(nombre_volumen mailway-stalwart-data)" "/etc/stalwart=$(nombre_volumen mailway-stalwart-etc)") ;;
+    *) esperados=("/opt/stalwart=$(nombre_volumen mailway-mail-data)") ;;
+  esac
   for par in "${esperados[@]}"; do
     case "$montajes" in
       *" $par "*) ;;
@@ -783,7 +923,7 @@ motor_distinto() {
 
 orden_arrancar() {
   local distinto c servicio
-  local -a definidos=() servicios=() faltan=() esenciales=(mailway-mail mailway-mail-gw mailway-webmail)
+  local -a definidos=() servicios=() faltan=() esenciales=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail)
   [ $# -eq 0 ] || mal_uso "arrancar no admite opciones."
   preparar_pila
   existe_contenedor mailway-mail ||
@@ -908,7 +1048,7 @@ orden_mantenimiento() {
     return 0
   fi
   estado=$(docker exec -u node "$panel" node server/dist/tools/motor.js estado 2>/dev/null || true)
-  if printf '%s' "$estado" | grep -q '"mantenimiento":{"activo":true'; then
+  if grep -q '"mantenimiento":{"activo":true' <<<"$estado"; then
     info "El motor ya estaba en mantenimiento (un cambio de motor): no se toca."
     return 0
   fi

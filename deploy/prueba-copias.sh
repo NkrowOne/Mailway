@@ -6,17 +6,22 @@
 # carpeta de Mailway con sus compose de verdad. Comprueba:
 #   - «inventario» con cada configuración: Stalwart 0.15 (también sin
 #     MAILWAY_MOTOR), 0.16 nueva, 0.16 migrada (volúmenes con fecha y el de la
-#     0.15 conservado), de vuelta en la 0.15, Bulwark activo, desactivado y
-#     nunca activado, la instalación autónoma y una anterior a la 1.0: una sola
+#     0.15 conservado), de vuelta en la 0.15, 1.x nueva, 1.x migrada desde la
+#     0.16 (volúmenes con fecha, los de la 0.16 y el estado de stalwart-migrate
+#     conservados), 1.x tras retirar la 0.16, de vuelta en la 0.16 desde la
+#     1.x, Bulwark activo (con la 0.16 y con la 1.x), desactivado y nunca
+#     activado, la instalación autónoma y una anterior a la 1.0: una sola
 #     línea de JSON válido con los campos de la especificación, sin ningún
 #     secreto de deploy/.env ni las credenciales del origen de git, y sin
 #     tocar Docker cuando no responde;
 #   - con Docker: el contenedor del panel, los contenedores que existen, los
-#     volúmenes que faltan, el de la 0.15 ya retirado, los de intentos de
-#     migración y los del proyecto sin regla;
+#     volúmenes que faltan, el de la 0.15 y los de la 0.16 ya retirados, los
+#     de intentos de migración (0.16 y 1.x), los estados de stalwart-migrate
+#     que ya no se usan, la serie del motor por la imagen de su contenedor
+#     (también la 1.x) y los del proyecto sin regla;
 #   - «parar» y «arrancar» con el compose, los perfiles y el motor del
-#     instalador, sin recrear nada; «arrancar» no arranca un motor que no
-#     corresponde a deploy/.env (código 3);
+#     instalador, sin recrear nada, también con la 1.x; «arrancar» no arranca
+#     un motor que no corresponde a deploy/.env (código 3);
 #   - «reaplicar»: instalar.sh --actualizar sin terminal, MAILWAY_IP con --ip,
 #     el resumen con los secretos tapados, una IP no válida y la cerradura de
 #     las actualizaciones;
@@ -25,7 +30,8 @@
 #     regla, en «volumenes» o «ignorados» de alguna configuración probada. Si
 #     alguien añade un volumen a un compose sin declararlo en copias.sh, esta
 #     prueba falla y dice cuál y qué hacer (se comprueba también que lo
-#     detecta). Con «docker compose» en el equipo (en la CI), la lista de
+#     detecta, también con un volumen nuevo en el compose de un motor). Con
+#     «docker compose» en el equipo (en la CI), la lista de
 #     volúmenes se contrasta además con la de «docker compose config».
 #
 #   bash deploy/prueba-copias.sh     # código 1 si alguna comprobación falla
@@ -121,7 +127,7 @@ conforme() {
     and (.instalacion | IN("skyway", "autonoma"))
     and (.ficheros | type == "array" and all(.[]; type == "string"))
     and ((.motor | keys_unsorted) == ["serie","imagen","contenedor"])
-    and (.motor.serie | IN("0.15", "0.16"))
+    and (.motor.serie | IN("0.15", "0.16", "1"))
     and ((.panel | keys_unsorted) == ["contenedor","volumen"])
     and (.contenedores | type == "array" and all(.[]; type == "string"))
     and all(.volumenes[];
@@ -189,7 +195,7 @@ case "$*" in
   "exec -u node "*" node server/dist/tools/motor.js mantenimiento "*) exit "${PRUEBA_MOTOR_CODIGO:-0}" ;;
   "inspect --type container -f {{range .Mounts}}"*" mailway-mail") echo "${PRUEBA_MONTAJES_MOTOR:-}" ;;
   "compose "*" config --services")
-    printf '%s\n' mailway-mail mailway-mail-gw mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw
+    printf '%s\n' mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw
     case "$*" in *docker-compose.standalone.yml*) printf '%s\n' mailway-panel mailway-proxy ;; esac
     ;;
   "compose "*) exit "${PRUEBA_COMPOSE_CODIGO:-0}" ;;
@@ -242,6 +248,7 @@ COMMIT=$(git -C "$RAIZ" rev-parse HEAD)
 imagen_de() { sed -n -E 's#^[[:space:]]*image:[[:space:]]*(stalwartlabs/stalwart:[^[:space:]]+).*#\1#p' "$AQUI/motor/$1/compose.yml" | head -n 1; }
 IMAGEN_015=$(imagen_de stalwart-0.15)
 IMAGEN_016=$(imagen_de stalwart-0.16)
+IMAGEN_1=$(imagen_de stalwart-1)
 
 # deploy/.env de un escenario: lo común, con un valor conocido en cada
 # secreto, y las líneas que se indiquen (modo, motor, volúmenes, Bulwark…).
@@ -319,7 +326,7 @@ comprobar "motor: la 0.15" igual "$(campo .motor.serie)" 0.15
 comprobar "con la imagen exacta de su compose" igual "$(campo .motor.imagen)" "$IMAGEN_015"
 comprobar "y su contenedor" igual "$(campo .motor.contenedor)" mailway-mail
 comprobar "el panel es de Skyway: sin Docker, sin contenedor ni volumen" igual "$(campo '.panel | "\(.contenedor) \(.volumen)"')" "null null"
-comprobar "contenedores de la pila" igual "$(campo '.contenedores | join(" ")')" "mailway-mail mailway-mail-gw mailway-webmail"
+comprobar "contenedores de la pila" igual "$(campo '.contenedores | join(" ")')" "mailway-mail mailway-mail-gw mailway-dns mailway-webmail"
 comprobar "el motor, primero y con el motor parado" igual "$(campo '.volumenes[0].nombre') $(vol mailway-mail-data)" "mailway-mail-data motor-datos parar [mailway-mail]"
 comprobar "el webmail, en pausa" igual "$(vol mailway-webmail-db)" "webmail pausar [mailway-webmail]"
 comprobar "nada más se copia" igual "$(campo '.volumenes | length')" 2
@@ -339,7 +346,7 @@ comprobar "con la imagen exacta de su compose" igual "$(campo .motor.imagen)" "$
 comprobar "los datos del motor primero, parado" igual "$(campo '.volumenes[0].nombre') $(vol mailway-stalwart-data)" "mailway-stalwart-data motor-datos parar [mailway-mail]"
 comprobar "después su configuración" igual "$(campo '.volumenes[1].nombre') $(vol mailway-stalwart-etc)" "mailway-stalwart-etc motor-config parar [mailway-mail]"
 comprobar "sin volumen de la 0.15" incluye "$(ign mailway-mail-data)" "empezó con Stalwart 0.16"
-comprobar "con el extractor entre los contenedores" igual "$(campo '.contenedores | join(" ")')" "mailway-mail mailway-mail-gw mailway-webmail mailway-certs-dumper"
+comprobar "con el extractor entre los contenedores" igual "$(campo '.contenedores | join(" ")')" "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper"
 
 echo "# Stalwart 0.16 migrada desde la 0.15: volúmenes con fecha y el de la 0.15 conservado"
 escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'" \
@@ -390,7 +397,7 @@ comprobar "ajustes de los usuarios" igual "$(vol mailway-bulwark-ajustes)" "bulw
 comprobar "administración" igual "$(vol mailway-bulwark-admin)" "bulwark pausar [mailway-bulwark]"
 comprobar "estado" igual "$(vol mailway-bulwark-estado)" "bulwark pausar [mailway-bulwark]"
 comprobar "Bulwark y su pasarela entre los contenedores" igual "$(campo '.contenedores | join(" ")')" \
-  "mailway-mail mailway-mail-gw mailway-webmail mailway-certs-dumper mailway-bulwark mailway-bulwark-gw"
+  "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper mailway-bulwark mailway-bulwark-gw"
 
 echo "# Bulwark desactivado: sus volúmenes se copian igual (se conservan para volver a activarlo)"
 escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'" "MAILWAY_BULWARK='0'" "${SECRETOS_BULWARK[@]}"
@@ -419,7 +426,7 @@ comprobar "que se copia con el panel en pausa" igual "$(vol mailway-panel-data)"
 comprobar "los certificados del Traefik propio, en pausa" igual "$(vol mailway-letsencrypt)" "certificados pausar [mailway-proxy]"
 comprobar "sin el acme.json de Skyway" no_contiene "$SALIDA" "traefik-letsencrypt"
 comprobar "contenedores con el panel y el Traefik propio" igual "$(campo '.contenedores | join(" ")')" \
-  "mailway-mail mailway-mail-gw mailway-webmail mailway-certs-dumper mailway-panel mailway-proxy"
+  "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper mailway-panel mailway-proxy"
 
 echo "# Instalación autónoma anterior a la 1.0 (volúmenes deploy_*) con la 0.15"
 escribir_env "MAILWAY_INSTALACION='autonoma'" "MAILWAY_MAIL_VOLUME='deploy_mailway-mail-data'" \
@@ -429,6 +436,104 @@ comprobar_inventario
 guardar_inventario
 comprobar "el panel con su volumen antiguo" igual "$(campo .panel.volumen) $(vol deploy_mailway-panel-data)" "deploy_mailway-panel-data panel pausar [mailway-panel]"
 comprobar "y el motor" igual "$(vol deploy_mailway-mail-data)" "motor-datos parar [mailway-mail]"
+
+echo "# Junto a Skyway con Stalwart 1.x (instalación nueva)"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" "TRAEFIK_ACME_VOLUME='skyway_traefik-letsencrypt'"
+ejecutar inventario
+comprobar_inventario
+guardar_inventario
+comprobar "motor: la 1.x" igual "$(campo .motor.serie)" 1
+comprobar "con la imagen exacta de su compose" igual "$(campo .motor.imagen)" "$IMAGEN_1"
+comprobar "los datos del motor primero, parado" igual "$(campo '.volumenes[0].nombre') $(vol mailway-stalwart1-data)" "mailway-stalwart1-data motor-datos parar [mailway-mail]"
+comprobar "después su configuración" igual "$(campo '.volumenes[1].nombre') $(vol mailway-stalwart1-etc)" "mailway-stalwart1-etc motor-config parar [mailway-mail]"
+comprobar "sin volúmenes de la 0.16" incluye "$(ign mailway-stalwart-data)" "empezó con Stalwart 1.x"
+comprobar "(ninguno de los dos)" incluye "$(ign mailway-stalwart-etc)" "empezó con Stalwart 1.x"
+comprobar "ni de la 0.15" incluye "$(ign mailway-mail-data)" "empezó con Stalwart 1.x"
+comprobar "con el extractor entre los contenedores" igual "$(campo '.contenedores | join(" ")')" "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper"
+comprobar "nada más se copia" igual "$(campo '.volumenes | length')" 3
+
+echo "# Stalwart 1.x migrada desde la 0.16: volúmenes con fecha, los de la 0.16 y el estado de stalwart-migrate conservados"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'" \
+  "MAILWAY_MOTOR_MIGRADO_1='2026-12-01T03:00:00Z'" \
+  "MAILWAY_MIGRACION_ESTADO_VOLUME='mailway-stalwart-migrate-20261201-030000'" \
+  "MAILWAY_STALWART_PERMISOS_ROLES='false'" "TRAEFIK_ACME_VOLUME='skyway_traefik-letsencrypt'"
+ejecutar inventario
+comprobar_inventario
+guardar_inventario
+comprobar "los datos del motor, con su fecha, primero" igual "$(campo '.volumenes[0].nombre') $(vol mailway-stalwart1-data-20261201-030000)" "mailway-stalwart1-data-20261201-030000 motor-datos parar [mailway-mail]"
+comprobar "y su configuración" igual "$(vol mailway-stalwart1-etc-20261201-030000)" "motor-config parar [mailway-mail]"
+comprobar "sin los nombres por defecto de la 1.x" igual "$(campo '[.volumenes[], .ignorados[]] | map(select(.nombre == "mailway-stalwart1-data")) | length')" 0
+comprobar "la 0.16 conservada, en caliente y sin contenedores" igual "$(vol mailway-stalwart-data)" "motor-anterior en-caliente []"
+comprobar "(también su configuración)" igual "$(vol mailway-stalwart-etc)" "motor-anterior en-caliente []"
+comprobar "que se dice hasta cuándo" incluye "$(campo '.volumenes[] | select(.nombre == "mailway-stalwart-data") | .descripcion')" "retirar-motor-anterior"
+comprobar "el estado de stalwart-migrate, en caliente" igual "$(vol mailway-stalwart-migrate-20261201-030000)" "motor-anterior en-caliente []"
+comprobar "que es la vuelta a la 0.16" incluye "$(campo '.volumenes[] | select(.nombre == "mailway-stalwart-migrate-20261201-030000") | .descripcion')" "revertir-motor"
+comprobar "sin volumen de la 0.15" incluye "$(ign mailway-mail-data)" "empezó con Stalwart 0.16"
+
+echo "# Stalwart 1.x autónoma desde la 0.15 (pasando por la 0.16) con Bulwark activo"
+escribir_env "MAILWAY_INSTALACION='autonoma'" "MAILWAY_MOTOR='stalwart-1'" "MAILWAY_PANEL_INTERNAL_URL='http://mailway-panel:4100'" \
+  "MAILWAY_STALWART_ETC_VOLUME='mailway-stalwart-etc-20261001-030000'" \
+  "MAILWAY_STALWART_DATA_VOLUME='mailway-stalwart-data-20261001-030000'" \
+  "MAILWAY_MOTOR_MIGRADO='2026-10-01T03:00:00Z'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'" \
+  "MAILWAY_MOTOR_MIGRADO_1='2026-12-01T03:00:00Z'" \
+  "MAILWAY_MIGRACION_ESTADO_VOLUME='mailway-stalwart-migrate-20261201-030000'" \
+  "MAILWAY_BULWARK='1'" "${SECRETOS_BULWARK[@]}"
+ejecutar inventario
+comprobar_inventario
+guardar_inventario
+comprobar "motor: la 1.x" igual "$(campo .motor.serie)" 1
+comprobar "los datos del motor" igual "$(vol mailway-stalwart1-data-20261201-030000)" "motor-datos parar [mailway-mail]"
+comprobar "la 0.16 con fecha, conservada" igual "$(vol mailway-stalwart-data-20261001-030000)" "motor-anterior en-caliente []"
+comprobar "y la 0.15, también" igual "$(vol mailway-mail-data)" "motor-anterior en-caliente []"
+comprobar "el estado de stalwart-migrate" igual "$(vol mailway-stalwart-migrate-20261201-030000)" "motor-anterior en-caliente []"
+comprobar "Bulwark activo con la 1.x: en pausa" igual "$(vol mailway-bulwark-ajustes)" "bulwark pausar [mailway-bulwark]"
+comprobar "el panel, en pausa" igual "$(vol mailway-panel-data)" "panel pausar [mailway-panel]"
+comprobar "contenedores con Bulwark, el panel y el Traefik propio" igual "$(campo '.contenedores | join(" ")')" \
+  "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper mailway-bulwark mailway-bulwark-gw mailway-panel mailway-proxy"
+
+echo "# Stalwart 1.x con la 0.16 ya retirada: deploy/.env conserva la fecha de la migración"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'" \
+  "MAILWAY_MOTOR_MIGRADO_1='2026-12-01T03:00:00Z'"
+ejecutar inventario
+comprobar_inventario
+guardar_inventario
+comprobar "la 0.16, retirada" incluye "$(ign mailway-stalwart-data)" "Retirado tras pasar a Stalwart 1.x"
+comprobar "(también su configuración)" incluye "$(ign mailway-stalwart-etc)" "Retirado tras pasar a Stalwart 1.x"
+comprobar "sin estado de stalwart-migrate" igual "$(campo '[.volumenes[].nombre] | map(select(startswith("mailway-stalwart-migrate"))) | length')" 0
+
+echo "# De vuelta en la 0.16 desde la 1.x: los volúmenes por defecto de la 1.x no se usan"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'" \
+  "MAILWAY_STALWART_ETC_VOLUME='mailway-stalwart-etc-20261215-040000'" \
+  "MAILWAY_STALWART_DATA_VOLUME='mailway-stalwart-data-20261215-040000'"
+ejecutar inventario
+comprobar_inventario
+guardar_inventario
+comprobar "el motor es la 0.16 devuelta" igual "$(vol mailway-stalwart-data-20261215-040000)" "motor-datos parar [mailway-mail]"
+comprobar "sin volúmenes de la 1.x en uso" incluye "$(ign mailway-stalwart1-data)" "usa Stalwart 0.16: no usa volúmenes de la 1.x"
+
+echo "# Volúmenes de la 1.x nombrados con la 0.16 en uso: se copian en caliente"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'"
+ejecutar inventario
+comprobar_inventario
+guardar_inventario
+comprobar "los datos de la 1.x, en caliente" igual "$(vol mailway-stalwart1-data-20261201-030000)" "motor-anterior en-caliente []"
+comprobar "diciendo que pueden guardar correo" incluye "$(campo '.volumenes[] | select(.nombre == "mailway-stalwart1-data-20261201-030000") | .descripcion')" "puede guardar el correo"
+
+echo "# Un estado de stalwart-migrate con un nombre no válido: termina con 1 sin mostrar su valor"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" "MAILWAY_MIGRACION_ESTADO_VOLUME='/tmp/$S_MOTOR'"
+ejecutar inventario
+comprobar "termina con 1" igual "$CODIGO" 1
+comprobar "dice qué variable revisar" contiene "$ERRORES" "revisa MAILWAY_MIGRACION_ESTADO_VOLUME"
+comprobar "sin el valor" sin_secretos
+comprobar "sin nada en la salida" vacio "$SALIDA"
 
 echo "# Con --env, otro fichero (y por un enlace a copias.sh)"
 mkdir -p "$TMP/otra carpeta"
@@ -511,6 +616,62 @@ comprobar "autónoma: existe mailway-panel" igual "$(campo .instalacion)" autono
 comprobar "la 0.16: la imagen del contenedor del motor" igual "$(campo .motor.serie)" 0.16
 comprobar "el panel y su volumen" igual "$(vol mailway-panel-data)" "panel pausar [mailway-panel]"
 
+echo "# Con Docker: la 1.x tras retirar la 0.16, con restos de migraciones de las dos series"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'" \
+  "MAILWAY_MOTOR_MIGRADO_1='2026-12-01T03:00:00Z'" "TRAEFIK_ACME_VOLUME='skyway_traefik-letsencrypt'"
+ejecutar PRUEBA_DOCKER=1 \
+  "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-dns=mailway-dns mailway-webmail=mailway-webmail mailway-certs-dumper=certs-dumper" \
+  "PRUEBA_OTROS_CONTENEDORES=skyway-mailway-panel" \
+  "PRUEBA_VOLUMENES=mailway-stalwart1-etc-20261201-030000 mailway-stalwart1-data-20261201-030000 mailway-webmail-db mailway-mail-certs mailway-stalwart1-etc-20261120-020000 mailway-stalwart1-data-20261120-020000 mailway-stalwart-data-20261125-010000" \
+  "PRUEBA_OTROS_VOLUMENES=skyway_traefik-letsencrypt mailway-stalwart-migrate-20261120-020000 mailway-stalwart-rollback-20261125-010000" inventario
+comprobar_inventario
+guardar_inventario
+comprobar "el motor" igual "$(vol mailway-stalwart1-data-20261201-030000)" "motor-datos parar [mailway-mail]"
+comprobar "la 0.16, retirada" incluye "$(ign mailway-stalwart-data)" "Retirado tras pasar a Stalwart 1.x"
+comprobar "un intento de migración a la 1.x se copia en caliente" igual "$(vol mailway-stalwart1-data-20261120-020000)" "motor-intento en-caliente []"
+comprobar "(y su configuración)" igual "$(vol mailway-stalwart1-etc-20261120-020000)" "motor-intento en-caliente []"
+comprobar "diciendo su serie" incluye "$(campo '.volumenes[] | select(.nombre == "mailway-stalwart1-data-20261120-020000") | .descripcion')" "Stalwart 1.x de un intento"
+comprobar "uno de la 0.16 que se dejó, también" igual "$(vol mailway-stalwart-data-20261125-010000)" "motor-intento en-caliente []"
+comprobar "el estado de un intento no se copia" incluye "$(ign mailway-stalwart-migrate-20261120-020000)" "no guarda correo"
+comprobar "diciendo cómo borrarlo" incluye "$(ign mailway-stalwart-migrate-20261120-020000)" "docker volume rm mailway-stalwart-migrate-20261120-020000"
+comprobar "ni el de una vuelta a la 0.16" incluye "$(ign mailway-stalwart-rollback-20261125-010000)" "no guarda correo"
+comprobar "ni otros volúmenes de fuera del proyecto" igual "$(campo '[.volumenes[], .ignorados[]] | map(select(.nombre == "skyway_traefik-letsencrypt")) | .[0].motivo')" "Lo copia Skyway: son los certificados de su Traefik."
+comprobar "los contenedores que existen, en el orden de la pila" igual "$(campo '.contenedores | join(" ")')" \
+  "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper"
+
+echo "# Con Docker: la 1.x recién migrada con el estado de stalwart-migrate (fuera del proyecto)"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'" \
+  "MAILWAY_MOTOR_MIGRADO_1='2026-12-01T03:00:00Z'" \
+  "MAILWAY_MIGRACION_ESTADO_VOLUME='mailway-stalwart-migrate-20261201-030000'"
+ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail" \
+  "PRUEBA_VOLUMENES=mailway-stalwart1-etc-20261201-030000 mailway-stalwart1-data-20261201-030000 mailway-stalwart-etc mailway-stalwart-data" \
+  "PRUEBA_OTROS_VOLUMENES=mailway-stalwart-migrate-20261201-030000" inventario
+comprobar_inventario
+guardar_inventario
+comprobar "el estado de la migración en uso se copia" igual "$(vol mailway-stalwart-migrate-20261201-030000)" "motor-anterior en-caliente []"
+comprobar "la 0.16 de antes de migrar, también" igual "$(vol mailway-stalwart-data)" "motor-anterior en-caliente []"
+echo "# …y si ya no existe, se dice"
+ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail" \
+  "PRUEBA_VOLUMENES=mailway-stalwart1-etc-20261201-030000 mailway-stalwart1-data-20261201-030000" inventario
+comprobar_inventario
+comprobar "el estado" igual "$(ign mailway-stalwart-migrate-20261201-030000)" "No existe en este servidor."
+# Como retirada_016_a_medias de instalar.sh: deploy/.env aún los nombra, pero
+# ya no queda ninguno (una retirada que no terminó).
+comprobar "y la 0.16, retirada" incluye "$(ign mailway-stalwart-data)" "Retirado tras pasar a Stalwart 1.x"
+
+echo "# Con Docker y un deploy/.env sin motor: la 1.x por la imagen del contenedor del motor"
+escribir_env "MAILWAY_INSTALACION='skyway'"
+ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail" PRUEBA_IMAGEN_MOTOR="$IMAGEN_1" \
+  "PRUEBA_VOLUMENES=mailway-stalwart1-etc mailway-stalwart1-data" inventario
+comprobar_inventario
+guardar_inventario
+comprobar "la 1.x" igual "$(campo .motor.serie)" 1
+comprobar "con sus volúmenes" igual "$(vol mailway-stalwart1-data)" "motor-datos parar [mailway-mail]"
+
 echo "# parar junto a Skyway: «stop» con el compose, los perfiles y el motor del instalador"
 escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'"
 ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail" parar
@@ -550,12 +711,12 @@ echo "# arrancar: «start» de los servicios que tienen contenedor, sin crear ni
 escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'" \
   "MAILWAY_STALWART_ETC_VOLUME='mailway-stalwart-etc-20261001-030000'" \
   "MAILWAY_STALWART_DATA_VOLUME='mailway-stalwart-data-20261001-030000'"
-PILA=(PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-webmail=mailway-webmail mailway-certs-dumper=certs-dumper mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-viejo=servicio-retirado")
+PILA=(PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-webmail=mailway-webmail mailway-certs-dumper=certs-dumper mailway-mail=mailway-mail mailway-dns=mailway-dns mailway-mail-gw=mailway-mail-gw mailway-viejo=servicio-retirado")
 MONTAJES_016="PRUEBA_MONTAJES_MOTOR=/etc/stalwart=mailway-stalwart-etc-20261001-030000 /var/lib/stalwart=mailway-stalwart-data-20261001-030000 /opt/stalwart/certs=mailway-mail-certs "
 ejecutar "${PILA[@]}" "$MONTAJES_016" arrancar
 comprobar "termina con 0" igual "$CODIGO" 0
 comprobar "arranca sus servicios, primero el motor" contiene "$REGISTRO" \
-  "docker compose[stalwart-0.16] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark start mailway-mail mailway-mail-gw mailway-webmail certs-dumper"
+  "docker compose[stalwart-0.16] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark start mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper"
 comprobar "sin un servicio que ya no está en el compose" no_contiene "$REGISTRO" "servicio-retirado"
 comprobar "no crea nada" no_contiene "$REGISTRO" " up "
 comprobar "lo dice" contiene "$SALIDA" "Pila de correo en marcha."
@@ -573,6 +734,39 @@ ejecutar "${PILA[@]}" "$MONTAJES_016" arrancar
 comprobar "termina con 3" igual "$CODIGO" 3
 comprobar "no arranca nada" no_contiene "$REGISTRO" " start "
 
+echo "# parar y arrancar con la 1.x"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'" \
+  "MAILWAY_STALWART1_ETC_VOLUME='mailway-stalwart1-etc-20261201-030000'" \
+  "MAILWAY_STALWART1_DATA_VOLUME='mailway-stalwart1-data-20261201-030000'" \
+  "MAILWAY_BULWARK='1'" "${SECRETOS_BULWARK[@]}"
+PILA_1=(PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-dns=mailway-dns mailway-webmail=mailway-webmail mailway-certs-dumper=certs-dumper mailway-bulwark=mailway-bulwark mailway-bulwark-gw=mailway-bulwark-gw")
+ejecutar "${PILA_1[@]}" parar
+comprobar "parar: termina con 0" igual "$CODIGO" 0
+comprobar "con el motor de deploy/.env" contiene "$REGISTRO" \
+  "docker compose[stalwart-1] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark stop --timeout 120"
+MONTAJES_1="PRUEBA_MONTAJES_MOTOR=/etc/stalwart=mailway-stalwart1-etc-20261201-030000 /var/lib/stalwart=mailway-stalwart1-data-20261201-030000 /opt/stalwart/certs=mailway-mail-certs "
+ejecutar "${PILA_1[@]}" "$MONTAJES_1" arrancar
+comprobar "arrancar: termina con 0" igual "$CODIGO" 0
+comprobar "arranca toda la pila, primero el motor y con Bulwark" contiene "$REGISTRO" \
+  "docker compose[stalwart-1] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark start mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw"
+echo "# …con el motor de la 0.16 de antes de migrar (restaurada una copia anterior): código 3"
+ejecutar "${PILA_1[@]}" "$MONTAJES_016" arrancar
+comprobar "termina con 3" igual "$CODIGO" 3
+comprobar "no arranca nada" no_contiene "$REGISTRO" " start "
+comprobar "dice qué no cuadra" contiene "$ERRORES" "pide Stalwart 1.x con el volumen mailway-stalwart1-data-20261201-030000 en /var/lib/stalwart"
+echo "# …y al revés: la 0.16 en deploy/.env y el contenedor de la 1.x"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'"
+ejecutar "${PILA_1[@]}" "$MONTAJES_1" arrancar
+comprobar "termina con 3" igual "$CODIGO" 3
+comprobar "dice qué no cuadra" contiene "$ERRORES" "pide Stalwart 0.16 con el volumen mailway-stalwart-data en /var/lib/stalwart"
+echo "# …sin el resolutor DNS: arranca lo que hay y pide reaplicar"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'"
+ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-webmail=mailway-webmail" \
+  "PRUEBA_MONTAJES_MOTOR=/etc/stalwart=mailway-stalwart1-etc /var/lib/stalwart=mailway-stalwart1-data " arrancar
+comprobar "termina con 3" igual "$CODIGO" 3
+comprobar "arranca lo que existe" contiene "$REGISTRO" "start mailway-mail mailway-mail-gw mailway-webmail"
+comprobar "y dice qué falta" contiene "$ERRORES" "(mailway-dns)"
+
 echo "# arrancar sin el contenedor del motor: código 3, sin arrancar nada"
 ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-webmail=mailway-webmail" arrancar
 comprobar "termina con 3" igual "$CODIGO" 3
@@ -581,10 +775,10 @@ comprobar "lo dice" contiene "$ERRORES" "No existe el contenedor del motor"
 
 echo "# arrancar con Bulwark activo y sin sus contenedores: arranca lo que hay y pide reaplicar (código 3)"
 escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'" "MAILWAY_BULWARK='1'" "${SECRETOS_BULWARK[@]}"
-ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-webmail=mailway-webmail" \
+ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-dns=mailway-dns mailway-webmail=mailway-webmail" \
   "PRUEBA_MONTAJES_MOTOR=/etc/stalwart=mailway-stalwart-etc /var/lib/stalwart=mailway-stalwart-data " arrancar
 comprobar "termina con 3" igual "$CODIGO" 3
-comprobar "arranca lo que existe" contiene "$REGISTRO" "start mailway-mail mailway-mail-gw mailway-webmail"
+comprobar "arranca lo que existe" contiene "$REGISTRO" "start mailway-mail mailway-mail-gw mailway-dns mailway-webmail"
 comprobar "y dice qué falta" contiene "$ERRORES" "(mailway-bulwark mailway-bulwark-gw)"
 comprobar "sin secretos" sin_secretos
 ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail" PRUEBA_COMPOSE_CODIGO=1 \
@@ -729,7 +923,7 @@ cobertura() {
     while IFS= read -r clave; do
       [ -n "$clave" ] || continue
       for f in docker-compose.mail.yml docker-compose.standalone.yml; do
-        if ! declarados "$raiz/deploy/$f" | cut -d' ' -f1 | grep -qxF -- "$clave"; then
+        if ! grep -qxF -- "$clave" < <(declarados "$raiz/deploy/$f" | cut -d' ' -f1); then
           echo "deploy/motor/$(basename "$(dirname "$motor")")/compose.yml usa el volumen «$clave», que no declara deploy/$f en su sección «volumes:»: decláralo allí (con su nombre) y su regla en regla_volumen() de deploy/copias.sh."
           fallos=1
         fi
@@ -794,6 +988,24 @@ comprobar "y qué hacer" contiene "$TMP/cobertura-nuevo.txt" "Declara su regla e
 cobertura "$RAIZ" "$COBERTURA_NUEVO" >"$TMP/cobertura-sin-autonoma.txt"
 comprobar "sin probar un modo, sus volúmenes no aparecen" contiene "$TMP/cobertura-sin-autonoma.txt" \
   "El volumen «mailway-panel-data» de deploy/docker-compose.standalone.yml no aparece en el inventario de deploy/copias.sh"
+
+echo "# La cobertura detecta un volumen nuevo en el compose de un motor"
+RAIZ_MOTOR="$TMP/Mailway con un volumen nuevo en el motor"
+COBERTURA_MOTOR="$TMP/cobertura-motor"
+mkdir -p "$COBERTURA_MOTOR"
+preparar_raiz "$RAIZ_MOTOR"
+# Montado por el motor 1.x, sin declararlo en los compose de cada modo.
+sed -i 's#^      - mailway-stalwart1-data:/var/lib/stalwart$#&\n      - mailway-nuevo-motor:/var/lib/nuevo#' "$RAIZ_MOTOR/deploy/motor/stalwart-1/compose.yml"
+comprobar "(el compose del motor lo monta)" contiene "$RAIZ_MOTOR/deploy/motor/stalwart-1/compose.yml" "mailway-nuevo-motor:/var/lib/nuevo"
+escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-1'"
+RAIZ_PRUEBA="$RAIZ_MOTOR" ejecutar inventario --env "$ENV"
+comprobar "el inventario lo copia por precaución" igual "$(vol mailway_mailway-nuevo-motor)" "sin-regla en-caliente []"
+comprobar "diciendo de qué compose sale" incluye "$(campo '.volumenes[] | select(.nombre == "mailway_mailway-nuevo-motor") | .descripcion')" "motor/stalwart-1/compose.yml"
+guardar_inventario "$COBERTURA_MOTOR"
+cobertura "$RAIZ_MOTOR" "$COBERTURA_MOTOR" >"$TMP/cobertura-motor.txt"
+comprobar "y la cobertura falla" igual "$?" 1
+comprobar "diciendo qué volumen y qué hacer" contiene "$TMP/cobertura-motor.txt" \
+  "deploy/motor/stalwart-1/compose.yml usa el volumen «mailway-nuevo-motor», que no declara deploy/docker-compose.mail.yml"
 
 echo "# Ningún doble ha recibido una llamada que no esperaba"
 comprobar "ninguna llamada sin simular" igual "$(cat "$IMPREVISTOS")" ""
