@@ -49,6 +49,15 @@ export function esCredencialIncorrecta(err: unknown): boolean {
 
 export const TEXTO_CREDENCIALES_INCORRECTAS = 'El correo electrónico o la contraseña no son correctos.';
 
+/**
+ * La credencial era correcta, pero quien administra un cliente gestionado
+ * desde Skyway accede con su cuenta Nubimio: no es un error de credenciales y
+ * la pantalla enseña el botón de la cuenta, no un aviso genérico.
+ */
+export function esCuentaNubimioRequerida(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'nubimio_account_required';
+}
+
 export const api = {
   get: <T>(url: string) => request<T>('GET', url),
   post: <T>(url: string, body?: unknown) => request<T>('POST', url, body),
@@ -67,6 +76,48 @@ export interface User {
   clientId: string | null;
   /** Su contraseña la fija MAILWAY_ADMIN_PASSWORD en el entorno del panel (solo en /api/auth/me). */
   passwordFromEnv?: boolean;
+  /**
+   * Accede con su cuenta Nubimio y no tiene contraseña ni llaves de acceso
+   * propias en este panel (solo en /api/auth/me).
+   */
+  cuentaNubimioObligatoria?: boolean;
+}
+
+/**
+ * Con qué se ha entrado (GET /api/auth/me). `delegada`: la administración ha
+ * accedido con su cuenta Nubimio; lo reservado a la sesión local (tokens,
+ * contraseña, llaves de acceso, conexión con el motor) no se ofrece.
+ */
+export interface ViaAcceso {
+  kind: 'session' | 'token';
+  origen?: 'local' | 'nubimio';
+  delegada?: boolean;
+}
+
+export interface Yo {
+  user: User | null;
+  via?: ViaAcceso;
+}
+
+/** Sesión del panel abierta aquí, con contraseña o llave: la única que gestiona el acceso. */
+export function esSesionLocal(yo: Yo | undefined): boolean {
+  return yo?.via?.kind !== 'token' && !yo?.via?.delegada;
+}
+
+/** La cuenta que identifica (el panel de Skyway): su dirección y su nombre. */
+export interface CuentaNubimio {
+  url: string;
+  nombre: string;
+  /**
+   * Quien administra un cliente gestionado desde Skyway accede solo con la
+   * cuenta: la pantalla de acceso la pone delante y pliega el acceso local.
+   */
+  exigeClientes?: boolean;
+}
+
+/** Donde la cuenta abre este panel: la página que pide el acceso de un solo uso. */
+export function enlaceCuentaNubimio(cuenta: CuentaNubimio): string {
+  return `${cuenta.url}/cuenta/mailway`;
 }
 
 export interface Plan {
@@ -78,6 +129,8 @@ export interface Plan {
   mailboxQuotaMb: number;
   apiDailyLimit: number;
   apiPerMinuteLimit: number;
+  /** Destinatarios al día de cada buzón por SMTP y correo web. */
+  smtpDailyLimit: number;
   notes: string;
   /** Clientes que usan el plan (solo en GET /api/plans). */
   clientCount?: number;
@@ -102,6 +155,11 @@ export interface Client {
   createdAt: number;
   /** Referencia en un sistema externo; «skyway:…» si lo gestiona Skyway. */
   externalRef: string | null;
+  /**
+   * Sus personas acceden con la cuenta Nubimio y se gestionan en Skyway: aquí
+   * no se crean usuarios, contraseñas ni enlaces de bienvenida (solo en GET /api/clients/:id).
+   */
+  cuentaNubimioObligatoria?: boolean;
   /** Correo web de sus webmail propios: Bulwark o Roundcube. Servidores anteriores no lo envían. */
   webmailMotor?: 'roundcube' | 'bulwark';
   plan?: Plan;
@@ -322,8 +380,9 @@ export interface ServerHealth {
 
 /**
  * GET /api/setup/status. Con la instalación terminada y sin sesión, el
- * servidor solo devuelve `setupComplete`, `hasAdmin`, `requiresSetupToken` y
- * la marca: el resto de campos es opcional y cada vista debe tolerar que falte.
+ * servidor solo devuelve `setupComplete`, `hasAdmin`, `requiresSetupToken`, la
+ * marca y la cuenta Nubimio: el resto de campos es opcional y cada vista debe
+ * tolerar que falte.
  */
 export interface SetupStatus {
   setupComplete: boolean;
@@ -347,6 +406,8 @@ export interface SetupStatus {
     smtpPort: number;
   };
   instance: Partial<InstanceSettings> & { brandName: string };
+  /** Conectado a una cuenta Nubimio: la pantalla de acceso ofrece entrar con ella. */
+  cuentaNubimio?: CuentaNubimio | null;
 }
 
 export interface InstanceSettings {
@@ -380,7 +441,7 @@ export interface AdminDashboard {
   };
   messages: { last24h: number; failed24h: number; last30d: number };
   /** Salud del motor y API de gestión detectada (rest015, jmap016 o demo). */
-  engine: { ok: boolean; api?: 'rest015' | 'jmap016' | 'demo'; detail?: string };
+  engine: { ok: boolean; api?: 'rest015' | 'jmap016' | 'demo'; serie?: '0.15' | '0.16' | '1' | 'demo'; detail?: string };
   queue: { pending: number; oldestSeconds: number | null };
   instance: InstanceSettings;
   /** Bulwark, si está configurado; null o ausente si no. */

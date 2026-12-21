@@ -1,13 +1,15 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { HttpError } from '../src/core/errors';
 import { getEngine, motorProtegidoPara } from '../src/engine';
 import { DemoEngine } from '../src/engine/demo';
 import { anunciaGestion016, detectarApiStalwart, MotorStalwart } from '../src/engine/detector';
 import { Stalwart015Engine } from '../src/engine/stalwart';
-import type { EngineApi, EngineSettings, MailEngine } from '../src/engine/types';
+import type { EngineApi, EngineHealth, EngineSerie, EngineSettings, MailEngine } from '../src/engine/types';
 import { activarMantenimiento, desactivarMantenimiento } from '../src/modules/mantenimiento';
 import { getEngineSettings } from '../src/modules/settings';
 import { fakeStalwart } from './stalwart-falso';
@@ -40,15 +42,23 @@ before(async () => {
 after(() => motorFalso.close());
 
 beforeEach(() => {
+  serieFalsa = '0.16';
   motorFalso.version = '0.15';
   motorFalso.principals.clear();
   motorFalso.received.length = 0;
 });
 
-/** Driver 0.16 de pega: el de demostración diciendo que es JMAP. */
+/** Driver JMAP de pega: el de demostración diciendo que es JMAP (0.16 o 1.x, según `serieFalsa`). */
+let serieFalsa: EngineSerie = '0.16';
 class Falso016 extends DemoEngine {
   override async detectApi(): Promise<EngineApi> {
     return 'jmap016';
+  }
+  override async detectSerie(): Promise<EngineSerie> {
+    return serieFalsa;
+  }
+  override async ping(): Promise<EngineHealth> {
+    return { ok: true, serie: serieFalsa };
   }
   override async getMailboxUsage(): Promise<Map<string, number>> {
     return new Map([['ana@acme.test', 16]]);
@@ -92,6 +102,11 @@ test('la capacidad de gestión de 0.16 cuenta en las del servidor, en primaryAcc
   );
   assert.equal(anunciaGestion016(null), false);
   assert.equal(anunciaGestion016('<html>'), false);
+  // Las sesiones grabadas de 0.16 y de 1.3.1: la misma gestión, el mismo driver.
+  for (const serie of ['motor016', 'motor1']) {
+    const sesion = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', serie, 'sesion.json'), 'utf8'));
+    assert.equal(anunciaGestion016(sesion), true, serie);
+  }
 });
 
 test('0.16: la sesión JMAP anuncia urn:stalwart:jmap en la cuenta (forma real)', async () => {
@@ -180,6 +195,31 @@ test('motor migrado con el panel en marcha: la ruta desaparece, se detecta 0.16 
 
   // Y el ping (cada minuto en el vigilante) informa ya la API nueva.
   assert.equal((await motor.ping()).api, 'jmap016');
+});
+
+test('Stalwart 1.x es la misma API (jmap016) con el mismo driver: la serie la da el driver', async () => {
+  // La sesión de 1.x tiene la forma de la de 0.16 (ver la prueba de la capacidad).
+  motorFalso.version = '0.16';
+  serieFalsa = '1';
+  const creados: string[] = [];
+  const motor = fachada(creados);
+  assert.equal(await motor.detectApi(), 'jmap016');
+  assert.equal(await motor.detectSerie(), '1');
+  assert.deepEqual(await motor.ping(), { ok: true, serie: '1', api: 'jmap016' });
+  assert.deepEqual(creados, ['jmap016'], 'ningún driver más');
+
+  // De 0.16 a 1.x con el panel en marcha: la API no cambia y no se cambia de driver.
+  serieFalsa = '0.16';
+  const otro: string[] = [];
+  const motor016 = fachada(otro);
+  assert.equal(await motor016.detectSerie(), '0.16');
+  serieFalsa = '1';
+  assert.equal((await motor016.ping()).serie, '1');
+  assert.deepEqual(otro, ['jmap016']);
+
+  // Con 0.15, la serie la dice su driver.
+  motorFalso.version = '0.15';
+  assert.equal(await fachada().detectSerie(), '0.15');
 });
 
 test('una ruta que falta sin cambio de versión no se repite: el error llega tal cual', async () => {

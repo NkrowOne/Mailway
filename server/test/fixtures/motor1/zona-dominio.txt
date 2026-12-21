@@ -1,0 +1,22 @@
+v1-ed25519-20261218._domainkey.m016-8293d4.test. IN TXT "v=DKIM1; k=ed25519; h=sha256; p=IQUYYvi7CojqhR1vRnVFVsUL8O7IPJT7tkKtUZDXBd4="
+v1-rsa-20261218._domainkey.m016-8293d4.test. IN TXT (
+    "v=DKIM1; k=rsa; h=sha256; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAq4OLcknSog8PxAGPhEPECkbrszUWEua7DUrbV6/Ieb8oWSydsJQCREoP7ODkMh/oFSfdzubFirig9+M+PGRz5ktMrqWrWXGO0YM6fXQub9QcYDn1qD9mE5g4mMcG73ZZ9G3XhmWoVvuaS9uagusQR6inuhFYLMml+H1+o05ro3yD/qfqPyG2KzH"
+    "nEeMaTOjGcLXJOK8eHFqtn1pyw3roc6D9Sgn33t7+MM1BP/wutE4dgjuwqTrV+1TPMvGzSIepjyxXjK4iuCn/CUnAzeSEI0PinlweINN9ejbZE5tl5yij+4jzXRE41hP+Ho7khnqm1M5mNe7Yu1byUp6e154FHwIDAQAB"
+)
+m016-8293d4.test. IN TXT "v=spf1 mx -all"
+m016-8293d4.test. IN MX 10 mail.mailway.test.
+_dmarc.m016-8293d4.test. IN TXT "v=DMARC1; p=reject; rua=mailto:postmaster@m016-8293d4.test"
+_caldavs._tcp.m016-8293d4.test. IN SRV 0 1 443 mail.mailway.test.
+_carddavs._tcp.m016-8293d4.test. IN SRV 0 1 443 mail.mailway.test.
+_imaps._tcp.m016-8293d4.test. IN SRV 0 1 993 mail.mailway.test.
+_jmap._tcp.m016-8293d4.test. IN SRV 0 1 443 mail.mailway.test.
+_pop3s._tcp.m016-8293d4.test. IN SRV 0 1 995 mail.mailway.test.
+_submission._tcp.m016-8293d4.test. IN SRV 0 1 587 mail.mailway.test.
+_submissions._tcp.m016-8293d4.test. IN SRV 0 1 465 mail.mailway.test.
+mta-sts.m016-8293d4.test. IN CNAME mail.mailway.test.
+_mta-sts.m016-8293d4.test. IN TXT "v=STSv1; id=5588838779322310716"
+_smtp._tls.m016-8293d4.test. IN TXT "v=TLSRPTv1; rua=mailto:postmaster@m016-8293d4.test"
+ua-auto-config.m016-8293d4.test. IN CNAME mail.mailway.test.
+_ua-auto-config.m016-8293d4.test. IN TXT "v=UAAC1; a=sha256; d=9DHaf7TOsfEsYjqeY+0G5chST/gU6+uqX4QsoaLeBZE="
+autoconfig.m016-8293d4.test. IN CNAME mail.mailway.test.
+autodiscover.m016-8293d4.test. IN CNAME mail.mailway.test.

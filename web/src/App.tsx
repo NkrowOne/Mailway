@@ -18,6 +18,8 @@ const PortalApp = lazy(() => import('./pages/portal/PortalApp'));
 const Bienvenida = lazy(() => import('./pages/bienvenida/Bienvenida'));
 // Y el de restablecer la contraseña, quien no puede entrar en su panel.
 const Restablecer = lazy(() => import('./pages/bienvenida/Restablecer'));
+// Y el acceso de un solo uso desde el área de clientes («Abrir mi correo»).
+const Acceso = lazy(() => import('./pages/bienvenida/Acceso'));
 // El marco del panel (índice, iconos) tampoco lo necesita el titular del buzón.
 const AppShell = lazy(() => import('./shell/AppShell').then((m) => ({ default: m.AppShell })));
 const Login = lazy(() => import('./pages/Login'));
@@ -55,10 +57,16 @@ export function esRutaPortal(pathname: string): boolean {
  * El enlace de bienvenida de la empresa cliente también queda fuera: quien lo
  * abre aún no tiene usuario, y la puerta de acceso del panel lo mandaría a
  * iniciar sesión con una cuenta que todavía no existe. Lo mismo el enlace
- * para restablecer la contraseña: quien lo abre no puede iniciar sesión.
+ * para restablecer la contraseña: quien lo abre no puede iniciar sesión. Y el
+ * acceso de un solo uso: canjea su token antes de que haya sesión.
  */
 export function esRutaBienvenida(pathname: string): boolean {
-  return pathname.startsWith('/bienvenida/') || pathname.startsWith('/restablecer/');
+  return (
+    pathname.startsWith('/bienvenida/') ||
+    pathname.startsWith('/restablecer/') ||
+    pathname === '/acceso' ||
+    pathname.startsWith('/acceso/')
+  );
 }
 
 /** Mientras llega el código de una vista, el indicador de carga del sistema. */
@@ -95,6 +103,8 @@ export default function App() {
         <Routes>
           <Route path="/bienvenida/:token" element={<Bienvenida />} />
           <Route path="/restablecer/:token" element={<Restablecer />} />
+          <Route path="/acceso/:token" element={<Acceso />} />
+          <Route path="/acceso" element={<Acceso />} />
         </Routes>
       </ConCarga>
     );
@@ -148,7 +158,7 @@ function PanelApp() {
     return (
       <ConCarga pantalla>
         <Routes>
-          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} />} />
+          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} cuenta={status.cuentaNubimio ?? null} />} />
           <Route path="*" element={<Navigate to={irALogin} replace />} />
         </Routes>
       </ConCarga>
@@ -170,7 +180,7 @@ function PanelApp() {
     return (
       <ConCarga pantalla>
         <Routes>
-          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} />} />
+          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} cuenta={status.cuentaNubimio ?? null} />} />
           <Route path="*" element={<Navigate to={irALogin} replace />} />
         </Routes>
       </ConCarga>

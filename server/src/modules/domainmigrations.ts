@@ -41,6 +41,7 @@ import {
 } from './domains';
 import { normalizarOrigen } from './forms';
 import { exigirSinMantenimiento, mantenimientoActivo } from './mantenimiento';
+import { programarLimiteEnvio } from './limiteenvio';
 import { crearEnlaceConfiguracion } from './portal';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { borrarRemitenteConfiguracion } from './remitente';
@@ -1097,7 +1098,7 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
     bloquear(
       409,
       'ownership_required',
-      `Antes de cambiar de dominio hay que comprobar que ${desde} es tuyo: apunta su MX a este servidor o añade el registro TXT de verificación desde su ficha.`,
+      `Antes de cambiar de dominio es necesario comprobar que ${desde} es tuyo: apunta su MX a este servidor o añade el registro TXT de verificación desde su ficha.`,
     );
   }
   if (destino && !propio) {
@@ -2101,7 +2102,7 @@ export function registerDomainMigrationRoutes(app: FastifyInstance): void {
       if (fila.estado === 'pasado' && mxAlPasar === true && (await mxApuntaAqui(fila.from_domain)) === false) {
         const desde = visible(fila.from_domain);
         throw conflict(
-          `El MX de ${desde} ya no apunta a este servidor. Si vuelves, el correo saldrá otra vez como @${desde} y las respuestas no llegarían a estos buzones. Apunta antes el MX de ${desde} a este servidor y vuelve a intentarlo.`,
+          `El MX de ${desde} ya no apunta a este servidor. Si vuelves, el correo se enviará de nuevo como @${desde} y las respuestas no llegarían a estos buzones. Apunta antes el MX de ${desde} a este servidor y vuelve a intentarlo.`,
           'migration_old_mx_elsewhere',
         );
       }
@@ -2199,7 +2200,7 @@ export function registerDomainMigrationRoutes(app: FastifyInstance): void {
       }
       if (mx) {
         throw conflict(
-          `El MX de ${desde} todavía apunta a este servidor (o no tiene MX y su registro A apunta aquí). Cámbialo o publica un MX nulo («0 .») antes de darlo de baja: si no, el correo que siga llegando a @${desde} se rechazaría y este servidor podría bloquear a quien lo envía.`,
+          `El MX de ${desde} todavía apunta a este servidor (o no tiene MX y su registro A apunta aquí). Cámbialo o publica un MX nulo («0 .») antes de darlo de baja: en caso contrario, el correo que siga llegando a @${desde} se rechazaría y este servidor podría bloquear a quien lo envía.`,
           'migration_old_mx_here',
         );
       }
@@ -2299,7 +2300,7 @@ async function comprobarCancelacion(fila: FilaCambio): Promise<void> {
   }
   if (mx) {
     throw conflict(
-      `El MX de ${hacia} ya apunta a este servidor. Cámbialo o quítalo antes de cancelar: si no, el correo que llegue a @${hacia} se rechazaría.`,
+      `El MX de ${hacia} ya apunta a este servidor. Cámbialo o elimínalo antes de cancelar: en caso contrario, el correo que llegue a @${hacia} se rechazaría.`,
       'migration_new_mx_here',
     );
   }
@@ -2386,6 +2387,7 @@ async function cancelarSinCerrojo(
       await engine.removeDkim(to.domain);
       for (const propio of dominiosPropiosDe(to.id)) eliminarDominioPropio(propio.id);
       db.prepare('DELETE FROM domains WHERE id = ?').run(to.id);
+      programarLimiteEnvio();
       resolveAlert(`domain_dns:${to.id}`);
       if (to.recepcionExterna) void sincronizarRecepcionExterna().catch(() => undefined);
       destinoEliminado = true;
@@ -2501,6 +2503,7 @@ async function darDeBajaSinCerrojo(
   })();
   // El vigilante ya no volverá a medir este dominio.
   resolveAlert(`domain_dns:${fromId}`);
+  programarLimiteEnvio();
   return { forzados, propios, recepcionExterna: Boolean(anterior?.recepcionExterna) };
 }
 

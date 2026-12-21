@@ -19,6 +19,7 @@ import {
   marcaPorHostBulwark,
   necesitaSincronizarBulwark,
   nombreRecursoBulwark,
+  PALETA_MAILWAY,
   politicaBulwark,
   recursoMarcaBulwark,
   sincronizarBulwark,
@@ -453,11 +454,21 @@ export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb 
       porCliente.set(h.client_id, [...(porCliente.get(h.client_id) ?? []), h.hostname]);
     }
     const columnasImagen = conDatos ? 'hueco, mime, sha256, data' : 'hueco, mime, sha256';
+    // El logotipo del servicio (marcaservicio.ts: el de quien da el correo)
+    // para los clientes que no han subido el suyo. Sin él, esos clientes
+    // verían el de la instancia montado en Bulwark (deploy/bulwark/marca),
+    // que no se puede cambiar desde el panel. Los dos logotipos van juntos:
+    // un cliente con uno propio no mezcla su marca con la del servicio.
+    const logosServicio = db
+      .prepare(`SELECT ${columnasImagen} FROM servicio_marca_imagenes WHERE hueco IN ('logoClaro', 'logoOscuro')`)
+      .all() as { hueco: HuecoImagen; mime: TipoImagen; sha256: string; data?: Buffer }[];
     for (const [clientId, nombres] of porCliente) {
       const datos = leerMarca(clientId);
-      const filasImagen = db
+      const propias = db
         .prepare(`SELECT ${columnasImagen} FROM webmail_marca_imagenes WHERE client_id = ?`)
         .all(clientId) as { hueco: HuecoImagen; mime: TipoImagen; sha256: string; data?: Buffer }[];
+      const conLogoPropio = propias.some((f) => f.hueco === 'logoClaro' || f.hueco === 'logoOscuro');
+      const filasImagen = conLogoPropio ? propias : [...propias, ...logosServicio];
       const delCliente: ImagenDeseada[] = [];
       const rutas: Partial<Record<HuecoImagen, string>> = {};
       try {
@@ -483,6 +494,9 @@ export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb 
           avisoLegalUrl: datos.avisoLegalUrl || undefined,
           colorTema: datos.colorTema || undefined,
           colorFondo: datos.colorFondo || undefined,
+          // El acento de la marca (tinta) en botones, enlaces y selección,
+          // en claro y en oscuro: la paleta va por nombre, sin complementos.
+          paleta: PALETA_MAILWAY,
         };
         // Se valida por cliente: un dato que Bulwark descartaría deja a ese
         // cliente con la marca de la instancia, no a todos sin la suya.
@@ -774,8 +788,8 @@ export async function comprobarSaludBulwark(): Promise<boolean> {
       severity: 'warning',
       type: 'bulwark_salud',
       dedupeKey: ALERTA_SALUD,
-      title: 'Bulwark está instalado a medias',
-      message: `${estado.motivo ?? ''} Mientras tanto no se puede elegir para ningún cliente y sus webmail van a Roundcube.`.trim(),
+      title: 'La instalación de Bulwark está incompleta',
+      message: `${estado.motivo ?? ''} Mientras tanto no se puede elegir para ningún cliente y sus webmail usan Roundcube.`.trim(),
       remedy: 'Revisa las variables MAILWAY_BULWARK_* del panel (deploy/.env) y vuelve a desplegarlo.',
     });
     return false;
@@ -975,8 +989,8 @@ async function prepararMotorParaBulwark(
   if (api !== 'jmap016') {
     throw conflict(
       api === 'demo'
-        ? 'Bulwark necesita Stalwart 0.16: no funciona en el modo demostración.'
-        : 'Bulwark necesita Stalwart 0.16 y el servidor de correo es una versión anterior. Actualiza el servidor de correo antes de elegirlo.',
+        ? 'Bulwark necesita Stalwart 0.16 o 1.x: no funciona en el modo demostración.'
+        : 'Bulwark necesita Stalwart 0.16 o 1.x y el servidor de correo es una versión anterior. Actualiza el servidor de correo antes de elegirlo.',
       'bulwark_requires_016',
     );
   }
@@ -1159,8 +1173,8 @@ export function anotarAltaCorreoWeb(
     severity: 'warning',
     type: TIPO_ALERTA_ALTA,
     dedupeKey: `${ALERTA_ALTA}${clientId}`,
-    title: `«${nombre}» ha empezado con Roundcube`,
-    message: `Los clientes nuevos empiezan con Bulwark, pero el servidor de correo no estaba listo para él: ${motivo} El cliente se ha creado con Roundcube.`,
+    title: `«${nombre}» se ha creado con Roundcube`,
+    message: `Los clientes nuevos se crean con Bulwark, pero el servidor de correo no estaba listo para él: ${motivo} El cliente se ha creado con Roundcube.`,
     remedy: 'Cuando el servidor de correo responda, pásalo a Bulwark en la tarjeta «Correo web» de su «Marca blanca».',
   });
 }
@@ -1211,7 +1225,7 @@ function estadoGeneral() {
       // Disponible pero sin servir: el motor no es (o no se sabe si es) 0.16.
       motivoServicio:
         estado.disponible && !enServicio
-          ? 'Bulwark necesita Stalwart 0.16. Actualiza el servidor de correo con «sudo mailway migrar-motor».'
+          ? 'Bulwark necesita Stalwart 0.16 o 1.x. Actualiza el servidor de correo con «sudo mailway migrar-motor».'
           : null,
     },
     ajustes: ajustesCorreoWeb(),

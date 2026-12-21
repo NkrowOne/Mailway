@@ -12,7 +12,7 @@
 #   mailway auto-update on      # «update --auto» cada noche (temporizador de systemd)
 #   mailway comprobar           # diagnóstico de solo lectura (instalar.sh --comprobar)
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
-#   mailway migrar-motor        # Stalwart 0.15 → 0.16, con vuelta atrás (instalar.sh --migrar-motor)
+#   mailway migrar-motor        # Stalwart 0.16 → 1.x (o 0.15 → 0.16), con vuelta atrás (instalar.sh --migrar-motor)
 #   mailway bulwark on|off|status  # Bulwark (instalar.sh --activar-bulwark…)
 #   mailway bulwark roundcube on|off  # Roundcube en /roundcube/ de los webmail con Bulwark (instalar.sh --retirar-roundcube…)
 #   mailway version
@@ -33,7 +33,8 @@
 #
 # Ninguna actualización cambia de motor de correo: con Stalwart 0.15 avisa de
 # su fin de soporte y de cómo migrar, que es una orden aparte y explícita
-# («mailway migrar-motor»), con su propia comprobación y vuelta atrás.
+# («mailway migrar-motor», que pasa a la serie siguiente: de la 0.15 a la 0.16
+# y de la 0.16 a la 1.x), con su propia comprobación y vuelta atrás.
 # ============================================================================
 set -euo pipefail
 
@@ -116,19 +117,25 @@ Uso: mailway <orden> [opciones]
   comprobar                  Diagnóstico de solo lectura (instalar.sh --comprobar).
   probar-acceso              Prueba el acceso a un buzón desde el webmail
                              (instalar.sh --probar-acceso).
-  migrar-motor [-y]          Pasa el motor de Stalwart 0.15 a 0.16: comprueba
-                             antes, convierte los datos con las herramientas
-                             oficiales, verifica antes de abrir los puertos y,
-                             si algo falla, vuelve sola a la 0.15, cuyo volumen
-                             no se toca. Unos minutos sin correo; las contraseñas
-                             de aplicación hay que crearlas de nuevo.
-  revertir-motor [-y]        Vuelve a la 0.15 tras una migración terminada (el
-                             correo recibido desde entonces queda en la 0.16).
-  retirar-motor-anterior     Borra el volumen de la 0.15 que la migración
-                             conserva como vuelta atrás (pide su nombre).
+  migrar-motor [-y]          Pasa el motor a la serie siguiente: de Stalwart
+                             0.16 a 1.x (con stalwart-migrate; las contraseñas
+                             de aplicación siguen valiendo) o de 0.15 a 0.16
+                             (las contraseñas de aplicación hay que crearlas de
+                             nuevo). Comprueba antes, convierte los datos con
+                             las herramientas oficiales, verifica antes de
+                             abrir los puertos y, si algo falla, vuelve sola al
+                             motor anterior, cuyos volúmenes no se tocan. Unos
+                             minutos sin correo.
+  revertir-motor [-y]        Vuelve al motor anterior tras una migración
+                             terminada: a la 0.16 con lo recibido desde
+                             entonces (si la cola de salida de la 1.x está
+                             vacía), o a la 0.15 (lo recibido queda en la 0.16).
+  retirar-motor-anterior     Borra los volúmenes del motor anterior que la
+                             migración conserva como vuelta atrás (pide el
+                             nombre del de los datos).
   bulwark on                 Activa Bulwark, uno de los dos correos web de los
                              clientes (el otro es Roundcube). Con Stalwart 0.16
-                             ya está activo salvo que se haya desactivado. Aplica la configuración como «update
+                             y 1.x ya está activo salvo que se haya desactivado. Aplica la configuración como «update
                              --reaplicar», sin git pull.
   bulwark off                Lo desactiva, también en las actualizaciones
                              siguientes: sus clientes vuelven a Roundcube. Sus
@@ -144,7 +151,7 @@ Uso: mailway <orden> [opciones]
 
 Ni «update» ni «update --auto» cambian de motor: con Stalwart 0.15 (fin de
 su soporte de seguridad: 1 de diciembre de 2026) avisan de cómo migrar. Con
-Stalwart 0.16 activan Bulwark si nunca se ha elegido; tras «mailway bulwark off» lo dejan desactivado. Ninguna cambia el
+Stalwart 0.16 y 1.x activan Bulwark si nunca se ha elegido; tras «mailway bulwark off» lo dejan desactivado. Ninguna cambia el
 correo web de los clientes que ya existen: se pasan en el panel.
 
 Los secretos que acepta el instalador (CLOUDFLARE_API_TOKEN, SKYWAY_TOKEN, etc.)
@@ -224,7 +231,7 @@ texto_fin_soporte_015() {
   else
     printf 'El motor sigue en Stalwart 0.15, que ya no recibe parches de seguridad (desde el %s).' "$FIN_SOPORTE_015_TEXTO"
   fi
-  printf ' Ninguna actualización cambia de motor: para pasar a la 0.16 (unos minutos sin correo; vuelve atrás sola si algo falla), sudo mailway migrar-motor.'
+  printf ' Ninguna actualización cambia de motor: para pasar a la 0.16, y de ahí a la 1.x (unos minutos sin correo cada vez; vuelve atrás automáticamente si algo falla), sudo mailway migrar-motor.'
 }
 
 # Número entero o 0 (lo que se lee de un fichero puede venir roto).
@@ -619,7 +626,7 @@ actualizar_auto() {
   if en_marcha "$(contenedor_panel)"; then VIGILAR_PANEL=1; fi
 
   if [ "$reanudar" = 0 ] && [ "$intentos" -ge "$MAX_INTENTOS" ]; then
-    info "La versión ${version_objetivo:-nueva} ($sha_nueva) ya ha fallado $intentos veces y el servidor ha vuelto a la anterior: no se reintenta sola."
+    info "La versión ${version_objetivo:-nueva} ($sha_nueva) ya ha fallado $intentos veces y el servidor ha vuelto a la anterior: no se reintenta automáticamente."
     info "Se intentará con la próxima versión que llegue; para aplicarla ya manualmente: sudo mailway update -y"
     exit 0
   fi
@@ -794,7 +801,7 @@ desactivar_auto() {
   else
     info "La actualización automática no estaba activada."
   fi
-  info "Una actualización que estuviera en curso termina sola. Para actualizar manualmente: sudo mailway update"
+  info "Una actualización que estuviera en curso termina automáticamente. Para actualizar manualmente: sudo mailway update"
 }
 
 texto_resultado() {

@@ -7,45 +7,49 @@
 @tailwind utilities;
 
 /*
-  Mailway: un panel de trabajo tranquilo. Tarjetas blancas sobre un fondo gris
-  verdoso muy claro, esquinas suaves, sombras mínimas y un único color de
-  identidad, el verde petróleo, para la acción principal y para orientarse.
-  Los colores de estado (verde, ámbar, rojo) solo califican datos. La letra
+  Mailway, firmado por Nubimio: un panel de trabajo tranquilo. Tarjetas
+  blancas sobre papel frío, esquinas suaves, sombras mínimas y un único color
+  de identidad, la tinta azul noche de Nubimio, para la acción principal y
+  para orientarse. El cian es solo el cursor: el guion del logotipo y la marca
+  de «aquí estás»; nunca texto ni la única señal sobre claro (2,2:1). Los
+  colores de estado (verde, ámbar, rojo) solo califican datos. La letra
   monoespaciada queda para lo que se copia tal cual (registros, claves,
   código), nunca como adorno.
 */
 
 :root {
   /* Superficies */
-  --mesa: 244 246 244;        /* fondo de la aplicación */
+  --mesa: 244 244 247;        /* papel: fondo de la aplicación (#f4f4f7) */
   --hoja: 255 255 255;        /* tarjetas, barra lateral, diálogos */
-  --hoja-2: 249 250 249;      /* bloque embutido, cabecera de tabla */
-  --hoja-3: 238 242 240;      /* hover, pista de las barras, controles */
+  --hoja-2: 249 249 251;      /* bloque embutido, cabecera de tabla */
+  --hoja-3: 233 234 240;      /* pozo: hover, pista de las barras (#e9eaf0) */
 
-  /* Texto: casi negro con un punto de verde, nunca negro puro */
-  --tinta: 23 31 30;
-  --tinta-2: 72 84 82;        /* 7.9:1 sobre blanco */
-  --tinta-3: 99 110 108;      /* 5.3:1 sobre blanco — metadatos legibles */
+  /* Texto: tinta azul noche, nunca negro puro */
+  --tinta: 19 25 40;          /* #131928, 17,4:1 sobre blanco */
+  --tinta-2: 75 82 100;       /* #4b5264, 7,6:1 sobre blanco */
+  --tinta-3: 95 102 118;      /* #5f6676, 5,9:1 sobre blanco — el más tenue admitido */
 
-  /* Verde petróleo: identidad, acción principal, navegación activa, foco */
-  --petroleo: 13 92 94;           /* 7.8:1 sobre blanco */
-  --petroleo-hondo: 9 72 74;      /* hover de la acción principal */
-  --petroleo-claro: 226 240 237;  /* fondo de lo activo y de los iconos */
+  /* Identidad: la tinta. Acción principal, navegación activa, foco */
+  --marca: 19 25 40;          /* #131928, 17,4:1 sobre blanco */
+  --marca-hondo: 42 51 73;    /* #2a3349: hover de la acción principal */
+  --marca-claro: 233 234 240; /* #e9eaf0: fondo de lo activo y de los iconos */
+  --cursor: 11 181 216;       /* #0bb5d8: solo el guion y el «aquí estás» */
 
   /* Estados: el único color que califica un dato */
   --normal: 8 122 76;         /* correcto — 5.4:1 sobre blanco */
   --vigilar: 168 94 0;        /* revisar — 4.9:1 */
-  --fuera: 194 22 48;         /* necesita atención — 6.1:1 */
+  --fuera: 180 35 24;         /* necesita atención (#b42318) — 6,5:1 */
   --normal-fondo: 228 245 236;
   --vigilar-fondo: 253 242 224;
   --fuera-fondo: 253 232 235;
 
   /* Bordes y sombras: discretos, para separar sin dibujar */
-  --regla: rgb(23 31 30 / 0.1);
-  --regla-fuerte: rgb(23 31 30 / 0.2);
-  --sombra-suave: 0 1px 2px rgb(23 31 30 / 0.04), 0 1px 3px rgb(23 31 30 / 0.03);
-  --sombra-boton: 0 1px 2px rgb(23 31 30 / 0.06);
-  --sombra-flotante: 0 12px 32px -8px rgb(23 31 30 / 0.18), 0 2px 6px rgb(23 31 30 / 0.06);
+  --regla: #dcdfe6;                       /* líneas y borde de tarjeta */
+  --regla-fuerte: #b4bac8;                /* botones secundarios */
+  --campo: #7a8193;                       /* borde de campo, 3,8:1 sobre blanco */
+  --sombra-suave: 0 1px 2px rgb(19 25 40 / 0.04), 0 1px 3px rgb(19 25 40 / 0.03);
+  --sombra-boton: 0 1px 2px rgb(19 25 40 / 0.06);
+  --sombra-flotante: 0 12px 32px -8px rgb(19 25 40 / 0.18), 0 2px 6px rgb(19 25 40 / 0.06);
 }
 
 @layer base {
@@ -74,13 +78,13 @@
 
   /* Superficies del navegador: también son del diseño. */
   ::selection {
-    background-color: rgb(var(--petroleo) / 0.16);
+    background-color: rgb(var(--cursor) / 0.28);
     color: rgb(var(--tinta));
   }
 
   :root {
-    caret-color: rgb(var(--petroleo));
-    accent-color: rgb(var(--petroleo));
+    caret-color: rgb(var(--marca));
+    accent-color: rgb(var(--marca));
     scrollbar-color: rgb(var(--tinta) / 0.28) transparent;
     scrollbar-width: thin;
   }
@@ -101,9 +105,9 @@
     background-color: rgb(var(--tinta) / 0.4);
   }
 
-  /* Foco: anillo petróleo visible con teclado, nunca con el ratón. */
+  /* Foco: anillo de tinta visible con teclado, nunca con el ratón. */
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid rgb(var(--petroleo));
+    outline: 2px solid rgb(var(--marca));
     outline-offset: 2px;
     border-radius: 6px;
   }
@@ -239,6 +243,76 @@
   animation: velo 220ms ease-out both;
 }
 
+/*
+  Aviso desplegable (llave de acceso): baja desde la cabecera abriéndose
+  hueco en la página, sin tapar nada. La fila de la rejilla crece de 0 a su
+  alto mientras la tarjeta se desliza desde arriba, recortada por su marco; al
+  cerrarse, lo mismo al revés. El recorte solo dura la animación: después, la
+  sombra y el anillo de foco no se cortan.
+*/
+@keyframes desplegar-hueco {
+  from { grid-template-rows: 0fr; }
+  to { grid-template-rows: 1fr; }
+}
+
+@keyframes plegar-hueco {
+  from { grid-template-rows: 1fr; }
+  to { grid-template-rows: 0fr; }
+}
+
+@keyframes desplegar-tarjeta {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes plegar-tarjeta {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+.desplegable {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.desplegable > * {
+  min-height: 0;
+}
+
+/* Entra frenando (280 ms) y sale acelerando, más corto (200 ms). */
+.desplegable-entrada {
+  animation: desplegar-hueco 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.desplegable-entrada > * > * {
+  animation: desplegar-tarjeta 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.desplegable-salida {
+  animation: plegar-hueco 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.desplegable-salida > * > * {
+  animation: plegar-tarjeta 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.desplegable-entrada > *,
+.desplegable-salida > * {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .revelar,
   .girar,
@@ -254,5 +328,14 @@
      sin fundido: aparece de una vez. */
   .entrada-diferida {
     animation: entrada-diferida 1ms linear 160ms backwards;
+  }
+
+  /* El aviso desplegable aparece y se va de una vez. Con 1 ms y no con
+     `none`: el componente espera al final de la animación para retirarlo. */
+  .desplegable-entrada,
+  .desplegable-salida,
+  .desplegable-entrada > * > *,
+  .desplegable-salida > * > * {
+    animation-duration: 1ms;
   }
 }

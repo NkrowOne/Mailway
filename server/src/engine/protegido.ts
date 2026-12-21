@@ -1,5 +1,5 @@
 import { exigirSinMantenimiento } from '../modules/mantenimiento';
-import { anotarApiDelMotor } from './apiconocida';
+import { anotarApiDelMotor, anotarSerieDelMotor } from './apiconocida';
 import type {
   AcmeInput,
   AntispamResult,
@@ -13,6 +13,7 @@ import type {
   EngineIdentity,
   EnginePrincipal,
   EngineReloadResult,
+  EngineSerie,
   EngineSettingsStatus,
   MailboxCredentials,
   MailEngine,
@@ -22,6 +23,7 @@ import type {
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
+import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
 
 /**
  * Guardián del modo mantenimiento (modules/mantenimiento.ts): delante del
@@ -52,9 +54,15 @@ export class MotorProtegido implements MailEngine {
     anotarApiDelMotor(api);
     return api;
   }
+  async detectSerie(): Promise<EngineSerie> {
+    const serie = await this.motor.detectSerie();
+    anotarSerieDelMotor(serie);
+    return serie;
+  }
   async ping(): Promise<EngineHealth> {
     const salud = await this.motor.ping();
     if (salud.api) anotarApiDelMotor(salud.api);
+    if (salud.serie) anotarSerieDelMotor(salud.serie);
     return salud;
   }
   getDnsRecords(domain: string): Promise<EngineDnsRecord[]> {
@@ -155,6 +163,10 @@ export class MotorProtegido implements MailEngine {
   async applyAntispam(opts?: { updateRules?: boolean }): Promise<AntispamResult> {
     exigirSinMantenimiento();
     return this.motor.applyAntispam(opts);
+  }
+  async applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult> {
+    exigirSinMantenimiento();
+    return this.motor.applySendLimits(input, opts);
   }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();

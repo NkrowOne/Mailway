@@ -986,6 +986,97 @@ const migrations: Migracion[] = [
         ON roundcube_traspasos(anterior_at)`);
     },
   },
+  {
+    // Añadir una llave de acceso desde Roundcube (modules/llaves.ts, «Alta de
+    // una llave desde el webmail»): el webmail comprueba con el panel la
+    // contraseña de la sesión y lleva al titular a «Mi buzón» con un código
+    // de un solo uso. Solo se guarda su hash; caduca a los 10 minutos y vale
+    // únicamente en `portal_host`, el «Mi buzón» desde el que ese webmail
+    // (`webmail_host`) entra con llave.
+    // `secret_hash`: hash de la contraseña temporal de cada sesión del
+    // webmail abierta con llave. El secreto se borra al canjearlo; con el
+    // hash se reconoce esa contraseña cuando el webmail la presenta donde
+    // hace falta la principal (no es un fallo: el titular no la conoce).
+    id: '027-alta-de-llaves-desde-el-correo',
+    sql: `
+      CREATE TABLE webmail_passkey_enrolments (
+        id TEXT PRIMARY KEY,
+        mailbox_id TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+        code_hash TEXT NOT NULL UNIQUE,
+        webmail_host TEXT NOT NULL,
+        portal_host TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX idx_webmail_passkey_enrolments_mailbox ON webmail_passkey_enrolments(mailbox_id);
+      CREATE INDEX idx_webmail_passkey_enrolments_expires ON webmail_passkey_enrolments(expires_at);
+      ALTER TABLE webmail_passkey_sessions ADD COLUMN secret_hash TEXT;
+    `,
+  },
+  {
+    // Accesos de un solo uso al panel de un cliente (modules/sso.ts): Skyway
+    // los pide para el «Abrir mi correo» del Área de clientes. Solo el hash
+    // del token; la fila queda una hora para contar el tope por usuario.
+    id: '028-accesos-de-un-solo-uso',
+    sql: `
+      CREATE TABLE sso_accesos (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX idx_sso_accesos_user ON sso_accesos(user_id, created_at);
+    `,
+  },
+  {
+    // El cupo diario de /v1/send cuenta destinatarios (to + cc + bcc), no
+    // peticiones: cada envío anota cuántos llevaba. Los anteriores cuentan 1.
+    id: '029-destinatarios-de-los-envios',
+    sql: `
+      ALTER TABLE messages ADD COLUMN recipients INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
+  {
+    // Límite de envío por buzón (modules/limiteenvio.ts): destinatarios a los
+    // que el motor admite al día a cada buzón del plan cuando envía con su
+    // contraseña o con una de aplicación. Los planes que ya existían reciben
+    // 1000, salvo los que tienen la API sin límite diario: sus buzones pueden
+    // estar enviando por API más que eso y el motor no distingue esos envíos
+    // (la API se autentica como el buzón), así que conservan el máximo que
+    // admite Stalwart hasta que la administración lo baje.
+    id: '030-limite-de-envio-por-buzon',
+    sql: `
+      ALTER TABLE plans ADD COLUMN smtp_daily_limit INTEGER NOT NULL DEFAULT 1000;
+      UPDATE plans SET smtp_daily_limit = 1000000 WHERE api_daily_limit = 0;
+    `,
+  },
+  {
+    // Cuenta Nubimio (modules/cuentanubimio.ts): Skyway identifica a la
+    // persona y Mailway le abre el panel. Cada sesión anota por dónde se abrió
+    // («local»: contraseña, llave de acceso, bienvenida; «nubimio»: un acceso
+    // que pidió Skyway): la de la administración abierta así es delegada y no
+    // puede lo reservado a la sesión local. Los accesos de la administración
+    // van en su tabla: los de un cliente (028) exigen un cliente y estos no.
+    id: '031-cuenta-nubimio',
+    sql: `
+      ALTER TABLE sessions ADD COLUMN origen TEXT NOT NULL DEFAULT 'local';
+      CREATE TABLE cuenta_accesos (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX idx_cuenta_accesos_user ON cuenta_accesos(user_id, created_at);
+    `,
+  },
 ];
 
 /**

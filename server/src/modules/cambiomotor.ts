@@ -3,7 +3,8 @@ import { generateMailboxPassword } from '../core/crypto';
 import { HttpError } from '../core/errors';
 import { normalizeHostname } from '../core/hostnames';
 import { getEngine } from '../engine';
-import type { EngineApi, MailEngine } from '../engine/types';
+import { nombreDelMotor } from '../engine/apiconocida';
+import type { EngineApi, EngineSerie, MailEngine } from '../engine/types';
 import { fireAlert, resolveAlert } from './alerts';
 import { auditSystem } from './audit';
 import { runLimited } from './clients';
@@ -24,7 +25,9 @@ import {
   trustedEngineNetworks,
 } from './engineops';
 import { estadoMantenimiento } from './mantenimiento';
+import { aplicarLimiteEnvio } from './limiteenvio';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
+import { COLORES_CORREO } from './envioconfiguracion';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
   cifrarCredencialSmtp,
@@ -35,10 +38,15 @@ import {
 import { corsPermisivoNecesario } from './webmailmotor';
 
 /**
- * Cambio de versión del motor de correo (Stalwart 0.15 → 0.16, o la vuelta
- * atrás): lo que hace el panel antes, durante y después. Lo usa la
+ * Cambio de versión del motor de correo (Stalwart 0.15 → 0.16 → 1.x, o la
+ * vuelta atrás): lo que hace el panel antes, durante y después. Lo usa la
  * herramienta de terminal tools/motor.ts, que el instalador ejecuta dentro
  * del contenedor del panel.
+ *
+ * De 0.16 a 1.x no cambia la API (las dos son `jmap016`): las contraseñas de
+ * aplicación y las credenciales SMTP internas siguen valiendo (la
+ * herramienta de migración de Stalwart las copia) y aquí no se invalida
+ * nada. La serie solo se informa (`serie`), para el instalador y los textos.
  *
  * Todo trabaja con el motor SIN el guardián del mantenimiento (la migración
  * ocurre precisamente durante él) y es idempotente: repetir una orden no
@@ -56,11 +64,17 @@ export function motorDeMigracion(): MailEngine {
   return getEngine({ saltarMantenimiento: true });
 }
 
-const NOMBRES_API: Record<EngineApi, string> = {
-  rest015: 'Stalwart 0.15 (API REST)',
-  jmap016: 'Stalwart 0.16 (JMAP)',
-  demo: 'el motor de demostración',
-};
+/** Las API que puede hablar el motor (las de EngineApi). */
+const APIS: readonly EngineApi[] = ['rest015', 'jmap016', 'demo'];
+
+/** Serie del motor, solo para informar: si no responde, null (no es un error de la orden). */
+async function serieDe(motor: MailEngine): Promise<EngineSerie | null> {
+  try {
+    return await motor.detectSerie();
+  } catch {
+    return null;
+  }
+}
 
 function mensaje(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -78,6 +92,8 @@ export interface EstadoCambioMotor {
   ok: boolean;
   error?: string;
   api: EngineApi | null;
+  /** Serie del motor (0.15, 0.16, 1 o demo): con `jmap016`, 0.16 o 1.x. */
+  serie: EngineSerie | null;
   mantenimiento: { activo: boolean; hasta: number | null };
   buzones: RecuentoCopias;
   /** Contraseñas de aplicación de dispositivos y Skyway sin revocar. */
@@ -133,18 +149,22 @@ export async function estadoCambioMotor(engine?: MailEngine): Promise<EstadoCamb
   const estado: EstadoCambioMotor = {
     ok: true,
     api: null,
+    serie: null,
     mantenimiento: { activo: mantenimiento.activo, hasta: mantenimiento.hasta },
     buzones: recuentoCopias(),
     contrasenasAplicacion: contarPorApi(aplicacion),
     credencialesInternas: contarPorApi(internas),
     bloqueo: bloqueoMigracionMotor(),
   };
+  const motor = engine ?? motorDeMigracion();
   try {
-    estado.api = await (engine ?? motorDeMigracion()).detectApi();
+    estado.api = await motor.detectApi();
   } catch (err) {
     estado.ok = false;
     estado.error = mensaje(err);
+    return estado;
   }
+  estado.serie = await serieDe(motor);
   return estado;
 }
 
@@ -177,7 +197,7 @@ export async function capturarParaMigrar(engine?: MailEngine): Promise<Resultado
     if (api !== 'rest015') {
       return {
         ok: false,
-        error: `El motor es ${NOMBRES_API[api]}: los hashes de las contraseñas solo se pueden copiar de Stalwart 0.15.`,
+        error: `El motor es ${nombreDelMotor(api, await serieDe(motor))}: los hashes de las contraseñas solo se pueden copiar de Stalwart 0.15.`,
         ...vacio,
       };
     }
@@ -210,6 +230,8 @@ export interface ResultadoProvision {
   ok: boolean;
   error?: string;
   api: EngineApi | null;
+  /** Serie del motor (0.15, 0.16, 1 o demo), solo informativa. */
+  serie: EngineSerie | null;
   /** Lo que se ha fijado en el motor (descripción legible). */
   aplicados: string[];
   /** Avisos de la recarga del motor: no son errores. */
@@ -237,6 +259,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
   const resultado: ResultadoProvision = {
     ok: false,
     api: null,
+    serie: null,
     aplicados: [],
     avisos: [],
     restartRequired: [],
@@ -252,6 +275,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
     resultado.errores.push(mensaje(err));
     return cerrarProvision(resultado);
   }
+  resultado.serie = await serieDe(motor);
   if (resultado.api === 'demo') {
     resultado.errores.push('El panel está en modo demostración: no hay ningún motor real que provisionar.');
     return cerrarProvision(resultado);
@@ -313,6 +337,20 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
   });
   resultado.suspensiones.fallidas.sort();
 
+  // El límite de envío por buzón de cada plan, también antes de abrir los
+  // puertos: la migración oficial no lo traslada. Si no se puede aplicar no
+  // detiene el cambio de versión: el vigilante lo repite al terminar.
+  try {
+    const limite = await aplicarLimiteEnvio({ motor });
+    if (limite && limite.errors.length > 0) {
+      resultado.avisos.push(`El límite de envío por buzón no ha quedado aplicado: ${limite.errors.join(' · ')}`);
+    } else if (limite?.changed) {
+      resultado.aplicados.push('Límite de envío por buzón de cada plan');
+    }
+  } catch (err) {
+    resultado.avisos.push(`No se ha podido aplicar el límite de envío por buzón (se reintentará automáticamente): ${mensaje(err)}`);
+  }
+
   // 3. Lo que tiene el panel frente a lo que tiene el motor.
   try {
     const directorio = await motor.listDirectory();
@@ -343,7 +381,7 @@ export async function provisionarMotor(engine?: MailEngine): Promise<ResultadoPr
       resultado.aplicados.push(`Cuenta remitente ${email}: no está en el motor; se creará de nuevo con el próximo correo de configuración`);
     }
   } catch (err) {
-    resultado.errores.push(`No se ha podido leer lo que tiene el motor dado de alta: ${mensaje(err)}`);
+    resultado.errores.push(`No se han podido leer los elementos dados de alta en el motor: ${mensaje(err)}`);
   }
 
   return cerrarProvision(resultado);
@@ -390,6 +428,7 @@ function cerrarProvision(resultado: ResultadoProvision): ResultadoProvision {
   }
   auditSystem('engine.provisioned', {
     api: resultado.api,
+    serie: resultado.serie,
     ok: resultado.ok,
     errores: resultado.errores.length,
     suspensiones: resultado.suspensiones.reaplicadas,
@@ -405,6 +444,8 @@ export interface ResultadoTrasMigrar {
   ok: boolean;
   error?: string;
   api: EngineApi | null;
+  /** Serie del motor (0.15, 0.16, 1 o demo), solo informativa: de 0.16 a 1.x no se renueva ni invalida nada. */
+  serie: EngineSerie | null;
   /** Credenciales SMTP internas (claves de API y formularios) renovadas en el motor nuevo. */
   credencialesInternas: { renovadas: number; fallidas: string[] };
   /** Contraseñas de aplicación de dispositivos y Skyway marcadas como invalidadas en esta ejecución. */
@@ -452,6 +493,7 @@ export async function trasMigrarMotor(
   const resultado: ResultadoTrasMigrar = {
     ok: false,
     api: null,
+    serie: null,
     credencialesInternas: { renovadas: 0, fallidas: [] },
     contrasenasInvalidadas: 0,
     contrasenasRecuperadas: 0,
@@ -469,6 +511,7 @@ export async function trasMigrarMotor(
     resultado.error = mensaje(err);
     return resultado;
   }
+  resultado.serie = await serieDe(motor);
   if (api === 'demo') {
     resultado.error = 'El panel está en modo demostración: no hay ningún motor real que haya cambiado de versión.';
     return resultado;
@@ -550,7 +593,7 @@ export async function trasMigrarMotor(
       type: 'engine_app_passwords_invalidated',
       dedupeKey: `engine_app_passwords_invalidated:${api}`,
       title: `${afectados.length === 1 ? 'Un buzón ha perdido' : `${afectados.length} buzones han perdido`} sus contraseñas de aplicación con la actualización del servidor de correo`,
-      message: `Con el cambio a ${NOMBRES_API[api]} dejaron de funcionar ${muertas.length} contraseña(s) de aplicación creadas antes. Buzones afectados: ${enumerar(afectados, 30)}.`,
+      message: `Con el cambio a ${nombreDelMotor(api, resultado.serie)} dejaron de funcionar ${muertas.length} contraseña(s) de aplicación creadas antes. Buzones afectados: ${enumerar(afectados, 30)}.`,
       remedy:
         'Cada titular puede crear una nueva en «Mi buzón», donde se le avisa; desde el panel, en la ficha de cada buzón. Las de los servicios de Skyway se vuelven a conectar desde el proyecto de Skyway («Conectar a un servicio»). Las claves de API y los formularios ya se han renovado automáticamente.',
     });
@@ -562,7 +605,7 @@ export async function trasMigrarMotor(
   //     contraseñas de aplicación; 0.16 no, y no se recupera ninguna).
   await recuperarInvalidadas(motor, api, resultado);
 
-  // Buzones sin copia del hash: con 0.16 no pueden entrar en «Mi buzón».
+  // Buzones sin copia del hash: desde 0.16 (también con 1.x) no pueden entrar en «Mi buzón».
   const sinCopia = api === 'jmap016' ? buzonesSinCopia() : [];
   resultado.sinCopia = sinCopia.length;
   if (sinCopia.length > 0) {
@@ -571,7 +614,7 @@ export async function trasMigrarMotor(
       type: 'engine_password_copy_missing',
       dedupeKey: 'engine_password_copy_missing',
       title: `${sinCopia.length === 1 ? 'Un buzón no tiene' : `${sinCopia.length} buzones no tienen`} copia de su contraseña en el panel`,
-      message: `El panel no pudo copiar su contraseña antes de migrar y Stalwart 0.16 ya no la da: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
+      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la proporciona: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
       remedy: 'Restablece la contraseña de esos buzones desde el panel (ficha del buzón → Restablecer contraseña) o con un reinicio de su configuración.',
     });
   }
@@ -585,6 +628,7 @@ export async function trasMigrarMotor(
   }
   auditSystem('engine.post_migration', {
     api,
+    serie: resultado.serie,
     renovadas: resultado.credencialesInternas.renovadas,
     fallidas: resultado.credencialesInternas.fallidas.length,
     contrasenasInvalidadas: resultado.contrasenasInvalidadas,
@@ -664,7 +708,7 @@ async function recuperarInvalidadas(motor: MailEngine, api: EngineApi, resultado
   // otra ya no tiene nada pendiente (el de la migración a esta, si lo hay, es
   // de las de la otra y se queda).
   if (recuperadas.length === invalidadas.length) {
-    for (const otra of Object.keys(NOMBRES_API) as EngineApi[]) {
+    for (const otra of APIS) {
       if (otra !== api) resolveAlert(`engine_app_passwords_invalidated:${otra}`);
     }
   }
@@ -705,10 +749,10 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
   const lista = datos.contrasenas.map((c) => `«${c.nombre.replace(/\s+/g, ' ').trim()}», creada el ${FORMATO_FECHA.format(c.creadaEn)}`);
   const explicacion = `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de tu buzón ${datos.email} han dejado de funcionar:`;
   const consecuencia =
-    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que les pongas una contraseña nueva. Tu contraseña principal no ha cambiado.';
+    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configures en ellos una contraseña nueva. Tu contraseña principal no ha cambiado.';
   const accion = datos.urlMiBuzon
-    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» y escríbela en el dispositivo en lugar de la anterior:'
-    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o pídela a la persona que administra tu correo) y escríbela en el dispositivo en lugar de la anterior.';
+    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúcela en el dispositivo en lugar de la anterior:'
+    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítala a la persona que administra tu correo) e introdúcela en el dispositivo en lugar de la anterior.';
   const text = [
     'Hola:',
     '',
@@ -723,6 +767,7 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
     '',
   ].join('\n');
   const e = escaparHtml;
+  const c = COLORES_CORREO;
   const fuente = 'font-family:Arial,Helvetica,sans-serif;';
   const html = `<!doctype html>
 <html lang="es">
@@ -731,11 +776,11 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(NOMBRE_REMITENTE_CONFIGURACION)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f3f5f5;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3f5f5;">
+<body style="margin:0;padding:0;background-color:${c.papel};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
 <tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dde4e4;border-radius:8px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:#1c2727;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
+<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
 <p style="margin:0 0 16px 0;">Hola:</p>
 <p style="margin:0 0 12px 0;">${e(explicacion)}</p>
 <ul style="margin:0 0 16px 0;padding-left:20px;">${lista.map((l) => `<li>${e(l)}</li>`).join('')}</ul>
@@ -746,8 +791,8 @@ ${
   datos.urlMiBuzon
     ? `<tr><td align="center" style="padding:0 32px 32px 32px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="#0d5c5e" style="border-radius:6px;background-color:#0d5c5e;">
-<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Accede a «Mi buzón»</a>
+<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
+<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Accede a «Mi buzón»</a>
 </td>
 </tr></table>
 </td></tr>`

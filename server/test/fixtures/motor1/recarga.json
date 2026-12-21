@@ -1,0 +1,28 @@
+{
+  "methodResponses": [
+    [
+      "x:Action/set",
+      {
+        "accountId": "d333333",
+        "created": {
+          "r": {
+            "warnings": {
+              "DnsResolver: The configured DNS resolver cannot validate DNSSEC. DANE has been disabled to avoid deferring mail. Ensure the resolver is DNSSEC-capable and reachable over TCP.": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:25 to 0.0.0.0:25": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:465 to 0.0.0.0:465": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:993 to 0.0.0.0:993": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:995 to 0.0.0.0:995": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:4190 to 0.0.0.0:4190": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:443 to 0.0.0.0:443": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:8080 to 0.0.0.0:8080": true,
+              "NetworkListener: IPv6 unavailable on this host (Address family not supported by protocol (os error 97)); falling back from [::]:587 to 0.0.0.0:587": true
+            },
+            "id": "bvskwox"
+          }
+        }
+      },
+      "c"
+    ]
+  ],
+  "sessionState": "9e622a99"
+}

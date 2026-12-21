@@ -7,29 +7,36 @@ import { HttpError, badRequest } from '../core/errors';
  * cliente de su API de administración.
  *
  * Este módulo no toca la base de datos ni la configuración del panel: recibe
- * los datos ya leídos y devuelve exactamente lo que Bulwark 1.17 espera. Así
+ * los datos ya leídos y devuelve exactamente lo que Bulwark 1.22 espera. Así
  * lo pueden usar el vigilante, las rutas y el ensayo con contenedores reales
  * (deploy/bulwark/prueba.sh) sin arrancar el panel.
  *
- * Contrato comprobado en el código de Bulwark 1.13.0, 1.17.1 y 1.17.2 y
+ * Contrato comprobado en el código de Bulwark 1.13.0, 1.17.2 y 1.22.2 y
  * contra su contenedor:
  * - POST /api/admin/auth {password} → cookie admin_session (Max-Age 3600).
  *   Cada intento cuenta para su límite (5 por IP y 50 en total cada 15
  *   minutos), también los correctos: la sesión se reutiliza mientras dure.
+ *   Desde la 1.21, un acceso correcto deja además la cookie admin_device
+ *   (180 días): los intentos que la llevan cuentan solo para ese
+ *   dispositivo (5 cada 15 minutos), no para el presupuesto que comparten
+ *   todos, así que nadie más puede agotárselo al panel.
  * - GET /api/admin/config → { clave: { value, source } }.
  * - PATCH /api/admin/config {domainBranding: […]} sustituye la lista entera;
- *   si Bulwark descarta alguna entrada, responde 400 y no guarda nada.
- * - GET /api/admin/policy (con la sesión, la política completa) y
- *   PUT /api/admin/policy con la política entera. Desde la 1.17 completa
- *   themePolicy con sus valores por defecto (defaultColorMode, lockColorMode).
+ *   si Bulwark descarta alguna entrada, responde 400 y no guarda nada. Desde
+ *   la 1.21, cada entrada admite una paleta de colores (`palette`).
+ * - GET /api/admin/policy (con la sesión, la política completa, con
+ *   `scopes: []` aunque no haya ninguno) y PUT /api/admin/policy con la
+ *   política entera (sin If-Match la sustituye, como antes). Bulwark completa
+ *   al guardar los interruptores y themePolicy con sus valores por defecto.
  * - POST /api/admin/branding (multipart: file, slot y host) guarda la imagen
  *   en <ADMIN_CONFIG_DIR>/branding (el volumen de administración) como
  *   domain__<host>__<slot><ext>, con la extensión del tipo declarado, borra
  *   las demás versiones de ese host y hueco y, de paso, añade {host, slot:
- *   url} a domainBranding. GET /api/admin/branding/<fichero> la sirve sin
- *   sesión (con nosniff y CSP sandbox; la pasarela deja leerla) y
- *   DELETE /api/admin/branding {slot, host} la retira (sin host retiraría la
- *   de la instancia: nunca se llama así).
+ *   url} a domainBranding. Desde la 1.20 esa url lleva `?v=<versión>`.
+ *   GET /api/admin/branding/<fichero> la sirve sin sesión (con nosniff y CSP
+ *   sandbox; la pasarela deja leerla) y DELETE /api/admin/branding {slot,
+ *   host} la retira (sin host retiraría la de la instancia: nunca se llama
+ *   así).
  * - Sin cabeceras Origin ni Sec-Fetch-Site, una llamada de servidor a
  *   servidor pasa su comprobación de mismo origen.
  * La API de administración no está documentada para automatizarla: cada
@@ -38,13 +45,19 @@ import { HttpError, badRequest } from '../core/errors';
 
 /* ------------------------------ Marca por host ------------------------------ */
 
-/** Campos de marca que Bulwark admite por nombre (lib/admin/domain-branding.ts). */
+/**
+ * Campos de texto de la marca que Bulwark admite por nombre
+ * (lib/admin/domain-branding.ts, BRANDING_OVERRIDE_KEYS). Mailway solo
+ * rellena algunos, pero los lee todos: la entrada de cada webmail es suya
+ * entera y lo que se haya puesto a mano en Bulwark se retira.
+ */
 export const CAMPOS_MARCA_BULWARK = [
   'appName',
   'appShortName',
   'appDescription',
   'faviconUrl',
   'pwaIconUrl',
+  'notificationBadgeUrl',
   'pwaScreenshotMobileUrl',
   'pwaScreenshotDesktopUrl',
   'pwaThemeColor',
@@ -57,12 +70,69 @@ export const CAMPOS_MARCA_BULWARK = [
   'loginImprintUrl',
   'loginPrivacyPolicyUrl',
   'loginWebsiteUrl',
+  'loginUsernamePlaceholder',
+  'loginForgotPasswordUrl',
+  'loginLayout',
+  'loginBackgroundLightUrl',
+  'loginBackgroundDarkUrl',
+  'loginBackgroundDim',
+  'loginBackgroundBlur',
+  'accessibilityStatementUrl',
+  'accessibilityFeedbackUrl',
+  'helpUrl',
+  'easyReadUrl',
+  'signLanguageUrl',
 ] as const;
 
 export type CampoMarcaBulwark = (typeof CAMPOS_MARCA_BULWARK)[number];
 
+/**
+ * Colores que la paleta de un nombre puede fijar (BRAND_PALETTE_TOKENS de
+ * Bulwark 1.21+): el principal (botones, no leídos) y el acento (selección y
+ * resaltados), cada uno con el color del texto que va encima. El aspecto de
+ * Bulwark los lee en lugar de su azul; un tema instalado o elegido por el
+ * usuario sigue ganando en lo que fije.
+ */
+export const TOKENS_PALETA_BULWARK = ['primary', 'primary-foreground', 'accent', 'accent-foreground'] as const;
+export type TokenPaletaBulwark = (typeof TOKENS_PALETA_BULWARK)[number];
+export type ColoresPaletaBulwark = Partial<Record<TokenPaletaBulwark, string>>;
+/** La paleta de un nombre, en claro y en oscuro (`palette` de domainBranding). */
+export interface PaletaBulwark {
+  light?: ColoresPaletaBulwark;
+  dark?: ColoresPaletaBulwark;
+}
+
+/**
+ * La paleta de Nubimio, la empresa que da el correo (la misma que la capa de
+ * Roundcube, deploy/roundcube/mailway_theme/mailway.css), en Bulwark, sin
+ * complementos ni temas: la paleta por nombre que Bulwark admite. En claro,
+ * la tinta (#131928) con texto blanco en los botones y la selección en el
+ * pozo (#e9eaf0) con texto en tinta. En oscuro, Bulwark usa el mismo color
+ * para los botones y para textos y no leídos sobre su fondo casi negro: el
+ * papel (#f4f4f7) con texto en tinta es el que mantiene el contraste AA en los
+ * dos usos; el acento, la noche (#242c41) con texto en papel. El cian de su
+ * marca no va aquí: es solo el cursor del logotipo y, sobre claro, no llega
+ * al contraste de un texto. Bulwark no expone el anillo de foco ni la
+ * selección del modo oscuro: esos siguen siendo los suyos. Un cliente con
+ * colores propios (colorTema, colorFondo) los conserva.
+ */
+export const PALETA_MAILWAY: Readonly<Required<PaletaBulwark>> = Object.freeze({
+  light: Object.freeze({
+    primary: '#131928',
+    'primary-foreground': '#ffffff',
+    accent: '#e9eaf0',
+    'accent-foreground': '#131928',
+  }),
+  dark: Object.freeze({
+    primary: '#f4f4f7',
+    'primary-foreground': '#131928',
+    accent: '#242c41',
+    'accent-foreground': '#f4f4f7',
+  }),
+});
+
 /** Una entrada de domainBranding tal como la guarda Bulwark. */
-export type EntradaMarcaBulwark = { host: string } & Partial<Record<CampoMarcaBulwark, string>>;
+export type EntradaMarcaBulwark = { host: string; palette?: PaletaBulwark } & Partial<Record<CampoMarcaBulwark, string>>;
 
 /** Webmail activo de un cliente que usa Bulwark, con la marca que debe mostrar. */
 export interface WebmailConMarca {
@@ -87,6 +157,8 @@ export interface WebmailConMarca {
   miBuzonUrl?: string;
   privacidadUrl?: string;
   avisoLegalUrl?: string;
+  /** Colores de botones y selección (PALETA_MAILWAY); sin ella, el azul de Bulwark. */
+  paleta?: PaletaBulwark;
 }
 
 /** El mismo criterio que whitelabel.ts para los dominios propios. */
@@ -100,6 +172,8 @@ const HOST_BULWARK_RE = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-
  */
 const RUTA_RECURSO_RE = /^\/(?:branding|api\/admin\/branding)\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
 const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+/** Lo que Bulwark guarda en una paleta (#rgb, #rgba, #rrggbb o #rrggbbaa): va dentro de un <style>. */
+const COLOR_PALETA_BULWARK_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const MAX_URL = 2048;
 
@@ -166,13 +240,43 @@ function ordenarPorHost<T extends { host: string }>(lista: T[]): T[] {
   return lista.sort((a, b) => (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
 }
 
-/** Claves en el orden fijo de CAMPOS_MARCA_BULWARK: la misma entrada, el mismo JSON. */
-function entradaCanonica(host: string, campos: Partial<Record<CampoMarcaBulwark, string | undefined>>): EntradaMarcaBulwark {
+/**
+ * Una paleta con los modos y los colores en un orden fijo y sin vacíos (la
+ * misma paleta, el mismo JSON), o undefined si no fija ningún color. `leer`
+ * decide qué se hace con cada valor: validar lo que se va a enviar o leer lo
+ * guardado como Bulwark.
+ */
+function paletaCanonica(
+  valor: unknown,
+  leer: (modo: keyof PaletaBulwark, token: TokenPaletaBulwark, color: unknown) => string | undefined,
+): PaletaBulwark | undefined {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return undefined;
+  const paleta: PaletaBulwark = {};
+  for (const modo of ['light', 'dark'] as const) {
+    const colores = (valor as Record<string, unknown>)[modo];
+    if (!colores || typeof colores !== 'object' || Array.isArray(colores)) continue;
+    const salida: ColoresPaletaBulwark = {};
+    for (const token of TOKENS_PALETA_BULWARK) {
+      const color = leer(modo, token, (colores as Record<string, unknown>)[token]);
+      if (color) salida[token] = color;
+    }
+    if (Object.keys(salida).length > 0) paleta[modo] = salida;
+  }
+  return Object.keys(paleta).length > 0 ? paleta : undefined;
+}
+
+/** Claves en el orden fijo de CAMPOS_MARCA_BULWARK y la paleta al final: la misma entrada, el mismo JSON. */
+function entradaCanonica(
+  host: string,
+  campos: Partial<Record<CampoMarcaBulwark, string | undefined>>,
+  paleta?: PaletaBulwark,
+): EntradaMarcaBulwark {
   const entrada: EntradaMarcaBulwark = { host };
   for (const campo of CAMPOS_MARCA_BULWARK) {
     const valor = campos[campo];
     if (typeof valor === 'string' && valor.length > 0) entrada[campo] = valor;
   }
+  if (paleta) entrada.palette = paleta;
   return entrada;
 }
 
@@ -197,6 +301,29 @@ export function marcaPorHostBulwark(webmails: readonly WebmailConMarca[]): Entra
     // Sin logotipo oscuro, el claro: en modo oscuro se vería el de la
     // instancia, que en un webmail de marca blanca es peor que un contraste flojo.
     const logoOscuro = urlRecurso(webmail.logoOscuroUrl, host, 'el logotipo oscuro') ?? logoClaro;
+    // Bulwark escribe la paleta dentro de un <style>: solo colores #rgb o
+    // #rrggbb, como los demás de la marca, y solo sus modos y sus colores
+    // (Bulwark descartaría el resto sin avisar).
+    if (webmail.paleta !== undefined) {
+      const paletaRecibida: unknown = webmail.paleta;
+      if (!paletaRecibida || typeof paletaRecibida !== 'object' || Array.isArray(paletaRecibida)) {
+        throw invalida(host, 'la paleta no es válida.');
+      }
+      for (const [modo, colores] of Object.entries(paletaRecibida)) {
+        if (modo !== 'light' && modo !== 'dark') throw invalida(host, `la paleta no tiene el modo «${modo}».`);
+        if (colores === undefined) continue;
+        if (!colores || typeof colores !== 'object' || Array.isArray(colores)) {
+          throw invalida(host, 'la paleta no es válida.');
+        }
+        const desconocido = Object.keys(colores).find((t) => !(TOKENS_PALETA_BULWARK as readonly string[]).includes(t));
+        if (desconocido) throw invalida(host, `la paleta no tiene el color «${desconocido}».`);
+      }
+    }
+    const paleta = paletaCanonica(webmail.paleta, (modo, token, valor) => {
+      const que = `el color ${token} del modo ${modo === 'light' ? 'claro' : 'oscuro'}`;
+      if (valor !== undefined && typeof valor !== 'string') throw invalida(host, `${que} debe ser un color #rgb o #rrggbb.`);
+      return color(valor, host, que);
+    });
     salida.push(
       entradaCanonica(host, {
         appName: texto(webmail.nombre, 60, host, 'el nombre del correo web', true),
@@ -214,7 +341,7 @@ export function marcaPorHostBulwark(webmails: readonly WebmailConMarca[]): Entra
         loginImprintUrl: urlHttps(webmail.avisoLegalUrl, host, 'el aviso legal'),
         loginPrivacyPolicyUrl: urlHttps(webmail.privacidadUrl, host, 'la política de privacidad'),
         loginWebsiteUrl: urlHttps(webmail.miBuzonUrl, host, 'el enlace a «Mi buzón»'),
-      }),
+      }, paleta),
     );
   }
   return ordenarPorHost(salida);
@@ -223,8 +350,9 @@ export function marcaPorHostBulwark(webmails: readonly WebmailConMarca[]): Entra
 /**
  * Lo que Bulwark guarda a partir de un valor de domainBranding (la misma
  * lectura que su parseDomainBranding): entradas sin nombre válido o
- * repetidas fuera, solo los campos conocidos y no vacíos. Ordenada por
- * nombre para comparar: el orden no cambia qué marca recibe cada host.
+ * repetidas fuera, solo los campos conocidos y no vacíos, y de la paleta
+ * solo los colores hexadecimales, en minúsculas. Ordenada por nombre para
+ * comparar: el orden no cambia qué marca recibe cada host.
  */
 export function normalizarMarcaBulwark(valor: unknown): EntradaMarcaBulwark[] {
   let lista = valor;
@@ -249,7 +377,10 @@ export function normalizarMarcaBulwark(valor: unknown): EntradaMarcaBulwark[] {
       const v = registro[campo];
       if (typeof v === 'string') campos[campo] = v;
     }
-    salida.push(entradaCanonica(host, campos));
+    const paleta = paletaCanonica(registro.palette, (_modo, _token, valor) =>
+      typeof valor === 'string' && COLOR_PALETA_BULWARK_RE.test(valor.trim()) ? valor.trim().toLowerCase() : undefined,
+    );
+    salida.push(entradaCanonica(host, campos, paleta));
   }
   return ordenarPorHost(salida);
 }
@@ -285,12 +416,26 @@ export interface PoliticaBulwark {
   pushRelayUrl: string;
   pushRelayUrlLocked: boolean;
   defaultSidebarApps: AppLateralBulwark[];
+  /** Directorio, sugerencias y uso compartido solo con cuentas de los dominios propios (1.21.2+). */
+  directorySameDomainOnly: boolean;
+  /** Nombres de cuenta (lo de antes de la @) que no aparecen en esas listas (1.21.2+). */
+  directoryHiddenLocalparts: string[];
+  /** Sesión de la organización: solo la sección que fija Mailway (Bulwark completa el resto). */
+  organisation: {
+    session: { idleMinutes: number; maxHours: number; warnSeconds: number };
+  };
 }
+
+/**
+ * Horas que dura como mucho una sesión de Bulwark: 7 días, como el
+ * «Recordarme durante 7 días» de Roundcube (Bulwark ofrece 30 días).
+ */
+export const HORAS_SESION_BULWARK = 7 * 24;
 
 export interface OpcionesPoliticaBulwark {
   /**
-   * «Mi buzón» del panel de la instancia: app fija en la barra lateral, que
-   * se abre en otra pestaña. La política es de toda la instancia, no por
+   * «Mi buzón» del panel de la instancia: app fija en la barra lateral (en
+   * Mountain View, en el menú «Apps»), que se abre en otra pestaña. La política es de toda la instancia, no por
    * cliente: el enlace por cliente es el de la pantalla de acceso.
    */
   miBuzonUrl?: string;
@@ -309,6 +454,37 @@ export interface OpcionesPoliticaBulwark {
 }
 
 export const ID_APP_MI_BUZON = 'admin-app-mi-buzon';
+
+/**
+ * Cuentas que Bulwark no enseña en el directorio ni en las sugerencias: la
+ * del remitente de las configuraciones (REMITENTE_CONFIGURACION de
+ * remitente.ts, configuration@<dominio>), que existe en el motor pero no es
+ * de nadie. Va escrita aquí porque este módulo no importa nada del panel; una
+ * prueba exige que coincida.
+ */
+export const CUENTAS_OCULTAS_BULWARK: readonly string[] = Object.freeze(['configuration']);
+
+/**
+ * El diseño con el que empieza quien no ha elegido otro (Configuración →
+ * Apariencia de Bulwark, `interfaceLayout`): «Mountain View», la bandeja a lo
+ * ancho y la conversación en su lugar, como Gmail.
+ */
+export const DISENO_DE_PARTIDA_BULWARK = 'mountain-view';
+
+/**
+ * Etiquetas de color de partida (`defaults.emailKeywords` de Bulwark 1.17+):
+ * las de Bulwark (DEFAULT_KEYWORDS, mismos `id` y `color`) con el nombre en
+ * español.
+ */
+export const ETIQUETAS_DE_PARTIDA_BULWARK: readonly { id: string; label: string; color: string }[] = Object.freeze([
+  { id: 'red', label: 'Rojo', color: 'red' },
+  { id: 'orange', label: 'Naranja', color: 'orange' },
+  { id: 'yellow', label: 'Amarillo', color: 'yellow' },
+  { id: 'green', label: 'Verde', color: 'green' },
+  { id: 'blue', label: 'Azul', color: 'blue' },
+  { id: 'purple', label: 'Morado', color: 'purple' },
+  { id: 'pink', label: 'Rosa', color: 'pink' },
+]);
 
 /**
  * La política de Mailway para Bulwark. Todos los interruptores van
@@ -375,6 +551,15 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
       // Etiquetas por encima de los buzones compartidos en la barra lateral
       // (1.17.2): solo cambia el orden. Como en Bulwark, no.
       tagsAboveSharedEnabled: false,
+      // Tarjetas de reservas, envíos y pedidos a partir del marcado
+      // schema.org del propio mensaje (1.19.1): se leen en el navegador, sin
+      // pedir nada fuera. Como en Bulwark, sí.
+      structuredMailEnabled: true,
+      // Imágenes remotas pedidas por el servidor de Bulwark (1.22): saldría
+      // a cualquier dirección en nombre de cada buzón. Con el contenido
+      // remoto a petición (candado de arriba), quien lo pide lo ve desde su
+      // navegador. Como en Bulwark, no (la pasarela también lo corta).
+      remoteContentProxyEnabled: false,
     },
     // Valores de partida (Bulwark 1.16+): solo para lo que el usuario no ha
     // elegido; puede cambiarlos.
@@ -387,6 +572,14 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
       // «Deshacer envío» durante 10 s: el motor retiene el mensaje
       // (FUTURERELEASE) y cancelarlo no deja rastro fuera.
       sendDelaySeconds: 10,
+      // «Mountain View» de partida; cada titular puede volver al diseño de
+      // Bulwark en Configuración → Apariencia, y entonces cuenta su elección.
+      interfaceLayout: DISENO_DE_PARTIDA_BULWARK,
+      // Las siete etiquetas de color con las que empieza cada buzón, en
+      // español (Bulwark las trae en inglés aunque la interfaz no lo esté).
+      // Los mismos identificadores y colores que las suyas: quien ya las
+      // usaba no pierde nada, y quien las cambió conserva las suyas.
+      emailKeywords: ETIQUETAS_DE_PARTIDA_BULWARK.map((e) => ({ ...e })),
     },
     themePolicy: {
       disabledBuiltinThemes: [],
@@ -414,6 +607,21 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
           },
         ]
       : [],
+    // Un Bulwark para todos los clientes: el directorio, las sugerencias de
+    // destinatarios, el uso compartido y la disponibilidad solo enseñan
+    // cuentas de los dominios del propio buzón (y de sus alias), nunca las
+    // de otro cliente. Solo cambia lo que muestra Bulwark, no lo que el
+    // motor responde a quien pregunta por JMAP.
+    directorySameDomainOnly: true,
+    directoryHiddenLocalparts: [...CUENTAS_OCULTAS_BULWARK],
+    // «Recordarme» dura 7 días como mucho, igual que en Roundcube; el tope
+    // también acota la sesión sin recordar, que acaba con el navegador. La
+    // inactividad queda en 0: el script de Mailway en la pasarela ya cierra
+    // la sesión no recordada a los 30 minutos sin actividad, como el
+    // session_lifetime de Roundcube.
+    organisation: {
+      session: { idleMinutes: 0, maxHours: HORAS_SESION_BULWARK, warnSeconds: 60 },
+    },
   };
 }
 
@@ -432,9 +640,10 @@ function jsonCanonico(valor: unknown): string {
 /**
  * ¿La política guardada en Bulwark es ya la deseada? Se compara todo lo que
  * Mailway fija; de los interruptores y de la política de temas, solo las
- * claves que Mailway conoce: Bulwark completa ambos con sus valores por
- * defecto al guardar, y las claves que traiga una versión nueva harían que
- * cada sincronización volviera a escribir la política.
+ * claves que Mailway conoce (y lo mismo de la sesión de `organisation`):
+ * Bulwark los completa con sus valores por defecto al guardar, y las claves
+ * que traiga una versión nueva harían que cada sincronización volviera a
+ * escribir la política.
  */
 export function politicaCoincide(guardada: unknown, deseada: PoliticaBulwark): boolean {
   if (!guardada || typeof guardada !== 'object') return false;
@@ -445,7 +654,11 @@ export function politicaCoincide(guardada: unknown, deseada: PoliticaBulwark): b
   };
   if (!conocidas(g.features, deseada.features)) return false;
   if (!conocidas(g.themePolicy, deseada.themePolicy)) return false;
-  const { features: _features, themePolicy: _themePolicy, ...resto } = deseada;
+  // Bulwark completa `organisation` con todas sus secciones: solo cuenta la
+  // sección de sesión, y de ella los tres campos que fija Mailway.
+  const org = (g.organisation && typeof g.organisation === 'object' ? g.organisation : {}) as Record<string, unknown>;
+  if (!conocidas(org.session, deseada.organisation.session)) return false;
+  const { features: _features, themePolicy: _themePolicy, organisation: _organisation, ...resto } = deseada;
   for (const [clave, valor] of Object.entries(resto)) {
     if (jsonCanonico(g[clave] ?? null) !== jsonCanonico(valor)) return false;
   }
@@ -565,6 +778,21 @@ export function analizarNombreRecursoBulwark(nombre: string): { host: string; hu
   return m ? { host: m[1]!, hueco: m[2] as HuecoRecursoBulwark } : null;
 }
 
+/**
+ * Si la dirección que Bulwark devuelve al subir una imagen es la del fichero
+ * esperado. Desde la 1.20 lleva detrás `?v=<versión>` (un resumen de los
+ * bytes, para que el navegador no se quede con la anterior); Mailway pone en
+ * domainBranding la dirección sin versión, porque el nombre ya cambia con el
+ * contenido. Cualquier otro nombre significa que Bulwark los forma de otra
+ * manera y domainBranding apuntaría a nada.
+ */
+export function rutaSubidaCoincide(url: unknown, ruta: string): boolean {
+  if (typeof url !== 'string') return false;
+  if (url === ruta) return true;
+  const prefijo = `${ruta}?v=`;
+  return url.startsWith(prefijo) && /^[A-Za-z0-9_-]{1,64}$/.test(url.slice(prefijo.length));
+}
+
 /* ------------------------- Cliente de administración ------------------------- */
 
 /** Error de Bulwark con el código estable del panel; `reintentarEnS` si limita. */
@@ -589,6 +817,14 @@ export interface OpcionesClienteBulwark {
 }
 
 const COOKIE_ADMIN = 'admin_session';
+/**
+ * Cookie de dispositivo de administración (Bulwark 1.21+): quien la presenta
+ * al iniciar sesión tiene sus propios cinco intentos cada 15 minutos y no
+ * gasta del cupo que comparten todos los demás (50), que cualquiera puede
+ * agotar. Solo sirve para eso; se guarda en memoria y se envía al iniciar
+ * sesión.
+ */
+const COOKIE_DISPOSITIVO = 'admin_device';
 /** ADMIN_SESSION_TTL por defecto de Bulwark, si la cookie no dice otra cosa. */
 const DURACION_SESION_S = 3600;
 /** Se renueva antes de que caduque: una petición no debe empezar con la sesión agotándose. */
@@ -628,6 +864,7 @@ export class ClienteAdminBulwark {
   private readonly fetchImpl: typeof fetch;
   private cookie: string | null = null;
   private caducaEn = 0;
+  private dispositivo: string | null = null;
   private iniciando: Promise<string> | null = null;
 
   constructor(opciones: OpcionesClienteBulwark) {
@@ -724,7 +961,7 @@ export class ClienteAdminBulwark {
     const r = await this.conSesion('POST', '/api/admin/branding', formulario);
     this.exigirOk(r, `la imagen ${recurso.nombre}`);
     const url = r.datos && typeof r.datos === 'object' ? (r.datos as { url?: unknown }).url : undefined;
-    if (url !== recurso.ruta) {
+    if (!rutaSubidaCoincide(url, recurso.ruta)) {
       // Otra forma de nombrar los ficheros: domainBranding apuntaría a nada.
       throw new ErrorBulwark(
         `Bulwark ha guardado la imagen con otro nombre (${typeof url === 'string' ? url.slice(0, 200) : 'sin nombre'}): esta versión de Bulwark no es compatible con el panel.`,
@@ -813,7 +1050,11 @@ export class ClienteAdminBulwark {
   }
 
   private async iniciarSesion(): Promise<string> {
-    const r = await this.peticion('POST', '/api/admin/auth', { password: this.contrasena });
+    const r = await this.peticion('POST', '/api/admin/auth', { password: this.contrasena }, this.dispositivo ?? undefined);
+    // Bulwark la renueva en cada acceso correcto; una que ya no acepta
+    // (SESSION_SECRET nuevo) solo hace que cuente en el cupo compartido.
+    const dispositivo = this.extraerCookie(r.cabeceras, COOKIE_DISPOSITIVO);
+    if (dispositivo) this.dispositivo = dispositivo.valor;
     if (r.status === 401) {
       throw new ErrorBulwark(
         'Bulwark ha rechazado la contraseña de administración. Solo lee ADMIN_PASSWORD en su primer arranque y después usa la que guardó en admin.json: revisa BULWARK_ADMIN_PASSWORD en deploy/.env o vuelve a generar admin.json (deploy/bulwark/README.md).',
@@ -843,7 +1084,7 @@ export class ClienteAdminBulwark {
         'bulwark_error',
       );
     }
-    const cookie = this.extraerCookie(r.cabeceras);
+    const cookie = this.extraerCookie(r.cabeceras, COOKIE_ADMIN);
     if (!cookie) {
       throw new ErrorBulwark('Bulwark no ha devuelto la cookie de la sesión de administración.', 'bulwark_error');
     }
@@ -852,11 +1093,11 @@ export class ClienteAdminBulwark {
     return cookie.valor;
   }
 
-  private extraerCookie(cabeceras: Headers): { valor: string; duracionS: number } | null {
+  private extraerCookie(cabeceras: Headers, nombreCookie: string): { valor: string; duracionS: number } | null {
     for (const linea of cabeceras.getSetCookie()) {
       const [par, ...atributos] = linea.split(';');
       const igual = par?.indexOf('=') ?? -1;
-      if (!par || igual < 0 || par.slice(0, igual).trim() !== COOKIE_ADMIN) continue;
+      if (!par || igual < 0 || par.slice(0, igual).trim() !== nombreCookie) continue;
       const valor = par.slice(igual + 1).trim();
       if (!valor) continue;
       let duracionS = DURACION_SESION_S;
@@ -867,7 +1108,7 @@ export class ClienteAdminBulwark {
           if (Number.isFinite(n) && n > 0) duracionS = n;
         }
       }
-      return { valor: `${COOKIE_ADMIN}=${valor}`, duracionS };
+      return { valor: `${nombreCookie}=${valor}`, duracionS };
     }
     return null;
   }

@@ -278,7 +278,7 @@ function Equipo({
       }
       if (previa.exceedsPlan) {
         setErrorGeneral(
-          `Tu plan permite crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Quita a alguien de la lista o solicita a tu proveedor una ampliación del plan.`,
+          `Tu plan permite crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación del plan.`,
         );
         return;
       }
@@ -433,7 +433,7 @@ function Equipo({
               <AvisoError>
                 {plazas === 0
                   ? `Se ha alcanzado el máximo de buzones de tu plan (${plan.maxMailboxes}). Para añadir a más personas, solicita a tu proveedor una ampliación del plan.`
-                  : `Tu plan permite crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Quita a alguien de la lista o solicita a tu proveedor una ampliación del plan.`}
+                  : `Tu plan permite crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación del plan.`}
               </AvisoError>
             )}
             <fieldset>
@@ -443,8 +443,8 @@ function Equipo({
                   <label
                     key={f.id}
                     className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
-                      text-tinta-2 shadow-boton transition-colors hover:bg-hoja-2 has-[:checked]:border-[rgb(var(--petroleo)/0.45)]
-                      has-[:checked]:bg-petroleo-claro has-[:checked]:text-petroleo has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petroleo
+                      text-tinta-2 shadow-boton transition-colors hover:bg-hoja-2 has-[:checked]:border-[rgb(var(--marca)/0.45)]
+                      has-[:checked]:bg-marca-claro has-[:checked]:text-marca has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marca
                       sm:min-h-9"
                   >
                     <input
@@ -560,8 +560,8 @@ function Equipo({
 
 const control =
   'h-10 w-full min-w-0 rounded-lg border bg-hoja px-3 text-base text-tinta shadow-boton placeholder:text-tinta-3 ' +
-  'transition duration-150 hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--petroleo))] focus:outline-none ' +
-  'focus:ring-[3px] focus:ring-petroleo/15';
+  'transition duration-150 hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--marca))] focus:outline-none ' +
+  'focus:ring-[3px] focus:ring-marca/15';
 
 /*
   La fila cabe en una línea a partir de 42rem de ancho de la hoja (consulta de
@@ -638,7 +638,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                 <button
                   type="button"
                   onClick={() => onQuitar(f.id)}
-                  aria-label={`Quitar a ${quien} de la lista`}
+                  aria-label={`Retirar a ${quien} de la lista`}
                   className={`col-start-2 row-start-1 flex h-10 w-10 items-center justify-center self-end rounded-lg text-tinta-3
                     transition-colors hover:bg-hoja-3 hover:text-tinta [@container(min-width:40rem)]:col-start-3`}
                 >
@@ -649,7 +649,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                   <span className={`rotulo [@container(min-width:40rem)]:sr-only`}>Dirección</span>
                   <span
                     className={`flex min-h-10 min-w-0 items-stretch rounded-lg border bg-hoja shadow-boton transition duration-150
-                      focus-within:border-[rgb(var(--petroleo))] focus-within:ring-[3px] focus-within:ring-petroleo/15 ${
+                      focus-within:border-[rgb(var(--marca))] focus-within:ring-[3px] focus-within:ring-marca/15 ${
                         invalido('local') ? 'border-[rgb(var(--fuera)/0.6)]' : 'border-regla-fuerte'
                       }`}
                   >

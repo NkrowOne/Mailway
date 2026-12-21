@@ -12,6 +12,7 @@ import { ConectarBuzon } from '../ConectarBuzon';
 import { AvatarBuzon, FotoBuzon, urlFotoBuzon } from '../FotoBuzon';
 import { BandaAviso, BandaError, Botonera, FilaDato, Opcion } from './comun';
 import { ContrasenasAplicacion } from './ContrasenasAplicacion';
+import { LlavesDeTercero } from './LlavesDeTercero';
 import { ReiniciarBuzon } from './ReiniciarBuzon';
 import { useUsuario } from './consultas';
 import { lecturaCuenta } from '../../pages/puesta/comun';
@@ -25,6 +26,7 @@ export type VistaFicha =
   | 'editar'
   | 'contrasena'
   | 'aplicaciones'
+  | 'llaves'
   | 'estado'
   | 'eliminar'
   /** Tras un cambio de dominio: el usuario de los dispositivos pasa a ser la dirección nueva. */
@@ -39,6 +41,7 @@ const titulos: Record<VistaFicha, string> = {
   editar: 'Editar buzón',
   contrasena: 'Restablecer contraseña',
   aplicaciones: 'Contraseñas de aplicación',
+  llaves: 'Llaves de acceso',
   estado: 'Estado del buzón',
   eliminar: 'Eliminar buzón',
   usuario: 'Actualizar el usuario',
@@ -112,7 +115,7 @@ export function FichaBuzon({
             <button
               type="button"
               onClick={() => (contrasenaPendiente && vista === 'conectar' ? setVista('credenciales') : volver())}
-              className="self-start text-sm text-petroleo underline decoration-1 underline-offset-2 hover:text-tinta"
+              className="self-start text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
             >
               {contrasenaPendiente && vista === 'conectar'
                 ? 'Volver a las credenciales'
@@ -165,6 +168,7 @@ export function FichaBuzon({
               onPendiente={setAppPendiente}
             />
           )}
+          {vista === 'llaves' && <LlavesDeTercero ruta={`/api/mailboxes/${mailbox.id}/llaves`} quien="El titular" />}
           {vista === 'estado' && (
             <Estado mailbox={mailbox} clienteSuspendido={clienteSuspendido} onHecho={volver} />
           )}
@@ -288,6 +292,12 @@ function Resumen({
           detalle="Una por dispositivo o aplicación; se revocan por separado."
           boton="Gestionar"
           onClick={() => onVista('aplicaciones')}
+        />
+        <Accion
+          titulo="Llaves de acceso"
+          detalle="Las que usa el titular para acceder a «Mi buzón» sin contraseña."
+          boton="Revisar"
+          onClick={() => onVista('llaves')}
         />
         <Accion
           titulo={mailbox.status === 'active' ? 'Suspender' : 'Reactivar'}
@@ -565,7 +575,7 @@ function Restablecer({
       <BandaAviso>
         Al restablecer la contraseña, los programas y dispositivos configurados con la actual (correo del
         móvil, Outlook, Thunderbird) dejarán de conectarse hasta que se introduzca la nueva. Las contraseñas
-        de aplicación siguen funcionando.
+        de aplicación siguen funcionando; las llaves de acceso del titular se eliminan.
       </BandaAviso>
       <fieldset className="flex flex-col gap-2.5">
         <legend className="rotulo mb-2">Nueva contraseña</legend>

@@ -16,7 +16,9 @@
  * buzón y nunca en marcos, ventana aparte, redacción ni otras tareas; la
  * acción que la anota (solo POST, con sesión y con el token en la cabecera
  * X-Roundcube-Request) y que no vuelva a salir; «Ver la guía» en Preferencias
- * y en «Acerca de», que la repite sin anotar; y Roundcube dentro del correo
+ * y en «Acerca de», que la repite sin anotar; los avisos del acceso dentro
+ * de la tarjeta, encima de «Acceder», también al cerrar la sesión (con
+ * «Dirección de correo» y «Acceder»); y Roundcube dentro del correo
  * web de Bulwark (la cabecera de su pasarela, con la ruta que da mailway.php,
  * sin escribirla aquí): «Usar Bulwark» en el acceso, al pie de las carpetas y
  * en Preferencias, sin aviso ni barra, y la guía también allí.
@@ -112,11 +114,29 @@ $usted = array_values(array_filter((array) $textosEditor, static fn ($t): bool =
     $t
 )));
 comprobar($usted === [], 'los textos del editor tratan de «tú» (sin «Pulse», «Introduzca», «su»…)', implode(' | ', $usted));
+// El menú de formatos del móvil («Párrafo»): «Formato» es el grupo de
+// negrita, cursiva…, no «Alineado».
+$menu = [
+    'Headings' => 'Títulos', 'Heading 1' => 'Título 1', 'Heading 6' => 'Título 6', 'Inline' => 'Formato',
+    'Blocks' => 'Bloques', 'Paragraph' => 'Párrafo', 'Div' => 'Bloque', 'Pre' => 'Preformateado',
+    'Align' => 'Alineación', 'Left' => 'Izquierda', 'Center' => 'Centro', 'Right' => 'Derecha', 'Justify' => 'Justificar',
+];
+$distintos = array_filter($menu, static fn (string $v, string $k): bool => ($textosEditor[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH);
+comprobar(
+    $distintos === [],
+    'tinymce/es.js: el menú de formatos dice «Títulos», «Formato», «Bloques» y «Alineación», y sus opciones, en español de España',
+    implode(' | ', array_map(static fn (string $k): string => $k . ' = ' . json_encode($textosEditor[$k] ?? null, JSON_UNESCAPED_UNICODE), array_keys($distintos)))
+);
 $editor = (string) file_get_contents($tema . '/editor.js');
 comprobar(
     str_contains($editor, "o.config.language = 'es';") && str_contains($editor, "'plugins/mailway_theme/tinymce/es.js'")
         && str_contains($editor, 'o.config.language_url') && !str_contains($editor, "'es_419'"),
     'editor.js usa tinymce/es.js cuando el editor se quedaría en inglés'
+);
+comprobar(
+    preg_match("/var VISTA_PREVIA = '([^']+)'/", $editor, $m) === 1 && str_contains($m[1], 'font-weight')
+        && str_contains($m[1], 'color') && !str_contains($m[1], 'background') && str_contains($editor, 'o.config.preview_styles = VISTA_PREVIA'),
+    'editor.js: las opciones del menú de formatos conservan la letra y el color, sin el fondo del área de escritura'
 );
 
 /* ------------------------ Configuración y complementos ----------------------- */
@@ -151,6 +171,7 @@ const BULWARK = ['X-Mailway-Diseno' => 'anterior'];
 /* --------------------------- IMAP falso y webmail --------------------------- */
 
 const TMP = '/tmp/mailway-theme';
+const GENERAL = 'webmail.general.test';
 $puertoImap = 18795;
 $puertoRc = 18796;
 @mkdir(TMP, 0700);
@@ -255,7 +276,10 @@ $procesos = [
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', TMP . '/rc.log', 'w']],
         $tuberias,
         INSTALL_PATH . 'public_html',
-        ['PATH' => (string) getenv('PATH'), 'RCUBE_CONFIG_PATH' => INSTALL_PATH . 'config/' . \PATH_SEPARATOR . $configRc . '/']
+        // La dirección general del webmail, como la pasan los compose: el
+        // resto de la prueba usa webmail.a.test, el webmail de un cliente.
+        ['PATH' => (string) getenv('PATH'), 'RCUBE_CONFIG_PATH' => INSTALL_PATH . 'config/' . \PATH_SEPARATOR . $configRc . '/',
+            'MAILWAY_WEBMAIL_HOST' => GENERAL]
     ),
 ];
 register_shutdown_function(static function () use (&$procesos): void {
@@ -308,7 +332,7 @@ function navegador(): array
 /** Petición como un navegador: [estado HTTP, Location, cuerpo]. */
 function pedir(array $navegador, string $ruta, array $cabeceras = [], string $metodo = 'GET', array $opciones = []): array
 {
-    $respuesta = $navegador['cliente']->request($metodo, $ruta, ['headers' => ['Host' => 'webmail.a.test'] + $cabeceras] + $opciones);
+    $respuesta = $navegador['cliente']->request($metodo, $ruta, ['headers' => $cabeceras + ['Host' => 'webmail.a.test']] + $opciones);
 
     return [$respuesta->getStatusCode(), $respuesta->getHeaderLine('Location'), (string) $respuesta->getBody()];
 }
@@ -417,6 +441,103 @@ comprobar(
     (string) $http
 );
 
+// La portada del acceso: la palabra «nubimio_» en línea (sigue al color del
+// texto), sin el logotipo suelto; con «Webmail» (MAILWAY_BRAND sin definir)
+// debajo, y la barra del navegador en la noche de la portada.
+comprobar(
+    (bool) preg_match('#<aside id="mailway-portada" aria-hidden="true"><div class="mw-portada-centro"><div class="mw-portada-marca"><svg class="mw-portada-logo" role="img" aria-label="Nubimio" focusable="false" [^>]*viewBox="0 0 4137 874".*?</svg><span>Webmail</span></div>#s', $acceso)
+        && str_contains($acceso, '<body class="mailway-portada task-login')
+        && str_contains($acceso, '<meta name="theme-color" content="#131928" media="(prefers-color-scheme: light)">'),
+    'acceso: portada con «nubimio_» y el nombre del servicio, y la barra del navegador en su noche'
+);
+
+/* ------------------- Dirección general del webmail -------------------------- */
+
+// Por la dirección general (MAILWAY_WEBMAIL_HOST), el webmail ya es de
+// Nubimio: sin «Ofrecido por» en ningún sitio, también en la guía.
+$general = navegador();
+$enGeneral = ['Host' => GENERAL];
+[$http, , $pagina] = pedir($general, '/?_task=login', $enGeneral);
+comprobar(
+    $http === 200 && str_contains($pagina, 'class="mw-portada-logo"') && str_contains($pagina, 'id="login-form"')
+        && !str_contains($pagina, 'mw-ofrecido') && !str_contains($pagina, 'mailway-ofrecido-acceso'),
+    'dirección general: el acceso lleva la portada y no «Ofrecido por»',
+    (string) $http
+);
+// Con un puerto o en mayúsculas, la misma dirección.
+[, , $pagina] = pedir(navegador(), '/?_task=login', ['Host' => 'WebMail.General.Test:443']);
+comprobar(!str_contains($pagina, 'mw-ofrecido'), 'dirección general con puerto y mayúsculas: tampoco');
+$r = acceder($general, '/', 'olga@a.test', 'Clave-de-olga-1', $enGeneral);
+[$http, , $pagina] = pedir($general, '/?_task=mail&_mbox=INBOX', $enGeneral);
+comprobar(
+    $r[0] === 302 && $http === 200 && !str_contains($pagina, 'mw-ofrecido') && !str_contains($pagina, 'id="mailway-ofrecido')
+        && conGuia($pagina) && (entornoGuia($pagina)['ofrecido'] ?? null) === false,
+    'dirección general: la bandeja, sin «Ofrecido por» al pie de las carpetas ni del menú, y la guía sin su firma',
+    "{$r[0]} {$http} " . json_encode(entornoGuia($pagina))
+);
+[$http, , $pagina] = pedir($general, '/?_task=settings&_action=about&_framed=1', $enGeneral);
+comprobar(
+    $http === 200 && str_contains($pagina, 'id="mailway-acerca"') && str_contains($pagina, 'mw-ver-guia')
+        && !str_contains($pagina, 'mw-ofrecido'),
+    '«Acerca de» en la dirección general: «Ver la guía», sin «Ofrecido por»',
+    (string) $http
+);
+// Dentro de Bulwark manda la marca del cliente, aunque llegue el mismo Host.
+[, , $pagina] = pedir(navegador(), $prefijo . '?_task=login', BULWARK + $enGeneral);
+comprobar(str_contains($pagina, 'mailway-ofrecido-acceso') && str_contains($pagina, 'mw-ofrecido'), 'dentro de Bulwark, «Ofrecido por» se queda');
+
+comprobar(
+    (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $acceso)
+        && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $acceso),
+    'acceso: la etiqueta dice «Dirección de correo» y el botón, «Acceder»'
+);
+
+/** Si la pila de avisos va una sola vez, en el formulario y justo antes de «Acceder». */
+function avisosEnFormulario(string $pagina): bool
+{
+    return substr_count($pagina, 'id="messagestack"') === 1
+        && (bool) preg_match('#<form[^>]*id="login-form".*?<div id="messagestack"></div><p class="formbuttons"><button[^>]*id="rcmloginsubmit".*?</form>#s', $pagina)
+        && str_contains($pagina, 'rcmail.gui_object(\'message\', \'messagestack\')')
+        && (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/acceso\.js#', $pagina);
+}
+
+comprobar(
+    avisosEnFormulario($acceso),
+    'acceso: los avisos van en la tarjeta, justo encima de «Acceder» (una sola pila, con acceso.js)'
+);
+
+// Con la contraseña equivocada, el aviso dice lo mismo que el formulario y
+// «Mi buzón», sin «nombre de usuario».
+$fallido = navegador();
+[$http, , $pagina] = acceder($fallido, '/', 'ana@a.test', 'Clave-equivocada');
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $aviso === 'La dirección de correo o la contraseña no son correctas.' && !str_contains($pagina, 'nombre de usuario'),
+    'acceso fallido: «La dirección de correo o la contraseña no son correctas.»',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+[$http, , $pagina] = pedir(navegador(), '/?_task=login&_err=session');
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $aviso === 'Tu sesión ha caducado. Vuelve a acceder.',
+    'sesión caducada: «Tu sesión ha caducado. Vuelve a acceder.» (de tú, como en «Mi buzón»)',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+
+// Cerrar la sesión: la pantalla de acceso sale de una petición de otra tarea
+// y lleva lo mismo (textos y avisos en la tarjeta).
+$saliente = navegador();
+acceder($saliente, '/', 'ana@a.test', 'Clave-de-ana-1');
+[$http, , $pagina] = pedir($saliente, '/?_task=logout&_token=' . urlencode((string) (sesion($saliente)['request_token'] ?? '')));
+$aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
+comprobar(
+    $http === 200 && $aviso === 'Se ha cerrado la sesión.' && avisosEnFormulario($pagina)
+        && (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $pagina)
+        && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $pagina),
+    'cierre de sesión: «Se ha cerrado la sesión.» en la tarjeta, con «Dirección de correo» y «Acceder»',
+    $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
+);
+
 $r = acceder($a, '/', 'ana@a.test', 'Clave-de-ana-1');
 comprobar($r[0] === 302 && str_contains($r[1], '_task=mail') && !empty(sesion($a)['user_id']), 'ana accede al correo', "{$r[0]} {$r[1]} " . registros());
 $token = (string) (sesion($a)['request_token'] ?? '');
@@ -424,7 +545,7 @@ $token = (string) (sesion($a)['request_token'] ?? '');
 [$http, , $correo] = pedir($a, '/?_task=mail&_mbox=INBOX');
 comprobar(
     $http === 200 && conGuia($correo)
-        && entornoGuia($correo) === ['repaso' => false, 'spam' => true, 'ausencia' => true, 'contrasena' => false],
+        && entornoGuia($correo) === ['repaso' => false, 'spam' => true, 'ausencia' => true, 'contrasena' => false, 'ofrecido' => true],
     'la bandeja carga la guía la primera vez, con lo que puede nombrar (spam y ausencia sí; sin «password», contraseña no)',
     $http . ' ' . json_encode(entornoGuia($correo))
 );
@@ -432,6 +553,53 @@ comprobar(
     (bool) preg_match('#<div id="layout-sidebar"[^>]*>.*?<div class="footer small">\s*<div id="mailway-ofrecido">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
         && !str_contains($correo, 'mailway-bulwark') && !preg_match(PROHIBIDOS, $correo),
     'la bandeja lleva «Ofrecido por» al pie de la columna de carpetas, sin «Usar Bulwark» ni aviso alguno'
+);
+// Y al pie del menú lateral, justo después de la lista de tareas: en el
+// teléfono es un cajón y el pie de las carpetas queda detrás de otro botón.
+comprobar(
+    (bool) preg_match('#<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?</div>\s*<div id="mailway-ofrecido-menu">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
+        && substr_count($correo, 'id="mailway-ofrecido-menu"') === 1,
+    'la bandeja lleva «Ofrecido por» al pie del menú lateral (el cajón del teléfono), una sola vez'
+);
+// En la cabecera del menú, junto al logotipo, el titular: sin nombre en su
+// identidad, la dirección.
+comprobar(
+    (bool) preg_match('#<div id="layout-menu"[^>]*>.*?<div class="popover-header">\s*<img\b[^>]*><span id="mailway-cuenta-menu"><span class="mw-cuenta-nombre">ana@a\.test</span></span>#s', $correo)
+        && substr_count($correo, 'id="mailway-cuenta-menu"') === 1,
+    'la cabecera del menú lateral lleva, junto al logotipo, la dirección del titular (sin nombre en su identidad)'
+);
+
+// Los avisos que la bandeja deja preparados para el navegador (sin conexión,
+// error del servidor) también van de tú y sin exclamaciones.
+$conTexto = static fn (string $pagina, string $texto): bool => str_contains($pagina, json_encode($texto))
+    || str_contains($pagina, json_encode($texto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+comprobar(
+    $conTexto($correo, 'No se ha podido conectar con el servidor. Comprueba tu conexión.')
+        && $conTexto($correo, 'Error del servidor. Inténtalo de nuevo.')
+        && !str_contains($correo, 'fallo al intentar alcanzar') && !str_contains($correo, '¡Error del servidor!'),
+    'la bandeja lleva los avisos de conexión y de servidor de tú y sin exclamaciones'
+);
+// Sin el aviso de la carpeta vacía (la lista ya lo dice; en el móvil tapaba la
+// barra de arriba): avisos.js lo reconoce por el texto de la etiqueta.
+$avisos = (string) file_get_contents($tema . '/avisos.js');
+comprobar(
+    (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/avisos\.js#', $correo)
+        && $conTexto($correo, 'No se han encontrado mensajes en este buzón.')
+        && str_contains($avisos, 'rcmail.labels.nomessagesfound') && !str_contains($avisos, 'searchnomatch'),
+    'la bandeja carga avisos.js con el texto de la carpeta vacía, para no mostrar ese aviso (la búsqueda sin resultados sí avisa)'
+);
+// En el teléfono, el menú lateral lleva primero las carpetas (menu.js), que
+// copia de la barra lateral; «Correo» se oculta allí (mailway.css).
+$menu = (string) file_get_contents($tema . '/menu.js');
+$hoja = (string) file_get_contents($tema . '/mailway.css');
+comprobar(
+    (bool) preg_match('#<script src="[^"]*plugins/mailway_theme/menu\.js#', $correo)
+        && $conTexto($correo, 'Carpetas')
+        && str_contains($menu, "getElementById('mailboxlist')") && str_contains($menu, "rcmail.command('list', mbox")
+        && str_contains($menu, 'textContent') && !str_contains($menu, 'innerHTML')
+        && str_contains($hoja, 'html.mailway.layout-phone #taskmenu nav.mw-carpetas')
+        && str_contains($hoja, 'html.mailway.layout-phone #taskmenu.mw-con-carpetas > a.mail'),
+    'la bandeja carga menu.js: en el teléfono, el menú lateral lleva primero las carpetas (sin «Correo») y sus nombres van como texto'
 );
 
 foreach ([

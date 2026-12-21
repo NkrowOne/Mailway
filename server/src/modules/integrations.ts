@@ -5,10 +5,12 @@ import { db, now } from '../core/db';
 import { randomId } from '../core/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../core/errors';
 import { apiDelMotor } from '../engine';
+import { ultimaSerieDelMotor } from '../engine/apiconocida';
 import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
 import { getClient, getClientUsage, getPlan } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
+import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
 import { listDomains } from './domains';
 import { listMailboxes } from './mailboxes';
 import { getInstanceSettings } from './settings';
@@ -319,7 +321,13 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
     // La API del motor (null si no hay motor o no responde a tiempo): cuando
     // cambia (Stalwart 0.15 → 0.16), las contraseñas de aplicación anteriores
     // dejan de funcionar y quien integra debe volver a conectar sus servicios.
+    // De 0.16 a 1.x no cambia (la migración copia las contraseñas): la serie
+    // solo informa, y es la última que ha leído el panel (el vigilante la lee
+    // cada minuto), sin esperar al motor.
     const api = await apiDelMotor();
+    const ultima = ultimaSerieDelMotor();
+    const serie =
+      api === 'rest015' ? '0.15' : api === 'demo' ? 'demo' : api === 'jmap016' && (ultima === '0.16' || ultima === '1') ? ultima : null;
     return {
       version: config.version,
       brandName: instance.brandName,
@@ -330,7 +338,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
       smtp: settings.smtp,
       submission: settings.smtpAlt,
       user,
-      engine: { api },
+      engine: { api, serie },
       features: {
         cloudflare: cloudflareAvailable(user),
         autoconfig: Boolean(config.traefik.panelBackend),
@@ -354,6 +362,17 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // Cambio de dominio de un cliente (POST /api/domain-migrations…):
         // Skyway solo ofrece el del correo si lo ve.
         domainMigrations: true,
+        // Acceso de un solo uso al panel de un cliente
+        // (POST /api/integrations/clients/:id/sso): el «Abrir mi correo» del
+        // Área de clientes solo se ofrece si Skyway lo ve.
+        sso: true,
+        // Cuenta Nubimio (/api/integrations/cuenta-nubimio*): Skyway solo
+        // conecta la cuenta y pide accesos de administración si lo ve.
+        cuentaNubimio: true,
+        // Con la cuenta conectada, quien administra un cliente enlazado
+        // accede solo con ella (`cuentaobligatoria.ts`): Skyway deja entonces
+        // de ofrecer el enlace de bienvenida, que respondería 409.
+        cuentaNubimioObligatoria: cuentaNubimioObligatoria(),
       },
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.
@@ -461,10 +480,19 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         }
         throw err;
       }
+      // Enlazado, sus usuarios pasan a acceder con la cuenta Nubimio (si la
+      // regla está en vigor): fuera las sesiones locales que tuvieran abiertas.
+      const cerradas = previous === null ? cerrarSesionesLocalesExigidas(id) : 0;
       audit(
         req,
         'client.external_linked',
-        { id, name: client.name, externalRef: body.externalRef, previous },
+        {
+          id,
+          name: client.name,
+          externalRef: body.externalRef,
+          previous,
+          ...(cerradas ? { sesionesCerradas: cerradas } : {}),
+        },
         id,
       );
     }

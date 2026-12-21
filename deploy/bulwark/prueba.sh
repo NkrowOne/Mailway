@@ -83,7 +83,7 @@ CONSERVAR=0
 # exigen). La CI ensaya las de los compose (MWB_IMAGEN_*), las que se
 # despliegan: también en los PR de Dependabot que las suben.
 IMAGEN_STALWART=${MWB_IMAGEN_STALWART:-stalwartlabs/stalwart:v0.16.25@sha256:74e5a7d55303ba525d939c6bf97ed4e010df7521f52d80afc22a815b66bd53f3}
-IMAGEN_BULWARK=${MWB_IMAGEN_BULWARK:-ghcr.io/bulwarkmail/webmail:1.17.2@sha256:395232a8b62c371619c3692f63c42ee26bd0258faa5d60d4c9132948c8418729}
+IMAGEN_BULWARK=${MWB_IMAGEN_BULWARK:-ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83}
 IMAGEN_NGINX=${MWB_IMAGEN_NGINX:-nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3}
 IMAGEN_TRAEFIK=${MWB_IMAGEN_TRAEFIK:-traefik:v3.7.14@sha256:575fa15b135078fe5e50aa847987d96dbddd7b093c172429618404df73f3fa7c}
 # Roundcube, la imagen y los valores de deploy/docker-compose.mail.yml.
@@ -384,7 +384,7 @@ CLAVE_ADMIN_BULWARK=$(openssl rand -hex 24)
 # se montan antes (en producción, la marca de cada cliente va por https o por
 # la subida de la API de administración de Bulwark; ver README).
 mkdir -p "$TMP/marca-clientes/cliente"
-printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7a2e8c"/></svg>\n' \
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7a2e8c"/></svg>\n' \
   | tee "$TMP/marca-clientes/cliente/logo.svg" >"$TMP/marca-clientes/cliente/favicon.svg"
 chmod -R a+rX "$TMP/marca-clientes"
 for v in mwb-bulwark-ajustes mwb-bulwark-admin mwb-bulwark-estado; do docker volume create --label "$ETIQUETA" "$v" >/dev/null; done
@@ -431,6 +431,10 @@ const TOKEN = process.env.MWB_TOKEN || '';
 const MOSTRAR = new Set((process.env.MWB_BIENVENIDA || '').split(',').filter(Boolean));
 const vistas = new Set();
 const llamadas = [];
+// Llave de acceso: códigos de un solo uso que prepara el ensayo (/_ensayo/llave)
+// como los daría «Mi buzón» tras comprobar la llave, y las sesiones retiradas.
+const codigos = new Map();
+const retiradas = [];
 
 /** PNG de 96×32 de un solo color: un logotipo propio del servicio (sin él, la bienvenida lleva el de Nubimio). */
 function pngSencillo() {
@@ -469,8 +473,24 @@ http.createServer((peticion, respuesta) => {
     const ruta = peticion.url.split('?')[0];
     let datos = {};
     try { datos = cuerpo ? JSON.parse(cuerpo) : {}; } catch { return responder(400, { error: 'JSON', code: 'bad_request' }); }
-    if (ruta === '/_ensayo/estado') return responder(200, { llamadas, vistas: [...vistas] });
-    if (ruta === '/_ensayo/reiniciar') { vistas.clear(); llamadas.length = 0; return responder(200, { ok: true }); }
+    if (ruta === '/_ensayo/estado') return responder(200, { llamadas, vistas: [...vistas], retiradas });
+    if (ruta === '/_ensayo/reiniciar') { vistas.clear(); llamadas.length = 0; retiradas.length = 0; return responder(200, { ok: true }); }
+    if (ruta === '/_ensayo/llave') {
+      const codigo = require('node:crypto').randomBytes(32).toString('base64url');
+      codigos.set(codigo, { usuario: datos.usuario, contrasena: datos.contrasena, host: String(datos.host || '').toLowerCase() });
+      return responder(200, { codigo });
+    }
+    // GET /api/webmail/llave/portal: el «Mi buzón» de un webmail Bulwark de cliente.
+    if (ruta === '/api/webmail/llave/portal' && peticion.method === 'GET') {
+      if (peticion.headers['x-mailway-token'] !== TOKEN) return responder(401, { error: 'El token del webmail no es válido.', code: 'webmail_token_invalid' });
+      const q = new URL(peticion.url, 'http://panel').searchParams;
+      const h = String(q.get('host') || '').toLowerCase();
+      llamadas.push({ ruta, host: h, webmail: q.get('webmail') });
+      if (q.get('webmail') !== 'bulwark' || !h.startsWith('webmail.') || h === 'webmail.otro.test') {
+        return responder(404, { error: 'Este webmail no admite llaves de acceso.', code: 'not_found' });
+      }
+      return responder(200, { portal: `https://panel.${h.slice('webmail.'.length)}` });
+    }
     if (ruta === '/_ensayo/logo') { logos.claro = datos.claro ?? null; logos.oscuro = datos.oscuro ?? null; return responder(200, { ok: true }); }
     if (peticion.method !== 'POST' || peticion.headers['x-mailway-token'] !== TOKEN) {
       return responder(401, { error: 'El token del webmail no es válido.', code: 'webmail_token_invalid' });
@@ -495,6 +515,21 @@ http.createServer((peticion, respuesta) => {
         funciones: { calendario: true, contactos: true },
         miBuzonUrl,
       });
+    }
+    if (ruta === '/api/webmail/llave') {
+      const entrada = codigos.get(String(datos.codigo || ''));
+      llamadas[llamadas.length - 1].recordar = datos.recordar === true;
+      if (!entrada || entrada.host !== String(datos.host || '').toLowerCase()) {
+        return responder(404, { error: 'El código no es válido o ha caducado.', code: 'passkey_code_invalid' });
+      }
+      codigos.delete(String(datos.codigo));
+      const sesion = `wml_${require('node:crypto').randomBytes(6).toString('hex')}`;
+      const expira = Date.now() + (datos.recordar === true ? 7 * 24 : 12) * 3600 * 1000;
+      return responder(200, { usuario: entrada.usuario, contrasena: entrada.contrasena, sesion, expira });
+    }
+    if (ruta === '/api/webmail/llave/salir') {
+      retiradas.push(String(datos.sesion || ''));
+      return responder(200, { ok: true });
     }
     if (ruta === '/api/webmail/bienvenida/vista') {
       const marcada = Boolean(dominio && permitido && !vistas.has(clave));
@@ -659,9 +694,12 @@ printf 'PUT-politica %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /
 printf 'GET-politica %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/api/admin/policy)"
 printf 'Next-Action %s\n' "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X POST -H 'Next-Action: 0123456789abcdef' -d '[]' https://webmail.cliente.test/es/login)"
 # Accesos que no pasan por la comprobación por cliente: tokens del motor,
-# inicio de sesión único y vincular un móvil.
+# inicio de sesión único, vincular un móvil y el traspaso a las aplicaciones
+# de Bulwark (1.21+).
 for ruta in /api/auth/totp-token-exchange /api/auth/pair/create /api/auth/pair/redeem /api/auth/sso/start /api/auth/reauth/sso \
-  '/api/auth/token?slot=0' /API/AUTH/TOTP-TOKEN-EXCHANGE; do
+  '/api/auth/token?slot=0' /API/AUTH/TOTP-TOKEN-EXCHANGE /api/auth/handoff/create /api/auth/handoff/redeem \
+  /api/auth/handoff/web-app /api/auth/desktop-handoff/check /api/auth/desktop-handoff/park /api/auth/desktop-oauth \
+  /api/auth/discover-server /api/auth/%68andoff/create; do
   printf 'TOKENS %s %s\n' "$ruta" "$(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -X POST -H 'Origin: https://webmail.cliente.test' \
     -H 'content-type: application/json' -d '{}' "https://webmail.cliente.test$ruta")"
 done
@@ -679,8 +717,9 @@ comprobar 'acceso de administración: 404 por la pasarela' 'POST-auth 404' "$(gr
 comprobar 'la política no se puede escribir por la pasarela' 'PUT-politica 404' "$(grep '^PUT-politica' <<<"$SALIDA")"
 comprobar 'la política se puede leer (el correo web la necesita)' 'GET-politica 200' "$(grep '^GET-politica' <<<"$SALIDA")"
 comprobar 'acciones de servidor de Next.js rechazadas' 'Next-Action 404' "$(grep '^Next-Action' <<<"$SALIDA")"
-comprobar 'contraseña a tokens, inicio de sesión único y vincular un móvil: 404 por la pasarela' '' \
+comprobar 'contraseña a tokens, inicio de sesión único, vincular un móvil y traspaso a las aplicaciones: 404 por la pasarela' '' \
   "$(awk '$1 == "TOKENS" && $3 != "404" {print $2, $3}' <<<"$SALIDA")"
+comprobar 'las 15 rutas de acceso sin uso se han probado' '15' "$(grep -c '^TOKENS ' <<<"$SALIDA")"
 comprobar 'renovar tokens OAuth: 404' 'TOKEN-PUT 404' "$(grep '^TOKEN-PUT' <<<"$SALIDA")"
 comprobar 'cerrar sesión (DELETE /api/auth/token) sigue llegando a Bulwark' 'llega' \
   "$(awk '$1 == "TOKEN-DELETE" {print ($2 != "404" && $2 != "000") ? "llega" : $2}' <<<"$SALIDA")"
@@ -752,6 +791,7 @@ const m = require('./src/modules/bulwark.ts');
       faviconUrl: '/branding/clientes/cliente/favicon.svg',
       colorTema: '#0d5c5e',
       miBuzonUrl: 'https://panel.cliente.test/mi-buzon',
+      paleta: m.PALETA_MAILWAY,
     }]),
     politica: m.politicaBulwark({ miBuzonUrl: 'https://panel.mwb.test/mi-buzon' }),
   };
@@ -780,14 +820,20 @@ comprobar 'un solo acceso de administración para las dos sincronizaciones' '1' 
 SALIDA=$(cliente mwb-calle "$C.50" <<'EOF'
 echo "CLIENTE $(curl -sS --cacert /ca.pem https://webmail.cliente.test/api/config)"
 echo "OTRO $(curl -sS --cacert /ca.pem https://webmail.otro.test/api/config)"
-echo "TITULO $(curl -sS --cacert /ca.pem -H 'Accept-Language: es' https://webmail.cliente.test/es/login | grep -o '<title>[^<]*</title>')"
+curl -sS -o /tmp/acceso.html --cacert /ca.pem -H 'Accept-Language: es' https://webmail.cliente.test/es/login
+echo "TITULO $(grep -o '<title>[^<]*</title>' /tmp/acceso.html)"
+# La paleta del nombre, en un <style> de la página (Bulwark 1.21+).
+echo "PALETA $(grep -o ':root{--brand-primary:[^}]*}' /tmp/acceso.html | head -n1)"
+echo "PALETA-OTRO $(curl -sS --cacert /ca.pem -H 'Accept-Language: es' https://webmail.otro.test/es/login | grep -c -- '--brand-primary')"
 echo "LOGO $(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.otro.test/branding/mailway/logo.svg)"
 echo "LOGO-CLIENTE $(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/branding/clientes/cliente/logo.svg)"
 echo "ICONO $(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/api/pwa-icon/192)"
 echo "POLITICA $(curl -sS --cacert /ca.pem https://webmail.cliente.test/api/admin/policy)"
-# Idioma: la primera página redirige al de Accept-Language (el que pase la pasarela).
+# Idioma: el de Accept-Language (el que pase la pasarela). Desde la 1.21.2 la
+# dirección no lleva el idioma (la raíz no redirige a /<idioma>): se mira el
+# de la página.
 for idioma in 'fi-FI,fi;q=0.9' 'fr-FR,fr;q=0.9,en;q=0.8' 'en-US,en;q=0.9' ''; do
-  echo "IDIOMA [$idioma] $(curl -sS -o /dev/null -w '%{redirect_url}' --cacert /ca.pem -H "Accept-Language: $idioma" https://webmail.cliente.test/)"
+  echo "IDIOMA [$idioma] $(curl -sS --cacert /ca.pem -H "Accept-Language: $idioma" https://webmail.cliente.test/ | grep -o '<html lang="[a-z-]*"' | head -n1)"
 done
 EOF
 )
@@ -797,6 +843,10 @@ comprobar 'marca del cliente con Host: webmail.cliente.test' \
   'Correo de Cliente|Cliente S.L.|https://panel.cliente.test/mi-buzon|/branding/clientes/cliente/favicon.svg|/branding/clientes/cliente/logo.svg' \
   "$(jq -r '"\(.appName)|\(.loginCompanyName)|\(.loginWebsiteUrl)|\(.faviconUrl)|\(.loginLogoLightUrl)"' <<<"$CONFIG_CLIENTE")"
 comprobar 'la pantalla de acceso lleva el nombre del cliente' '<title>Correo de Cliente</title>' "$(sed -n 's/^TITULO //p' <<<"$SALIDA")"
+comprobar 'y la paleta de Nubimio (tinta y pozo; en oscuro, papel y noche)' \
+  ':root{--brand-primary:#131928;--brand-primary-foreground:#ffffff;--brand-accent:#e9eaf0;--brand-accent-foreground:#131928;--brand-dark-primary:#f4f4f7;--brand-dark-primary-foreground:#131928;--brand-dark-accent:#242c41;--brand-dark-accent-foreground:#f4f4f7}' \
+  "$(sed -n 's/^PALETA //p' <<<"$SALIDA")"
+comprobar 'un nombre sin marca propia no lleva paleta' '0' "$(sed -n 's/^PALETA-OTRO //p' <<<"$SALIDA")"
 comprobar 'otro nombre: marca de la instancia (Mailway), no la de Bulwark' \
   'Correo Mailway|/branding/mailway/favicon.svg|/branding/mailway/logo.svg|https://panel.mwb.test/mi-buzon' \
   "$(jq -r '"\(.appName)|\(.faviconUrl)|\(.loginLogoLightUrl)|\(.loginWebsiteUrl)"' <<<"$CONFIG_OTRO")"
@@ -807,7 +857,7 @@ comprobar 'Bulwark sin las funciones de cuenta de Stalwart ni JMAP propio' 'fals
   "$(jq -r '"\(.stalwartFeaturesEnabled) \(.allowCustomJmapEndpoint) \(.jmapServerUrl)"' <<<"$CONFIG_CLIENTE")"
 comprobar 'navegador en un idioma que Bulwark no tiene (finés) o sin idioma: español; en uno que tiene, el suyo' \
   'fi-FI,fi;q=0.9=/es fr-FR,fr;q=0.9,en;q=0.8=/fr en-US,en;q=0.9=/en =/es' \
-  "$(sed -n 's#^IDIOMA \[\(.*\)\] https://webmail.cliente.test\(/[a-z-]*\)$#\1=\2#p' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
+  "$(sed -n 's#^IDIOMA \[\(.*\)\] <html lang="\([a-z-]*\)"$#\1=/\2#p' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
 comprobar 'política de Mailway (parte pública): complementos, archivos, apps propias y depuración desactivados' \
   'false false false false true true' \
   "$(sed -n 's/^POLITICA //p' <<<"$SALIDA" | jq -r '.features | "\(.pluginsEnabled) \(.filesEnabled) \(.sidebarAppsEnabled) \(.debugModeEnabled) \(.calendarEnabled) \(.contactsEnabled)"')"
@@ -848,10 +898,15 @@ comprobar 'sesión de Bulwark creada (contexto del buzón)' '{"ok":true}' "$(sed
 comprobar 'con sesión, la política completa trae «Mi buzón» en la barra lateral' 'Mi buzón https://panel.mwb.test/mi-buzon tab' \
   "$(sed -n 's/^POLITICA-COMPLETA //p' <<<"$SALIDA" | jq -r '.defaultSidebarApps[0] | "\(.name) \(.url) \(.openMode)"')"
 comprobar 'con sesión, la política lleva el correo seguro (con candado) y los valores de partida' \
-  'ask true exact true false true above_quote 10 false' \
+  'ask true exact true false true above_quote 10 mountain-view false' \
   "$(sed -n 's/^POLITICA-COMPLETA //p' <<<"$SALIDA" | jq -r '[.restrictions.externalContentPolicy.value, .restrictions.externalContentPolicy.locked,
     .restrictions.replyIdentityMatch.value, .restrictions.replyIdentityMatch.locked, .restrictions.senderFavicons.value,
-    .restrictions.senderFavicons.locked, .defaults.signaturePosition, .defaults.sendDelaySeconds, .features.smimeEnabled] | map(tostring) | join(" ")')"
+    .restrictions.senderFavicons.locked, .defaults.signaturePosition, .defaults.sendDelaySeconds, .defaults.interfaceLayout,
+    .features.smimeEnabled] | map(tostring) | join(" ")')"
+comprobar 'con sesión, el directorio solo con los dominios propios y sin el remitente de las configuraciones' \
+  'true configuration true false' \
+  "$(sed -n 's/^POLITICA-COMPLETA //p' <<<"$SALIDA" | jq -r '[.directorySameDomainOnly, (.directoryHiddenLocalparts | join(",")),
+    .features.structuredMailEnabled, .features.remoteContentProxyEnabled] | map(tostring) | join(" ")')"
 comprobar 'el paso a los métodos x: de Stalwart no existe ni con sesión' '404' "$(sed -n 's/^PASO-X //p' <<<"$SALIDA")"
 comprobar 'cerrar la sesión de todas las cuentas (DELETE /api/auth/session?all=true) borra sus cookies y la de la bienvenida' \
   'sí' "$(sed -n 's/^SALIR //p' <<<"$SALIDA" | awk '{print ($1 == 200 && $2 >= 2 && $2 == $3 && $4 == 1) ? "sí" : $0}')"
@@ -888,11 +943,12 @@ echo "DESPUES $(curl -sS -b /tmp/PROPIO.galletas --cacert /ca.pem $B)"
 echo "REPASO $(curl -sS -b /tmp/PROPIO.galletas --cacert /ca.pem "$B?repaso=1")"
 echo "REPASO-SIN-GALLETA $(curl -sS --cacert /ca.pem "$B?repaso=1")"
 echo "SCRIPT $(curl -sS -o /tmp/b.js -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/_mailway/bienvenida.js) $(wc -c </tmp/b.js)"
+echo "TEMA $(curl -sS -o /tmp/t.css -w '%{http_code} %{content_type}' --cacert /ca.pem https://webmail.cliente.test/_mailway/tema.css) $(grep -c ':not(:has(#active-theme))' /tmp/t.css)"
 echo "OTRA $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/_mailway/otra)"
 # Una página de verdad, como la pide el navegador (comprimida por la pasarela).
 curl -sS -D /tmp/p.cab -o /tmp/p.html --compressed --cacert /ca.pem -H 'Sec-Fetch-Dest: document' -H 'Accept-Language: es' \
   https://webmail.cliente.test/es/login
-echo "PAGINA $(grep -o '<script src="/_mailway/bienvenida.js" data-diseno-anterior="1" defer></script></head>' /tmp/p.html | wc -l) $(tr -d '\r' </tmp/p.cab | sed -n 's/^content-encoding: //Ip')"
+echo "PAGINA $(grep -o '<link rel="stylesheet" href="/_mailway/tema.css"><script src="/_mailway/bienvenida.js" data-diseno-anterior="1" defer></script></head>' /tmp/p.html | wc -l) $(tr -d '\r' </tmp/p.cab | sed -n 's/^content-encoding: //Ip')"
 echo "CSP $(tr -d '\r' </tmp/p.cab | sed -n 's/^content-security-policy: .*\(script-src [^;]*\).*/\1/Ip')"
 EOF
 )
@@ -923,8 +979,10 @@ comprobar 'y sin cookie, tampoco' 'REPASO-SIN-GALLETA {"mostrar":false}' "$(grep
 comprobar 'la guía no anota nada en el panel' '["webmail.cliente.test eva@cliente.test"]' \
   "$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado" | jq -c .vistas)"
 contiene 'el script de la bienvenida se sirve como JavaScript' "$(grep '^SCRIPT' <<<"$SALIDA")" 'SCRIPT 200 application/javascript; charset=utf-8'
+contiene 'la hoja del modo oscuro se sirve como CSS, y solo sin un tema propio de Bulwark' "$(grep '^TEMA' <<<"$SALIDA")" 'TEMA 200 text/css'
+no_contiene 'y la hoja no está vacía de reglas' "$(grep '^TEMA' <<<"$SALIDA")" ' 0'
 comprobar 'nada más bajo /_mailway/' 'OTRA 404' "$(grep '^OTRA' <<<"$SALIDA")"
-comprobar 'cada página lleva el script una sola vez (con Roundcube ofrecido), y la pasarela la comprime' 'PAGINA 1 gzip' "$(grep '^PAGINA' <<<"$SALIDA")"
+comprobar 'cada página lleva la hoja y el script una sola vez (con Roundcube ofrecido), y la pasarela la comprime' 'PAGINA 1 gzip' "$(grep '^PAGINA' <<<"$SALIDA")"
 contiene 'la CSP de Bulwark admite scripts del mismo origen' "$(grep '^CSP' <<<"$SALIDA")" "script-src 'self' 'nonce-"
 no_contiene 'sin strict-dynamic (que anularía self)' "$(grep '^CSP' <<<"$SALIDA")" 'strict-dynamic'
 # La contraseña mala no recibe el motivo: la misma respuesta que siempre.
@@ -950,6 +1008,78 @@ comprobar 'si el panel no responde, se deja pasar (en menos de 5 s)' '{"result":
   "$(awk '{print $1, ($2 < 5 ? "sí" : "no: " $2 " s")}' <<<"$SALIDA")"
 docker start mwb-panel >/dev/null
 esperar 'el doble del panel (tras pararlo)' curl -fsS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado"
+
+# ---------------------------------------------------- Llave de acceso --
+
+seccion 'Llave de acceso (/_mailway/llave y doble del panel)'
+# El doble hace de «Mi buzón»: /_ensayo/llave da el código que el panel daría
+# tras usar la llave (aquí, con la contraseña de eva en vez de una temporal).
+curl -fsS -o /dev/null "http://127.0.0.1:$PUERTO_PANEL/_ensayo/reiniciar"
+CODIGO_LLAVE=$(curl -fsS -X POST -H 'content-type: application/json' "http://127.0.0.1:$PUERTO_PANEL/_ensayo/llave" \
+  -d "{\"usuario\":\"eva@cliente.test\",\"contrasena\":\"$CLAVE_EVA\",\"host\":\"webmail.cliente.test\"}" | jq -r .codigo)
+SALIDA=$(cliente mwb-calle "$C.93" -e "CODIGO=$CODIGO_LLAVE" <<'EOF'
+L=https://webmail.cliente.test/_mailway/llave
+cabecera() { tr -d '\r' <"$1" | sed -n "s/^$2: //Ip" | head -1; }
+estado() { head -1 "$1" | tr -d '\r' | cut -d' ' -f2; }
+echo "DISPONIBLE $(curl -sS --cacert /ca.pem "$L?disponible=1")"
+echo "DISPONIBLE-OTRO $(curl -sS --cacert /ca.pem 'https://webmail.otro.test/_mailway/llave?disponible=1')"
+# Ida: al «Mi buzón» de su cliente, con un estado que solo conoce este navegador.
+curl -sS -D /tmp/ida.cab -o /dev/null -c /tmp/llave.galletas --cacert /ca.pem "$L?recordar=1"
+UBICACION=$(cabecera /tmp/ida.cab location)
+ESTADO=$(sed -n 's/.*[?&]estado=\([^&]*\).*/\1/p' <<<"$UBICACION")
+echo "IDA $(estado /tmp/ida.cab) ${UBICACION%%\?*} $(grep -c 'destino=webmail.cliente.test' <<<"$UBICACION") $(grep -c 'webmail=bulwark' <<<"$UBICACION") ${#ESTADO}"
+echo "IDA-GALLETA $(tr -d '\r' </tmp/ida.cab | grep -i '^set-cookie: __Host-mw_llave=' | sed 's/^[^=]*=[^;]*//')"
+echo "IDA-OTRO $(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --cacert /ca.pem 'https://webmail.otro.test/_mailway/llave')"
+# Vuelta con un estado que no es el de este navegador: no canjea el código.
+curl -sS -D /tmp/mala.cab -o /dev/null -b /tmp/llave.galletas --cacert /ca.pem "$L?codigo=$CODIGO&estado=AAAAAAAAAAAAAAAAAAAAAA"
+echo "ESTADO-AJENO $(estado /tmp/mala.cab) $(cabecera /tmp/mala.cab location)"
+# Sin la cookie (otro navegador), tampoco.
+curl -sS -D /tmp/sin.cab -o /dev/null --cacert /ca.pem "$L?codigo=$CODIGO&estado=$ESTADO"
+echo "SIN-GALLETA $(estado /tmp/sin.cab) $(cabecera /tmp/sin.cab location)"
+# Vuelta buena: sesión de Bulwark abierta y a la bandeja.
+curl -sS -D /tmp/vuelta.cab -o /dev/null -b /tmp/llave.galletas -c /tmp/sesion.galletas --cacert /ca.pem "$L?codigo=$CODIGO&estado=$ESTADO"
+echo "VUELTA $(estado /tmp/vuelta.cab) $(cabecera /tmp/vuelta.cab location)"
+echo "VUELTA-GALLETAS $(tr -d '\r' </tmp/vuelta.cab | sed -n 's/^set-cookie: \([^=]*\)=.*/\1/Ip' | sort | tr '\n' ' ')"
+echo "VUELTA-ESTADO $(tr -d '\r' </tmp/vuelta.cab | grep -i '^set-cookie: __Host-mw_llave=;' | grep -ci 'max-age=0')"
+echo "VUELTA-RECORDAR $(tr -d '\r' </tmp/vuelta.cab | grep -i '^set-cookie: jmap_session=' | grep -ci 'max-age=\|expires=')"
+echo "VUELTA-LLAVE $(tr -d '\r' </tmp/vuelta.cab | grep -i '^set-cookie: mw_llave_sesion=' | sed 's/^[^=]*=[^;]*//')"
+echo "SESION $(curl -sS --cacert /ca.pem -b /tmp/sesion.galletas https://webmail.cliente.test/api/auth/session)"
+# El código ya se ha usado.
+curl -sS -D /tmp/otra.cab -o /dev/null -b /tmp/llave.galletas --cacert /ca.pem "$L?codigo=$CODIGO&estado=$ESTADO"
+echo "REPETIDO $(estado /tmp/otra.cab) $(cabecera /tmp/otra.cab location)"
+# Cerrar la sesión retira la contraseña temporal.
+curl -sS -D /tmp/salir.cab -o /dev/null -X DELETE -b /tmp/sesion.galletas -H 'Origin: https://webmail.cliente.test' \
+  --cacert /ca.pem https://webmail.cliente.test/api/auth/session
+echo "SALIR $(estado /tmp/salir.cab) $(tr -d '\r' </tmp/salir.cab | grep -ci '^set-cookie: mw_llave_sesion=;.*max-age=0')"
+EOF
+)
+comprobar 'el acceso ofrece la llave en el webmail Bulwark de un cliente' 'DISPONIBLE {"disponible":true}' "$(grep '^DISPONIBLE ' <<<"$SALIDA")"
+comprobar 'y no donde el panel no la admite' 'DISPONIBLE-OTRO {"disponible":false}' "$(grep '^DISPONIBLE-OTRO' <<<"$SALIDA")"
+comprobar 'la ida lleva al «Mi buzón» de su cliente, con el nombre del webmail, Bulwark y un estado' \
+  'IDA 302 https://panel.cliente.test/mi-buzon/correo-web 1 1 32' "$(grep '^IDA ' <<<"$SALIDA")"
+comprobar 'el estado y «Recordarme» viajan en una cookie __Host- (10 min, Secure, HttpOnly, Lax)' \
+  'IDA-GALLETA ; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax' "$(grep '^IDA-GALLETA' <<<"$SALIDA")"
+comprobar 'donde el panel no la admite, la ida vuelve al acceso con un aviso' \
+  'IDA-OTRO 302 https://webmail.otro.test/login?mwllave=error' "$(grep '^IDA-OTRO' <<<"$SALIDA")"
+comprobar 'un estado que no es el de este navegador: al acceso con un aviso' \
+  'ESTADO-AJENO 302 /login?mwllave=error' "$(grep '^ESTADO-AJENO' <<<"$SALIDA")"
+comprobar 'sin la cookie del estado (otro navegador), tampoco' 'SIN-GALLETA 302 /login?mwllave=error' "$(grep '^SIN-GALLETA' <<<"$SALIDA")"
+comprobar 'la vuelta buena abre la sesión de Bulwark y lleva a la bandeja' 'VUELTA 302 /' "$(grep '^VUELTA ' <<<"$SALIDA")"
+comprobar 'con las cookies de Bulwark, la de la bienvenida y la de la contraseña temporal' \
+  'VUELTA-GALLETAS __Host-mw_llave jmap_session jmap_stalwart_ctx mw_bienvenida mw_llave_sesion ' "$(grep '^VUELTA-GALLETAS' <<<"$SALIDA")"
+comprobar 'y la del estado, borrada' 'VUELTA-ESTADO 1' "$(grep '^VUELTA-ESTADO' <<<"$SALIDA")"
+comprobar 'con «Recordarme», la sesión de Bulwark se recuerda' 'VUELTA-RECORDAR 1' "$(grep '^VUELTA-RECORDAR' <<<"$SALIDA")"
+contiene 'la cookie de la contraseña temporal, solo para /api/auth/ y Strict' "$(grep '^VUELTA-LLAVE' <<<"$SALIDA")" \
+  '; Path=/api/auth/; Max-Age='
+contiene 'Bulwark reconoce la sesión del buzón' "$(grep '^SESION' <<<"$SALIDA")" '"username":"eva@cliente.test"'
+comprobar 'el código no vale dos veces' 'REPETIDO 302 /login?mwllave=error' "$(grep '^REPETIDO' <<<"$SALIDA")"
+comprobar 'cerrar la sesión borra la cookie de la contraseña temporal' 'SALIR 200 1' "$(grep '^SALIR' <<<"$SALIDA")"
+ESTADO_PANEL=$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado")
+comprobar 'el panel recibe el código ligado al webmail y con «Recordarme» (el estado ajeno ni llega)' \
+  '2 [{"host":"webmail.cliente.test","recordar":true}]' \
+  "$(jq -c '[.llamadas[] | select(.ruta == "/api/webmail/llave") | {host, recordar}] | "\(length) \(unique | tojson)"' -r <<<"$ESTADO_PANEL")"
+comprobar 'y retira la contraseña temporal al cerrar la sesión' '1 wml_' \
+  "$(jq -r '"\(.retiradas | length) \(.retiradas[0][0:4])"' <<<"$ESTADO_PANEL")"
 
 # ------------------------------------------------------ Deshacer envío --
 
@@ -1169,7 +1299,7 @@ comprobar 'con la cookie que lo recuerda un año (Secure, HttpOnly, Lax)' \
   'ELEGIR-GALLETA mw_diseno=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax' "$(grep '^ELEGIR-GALLETA' <<<"$SALIDA")"
 comprobar 'sin caché y con HSTS' 'ELEGIR-CABECERAS no-store | max-age=31536000' "$(grep '^ELEGIR-CABECERAS' <<<"$SALIDA")"
 comprobar 'la raíz con la cookie lleva a /roundcube/ (con HSTS)' 'RAIZ-CON 302 /roundcube/ | max-age=31536000' "$(grep '^RAIZ-CON' <<<"$SALIDA")"
-comprobar 'la raíz sin ella, o con otro valor, es Bulwark' 'RAIZ-SIN 307 https://webmail.cliente.test/es RAIZ-OTRA 307 https://webmail.cliente.test/es' \
+comprobar 'la raíz sin ella, o con otro valor, es Bulwark' 'RAIZ-SIN 200  RAIZ-OTRA 200 ' \
   "$(grep -E '^RAIZ-(SIN|OTRA)' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
 comprobar 'con la cookie, las páginas de Bulwark se siguen viendo (solo cambia la raíz)' 'PAGINA-CON 200' "$(grep '^PAGINA-CON' <<<"$SALIDA")"
 comprobar 'volver a Bulwark: 302 a la raíz' 'BULWARK 302 /' "$(grep '^BULWARK ' <<<"$SALIDA")"
@@ -1244,8 +1374,8 @@ EOF
 CADUCADA='mw_diseno=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax'
 comprobar 'retirado: elegir Roundcube lleva a la raíz y caduca la cookie' "ELEGIR 302 / | $CADUCADA" "$(grep '^ELEGIR' <<<"$SALIDA")"
 comprobar 'retirado: /roundcube/ lleva a la raíz y caduca la cookie' "ROUNDCUBE 302 / | $CADUCADA" "$(grep '^ROUNDCUBE' <<<"$SALIDA")"
-comprobar 'retirado: la raíz con la cookie es Bulwark y la caduca' "RAIZ-CON 307 /es | $CADUCADA" "$(grep '^RAIZ-CON' <<<"$SALIDA")"
-comprobar 'retirado: la raíz sin la cookie no toca cookies' 'RAIZ-SIN 307 /es | ' "$(grep '^RAIZ-SIN' <<<"$SALIDA")"
+comprobar 'retirado: la raíz con la cookie es Bulwark y la caduca' "RAIZ-CON 200  | $CADUCADA" "$(grep '^RAIZ-CON' <<<"$SALIDA")"
+comprobar 'retirado: la raíz sin la cookie no toca cookies' 'RAIZ-SIN 200  | ' "$(grep '^RAIZ-SIN' <<<"$SALIDA")"
 comprobar 'retirado: volver a Bulwark sigue funcionando' "BULWARK 302 / | $CADUCADA" "$(grep '^BULWARK' <<<"$SALIDA")"
 comprobar 'retirado: el script de cada página lo sabe (sin enlaces a Roundcube)' \
   'PAGINA <script src="/_mailway/bienvenida.js" data-diseno-anterior="0" defer></script>' "$(grep '^PAGINA' <<<"$SALIDA")"
@@ -1368,12 +1498,16 @@ echo "GRANDE $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -H 'cont
 echo "TOKEN $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem 'https://webmail.cliente.test/es/login?token=SECRETO-EN-LA-URL')"
 echo "FAVICON $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem 'https://webmail.cliente.test/api/favicon?domain=ejemplo.test')"
 echo "TRADUCIR $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem -H 'content-type: application/json' -d '{"text":"hola","target":"en"}' https://webmail.cliente.test/api/translate)"
+echo "BIMI $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem 'https://webmail.cliente.test/api/bimi?domain=ejemplo.test')"
+echo "REMOTO $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem 'https://webmail.cliente.test/api/remote-content/x')"
 echo "VERSION $(curl -sS -o /dev/null -w '%{http_code}' --cacert /ca.pem https://webmail.cliente.test/api/system/update-status)"
 EOF
 )
 comprobar 'cuerpo de más de 30 MB rechazado en la pasarela' 'GRANDE 413' "$(grep '^GRANDE' <<<"$SALIDA")"
 comprobar 'sin favicons de remitentes pedidos por el servidor (/api/favicon)' 'FAVICON 404' "$(grep '^FAVICON' <<<"$SALIDA")"
 comprobar 'sin traducción a través de terceros (/api/translate)' 'TRADUCIR 404' "$(grep '^TRADUCIR' <<<"$SALIDA")"
+comprobar 'sin logotipos BIMI pedidos por el servidor (/api/bimi)' 'BIMI 404' "$(grep '^BIMI' <<<"$SALIDA")"
+comprobar 'sin imágenes remotas descargadas por el servidor (/api/remote-content)' 'REMOTO 404' "$(grep '^REMOTO' <<<"$SALIDA")"
 comprobar 'estado de versiones sin error con la raíz en solo lectura' 'VERSION 200' "$(grep '^VERSION' <<<"$SALIDA")"
 REGISTRO=$(docker logs mwb-pasarela 2>&1)
 no_contiene 'el registro de la pasarela no guarda la cadena de consulta' "$REGISTRO" 'SECRETO-EN-LA-URL'

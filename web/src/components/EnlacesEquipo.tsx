@@ -53,7 +53,7 @@ export function mailtoEnlacePersona(persona: EnlaceDePersona, firma?: string): s
     `Ya tienes tu nuevo buzón de correo: ${persona.email}.`,
     '',
     persona.hasPassword
-      ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya va incluida, así que solo lleva un par de minutos:'
+      ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya está incluida, por lo que solo se tarda un par de minutos:'
       : 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo:',
     '',
     persona.url,
@@ -62,7 +62,7 @@ export function mailtoEnlacePersona(persona: EnlaceDePersona, firma?: string): s
       ? `El enlace es personal y es válido hasta el ${fechaLarga(persona.expiresAt)}. Como incluye tu contraseña, no lo reenvíes a nadie.`
       : `El enlace es personal y es válido hasta el ${fechaLarga(persona.expiresAt)}.`,
     '',
-    'Si tienes cualquier duda, dímelo.',
+    'Si tienes cualquier duda, consúltame.',
     '',
     firma ? `Un saludo,\n${firma}` : 'Un saludo.',
   ];

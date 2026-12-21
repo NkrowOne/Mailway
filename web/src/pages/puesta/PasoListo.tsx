@@ -6,7 +6,7 @@ import { Hoja } from '../../ui/kit';
 import { PASOS, type PasoId } from './comun';
 import { CabeceraPaso, FilaEstado, PieDePaso, type ContextoPuesta, type EstadoPaso } from './marco';
 
-const enlace = 'text-petroleo underline underline-offset-2 hover:text-tinta';
+const enlace = 'text-marca underline underline-offset-2 hover:text-tinta';
 
 export function PasoListo({
   ctx,

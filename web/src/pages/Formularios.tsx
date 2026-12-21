@@ -387,8 +387,8 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
                 también sin JavaScript.
               </li>
               <li>
-                Cada mensaje sale de tu buzón y llega a él. La dirección del visitante va en «Responder a», así que
-                basta con responder.
+                Cada mensaje se envía desde tu buzón y llega a él. La dirección del visitante figura en «Responder a»,
+                por lo que basta con responder.
               </li>
             </ol>
             <div>
@@ -458,7 +458,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
                     ? 'Cargando los buzones del cliente…'
                     : candidatos.length === 0
                       ? 'No hay buzones activos. Crea uno en «Buzones».'
-                      : 'Los mensajes salen de este buzón y llegan a él, con la firma de tu dominio.'
+                      : 'Los mensajes se envían desde este buzón y llegan a él, con la firma de tu dominio.'
               }
             >
               {candidatos.length === 0 && <option value="">Sin buzones disponibles</option>}
@@ -583,7 +583,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
               Pega este código en tu web donde quieras que aparezca el formulario. Puedes cambiar los textos, el diseño y
               los campos: todos llegan en el mensaje, y el campo <code className="codigo text-sm">email</code> se usa para
               responder. La clave <span className="codigo text-sm text-tinta">{codigo.form.publicKey}</span> es pública:
-              no hace falta protegerla. Este código se puede volver a consultar desde «Código».
+              no es necesario protegerla. Este código se puede volver a consultar desde «Código».
             </p>
             <Muestra rotulo="Código HTML" copiar={codigo.form.embedHtml}>
               <pre className="valor whitespace-pre-wrap text-sm leading-relaxed text-tinta [overflow-wrap:anywhere]">

@@ -8,8 +8,12 @@
  * Cambios de Mailway: los textos que trataban de usted pasan a «tú»; los
  * avisos de mailto: y http:// decían lo contrario («no parece ser»); se
  * traducen «Rich Text Area» (título del marco del editor), que el paquete no
- * trae, y «Blockquote», que deja en inglés. Roundcube solo trae es_419, casi
- * todo en inglés; editor.js carga este archivo (ver README.md).
+ * trae, y «Blockquote», que deja en inglés. En el menú de formatos (el
+ * desplegable «Párrafo» del móvil): «Formato» en lugar de «Alineado» (es el
+ * grupo de negrita, cursiva…), «Alineación», «Títulos» (en un correo,
+ * «encabezados» son los del mensaje), «Bloque» para Div, «Preformateado»
+ * para Pre y «Centro» junto a «Izquierda» y «Derecha». Roundcube solo trae
+ * es_419, casi todo en inglés; editor.js carga este archivo (ver README.md).
  */
 tinymce.addI18n('es',{
 "Redo": "Rehacer",
@@ -47,20 +51,20 @@ tinymce.addI18n('es',{
 "Header 4": "Encabezado 4",
 "Header 5": "Encabezado 5",
 "Header 6": "Encabezado 6",
-"Headings": "Encabezados",
-"Heading 1": "Encabezado 1",
-"Heading 2": "Encabezado 2",
-"Heading 3": "Encabezado 3",
-"Heading 4": "Encabezado 4",
-"Heading 5": "Encabezado 5",
-"Heading 6": "Encabezado 6",
-"Preformatted": "Con formato previo",
-"Div": "Div",
-"Pre": "Pre",
+"Headings": "T\u00edtulos",
+"Heading 1": "T\u00edtulo 1",
+"Heading 2": "T\u00edtulo 2",
+"Heading 3": "T\u00edtulo 3",
+"Heading 4": "T\u00edtulo 4",
+"Heading 5": "T\u00edtulo 5",
+"Heading 6": "T\u00edtulo 6",
+"Preformatted": "Preformateado",
+"Div": "Bloque",
+"Pre": "Preformateado",
 "Code": "C\u00f3digo",
 "Paragraph": "P\u00e1rrafo",
 "Blockquote": "Cita",
-"Inline": "Alineado",
+"Inline": "Formato",
 "Blocks": "Bloques",
 "Paste is now in plain text mode. Contents will now be pasted as plain text until you toggle this option off.": "Pegar est\u00e1 ahora en modo de texto plano. El contenido se pegar\u00e1 como texto plano hasta que desactives esta opci\u00f3n.",
 "Fonts": "Fuentes",
@@ -71,7 +75,7 @@ tinymce.addI18n('es',{
 "Drop an image here": "Arrastra una imagen aqu\u00ed",
 "Upload": "Cargar",
 "Block": "Bloque",
-"Align": "Alinear",
+"Align": "Alineaci\u00f3n",
 "Default": "Por defecto",
 "Circle": "C\u00edrculo",
 "Disc": "Disco",
@@ -168,7 +172,7 @@ tinymce.addI18n('es',{
 "Current window": "Ventana actual",
 "None": "Ninguno",
 "New window": "Nueva ventana",
-"Remove link": "Quitar enlace",
+"Remove link": "Eliminar enlace",
 "Anchors": "Anclas",
 "Link...": "Enlace...",
 "Paste or type a link": "Pega o introduce un enlace",
@@ -233,7 +237,7 @@ tinymce.addI18n('es',{
 "Cell padding": "Relleno de celda",
 "Show caption": "Mostrar t\u00edtulo",
 "Left": "Izquierda",
-"Center": "Centrado",
+"Center": "Centro",
 "Right": "Derecha",
 "Cell type": "Tipo de celda",
 "Scope": "\u00c1mbito",
@@ -259,7 +263,7 @@ tinymce.addI18n('es',{
 "Custom...": "Personalizar...",
 "Custom color": "Color personalizado",
 "No color": "Sin color",
-"Remove color": "Quitar color",
+"Remove color": "Eliminar color",
 "Table of Contents": "Tabla de contenidos",
 "Show blocks": "Mostrar bloques",
 "Show invisible characters": "Mostrar caracteres invisibles",

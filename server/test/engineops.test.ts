@@ -4,6 +4,7 @@ import { config } from '../src/config';
 import { encryptSecret } from '../src/core/crypto';
 import { db, now } from '../src/core/db';
 import { getEngine } from '../src/engine';
+import { anotarSerieDelMotor, olvidarApiDelMotorParaPruebas } from '../src/engine/apiconocida';
 import { listAlerts } from '../src/modules/alerts';
 import type { AcmeInput } from '../src/engine/types';
 import { MAX_ACTIVE_APP_PASSWORDS } from '../src/modules/apppasswords';
@@ -132,6 +133,9 @@ test('el estado refleja lo aplicado y no mide TLS en demostración', async () =>
   assert.equal(res.statusCode, 200, res.body);
   const body = res.json() as {
     engine: { kind: string; error: string | null };
+    api: string | null;
+    serie: string | null;
+    engineName: string | null;
     hostname: Record<string, unknown>;
     recommendedApplied: boolean;
     tls: EngineTlsStatus;
@@ -139,6 +143,10 @@ test('el estado refleja lo aplicado y no mide TLS en demostración', async () =>
   };
   assert.equal(body.engine.kind, 'demo');
   assert.equal(body.engine.error, null);
+  // La versión que se enseña: la API y la serie (0.16 y 1.x son la misma API).
+  assert.equal(body.api, 'demo');
+  assert.equal(body.serie, 'demo');
+  assert.equal(body.engineName, 'Demostración');
   assert.deepEqual(body.hostname, {
     configured: HOST,
     expected: HOST,
@@ -400,4 +408,35 @@ test('se reconoce la cuenta cuyo token usa el motor para renovar, aunque la conf
 
   const deCliente = await ctx.app.inject({ method: 'GET', url: '/api/engine/acme/accounts/cf-otra', headers: { cookie: clientCookie } });
   assert.equal(deCliente.statusCode, 403, 'solo la administración');
+});
+
+test('sin respuesta del motor, la serie que se enseña es la última conocida si cuadra con la API', async () => {
+  const crudo = getEngine({ saltarMantenimiento: true }) as unknown as Record<string, unknown>;
+  crudo.getSettingsStatus = async () => {
+    throw new Error('El motor no responde');
+  };
+  crudo.detectApi = async () => 'jmap016';
+  const estado = async () => {
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/engine/status', headers: { cookie: ctx.adminCookie } });
+    assert.equal(res.statusCode, 200, res.body);
+    return res.json() as { api: string | null; serie: string | null; engineName: string | null; engine: { error: string | null } };
+  };
+  try {
+    anotarSerieDelMotor('1');
+    let body = await estado();
+    assert.match(body.engine.error ?? '', /no responde/);
+    assert.equal(body.api, 'jmap016');
+    assert.equal(body.serie, '1');
+    assert.equal(body.engineName, 'Stalwart 1.x (JMAP)');
+
+    // Una anotada antes de migrar desde 0.15 no vale para jmap016: no se sabe cuál.
+    anotarSerieDelMotor('0.15');
+    body = await estado();
+    assert.equal(body.serie, null);
+    assert.equal(body.engineName, 'Stalwart 0.16 o 1.x (JMAP)');
+  } finally {
+    delete crudo.getSettingsStatus;
+    delete crudo.detectApi;
+    olvidarApiDelMotorParaPruebas();
+  }
 });

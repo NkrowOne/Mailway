@@ -973,6 +973,40 @@ function normalizado(valor: unknown): unknown {
 }
 
 /**
+ * Una foto de una tarjeta del motor guardada como blob (Stalwart 1.x guarda
+ * así el `data:` que escribe el traspaso y devuelve su `blobId`), con su
+ * contenido como `data:`, igual que la escribe tarjetaDeContacto. Sin esto,
+ * cada copia vería la foto distinta y la volvería a escribir. Si el contenido
+ * no es PNG, JPEG o WebP de hasta 256 KB (una foto que no puso el traspaso),
+ * la entrada queda como estaba.
+ */
+export function fotoDeBlobComoDatos(entrada: Record<string, unknown>, contenido: Buffer): Record<string, unknown> {
+  const tipo = tipoDeImagen(contenido);
+  if (!tipo || contenido.length > 256 * 1024) return entrada;
+  const { blobId: _blob, ...resto } = entrada;
+  return { ...resto, uri: `data:${tipo};base64,${contenido.toString('base64')}`, mediaType: tipo };
+}
+
+/**
+ * Lo que se compara de cada foto: lo que escribe el traspaso (`kind`, `uri` y
+ * `mediaType`). Lo que añada el motor al guardarla (su tamaño, por ejemplo) no
+ * es un cambio del contacto.
+ */
+function mediaParaComparar(valor: unknown): unknown {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return valor;
+  const salida: Record<string, unknown> = {};
+  for (const [clave, entrada] of Object.entries(valor as Record<string, unknown>)) {
+    if (!entrada || typeof entrada !== 'object') {
+      salida[clave] = entrada;
+      continue;
+    }
+    const { kind, uri, blobId, mediaType } = entrada as Record<string, unknown>;
+    salida[clave] = { kind, uri, blobId, mediaType };
+  }
+  return salida;
+}
+
+/**
  * Parche de ContactCard/set para que una tarjeta del motor diga lo mismo que
  * `datos` (una tarjeta de tarjetaDeContacto), o null si ya lo dice. Lo que el
  * contacto ya no tiene se quita (null).
@@ -981,7 +1015,8 @@ export function parcheDeContacto(actual: Record<string, unknown>, datos: Record<
   const parche: Record<string, unknown> = {};
   for (const propiedad of PROPIEDADES_CONTACTO) {
     const nuevo = datos[propiedad] ?? null;
-    if (JSON.stringify(normalizado(actual[propiedad] ?? null)) !== JSON.stringify(normalizado(nuevo))) {
+    const comparable = (v: unknown) => normalizado(propiedad === 'media' ? mediaParaComparar(v) : v);
+    if (JSON.stringify(comparable(actual[propiedad] ?? null)) !== JSON.stringify(comparable(nuevo))) {
       parche[propiedad] = nuevo;
     }
   }

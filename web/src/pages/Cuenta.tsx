@@ -1,11 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type User } from '../lib/api';
+import { api, ApiError, esSesionLocal, type SetupStatus, type Yo } from '../lib/api';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, Hoja, Membrete } from '../ui/kit';
 import { useToast } from '../ui/toast';
-import { HojaLlavesAcceso } from '../components/LlavesAcceso';
+import { AnclaLlavesAcceso, HojaLlavesAcceso } from '../components/LlavesAcceso';
+import { Casilla } from '../components/gestion/comun';
+import { claveLlaves } from '../lib/llaves';
 
 const LONGITUD_MINIMA = 10;
 
@@ -15,17 +17,31 @@ export default function Cuenta() {
   // Ya está en caché (App la lee al arrancar): no genera otra petición.
   const me = useQuery({
     queryKey: ['me'],
-    queryFn: () => api.get<{ user: User | null; via?: { kind: 'session' | 'token' } }>('/api/auth/me'),
+    queryFn: () => api.get<Yo>('/api/auth/me'),
   });
   const user = me.data?.user ?? null;
   // Las llaves de acceso solo se gestionan con la sesión del panel: con un
   // token de gestión el servidor rechaza sus rutas (y no tendría sentido
-  // añadir una llave en nombre de una integración).
-  const conSesion = me.data?.via?.kind !== 'token';
+  // añadir una llave en nombre de una integración). Tampoco con la sesión
+  // delegada de la cuenta Nubimio: la contraseña y las llaves de este panel
+  // piden haber accedido aquí con ellas.
+  const conSesion = esSesionLocal(me.data);
+  const delegada = Boolean(me.data?.via?.delegada);
+  // Quien administra un cliente gestionado desde Skyway accede solo con la
+  // cuenta Nubimio: en este panel no tiene contraseña ni llaves que cambiar.
+  const soloCuenta = Boolean(user?.cuentaNubimioObligatoria);
+  // También en caché: de ahí sale el nombre de la cuenta.
+  const cuenta = useQuery({
+    queryKey: ['setup'],
+    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
+    enabled: delegada || soloCuenta,
+  }).data?.cuentaNubimio;
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [repeat, setRepeat] = useState('');
+  // Si otra persona conocía la contraseña, pudo añadirse una llave de acceso.
+  const [cerrarLlaves, setCerrarLlaves] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [intentado, setIntentado] = useState(false);
@@ -40,11 +56,18 @@ export default function Cuenta() {
     setBusy(true);
     setError('');
     try {
-      await api.post('/api/auth/password', { currentPassword, newPassword });
-      toast('ok', 'Contraseña actualizada. Se han cerrado las demás sesiones abiertas.');
+      await api.post('/api/auth/password', { currentPassword, newPassword, cerrarLlaves });
+      toast(
+        'ok',
+        cerrarLlaves
+          ? 'Contraseña actualizada. Se han cerrado las demás sesiones abiertas y se han eliminado tus llaves de acceso.'
+          : 'Contraseña actualizada. Se han cerrado las demás sesiones abiertas.',
+      );
+      if (cerrarLlaves) void queryClient.invalidateQueries({ queryKey: claveLlaves('/api/auth') });
       setCurrentPassword('');
       setNewPassword('');
       setRepeat('');
+      setCerrarLlaves(false);
       setIntentado(false);
       // Si el servidor cerró también esta sesión, la aplicación lo detecta
       // aquí y lleva a la portada de acceso en lugar de fallar más tarde.
@@ -78,7 +101,34 @@ export default function Cuenta() {
           </Hoja>
         )}
 
-        {user?.passwordFromEnv ? (
+        {soloCuenta ? (
+          // Sin acceso propio en este panel: se dice dónde está su contraseña
+          // en lugar de ofrecer un formulario que el servidor rechazaría.
+          <Hoja title="Acceso">
+            <div className="flex max-w-[68ch] flex-col gap-2 text-base text-tinta-2">
+              <p>
+                Accedes a este panel con tu cuenta <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>: aquí no
+                tienes otra contraseña ni llaves de acceso.
+              </p>
+              <p>La contraseña de la cuenta se cambia y se recupera en su pantalla de acceso.</p>
+            </div>
+          </Hoja>
+        ) : delegada ? (
+          // Lo que sigue pide la sesión local: se explica en lugar de ofrecer
+          // un formulario que el servidor rechazaría.
+          <Hoja title="Acceso">
+            <div className="flex max-w-[68ch] flex-col gap-2 text-base text-tinta-2">
+              <p>
+                Has accedido con tu cuenta <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>: no necesitas otra
+                contraseña para gestionar el correo.
+              </p>
+              <p>
+                La contraseña y las llaves de acceso de este panel, los tokens de gestión y la conexión con el motor
+                solo se cambian accediendo aquí con tu contraseña o con tu llave de acceso.
+              </p>
+            </div>
+          </Hoja>
+        ) : user?.passwordFromEnv ? (
           // La fija el entorno del panel: cambiarla aquí no duraría.
           <Hoja title="Contraseña">
             <div className="flex max-w-[68ch] flex-col gap-2 text-base text-tinta-2">
@@ -135,6 +185,12 @@ export default function Cuenta() {
                 }
               />
             </div>
+            <Casilla
+              checked={cerrarLlaves}
+              onChange={setCerrarLlaves}
+              label="Eliminar también mis llaves de acceso"
+              help="Hazlo si crees que otra persona conocía tu contraseña: podría haberse añadido una llave. Después puedes volver a añadir las tuyas."
+            />
             {error && <AvisoError>{error}</AvisoError>}
             <p className="text-sm text-tinta-3">
               Al cambiarla se cierran las demás sesiones abiertas con esta cuenta.
@@ -146,7 +202,11 @@ export default function Cuenta() {
         </Hoja>
         )}
 
-        {user && conSesion && <HojaLlavesAcceso base="/api/auth" />}
+        {user && conSesion && !soloCuenta && (
+          <AnclaLlavesAcceso>
+            <HojaLlavesAcceso base="/api/auth" />
+          </AnclaLlavesAcceso>
+        )}
       </div>
     </>
   );

@@ -1,0 +1,102 @@
+# ============================================================================
+# Motor de correo: Stalwart 1.x (gestión por JMAP en /jmap, como la 0.16)
+# ----------------------------------------------------------------------------
+# NO se usa solo: docker-compose.mail.yml y docker-compose.standalone.yml lo
+# incorporan al servicio mailway-mail con «extends» cuando deploy/.env dice
+# MAILWAY_MOTOR=stalwart-1, el motor de las instalaciones nuevas. Las que
+# venían de la 0.16 llegan aquí con «mailway migrar-motor» (sección 8.3 de
+# docs/DESPLIEGUE-SKYWAY.md), que copia sus datos con stalwart-migrate; las de
+# la 0.15 pasan antes por la 0.16. Un «mailway update» nunca cambia de motor.
+#
+# Lo mismo que con la 0.16: config.json en /etc/stalwart y RocksDB en
+# /var/lib/stalwart, usuario 2000, STALWART_RECOVERY_ADMIN como credencial de
+# administración, primer arranque en modo «bootstrap» que completa el
+# instalador, registro en docker logs y el certificado de Traefik con el
+# extractor. Lo que cambia:
+#   - Dos volúmenes propios (mailway-stalwart1-etc y mailway-stalwart1-data):
+#     el formato de la base de datos de la 1.x no es el de la 0.16, y los de
+#     la 0.16 se quedan como estaban, de vuelta atrás, hasta
+#     «mailway retirar-motor-anterior».
+#   - Algunos ajustes cambian de nombre (useXForwarded pasa a ser
+#     clientIpSource y forwardedHops; tlsImplicit, implicitTls): los traduce
+#     el driver del panel, y el instalador lee los dos.
+#   - Rechaza con 400 una petición cuyo X-Forwarded-For dice venir de una
+#     dirección de bucle local (ver la comprobación de salud).
+#
+# Versión exacta: Dependabot propone las nuevas de la serie 1, que solo se
+# fusionan si pasan las pruebas con el motor real (pila y migración, en
+# .github/workflows/stack.yml).
+# ============================================================================
+
+services:
+  mailway-mail:
+    image: stalwartlabs/stalwart:v1.3.1
+    environment:
+      # Administrador del motor para el panel, el instalador y el extractor
+      # (usuario «admin»): vale lo que diga deploy/.env en cada arranque.
+      STALWART_RECOVERY_ADMIN: admin:${STALWART_ADMIN_PASSWORD:?Define STALWART_ADMIN_PASSWORD en deploy/.env}
+      # Cada versión de la 1.x que añade permisos (las páginas de reservas, la
+      # marca…) solo se los da a los roles por defecto que crea ella: los de
+      # una instalación anterior o migrada desde la 0.16 los reciben al
+      # arrancar con esta variable (solo añade los que faltan y respeta los
+      # que el panel quita). Sin ella, una actualización de la serie dejaría a
+      # los usuarios sin las funciones nuevas. Mientras se puede volver a la
+      # 0.16 (desde «mailway migrar-motor» hasta «mailway
+      # retirar-motor-anterior»), el instalador la apaga con
+      # MAILWAY_STALWART_PERMISOS_ROLES=false: stalwart-migrate 1.1.0 no
+      # conoce los permisos de la 1.3 y su «rollback» no puede leer un rol que
+      # los tenga (comprobado: «x:Role/1: Registry deserialization error»).
+      STALWART_UPDATE_ROLE_PERMISSIONS: ${MAILWAY_STALWART_PERMISOS_ROLES:-true}
+    volumes:
+      - mailway-stalwart1-etc:/etc/stalwart
+      - mailway-stalwart1-data:/var/lib/stalwart
+      # Certificado de MAIL_HOSTNAME que escribe el extractor (perfil `tls`),
+      # en la misma ruta que con la 0.15 y la 0.16: el motor lo lee como un
+      # Certificate de tipo File que crea el propio extractor.
+      - mailway-mail-certs:/opt/stalwart/certs:ro
+    labels:
+      # Las mismas rutas que con la 0.16 (ver su compose): HTTP a HTTPS, sin la
+      # cabecera Forwarded en ningún router, por HTTPS solo lo que necesitan
+      # los programas de correo y el resto del nombre, 403. Las rutas de
+      # Exchange de la 1.x (EWS, MAPI y ActiveSync) tampoco se publican:
+      # Mailway aún no las ofrece y caen en el router del bloqueo.
+      - traefik.http.routers.mailway-mail.rule=Host(`${MAIL_HOSTNAME}`)
+      - traefik.http.routers.mailway-mail.entrypoints=web
+      - traefik.http.middlewares.mailway-mail-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.mailway-mail-https.redirectscheme.permanent=true
+      - traefik.http.routers.mailway-mail.middlewares=mailway-mail-https,mailway-mail-sin-forwarded
+      - traefik.http.middlewares.mailway-mail-sin-forwarded.headers.customrequestheaders.Forwarded=
+      - traefik.http.routers.mailway-mail-secure.rule=Host(`${MAIL_HOSTNAME}`) && (PathPrefix(`/jmap`) || PathPrefix(`/.well-known/`) || PathPrefix(`/dav/`) || Path(`/mail/config-v1.1.xml`) || PathPrefix(`/autodiscover/`) || PathPrefix(`/Autodiscover/`) || PathPrefix(`/AutoDiscover/`) || PathPrefix(`/healthz/`) || Path(`/robots.txt`))
+      - traefik.http.routers.mailway-mail-secure.entrypoints=websecure
+      - traefik.http.routers.mailway-mail-secure.tls.certresolver=le
+      - traefik.http.routers.mailway-mail-secure.service=mailway-mail
+      - traefik.http.routers.mailway-mail-secure.middlewares=mailway-mail-sin-forwarded
+      - traefik.http.routers.mailway-mail-bloqueo.rule=Host(`${MAIL_HOSTNAME}`)
+      - traefik.http.routers.mailway-mail-bloqueo.priority=1
+      - traefik.http.routers.mailway-mail-bloqueo.entrypoints=websecure
+      - traefik.http.routers.mailway-mail-bloqueo.tls.certresolver=le
+      - traefik.http.routers.mailway-mail-bloqueo.middlewares=mailway-mail-sin-forwarded,mailway-mail-bloqueo
+      - traefik.http.routers.mailway-mail-bloqueo.service=mailway-mail
+      - traefik.http.middlewares.mailway-mail-bloqueo.ipallowlist.sourcerange=127.0.0.1/32
+      # Traefik llega al motor por su pasarela (mailway-mail-gw), que le
+      # entrega una sola IP en X-Forwarded-For, la real.
+      - traefik.http.services.mailway-mail.loadbalancer.server.url=http://mailway-mail-gw:8080
+    healthcheck:
+      # La imagen trae curl. Sin X-Forwarded-For: la 1.x no anota nada por
+      # su falta (la 0.16 sí) y una dirección de bucle local en esa cabecera
+      # (127.0.0.1, la que manda la de la 0.16) la rechaza con 400.
+      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1:8080/healthz/ready']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # Herramienta, no un servicio: nunca se arranca. Fija aquí la versión de
+  # la herramienta oficial con la que «mailway migrar-motor» copia los datos
+  # de la 0.16 a la 1.x (y «mailway revertir-motor» los devuelve), para que
+  # Dependabot la proponga y la CI la pruebe como las demás. La 1.1.0 lee
+  # exactamente Stalwart 0.16.27 y escribe bases de datos para la 1.2.3 o
+  # posterior.
+  stalwart-migrate:
+    image: stalwartlabs/stalwart-migrate:1.1.0
+    profiles: ['herramientas']

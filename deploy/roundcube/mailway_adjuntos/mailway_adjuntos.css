@@ -10,19 +10,19 @@
 
 html {
   --mwad-hoja: var(--mw-hoja, #ffffff);
-  --mwad-hoja-2: var(--mw-hoja-2, #f7f9f8);
-  --mwad-hoja-3: var(--mw-hoja-3, #edf1ef);
-  --mwad-tinta: var(--mw-tinta, #171f1e);
-  --mwad-tinta-2: var(--mw-tinta-2, #485452);
-  --mwad-tinta-3: var(--mw-tinta-3, #636e6c);
-  --mwad-acento: var(--mw-acento, #0d5c5e);
-  --mwad-acento-tenue: var(--mw-acento-tenue, #e2f0ed);
+  --mwad-hoja-2: var(--mw-hoja-2, #f8f8fa);
+  --mwad-hoja-3: var(--mw-hoja-3, #e9eaf0);
+  --mwad-tinta: var(--mw-tinta, #131928);
+  --mwad-tinta-2: var(--mw-tinta-2, #4b5264);
+  --mwad-tinta-3: var(--mw-tinta-3, #5f6676);
+  --mwad-acento: var(--mw-acento, #131928);
+  --mwad-acento-tenue: var(--mw-acento-tenue, #e9eaf0);
   --mwad-fuera: var(--mw-fuera, #c21630);
   --mwad-fuera-tenue: var(--mw-fuera-tenue, #fde8eb);
-  --mwad-regla: var(--mw-regla, rgb(23 31 30 / 0.1));
-  --mwad-regla-fuerte: var(--mw-regla-fuerte, rgb(23 31 30 / 0.2));
-  --mwad-velo: var(--mw-velo, rgb(23 31 30 / 0.4));
-  --mwad-sombra-flotante: var(--mw-sombra-flotante, 0 12px 32px -8px rgb(23 31 30 / 0.18), 0 2px 6px rgb(23 31 30 / 0.06));
+  --mwad-regla: var(--mw-regla, rgb(19 25 40 / 0.1));
+  --mwad-regla-fuerte: var(--mw-regla-fuerte, rgb(19 25 40 / 0.2));
+  --mwad-velo: var(--mw-velo, rgb(19 25 40 / 0.4));
+  --mwad-sombra-flotante: var(--mw-sombra-flotante, 0 12px 32px -8px rgb(19 25 40 / 0.18), 0 2px 6px rgb(19 25 40 / 0.06));
   --mwad-radio-control: var(--mw-radio-control, 8px);
   --mwad-radio-boton: var(--mw-radio-boton, 10px);
   --mwad-radio-tarjeta: var(--mw-radio-tarjeta, 12px);
@@ -39,14 +39,14 @@ html {
 }
 
 html.dark-mode {
-  --mwad-hoja: var(--mw-hoja, #212a29);
-  --mwad-hoja-2: var(--mw-hoja-2, #273130);
-  --mwad-hoja-3: var(--mw-hoja-3, #2e3937);
-  --mwad-tinta: var(--mw-tinta, #e1e8e5);
-  --mwad-tinta-2: var(--mw-tinta-2, #b4c0bd);
-  --mwad-tinta-3: var(--mw-tinta-3, #95a29f);
-  --mwad-acento: var(--mw-acento, #86cbc1);
-  --mwad-acento-tenue: var(--mw-acento-tenue, #2a3f3c);
+  --mwad-hoja: var(--mw-hoja, #1b2234);
+  --mwad-hoja-2: var(--mw-hoja-2, #20283b);
+  --mwad-hoja-3: var(--mw-hoja-3, #242c41);
+  --mwad-tinta: var(--mw-tinta, #f4f4f7);
+  --mwad-tinta-2: var(--mw-tinta-2, #a7aebe);
+  --mwad-tinta-3: var(--mw-tinta-3, #8e95a6);
+  --mwad-acento: var(--mw-acento, #f4f4f7);
+  --mwad-acento-tenue: var(--mw-acento-tenue, #2d364b);
   --mwad-fuera: var(--mw-fuera, #ee9aa4);
   --mwad-fuera-tenue: var(--mw-fuera-tenue, #3b2629);
   --mwad-regla: var(--mw-regla, rgb(255 255 255 / 0.08));

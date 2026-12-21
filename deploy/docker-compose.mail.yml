@@ -33,21 +33,25 @@
 # configuración en motor/pasarela/nginx.conf).
 #
 # Perfil `bulwark`: Bulwark, uno de los dos correos web (se elige por cliente), y
-# su pasarela. Solo con Stalwart 0.16 y solo si se activa (sudo mailway
+# su pasarela. Solo con Stalwart 0.16 o 1.x y solo si se activa (sudo mailway
 # bulwark on); ver deploy/bulwark/README.md.
 #
 # Motor (MAILWAY_MOTOR en deploy/.env): lo propio de cada versión de Stalwart
 # (imagen, volúmenes, credenciales, rutas de Traefik y comprobación de salud)
 # vive en motor/<motor>/compose.yml, que el servicio mailway-mail incorpora
 # con «extends»:
-#   - stalwart-0.16: el de las instalaciones nuevas (gestión por JMAP).
+#   - stalwart-1: el de las instalaciones nuevas (gestión por JMAP).
+#   - stalwart-0.16: el de las instaladas con la 0.16 (también JMAP). Se pasa
+#     a la 1.x con «sudo mailway migrar-motor», que copia sus datos con la
+#     herramienta oficial (stalwart-migrate).
 #   - stalwart-0.15: el de las anteriores (API REST), y el que se usa si
-#     deploy/.env no dice nada. Deja de recibir parches de seguridad el
-#     1-12-2026; se pasa a la 0.16 con «sudo mailway migrar-motor», nunca
-#     con un «pull» ni con «mailway update».
+#     deploy/.env no dice nada. Dejó de recibir parches de seguridad el
+#     1-12-2026; se pasa a la 0.16 con «sudo mailway migrar-motor» (y de ahí,
+#     con la misma orden, a la 1.x), nunca con un «pull» ni con «mailway
+#     update».
 #
 # Certificado de IMAP/SMTP:
-#   - Con Stalwart 0.16, siempre el que Traefik obtiene para MAIL_HOSTNAME,
+#   - Con Stalwart 0.16 y 1.x, siempre el que Traefik obtiene para MAIL_HOSTNAME,
 #     que lleva al motor el extractor (servicio `certs-dumper`, perfil
 #     `tls`): solo ese par, validado, y lo renueva solo.
 #   - Con Stalwart 0.15 hay además otra vía, la que se prefería: el ACME del
@@ -194,6 +198,8 @@ services:
       ROUNDCUBEMAIL_DEFAULT_HOST: ssl://mailway-mail
       ROUNDCUBEMAIL_DEFAULT_PORT: '993'
       ROUNDCUBEMAIL_SMTP_SERVER: ssl://mailway-mail
+      # El webmail general (sin «Ofrecido por», ver roundcube/mailway.php).
+      MAILWAY_WEBMAIL_HOST: ${WEBMAIL_HOSTNAME:-}
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
@@ -220,7 +226,8 @@ services:
       - ./roundcube/mailway_theme:/var/www/html/plugins/mailway_theme:ro
       # Nombre visible y foto del buzón desde el panel (ver roundcube/README.md).
       - ./roundcube/mailway_perfil:/var/www/html/plugins/mailway_perfil:ro
-      # Cierre de sesión con aviso si la contraseña cambia por fuera (ver roundcube/README.md).
+      # Cierre de sesión con aviso si la contraseña cambia por fuera y «Recordarme
+      # durante 7 días» en la pantalla de acceso (ver roundcube/README.md).
       - ./roundcube/mailway_sesion:/var/www/html/plugins/mailway_sesion:ro
       # Cambio de dominio: entrar con la dirección vieja o la nueva y conservar
       # contactos, firmas y preferencias (ver roundcube/README.md).
@@ -270,6 +277,26 @@ services:
       - traefik.http.routers.mailway-webmail-secure.rule=Host(`${WEBMAIL_HOSTNAME}`)
       - traefik.http.routers.mailway-webmail-secure.entrypoints=websecure
       - traefik.http.routers.mailway-webmail-secure.tls.certresolver=le
+      # Nombre anterior del webmail (WEBMAIL_HOSTNAME_ANTERIOR, lo deja el
+      # instalador tras cambiarlo): redirige al nuevo con la misma ruta.
+      # Temporal (302) para que nadie lo guarde como definitivo. Va aquí y no
+      # en /api/traefik/config porque Skyway solo admite redirectScheme en
+      # ese proveedor. Sin la variable, la regla repite WEBMAIL_HOSTNAME con
+      # prioridad 1 y nunca gana a las de arriba.
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.regex=^https?://[^/]+/?(.*)$$
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.replacement=https://${WEBMAIL_HOSTNAME}/$${1}
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.permanent=false
+      - traefik.http.routers.mailway-webmail-anterior.rule=Host(`${WEBMAIL_HOSTNAME_ANTERIOR:-${WEBMAIL_HOSTNAME}}`)
+      - traefik.http.routers.mailway-webmail-anterior.priority=1
+      - traefik.http.routers.mailway-webmail-anterior.entrypoints=web
+      - traefik.http.routers.mailway-webmail-anterior.service=mailway-webmail
+      - traefik.http.routers.mailway-webmail-anterior.middlewares=mailway-webmail-anterior
+      - traefik.http.routers.mailway-webmail-anterior-secure.rule=Host(`${WEBMAIL_HOSTNAME_ANTERIOR:-${WEBMAIL_HOSTNAME}}`)
+      - traefik.http.routers.mailway-webmail-anterior-secure.priority=1
+      - traefik.http.routers.mailway-webmail-anterior-secure.entrypoints=websecure
+      - traefik.http.routers.mailway-webmail-anterior-secure.tls.certresolver=le
+      - traefik.http.routers.mailway-webmail-anterior-secure.service=mailway-webmail
+      - traefik.http.routers.mailway-webmail-anterior-secure.middlewares=mailway-webmail-anterior
       - traefik.http.services.mailway-webmail.loadbalancer.server.port=80
     healthcheck:
       test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1/']
@@ -281,7 +308,7 @@ services:
 
   # --------------------------------------------------------------------------
   # Perfil `tls`: extractor del certificado de MAIL_HOSTNAME para IMAP y SMTP
-  # (deploy/tls/extractor.py). Con Stalwart 0.16 es la única vía y el
+  # (deploy/tls/extractor.py). Con Stalwart 0.16 y 1.x es la única vía y el
   # instalador lo activa siempre; con la 0.15, solo si no se usa el ACME del
   # propio motor (si el motor ya emite su certificado, no hace nada).
   #   docker compose --env-file deploy/.env -f deploy/docker-compose.mail.yml --profile tls up -d certs-dumper
@@ -306,7 +333,7 @@ services:
   # Estado: docker exec mailway-certs-dumper python /app/extractor.py estado
   # --------------------------------------------------------------------------
   certs-dumper:
-    image: python:3.14.10-alpine
+    image: python:3.14.11-alpine
     container_name: mailway-certs-dumper
     restart: unless-stopped
     profiles: ['tls']
@@ -353,10 +380,10 @@ services:
       start_period: 120s
 
   # --------------------------------------------------------------------------
-  # Perfil `bulwark`: Bulwark (deploy/bulwark/README.md), el correo web
-  # principal, que el panel asigna por cliente (los que no lo tienen siguen en
+  # Perfil `bulwark`: Bulwark (deploy/bulwark/README.md), uno de los dos
+  # correos web, que el panel asigna por cliente (los que no lo tienen siguen en
   # Roundcube; al pasar, sus contactos, identidades y firmas se copian al
-  # motor), y su pasarela. Solo con Stalwart 0.16 y solo cuando se activa:
+  # motor), y su pasarela. Solo con Stalwart 0.16 o 1.x y si se activa:
   #   sudo mailway bulwark on      (MAILWAY_BULWARK=1 en deploy/.env)
   #   sudo mailway bulwark off     (retira los contenedores; los volúmenes y
   #                                 los secretos se conservan)
@@ -367,7 +394,7 @@ services:
   # (/api/traefik/config) hacia http://mailway-bulwark-gw:8080.
   # --------------------------------------------------------------------------
   mailway-bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.17.2@sha256:395232a8b62c371619c3692f63c42ee26bd0258faa5d60d4c9132948c8418729
+    image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
     container_name: mailway-bulwark
     restart: unless-stopped
     profiles: ['bulwark']
@@ -494,12 +521,20 @@ volumes:
   mailway-mail-data:
     name: ${MAILWAY_MAIL_VOLUME:-mailway-mail-data}
   # Stalwart 0.16: configuración (config.json) y datos (correo y ajustes).
-  # La migración crea unos con fecha y los fija aquí en deploy/.env; Compose
-  # solo crea los que usa el motor elegido.
+  # La migración desde la 0.15 (y la vuelta desde la 1.x) crea unos con fecha
+  # y los fija aquí en deploy/.env; Compose solo crea los que usa el motor
+  # elegido. Tras migrar a la 1.x se conservan intactos (son la vuelta atrás)
+  # hasta «mailway retirar-motor-anterior».
   mailway-stalwart-etc:
     name: ${MAILWAY_STALWART_ETC_VOLUME:-mailway-stalwart-etc}
   mailway-stalwart-data:
     name: ${MAILWAY_STALWART_DATA_VOLUME:-mailway-stalwart-data}
+  # Stalwart 1.x: lo mismo, en un formato que la 0.16 no lee. La migración
+  # desde la 0.16 crea unos con fecha y los fija aquí en deploy/.env.
+  mailway-stalwart1-etc:
+    name: ${MAILWAY_STALWART1_ETC_VOLUME:-mailway-stalwart1-etc}
+  mailway-stalwart1-data:
+    name: ${MAILWAY_STALWART1_DATA_VOLUME:-mailway-stalwart1-data}
   mailway-webmail-db:
     name: ${MAILWAY_WEBMAIL_DB_VOLUME:-mailway-webmail-db}
   # Certificado de MAIL_HOSTNAME para el motor (perfil `tls`). Lo escribe el

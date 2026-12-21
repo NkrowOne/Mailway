@@ -58,7 +58,7 @@ test('sin contraseña genera una aleatoria, la muestra una vez y cierra las sesi
   assert.equal(filas.length, 1);
   assert.equal(filas[0]!.user_id, null);
   assert.ok(!filas[0]!.detail.includes(generada!));
-  assert.deepEqual(JSON.parse(filas[0]!.detail), { email: ADMIN, generated: true, origen: 'terminal' });
+  assert.deepEqual(JSON.parse(filas[0]!.detail), { email: ADMIN, generated: true, origen: 'terminal', llavesRetiradas: 0 });
 });
 
 test('con «-» lee la contraseña de la entrada estándar y no la repite', async () => {
@@ -114,7 +114,7 @@ test('quita el bloqueo por intentos fallidos de ese correo: se entra en el acto'
 
   const r = ejecutar([ADMIN]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /quitado el bloqueo por intentos fallidos/);
+  assert.match(r.stdout, /retirado el bloqueo por intentos fallidos/);
   const nueva = /Contraseña nueva de admin@mailway\.test: ([A-Za-z0-9_-]{24})\n/.exec(r.stdout)?.[1];
   assert.ok(nueva, r.stdout);
   assert.ok(await entra(ADMIN, nueva!), 'entra sin esperar a que caduque el bloqueo');

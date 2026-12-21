@@ -43,7 +43,101 @@ cliente puede usar la API directamente, no solo la interfaz.
 - Sesión en la cookie `mailway_session` (`httpOnly`, `SameSite=Lax`,
   `Secure` en producción). En la base de datos solo está el hash HMAC del
   token. Duración: `MAILWAY_SESSION_TTL_HOURS` (7 días por defecto).
-- Cambiar la contraseña cierra las demás sesiones del usuario.
+- Cambiar la contraseña cierra las demás sesiones del usuario. Quien la cambia
+  puede marcar «Eliminar también mis llaves de acceso» (`cerrarLlaves`); los
+  restablecimientos hechos por otra persona o por enlace las eliminan siempre
+  (sección 3.5).
+- **Acceso de un solo uso (SSO)** para el «Abrir mi correo» del Área de
+  clientes (`modules/sso.ts`; detalle en
+  [INTEGRACIONES.md](INTEGRACIONES.md) §2.2). Solo lo emite la administración
+  (también su token de gestión, el que usa Skyway) y solo para un usuario de
+  **ese** cliente: el correo de la administración o de otro cliente da
+  `409 email_in_use`, y un usuario deshabilitado, `409 user_disabled`. Token
+  de 32 bytes aleatorios, en la base solo su hash; **un solo uso**, gastado
+  con un único `UPDATE … WHERE used_at IS NULL AND expires_at > ? RETURNING`
+  (de dos canjes a la vez, uno gana); caduca a los **120 segundos**; como
+  mucho 30 por usuario y hora (`429 rate_limited`), para que un token de
+  gestión filtrado no sea una fuente ilimitada de sesiones. El canje
+  (`POST /api/sso/:token/redeem`) pasa por la guarda CSRF, tiene límite por IP
+  y repite las comprobaciones del inicio de sesión (usuario habilitado y
+  todavía de ese cliente); inexistente, usado y caducado dan el mismo
+  `404 sso_invalid`. La página `/acceso/<token>` lo canjea con `POST` (los
+  analizadores de enlaces hacen `GET`) y quita el token de la barra de
+  direcciones. Respuestas `no-store`; el token no se anota en la Actividad, y
+  el registro de peticiones del panel sustituye por `[oculto]` el token de la
+  URL de esta ruta y de las de bienvenida, restablecimiento y configuración
+  (`core/registro.ts`). Un usuario creado así tiene una contraseña aleatoria
+  que nadie conoce. Riesgo asumido: quien tenga el token de administración de
+  Skyway puede entrar en el panel de cualquier cliente; ese token ya lo puede
+  todo en la API de gestión. En el de la administración solo entra con la
+  cuenta Nubimio (el punto siguiente) y con una sesión delegada.
+- **Cuenta Nubimio** (`modules/cuentanubimio.ts`; detalle en
+  [INTEGRACIONES.md](INTEGRACIONES.md) §2.2): una sola cuenta con Skyway.
+  Skyway identifica (su contraseña, su llave de acceso) y Mailway confía en él
+  para abrir el panel; Mailway nunca llama a Skyway.
+  - La administración entra con un acceso de un solo uso que **solo pide un
+    token de gestión de administración** (`403 token_required` con una cookie:
+    una página abierta en el navegador no puede fabricarse uno) y **solo para
+    un administrador que ya exista y esté habilitado** con ese correo; nunca
+    se crea. Mismo diseño que el de los clientes: 32 bytes, solo el hash, un
+    uso con un único `UPDATE … RETURNING`, 120 segundos, 30 por administrador
+    y hora, y el mismo `404 sso_invalid` en el canje.
+  - La sesión que abre es **delegada** (`sessions.origen = 'nubimio'` y rol de
+    administración): `requireSession` y `requireAdminSession` la rechazan con
+    `403 local_session_required`, así que no crea tokens, no cambia la
+    contraseña ni las llaves de acceso y no toca la conexión con el motor.
+    Puede lo que ya podía el token que la pidió: **entrar desde Skyway no le
+    da a Skyway nada nuevo**. La Actividad anota lo que hace con
+    `via: "cuenta-nubimio"`.
+  - Que la administración pueda entrar así (`adminSso`, activo por defecto)
+    solo lo cambia una **sesión local** de administración: ni el token ni una
+    sesión delegada pueden concedérselo ni volver a encenderlo. Apagarlo
+    cierra las sesiones delegadas y anula los accesos sin canjear.
+  - La URL de Skyway que guarda el token solo decide adónde lleva el botón
+    «Accede con tu cuenta…»: `https` (o `http` en la propia máquina), solo el
+    origen. Quien tenga el token de administración podría apuntarlo a otro
+    sitio; ese token ya puede cambiar la marca y los nombres del servicio, y
+    el cambio queda en la Actividad.
+  - Al cerrar sesión en Skyway, este cierra aquí las sesiones abiertas con la
+    cuenta para ese correo (`/salida`); las abiertas con contraseña o llave en
+    Mailway no se tocan. La sesión de un cliente abierta con el acceso de un
+    solo uso lleva el mismo origen, pero no es delegada: conserva todo lo suyo.
+  - **Cuenta obligatoria para quien administra un cliente**
+    (`modules/cuentaobligatoria.ts`; `exigirClientes`, activo por defecto).
+    Con la cuenta conectada, el usuario del panel de un cliente vinculado a
+    Skyway (`external_ref`) solo entra con el acceso de un solo uso. El
+    porqué: queda **una sola contraseña que custodiar y vigilar, la de
+    Skyway**. Una segunda en Mailway, que casi nadie usaría, sería una
+    credencial olvidada: nadie la cambia ni la echa de menos si se filtra.
+    Una única función (`exigeCuentaNubimio`) lo decide y la consultan todas
+    las vías locales: contraseña y llave de acceso
+    (`403 nubimio_account_required`), enlace de bienvenida y de
+    restablecimiento (no se emiten, `409`, ni se canjean los emitidos antes,
+    `403`), y el cambio de contraseña y el alta de llaves, propios o hechos
+    por la administración (`409`). El `403` del inicio de sesión llega
+    **después** de comprobar la credencial: quien no la conoce recibe el
+    `401` de siempre, sus fallos siguen contando en el límite de intentos y
+    no averigua a quién se le exige la cuenta; a quien sí la conoce le
+    confirma una contraseña que ya no abre nada. Cada rechazo queda en la
+    Actividad del cliente (`auth.login_rechazado`), sin la credencial.
+    - Nunca se aplica a la administración del servicio, que conserva su
+      acceso local (también el de emergencia), ni a los titulares de los
+      buzones. Un cliente sin vincular conserva su acceso de siempre.
+    - Las sesiones locales de los afectados se cierran cuando la regla
+      empieza a aplicárseles: al activarla, al conectar la cuenta y al
+      vincular su cliente. Las abiertas con la cuenta siguen.
+    - Solo la cambia una **sesión local** de administración: el token de
+      Skyway y una sesión delegada reciben `403`. Quien tuviera ese token no
+      puede devolver a los clientes una contraseña local sin vigilar.
+    - Los tokens de gestión (`mwt_`) de un usuario de cliente siguen
+      valiendo: son para la API, no abren el panel y solo se crean con una
+      sesión, que ya exige la cuenta.
+    - **Riesgo asumido**: si Skyway no responde, quien administra un cliente
+      no puede entrar en el panel de correo hasta que vuelva. El correo no
+      depende de Skyway: los buzones siguen recibiendo y enviando, y «Mi
+      buzón», el webmail y los dispositivos entran con la contraseña de cada
+      buzón. En una avería larga, la administración del servicio gestiona a
+      ese cliente con su acceso local o apaga la exigencia en Conexiones.
 - Límite de intentos: 8 fallos por IP y 10 por dirección de correo cada 10
   minutos (`429 rate_limited`). El contador por dirección es el que protege de
   verdad: la IP puede rotarse.
@@ -115,6 +209,10 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
   5 adjuntos y 10 MB decodificados; la petición, 20 MB.
 - **Idempotency-Key**: se guarda por clave de API, solo su hash, durante
   24 horas. Una clave nunca ve ni reutiliza la respuesta guardada de otra.
+- **El cupo diario cuenta destinatarios** (`to` + `cc` + `bcc`, hasta 90 por
+  envío), en el del plan y en el de la clave, reservados de forma atómica
+  antes de enviar. Hasta la 1.8 contaba peticiones: con un plan de 1000
+  envíos al día se podía llegar a 90 000 destinatarios.
 
 ### 3.4 Titulares de buzones
 
@@ -125,7 +223,7 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
   claro no se guarda. Los buzones anteriores a la copia toman el hash de
   Stalwart 0.15 la primera vez que se comprueba su contraseña, al arrancar el
   panel, en el vigilante y con `motor.js capturar` antes de actualizar el
-  motor. Sin copia y con un motor que ya no la da (0.16), la respuesta es
+  motor. Sin copia y con un motor que ya no la da (0.16 o 1.x), la respuesta es
   `409 password_unverifiable`: hay que restablecer la contraseña del buzón.
 - La suspensión que cuenta es la del panel (el buzón o su cliente): un buzón
   suspendido no entra en «Mi buzón» aunque el motor lo tenga activo (tras
@@ -150,6 +248,16 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
 - Cambiar la contraseña cierra las demás sesiones de «Mi buzón» y borra la
   contraseña guardada en los enlaces de configuración.
 - Suspender el buzón o su cliente corta las sesiones abiertas del portal.
+- **Sesión de Roundcube**: 30 minutos sin actividad y cookies que mueren al
+  cerrar el navegador. Con «Recordarme durante 7 días» (casilla sin marcar por
+  defecto, `mailway_sesion`), 7 días fijos desde el acceso, con las cookies
+  `roundcube_sessid` y `roundcube_sessauth` persistentes y los mismos
+  atributos (`HttpOnly`, `Secure` por HTTPS, ruta y `SameSite` de la sesión).
+  Durante esos días Roundcube conserva la contraseña cifrada en su sesión,
+  como siempre; una contraseña cambiada o un buzón suspendido cierran la
+  sesión en la siguiente petición, igual que salir. Nada amplía el plazo:
+  pasado, se vuelve a escribir la contraseña. Bulwark tiene su propio
+  «Recordarme» (sección 7).
 
 ### 3.5 Llaves de acceso (passkeys)
 
@@ -167,6 +275,14 @@ contraseña sigue valiendo. Código en `server/src/modules/llaves.ts`
   navegador firma su origen real; una web que imite al panel no puede usar
   las llaves del panel. Una llave registrada en `panel.cliente.es` no sirve en
   el panel de la instancia ni al revés: cada llave muestra dónde funciona.
+  Tras cambiar `panelUrl`, los nombres anteriores (los 5 últimos, ajuste
+  `panel_hosts_anteriores`) solo admiten **acceder** con las llaves que ya
+  estaban registradas en ellos, nunca registrar otras; sirven mientras ese
+  nombre siga llevando al panel (junto a Skyway, que conserva sus dominios).
+  Quien controle un nombre anterior podría pedir esas llaves desde su propia
+  web, así que, si un dominio anterior deja de ser tuyo, retíralo antes del
+  servicio del panel en Skyway: sin esa ruta, Traefik no lleva ninguna
+  petición con ese nombre al panel.
 - **Desafíos de un solo uso** (5 minutos), ligados al propósito, al nombre, al
   origen y, al registrar, a la persona que lo pidió. Se borran también si la
   comprobación falla.
@@ -183,33 +299,102 @@ contraseña sigue valiendo. Código en `server/src/modules/llaves.ts`
   `auth.login` o `portal.login` con `via: "llave"`.
 - Una llave de un titular no abre el panel ni al revés (tablas y desafíos
   distintos).
+- **Los restablecimientos eliminan las llaves.** Quien roba una contraseña
+  puede registrarse una llave con ella, y la llave no depende de la
+  contraseña: hasta la 1.8 seguía entrando (y creándose contraseñas de
+  aplicación desde «Mi buzón») después de que la víctima o la administración
+  restablecieran la contraseña. Ahora eliminan todas las llaves del buzón o
+  del usuario, además de cerrar sus sesiones:
+  - en un buzón, el restablecimiento desde el panel
+    (`POST /api/mailboxes/:id/password`), el reinicio de su configuración
+    (`setup-reset`), el de la puesta en marcha del cliente
+    (`onboarding-reset`) y el correo de configuración que genera una
+    contraseña nueva; con las llaves se cierran las sesiones del webmail
+    abiertas con ellas y los enlaces para añadir una desde el webmail;
+  - en un usuario del panel, el `PATCH` con contraseña nueva, el uso del
+    enlace para restablecerla, la invitación aceptada por un usuario que ya
+    existía y `reset-password.js` desde la terminal.
 
-**Webmail (Roundcube) con llave.** Roundcube entra en IMAP con usuario y
-contraseña. El botón «Usar llave de acceso» del acceso al webmail
-(complemento `mailway_llave`) guarda un estado aleatorio en la sesión de
-Roundcube y lleva al titular a `/mi-buzon/correo-web` del «Mi buzón» que
+  Cuando el propio titular o usuario cambia su contraseña con su sesión
+  (`/api/portal/password`, `/api/auth/password`), elige si las elimina con la
+  casilla «Eliminar también mis llaves de acceso» (`cerrarLlaves`): si la
+  cambia por rutina, sus llaves siguen. El cambio desde Roundcube
+  (`/api/webmail/password`) no las toca: no tiene esa opción, y lo hace quien
+  ya está dentro del webmail. La administración y el cliente dueño ven las
+  llaves de un buzón y de un usuario del panel y las eliminan, una o todas
+  (`GET`/`DELETE /api/mailboxes/:id/llaves[/:llaveId]` y
+  `/api/clients/:id/users/:userId/llaves[/:llaveId]`; en la ficha del buzón,
+  «Llaves de acceso», y en la pestaña «Usuarios» del cliente). Añadirlas sigue
+  siendo solo de cada persona con su sesión.
+
+**Webmail (Roundcube y Bulwark) con llave.** Los dos webmail entran en el
+motor con usuario y contraseña. El botón «Usar llave de acceso» del acceso al
+webmail (en Roundcube, el complemento `mailway_llave`; en Bulwark, su
+pasarela, `deploy/bulwark/nginx/mailway.js`) guarda un estado aleatorio en
+ese navegador y lleva al titular a `/mi-buzon/correo-web` del «Mi buzón» que
 corresponde a ese webmail (el panel de marca blanca del cliente o el de la
-instancia). Tras comprobar la llave, el panel:
+instancia; Bulwark lo indica con `webmail=bulwark`). Tras comprobar la llave,
+el panel:
 
-- solo continúa si el webmail es uno de Roundcube del cliente del titular o el
-  general de la instancia, y si llega el estado (`400 passkey_state` si no);
+- solo continúa si el webmail es de ese tipo y del titular: con Roundcube,
+  uno de Roundcube de su cliente o el general de la instancia; con Bulwark,
+  uno propio de su cliente servido por Bulwark (nunca el de otro cliente ni
+  el general, que es Roundcube). Roundcube dentro de Bulwark (`/roundcube/`)
+  no ofrece la llave: el panel no le da su «Mi buzón». Sin el estado,
+  `400 passkey_state`;
 - crea en el motor una **contraseña de aplicación temporal** solo para esa
   sesión (no aparece entre las del titular ni cuenta para su máximo) y
-  devuelve la vuelta al webmail con un **código de un solo uso de 2 minutos**
-  y el mismo estado;
-- el complemento comprueba que el estado coincide con el que guardó (sin eso,
-  un enlace preparado por otra persona haría entrar a la víctima en el buzón
-  de quien lo preparó) y canjea el código de servidor a servidor, con
-  `X-Mailway-Token`. El secreto sale una sola vez y se borra de la base al
-  canjearlo; hasta entonces está cifrado con la clave maestra.
+  devuelve la vuelta a ese mismo nombre (en Bulwark, `/_mailway/llave`) con
+  un **código de un solo uso de 2 minutos** y el mismo estado;
+- el complemento o la pasarela comprueba que el estado coincide con el que
+  guardó (sin eso, un enlace preparado por otra persona haría entrar a la
+  víctima en el buzón de quien lo preparó) y canjea el código de servidor a
+  servidor, con `X-Mailway-Token`. La pasarela de Bulwark, que atiende los
+  webmail de todos sus clientes, dice además por qué nombre le llegó
+  (`host`): el código **solo se canjea en el webmail para el que se abrió**,
+  y en otro responde como un código que no vale y no lo gasta. El secreto
+  sale una sola vez y se borra de la base al canjearlo; hasta entonces está
+  cifrado con la clave maestra. El acceso se anota como
+  `webmail.login_passkey` (con `webmail: "bulwark"` en Bulwark).
 
 La contraseña temporal se retira del motor al salir del webmail, a las
-12 horas, al cambiar o restablecer la contraseña del buzón, al borrar la llave
+12 horas (a los 7 días si el titular marcó «Recordarme durante 7 días»: solo
+la puede pedir el canje, de servidor a servidor, y Roundcube la recorta a ese
+plazo diga lo que diga el panel), al cambiar o restablecer la contraseña del buzón, al borrar la llave
 con la que se abrió, al suspender el buzón o su cliente y al abrir más de 10
 a la vez (la más antigua). El vigilante reintenta las retiradas que fallaron
-con el motor caído. Como mucho, quien robara la cookie de Roundcube tendría
+con el motor caído. Como mucho, quien robara la cookie del webmail tendría
 una contraseña que caduca sola y que el titular puede cortar cambiando la
 suya.
+
+**Añadir una llave desde el webmail.** Una llave del webmail solo sirve si se
+registra en el «Mi buzón» al que ese webmail manda a entrar, y el titular está
+en otro nombre (el del webmail). Por eso «Añadir llave de acceso» en Roundcube
+(complemento `mailway_llave`, aviso desplegable y Configuración → Preferencias)
+no registra nada allí:
+
+- el servidor de Roundcube presenta al panel, con `X-Mailway-Token`, el
+  usuario y la **contraseña de la sesión**, que el panel comprueba en local
+  contra la copia del hash (nunca pidiendo al motor que autentique) y con el
+  mismo límite de fallos por buzón que el cambio de contraseña desde el
+  webmail. El token solo no basta: quien lo tuviera no podría añadirse una
+  llave en un buzón ajeno. Una contraseña de aplicación, o la temporal de una
+  sesión abierta con llave, no sirve (`403 app_password`);
+- el panel solo lo ofrece si ese webmail es uno de Roundcube del titular (o el
+  general) y su «Mi buzón» va por https, y devuelve un enlace a
+  `/mi-buzon/anadir-llave` con un **código de un solo uso de 10 minutos** en el
+  fragmento (`#codigo=…`: no llega a registros ni a `Referer`). Se guarda solo
+  su hash;
+- la página registra la llave con ese código, sin abrir sesión de «Mi buzón»:
+  solo vale en el nombre desde el que se pidió, para una llave, y deja de valer
+  al usarse, al caducar, al cambiar la contraseña del buzón y al suspender o
+  borrar el buzón o su cliente. Un código que no vale cuenta como fallo por IP
+  (el límite de las llaves). El alta se anota como `portal.passkey_added` con
+  `via: "correo-web"`.
+
+El panel y «Mi buzón» ofrecen lo mismo con un aviso desplegable a quien no
+tiene ninguna llave en ese nombre; ahí la llave se registra con la sesión
+abierta, como desde la tarjeta «Llaves de acceso».
 
 ## 4. Autorización y aislamiento entre clientes
 
@@ -492,10 +677,13 @@ suya.
   las claves de API, a un servidor ajeno. La URL solo admite `http(s)` y sin
   usuario ni contraseña incrustados.
 - **Versión del motor**: el panel averigua si habla con Stalwart 0.15 (API
-  REST) o 0.16 (JMAP) preguntando al propio motor con su usuario de
+  REST) o con 0.16 o 1.x (JMAP) preguntando al propio motor con su usuario de
   administración (`/jmap/session` y, si no anuncia la gestión de 0.16,
-  `/api/principal`). Unas credenciales rechazadas dan
-  `502 engine_auth_failed`, nunca se toman por otra versión.
+  `/api/principal`). Entre 0.16 y 1.x, que se gestionan igual, distingue la
+  serie por los nombres de sus ajustes (`x:Http/get`, y si no basta,
+  `x:Exchange/get`), y la vuelve a leer en cada comprobación: un motor
+  migrado con el panel en marcha se nota sin reiniciarlo. Unas credenciales
+  rechazadas dan `502 engine_auth_failed`, nunca se toman por otra versión.
 - **Rutas desconocidas**: un HTTP 404 del motor se trata como un error
   (`engine_error`), nunca como «el elemento no existe»; si no, los borrados
   darían por buena una eliminación que el motor no ha hecho y los buzones
@@ -602,10 +790,24 @@ suya.
   - al volver a la 0.15 (`mailway revertir-motor`), las contraseñas de
     aplicación de la 0.15 que el motor todavía tiene vuelven a valer, y las
     creadas en la 0.16 se marcan como invalidadas: no existen en la 0.15.
+- **Actualización del motor (0.16 → 1.x)**: también desde la terminal
+  (`mailway migrar-motor`, sección 8.3 de
+  [DESPLIEGUE-SKYWAY.md](DESPLIEGUE-SKYWAY.md)) y con el modo mantenimiento.
+  Copia los datos con `stalwart-migrate`, que corre sin red
+  (`--network none`), sin privilegios (`--cap-drop ALL`,
+  `no-new-privileges`) y con los volúmenes de la 0.16 en solo lectura; la
+  contraseña de administración del motor nunca va en los argumentos de un
+  proceso. La copia conserva las contraseñas (el hash `$6$`), las
+  contraseñas de aplicación, las suspensiones, las claves DKIM y los roles,
+  así que no se invalida ni se renueva nada. Mientras se puede volver a la
+  0.16, la 1.x arranca sin añadir permisos nuevos a sus roles
+  (`STALWART_UPDATE_ROLE_PERMISSIONS=false`): con ellos, la vuelta atrás de
+  `stalwart-migrate` ya no podría leer los datos. Los volúmenes de la 0.16
+  no se tocan hasta `mailway retirar-motor-anterior`.
 - **Remitente propio**: el motor exige que el sobre (MAIL FROM) de un envío
   autenticado sea del buzón, pero no miraba la cabecera From: un buzón podía
   enviar con la dirección de otro cliente y el mensaje salía con el DKIM de
-  su dominio (comprobado con 0.15.5 y 0.16.27, por SMTP y JMAP). Mailway
+  su dominio (comprobado con 0.15.5, 0.16.27 y 1.3.1, por SMTP y JMAP). Mailway
   instala un guion Sieve de sistema (`mailway-remitente`,
   `engine/antispam.ts`) en la fase DATA de las sesiones autenticadas: From
   con una sola dirección igual a MAIL FROM, y Sender, si lo hay, la misma; si
@@ -727,8 +929,9 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   ráfagas de 40 por IP real (calculada como la del motor), y 180 por minuto
   en toda la instancia, solo en `POST` y `PUT` de `/api/auth/*`.
 - **Sesión y correo seguro**: «Recordarme» va a la vista y sin marcar
-  (`LOGIN_SHOW_REMEMBER_ME`); sin ella, Bulwark recuerda cada acceso 30 días
-  con la contraseña cifrada en la cookie. La política fija con candado el
+  (`LOGIN_SHOW_REMEMBER_ME`; sin ella, Bulwark recordaría cada acceso, con la
+  contraseña cifrada en la cookie) y la política corta la sesión recordada a
+  los 7 días (`organisation.session`; Bulwark la deja en 30). La política fija con candado el
   contenido remoto a petición (píxeles de seguimiento), las respuestas solo
   con las identidades del buzón y los favicons apagados. Sin complementos:
   su marco necesitaría `'unsafe-eval'` y los privilegiados (S/MIME, PGP)
@@ -763,7 +966,25 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 - **Peticiones a terceros**: sin telemetría, comprobación de versiones,
   conectores ni indexación (`bulwark.env`). La pasarela corta `/api/favicon`
   (el servidor pediría el icono de cada dominio que escribe a un buzón: el
-  remitente sabría cuándo se lee su correo) y `/api/translate` (MyMemory).
+  remitente sabría cuándo se lee su correo), `/api/bimi` (desde la 1.19.1, el
+  logotipo BIMI del remitente, por la misma razón), `/api/remote-content`
+  (desde la 1.22, las imágenes remotas descargadas por el servidor; la
+  política lo apaga con `remoteContentProxyEnabled: false`) y
+  `/api/translate` (MyMemory).
+- **Accesos que no pasan por la comprobación por cliente**: la pasarela da
+  404 a las formas de acceder que Mailway no usa, también las de Bulwark
+  1.20 y 1.21 que traspasan el acceso a sus aplicaciones de móvil y
+  escritorio (`/api/auth/handoff`, `desktop-handoff`, `desktop-oauth` y
+  `discover-server`: guardan la contraseña o la comprueban contra el motor
+  para entregarla a la aplicación); `DESKTOP_BROWSER_SIGN_IN=false` en
+  `bulwark.env`. El directorio de Bulwark solo enseña direcciones del mismo
+  dominio y oculta `configuration@` (`directorySameDomainOnly` y
+  `directoryHiddenLocalparts` de la política); es un filtro de lo que enseña
+  Bulwark, no de lo que el motor responde por JMAP.
+- **Administración de Bulwark**: desde la 1.22, su acceso de administración
+  da una cookie `admin_device` que el panel guarda en memoria y reenvía, con
+  lo que tiene su propio cupo de intentos; se pierde al reiniciar el panel y
+  no es un secreto que haya que proteger aparte de la contraseña.
   Quien activa las notificaciones del navegador las recibe por el relé de
   notificaciones de Bulwark (`notifications.relay.bulwarkmail.org`), que ve la
   suscripción y los identificadores de lo que cambia, no el contenido; con
@@ -877,6 +1098,75 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
 - La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
   de Traefik, donde ya estaba.
 
+### Límite de envío por buzón
+
+Un buzón con la contraseña robada (la suya o una de aplicación) no puede
+enviar sin tope: el motor admite a cada buzón autenticado un número de
+destinatarios al día, y al superarlo responde `452 4.4.5 Rate limit
+exceeded`, un rechazo temporal que no devuelve nada ni pierde el mensaje en
+el programa de correo. Sin esto, el cupo de `/v1/send` solo cubría la API y
+bastaba una contraseña para llevar la IP del servidor, que comparten todos
+los clientes, a las listas de bloqueo.
+
+- **De dónde sale el tope.** Cada plan tiene «Envíos por buzón al día»
+  (`smtpDailyLimit`, de 1 a 1 000 000; 1000 por defecto) y vale para todos
+  los buzones de los dominios de sus clientes. Quien se autentica con un
+  dominio que el panel no conoce (o que aún no ha llevado al motor) tiene el
+  tope del «resto», 1000: nadie envía sin límite.
+- **Qué cuenta.** Destinatarios, no mensajes (un mensaje admite 100), de todo
+  lo que envía el buzón autenticado: SMTP por el 465 y el 587, Roundcube (que
+  envía por SMTP como el buzón) y JMAP, que es lo que usa Bulwark. El contador
+  es del buzón, no de la conexión ni de la credencial, y empieza de nuevo a
+  medianoche UTC (una ventana fija de un día, como el cupo de la API). El
+  correo que entra por el 25 no se autentica y no cuenta.
+- **Cómo se aplica** (`engine/limiteenvio.ts`). Un limitador de entrada del
+  motor con la clave `authenticated_as` lleva un contador por usuario; como
+  su condición menciona `rcpt`, el motor lo evalúa en cada `RCPT TO`. Los
+  limitadores son reglas globales, así que el tope de cada dominio va en una
+  búsqueda en memoria del motor (`mailway-envio`: dominio → tope) y hay un
+  limitador por cada tope distinto, más el del «resto». El dominio sale del
+  usuario autenticado, nunca del remitente del sobre, que elige quien envía.
+  Con Stalwart 0.15 son ajustes (`lookup.mailway-envio.*` y
+  `queue.limiter.inbound.mailway-envio-*`); con 0.16, objetos
+  `x:MemoryLookupKeyValue` y `x:MtaInboundThrottle`. Los limitadores de serie
+  de Stalwart no se tocan.
+- **La API suma su cupo.** `/v1/send` se autentica en el SMTP del motor como
+  el buzón remitente y el motor no distingue esos envíos. Por eso el tope del
+  motor es el del plan **más** el cupo diario de la API del plan
+  (`topeDelPlan()`): la API nunca choca con el motor antes que con su propio
+  cupo, y un buzón comprometido envía por SMTP, como mucho, esa suma. Si el
+  buzón remitente ya gastó su tope por SMTP, `/v1/send` falla y lo dice
+  (`status: "failed"`, «ha alcanzado su límite de envío de hoy»). Con la API
+  sin límite diario (0) no hay cupo que sumar: el tope es el del plan y acota
+  también lo que ese buzón envía por API.
+- **Planes que ya existían.** Reciben 1000. La excepción son los que tienen
+  la API sin límite diario: sus buzones pueden estar enviando por API más que
+  eso, así que la migración les deja 1 000 000, el máximo de Stalwart, que en
+  la práctica no limita. **Conviene bajarlo** en Planes: hasta entonces, los
+  buzones de esos planes siguen sin un tope real.
+- **Cuándo llega al motor** (`modules/limiteenvio.ts`). Al arrancar el panel,
+  tras cambiar un plan, el plan de un cliente o un dominio (en segundo plano:
+  ninguna ruta lo espera) y desde el vigilante, que lo repite en cuanto lo
+  aplicado no coincide con lo que pide la base y lo comprueba en el motor
+  cada hora. Nunca durante el mantenimiento del motor; en un cambio de
+  versión lo deja la provisión antes de abrir los puertos, porque la
+  migración oficial no lo traslada. Si el motor no lo acepta se abre el aviso
+  `engine_send_limit`. `GET /api/engine/send-limits` enseña el estado y
+  `POST` lo aplica ya (administración).
+- **Lo que no hace.** No limita las ráfagas (solo el total del día), no
+  separa los envíos por API de los del buzón en el contador del motor y no
+  sabe qué buzón llena la cola: el aviso `queue_backed_up` sigue diciendo
+  solo el total. Un cliente con muchos buzones comprometidos a la vez puede
+  enviar el tope de cada uno.
+
+Lo comprueban `server/test/limiteenvio.test.ts` (qué se escribe y cuándo) y,
+con Stalwart 0.15 y 0.16 reales, `server/test/panel-motor-real.test.ts`
+(trabajo «contrato» de `.github/workflows/stack.yml`): el motor corta en el
+destinatario siguiente al tope, también en otra conexión, con una contraseña
+de aplicación, por JMAP y por la API; otro buzón del mismo dominio y el de
+otro plan siguen enviando, el correo entrante no se ve afectado y subir el
+plan vale en cuanto se concilia.
+
 ## 8. Rutas públicas
 
 - **Autodiscover** responde siempre `200` y **nunca lee** la cabecera
@@ -912,6 +1202,10 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
   cabeceras ni HTML. Envíos de 32 KB como máximo; el widget envía sin cookies
   (`credentials: 'omit'`). Ni la ruta ni la actividad registran lo que escribe
   el visitante.
+- **Acceso de un solo uso** (`POST /api/sso/:token/redeem`): fuera de
+  `/api/public/` a propósito, como los enlaces de bienvenida y de
+  restablecimiento, para que pase por la guarda CSRF; 60 peticiones por minuto
+  e IP; el token no aparece en los registros (sección 3.1).
 - **Estado de la puesta en marcha** (`GET /api/setup/status`): sin sesión y con
   la puesta en marcha terminada, solo devuelve `setupComplete`, `hasAdmin`,
   `requiresSetupToken` e `instance.brandName`; ni la IP pública, ni los nombres
@@ -1064,16 +1358,27 @@ seguridad:
   desacompasa por error el correo de la web y los despliegues que lleva
   Skyway. Por lo mismo, Skyway no adopta un cambio que se lleva desde el panel
   ni el de otro proyecto: pedir el mismo cambio da `409 migration_exists`.
-- **El complemento del webmail traslada la fila de Roundcube antes de
-  comprobar la contraseña.** Al entrar, `mailway_cuentas` pregunta al panel
+- **El complemento del webmail solo traslada la fila de Roundcube con la
+  contraseña ya comprobada.** Al acceder, `mailway_cuentas` pregunta al panel
   (con el token del webmail, nunca con la contraseña) cuál es el usuario
-  vigente de lo que se ha tecleado y, si es otro, pasa a él la fila de
-  `users` del usuario anterior. Lo hace en `authenticate`, antes de que IMAP
-  compruebe la contraseña, porque es el único gancho con el usuario tecleado.
-  No es un riesgo: el traslado solo ocurre cuando el panel dice que el usuario
-  vigente de ese buzón es otro, lleva al mismo estado que la siguiente entrada
-  legítima y nunca borra datos (la fila que estorba se aparta con
-  `#apartado-<id>`, no se elimina). Un anónimo solo puede adelantarlo.
+  vigente de lo que se ha tecleado y accede con él. Ese gancho
+  (`authenticate`) se ejecuta con cualquier intento, también con una
+  contraseña errónea, así que ahí no escribe nada en la base de Roundcube. El
+  traslado de la fila de `users` del usuario anterior va en `login_after`, que
+  Roundcube solo ejecuta cuando el servidor de correo ha aceptado la
+  contraseña: quien conoce una dirección pero no su contraseña no mueve ni
+  aparta ninguna fila. Para entonces `rcmail::login()` ya ha encontrado (o
+  creado vacía) la fila del usuario vigente y ha abierto la sesión con ella;
+  por eso el complemento aparta esa (`#apartado-<id>`, nunca se borra nada),
+  traslada la anterior y pasa la sesión a la trasladada, y el titular ve sus
+  contactos y su identidad en ese mismo acceso. Solo actúa si el usuario de
+  la sesión es el que dio el panel, y si el traslado falla se accede igual y
+  lo reintenta el siguiente acceso. Lo comprueban
+  `deploy/roundcube/pruebas/mailway_cuentas.php` (los ganchos, con la imagen
+  real de Roundcube) y `deploy/prueba-cambio-dominio.py`, con un Roundcube y
+  un Stalwart 0.15 reales: con una contraseña errónea, tecleando la dirección
+  nueva o la anterior, `users`, `identities` y `contacts` quedan idénticas; con
+  la correcta, la fila pasa al usuario vigente con sus contactos y su firma.
   `POST /api/webmail/cuenta` exige el token del webmail (`404` si no está
   configurado, `401` si no coincide) y no cuenta fallos de contraseña porque no
   las comprueba.
@@ -1124,6 +1429,9 @@ seguridad:
   certificado.
 - Revisa **Actividad** y **Avisos** con regularidad y configura al menos un
   canal de aviso.
+- Ajusta «Envíos por buzón al día» de cada plan a lo que de verdad envían sus
+  buzones, sobre todo en los planes con la API sin límite diario, que tras
+  actualizar quedan con el máximo (sección 7, «Límite de envío por buzón»).
 - Activa la actualización automática (`sudo mailway auto-update on`): los
   parches de seguridad llegan probados y, si algo falla al aplicarlos, el
   servidor vuelve solo a la versión anterior.

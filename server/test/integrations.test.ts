@@ -70,7 +70,7 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   });
   assert.equal(res.statusCode, 200, res.body);
   const info = res.json() as Record<string, any>;
-  assert.equal(info.version, '1.7.0');
+  assert.equal(info.version, '1.12.0');
   assert.equal(info.user.role, 'admin');
   assert.equal(info.imap.port, 993);
   assert.equal(info.smtp.port, 465);
@@ -86,8 +86,12 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   assert.equal(info.features.invites, true);
   // La API del motor y el aviso de contraseñas de aplicación invalidadas al
   // cambiarla: con ellos Skyway vuelve a conectar sus servicios SMTP.
-  assert.deepEqual(info.engine, { api: 'demo' });
+  assert.deepEqual(info.engine, { api: 'demo', serie: 'demo' });
   assert.equal(info.features.appPasswordInvalidation, true);
+  // Admite la cuenta Nubimio; sin conectarla, no se le exige a nadie y Skyway
+  // sigue ofreciendo el enlace de bienvenida.
+  assert.equal(info.features.cuentaNubimio, true);
+  assert.equal(info.features.cuentaNubimioObligatoria, false);
   assert.equal(info.traefik.configPath, '/api/traefik/config');
   assert.ok(info.traefik.token.length > 10);
 

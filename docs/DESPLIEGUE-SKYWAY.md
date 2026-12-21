@@ -5,8 +5,9 @@ Guía para dejar Mailway funcionando en un servidor propio, junto a Skyway
 
 - el **panel de Mailway** en `https://panel.<tu dominio>`, desplegado desde
   GitHub por Skyway y con actualización automática;
-- el **motor de correo** (Stalwart 0.16; las instalaciones anteriores siguen
-  en la 0.15 hasta que se migran, sección 8.3) y el **webmail** (Roundcube)
+- el **motor de correo** (Stalwart 1.x; las instalaciones anteriores siguen
+  en la 0.16 o en la 0.15 hasta que se migran, sección 8.3) y el
+  **webmail** (Roundcube)
   en un docker-compose junto a Skyway, con certificado válido para IMAP y
   SMTP;
 - la **conexión con Skyway** para gestionar el correo de cada proyecto desde
@@ -30,7 +31,7 @@ completar (sección 2.6). La sección 6 describe el mismo proceso a mano.
                     │   ├─ mail.<dominio>     → mailway-mail:8080 (JMAP, autoconfig.)   │
                     │   └─ autoconfig., autodiscover., mta-sts., webmail de clientes    │
                     │        → rutas que publica Mailway a través del puente de Skyway  │
-  :25 :465 :587 ──► │ mailway-mail (Stalwart 0.16, o 0.15 si no se ha migrado)          │
+  :25 :465 :587 ──► │ mailway-mail (Stalwart 1.x, o 0.16/0.15 si no se ha migrado)      │
   :993 :4190        │   ▲ http://mailway-mail:8080 (API de gestión; no se publica)      │
                     │   └── el panel la usa por skyway-edge; el webmail usa IMAP/SMTP   │
                     │       por mailway-internal (10.203.53.0/24)                       │
@@ -106,7 +107,9 @@ un motor que ya tiene datos.
 
 Los nombres `mail.`, `webmail.` y `panel.` cuelgan del dominio base; se
 pueden cambiar con `MAILWAY_MAIL_HOST`, `MAILWAY_WEBMAIL_HOST` y
-`MAILWAY_PANEL_HOST` (deben seguir siendo subdominios del dominio base). Si
+`MAILWAY_PANEL_HOST`. El del servidor de correo tiene que ser un subdominio
+directo del dominio base (su MX, su PTR y su certificado van con él); el del
+webmail y el del panel pueden estar en otro dominio (sección 8.5). Si
 los nombres resultantes no son los de la ejecución anterior (otro dominio
 base, por ejemplo), el instalador resume lo que supone y pide confirmación
 antes de tocar nada; sin terminal hace falta `MAILWAY_CAMBIAR_NOMBRES=1`
@@ -162,15 +165,15 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
    comprobar», no por «sin configurar».
 9. **Motor y webmail**: elige el motor (`MAILWAY_MOTOR` en `deploy/.env`):
    el que ya diga `deploy/.env`; si no lo dice, el de los datos que ya hay
-   (una instalación con Stalwart 0.15 sigue en la 0.15) y, en una
-   instalación nueva, **Stalwart 0.16**. Una actualización nunca cambia de
+   (una instalación con Stalwart 0.15 o 0.16 sigue en su serie) y, en una
+   instalación nueva, **Stalwart 1.x**. Una actualización nunca cambia de
    motor (eso es `--migrar-motor`, sección 8.3). Con `--actualizar` descarga
    antes las imágenes; si no puede (límite de Docker Hub, sin conexión),
    avisa de que siguen las anteriores y lo deja en el resumen. Levanta el
    resolutor DNS del motor (`mailway-dns`, sección 12.2) y
    `mailway-mail`, espera a que esté sano y después la pasarela del motor
    (`mailway-mail-gw`, sección 4.4), `mailway-webmail` y, con Bulwark activo,
-   `mailway-bulwark` y su pasarela (sección 11.1). Con la 0.16, el
+   `mailway-bulwark` y su pasarela (sección 11.1). Con la 1.x y la 0.16, el
    primer arranque se completa solo: el instalador fija el nombre del
    servidor, deja el registro de eventos en `docker logs mailway-mail`, no
    pide certificado ni claves DKIM al motor (los pone Mailway), lo reinicia y
@@ -178,7 +181,7 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
    administrador de recuperación, con la contraseña de `deploy/.env`). Con la
    0.15, en núcleos sin IPv6, cambia el motor a IPv4.
 10. **Ajustes del motor**:
-    - Con **Stalwart 0.16**: el certificado es siempre el de Traefik, que
+    - Con **Stalwart 1.x y 0.16**: el certificado es siempre el de Traefik, que
       lleva al motor el extractor del perfil `tls` (sección 5.2); el
       instalador espera a que lo confirme servido en 993 y 465. Con el
       panel en marcha y su puesta en marcha hecha (junto a Skyway la hace
@@ -186,7 +189,7 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
       autónoma, el asistente del navegador), le pide sus ajustes
       (`motor.js provisionar`, la herramienta del motor del panel): nombre
       del servidor, IP real detrás de Traefik, exención de la red interna,
-      envío por 587 con STARTTLS (que la 0.16 ya no crea por defecto) y sin
+      envío por 587 con STARTTLS (que la 0.16 y la 1.x ya no crean por defecto) y sin
       el autoservicio del motor. El 587 solo se abre al reiniciar el motor:
       si el panel lo pide, o si sigue cerrado, el instalador lo reinicia y
       repite. Nada de esto interrumpe la instalación; lo pendiente queda en
@@ -266,10 +269,10 @@ instalador la pide (o la toma de `STALWART_ADMIN_PASSWORD`).
 | `--comprobar` | Diagnóstico de solo lectura: contenedores (también el del panel), ajustes y certificado del motor, certificado servido en 993 y 465, conexión IMAP y SMTP desde el webmail, enlace del webmail con el panel, estado del extractor, rutas de Traefik (junto a Skyway), DNS público de los tres nombres, PTR y puerto 25 de salida (sección 13.1). Termina con código 1 si algo falla. |
 | `--probar-acceso` | Pide la dirección y la contraseña de un buzón, sin mostrarla ni guardarla, y accede con ellas desde el webmail con un único intento (sección 13.1). |
 | `--emparejar` | Repite solo el emparejado con Skyway (sección 2.6) con la configuración de `deploy/.env`, sin preguntas. Renueva siempre el token de gestión «Skyway». Termina con código 1 si no se completa. |
-| `--migrar-motor` | Pasa el motor de Stalwart 0.15 a 0.16 con vuelta atrás automática si algo falla (sección 8.3). Pide confirmación. |
-| `--revertir-motor` | Vuelve a Stalwart 0.15 tras una migración terminada (sección 8.3). Pide confirmación. |
-| `--retirar-motor-anterior` | Borra el volumen de la 0.15 que conserva la migración (sección 8.3). Pide escribir su nombre. |
-| `--activar-bulwark`, `--desactivar-bulwark` | Activa o desactiva Bulwark (sección 11.1), y aplica como `--actualizar`. Con Stalwart 0.16 ya está activo salvo que se haya desactivado; activarlo exige la 0.16 y desactivarlo no borra sus datos. |
+| `--migrar-motor` | Pasa el motor a la serie siguiente, de Stalwart 0.16 a 1.x (o de 0.15 a 0.16), con vuelta atrás automática si algo falla (sección 8.3). Pide confirmación. |
+| `--revertir-motor` | Vuelve a la serie anterior (de la 1.x a la 0.16, o de la 0.16 a la 0.15) tras una migración terminada (sección 8.3). Pide confirmación. |
+| `--retirar-motor-anterior` | Borra los volúmenes del motor anterior que conserva la migración (sección 8.3). Pide escribir el nombre del de datos. |
+| `--activar-bulwark`, `--desactivar-bulwark` | Activa o desactiva Bulwark (sección 11.1), y aplica como `--actualizar`. Con Stalwart 0.16 o 1.x ya está activo salvo que se haya desactivado; activarlo exige una de las dos y desactivarlo no borra sus datos. |
 | `--ofrecer-roundcube`, `--retirar-roundcube` | Ofrece o retira Roundcube dentro del webmail de Bulwark (`webmail.<dominio>/roundcube/`, sección 11.1). Es lo que hace `sudo mailway bulwark roundcube on\|off`. |
 | `--estado-bulwark` | Estado de Bulwark, de solo lectura: contenedores, volúmenes, secretos (sin mostrarlos) y si el panel tiene sus variables. |
 | `-y` | Sin confirmación en las tres órdenes del motor (en `--retirar-motor-anterior`, además `MAILWAY_RETIRAR_VOLUMEN=<volumen>`). |
@@ -283,7 +286,8 @@ el instalador no pregunta: usa estas variables o los valores por defecto.
 | Variable | Uso |
 |---|---|
 | `MAILWAY_DOMINIO` | Dominio base (`mail.`, `webmail.` y `panel.` son sus subdominios). **Obligatoria** en la primera ejecución. |
-| `MAILWAY_MAIL_HOST`, `MAILWAY_WEBMAIL_HOST`, `MAILWAY_PANEL_HOST` | Nombres concretos (por defecto `mail.`, `webmail.` y `panel.` del dominio). |
+| `MAILWAY_MAIL_HOST`, `MAILWAY_WEBMAIL_HOST`, `MAILWAY_PANEL_HOST` | Nombres concretos (por defecto `mail.`, `webmail.` y `panel.` del dominio). El del servidor de correo, siempre bajo el dominio base; el webmail y el panel, en cualquier dominio (sección 8.5). |
+| `MAILWAY_WEBMAIL_ANTERIOR` | `0` retira la redirección del nombre anterior del webmail (`WEBMAIL_HOSTNAME_ANTERIOR` de `deploy/.env`) al terminar la transición (sección 8.5). |
 | `MAILWAY_IP` | IPv4 pública. Sin ella se detecta y se compara con la de `deploy/.env`: si no coinciden y la guardada no es de ninguna interfaz del servidor, una ejecución desatendida se detiene y dice qué valor indicar (sección 8.4). |
 | `MAILWAY_CAMBIAR_NOMBRES` | `1` confirma, sin terminal, que cambian los nombres de la plataforma (otro `MAILWAY_DOMINIO` o `MAILWAY_*_HOST` distintos de los de `deploy/.env`). Sin ella, una ejecución desatendida que los cambiaría se detiene sin tocar nada (sección 8.4). |
 | `MAILWAY_MARCA` | Nombre del servicio en el webmail (por defecto `Webmail`). |
@@ -303,7 +307,7 @@ el instalador no pregunta: usa estas variables o los valores por defecto.
 | `MAILWAY_DNS_REEMPLAZAR` | `1` permite cambiar, sin terminal, los registros A de `mail.`, `webmail.` y `panel.` que ya existan en Cloudflare con otra IP o con el proxy (paso 6). Sin ella, una ejecución desatendida no modifica ningún registro existente. |
 | `MAILWAY_ENV_FILE` | Ruta alternativa del fichero de configuración (por defecto `deploy/.env`). |
 | `MAILWAY_COMPOSE_EXTRA` | Fichero de Compose adicional que se aplica sobre el del instalador (ajustes locales; lo usa la prueba de la pila en la CI, sección 16). |
-| `MAILWAY_MOTOR` | Motor de una instalación **nueva**: `stalwart-0.16` (por defecto) o `stalwart-0.15`. En una que ya existe manda `deploy/.env`; pedir otro se rechaza (para cambiar, `--migrar-motor`). |
+| `MAILWAY_MOTOR` | Motor de una instalación **nueva**: `stalwart-1` (por defecto), `stalwart-0.16` o `stalwart-0.15`. En una que ya existe manda `deploy/.env`; pedir otro se rechaza (para cambiar, `--migrar-motor`). |
 | `MAILWAY_MIGRACION_COLA_MAX`, `MAILWAY_MIGRACION_MINUTOS`, `MAILWAY_MIGRACION_DIR`, `MAILWAY_MIGRACION_CONSERVAR`, `MAILWAY_RETIRAR_VOLUMEN` | Órdenes del motor (sección 8.3). |
 | `MAILWAY_COMPROBAR_SOLO_MOTOR` | `1` limita `--comprobar` al motor, el webmail y el extractor, sin el panel, Traefik ni las comprobaciones desde Internet (la usa la prueba de la pila en la CI, sección 16). |
 
@@ -628,8 +632,11 @@ en [SEGURIDAD.md](SEGURIDAD.md#7-el-motor-de-correo).
 Todo lo demás pasa tal cual: rutas, métodos de DAV, cuerpos sin guardarlos
 (adjuntos de JMAP), respuestas sin búfer (el push de JMAP por EventSource),
 WebSocket y conexiones de hasta una hora. Qué rutas se publican lo siguen
-decidiendo las etiquetas del motor en Traefik (con la 0.16, la
-administración y el autoservicio dan 403).
+decidiendo las etiquetas del motor en Traefik (con la 0.16 y la 1.x, la
+administración y el autoservicio dan 403). Con la 1.x la pasarela sigue
+haciendo falta: sin ella, el motor tomaría la IP del último salto (un nodo de
+Cloudflare, si Traefik confía en ellos) y bloquearía a todos los que llegan
+por él.
 
 - **Registro**: `docker logs mailway-mail-gw`, una línea JSON por cada
   respuesta de error (4xx y 5xx) con la IP real (`ip`) y quién conectó
@@ -693,7 +700,7 @@ servicio:
   del proyecto.
 
 Con Stalwart 0.15, el usuario anterior deja de entrar en cuanto se actualiza el
-del buzón; con la 0.16, en la baja. Cada intento que un programa haga después
+del buzón; con la 0.16 y la 1.x, en la baja. Cada intento que un programa haga después
 con el usuario anterior cuenta para el bloqueo automático de IPs del motor:
 cambia su usuario (o detenlo) justo después. Los webhooks de los bots que
 reciben en un nombre que cambia (Telegram, Stripe…) y el despliegue de los
@@ -706,9 +713,9 @@ servicios son cosa de Skyway (su `docs/FUNCIONALIDAD.md`, §6.1).
 Los programas de correo exigen un certificado válido en los puertos 993, 465 y
 587.
 
-- Con **Stalwart 0.16** (las instalaciones nuevas y las migradas) hay una
-  sola vía: el certificado que Traefik obtiene para `mail.<dominio>`, que
-  lleva al motor el extractor (sección 5.2). El ACME propio de la 0.16
+- Con **Stalwart 1.x y 0.16** (las instalaciones nuevas y las migradas) hay
+  una sola vía: el certificado que Traefik obtiene para `mail.<dominio>`, que
+  lleva al motor el extractor (sección 5.2). El ACME propio del motor
   obligaría a darle la gestión automática del DNS de un dominio; no se usa.
 - Con **Stalwart 0.15** hay dos; elige una: el ACME del propio motor con
   Cloudflare (sección 5.1) o el mismo extractor (5.2). Al migrar a la 0.16,
@@ -750,7 +757,7 @@ caduca recuerda comprobar ese token.
 Traefik ya obtiene un certificado para `mail.<dominio>` (la web del motor va
 por Traefik). El **extractor del certificado** lo lleva al motor: es el
 servicio `certs-dumper` del perfil `tls` (contenedor `mailway-certs-dumper`,
-código en `deploy/tls/extractor.py`). Con Stalwart 0.16, el instalador lo
+código en `deploy/tls/extractor.py`). Con Stalwart 0.16 y 1.x, el instalador lo
 activa siempre; con la 0.15, cuando no hay token de Cloudflare. Averigua en
 cada pasada qué versión del motor tiene delante (sirve igual antes y después
 de migrar). Cada 30 segundos:
@@ -765,7 +772,7 @@ de migrar). Cada 30 segundos:
    del motor: `/opt/stalwart/certs/<MAIL_HOSTNAME>/cert.pem` y `key.pem`.
    Esa ruta es un enlace a una versión inmutable dentro de `.mailway-tls/`,
    así que el motor nunca ve el certificado de un par y la clave de otro.
-   Con la 0.15 son las rutas de `certificate.mailway`. Con la 0.16, que
+   Con la 0.15 son las rutas de `certificate.mailway`. Con la 0.16 y la 1.x, que
    corre como el usuario 2000, los ficheros quedan con ese grupo (la clave,
    `0640`; por eso el extractor tiene la capacidad `CHOWN`) y el propio
    extractor crea en el motor, por JMAP, un certificado de tipo «File» con
@@ -809,7 +816,7 @@ cuenta para el bloqueo automático del motor. Corre solo en
 `mailway-internal`, la red exenta de ese bloqueo, sin capacidades del núcleo y
 con el sistema de ficheros en solo lectura. Nunca registra secretos.
 
-A mano (con la 0.16 bastan los pasos 1, 2 y 4: el extractor crea él mismo el
+A mano (con la 0.16 y la 1.x bastan los pasos 1, 2 y 4: el extractor crea él mismo el
 certificado en el motor):
 
 ```bash
@@ -843,7 +850,7 @@ docker exec mailway-certs-dumper python /app/extractor.py estado
 ```
 
 El campo `assert_empty` es obligatorio en la API de ajustes de Stalwart 0.15
-(la 0.16 ya no tiene esa API):
+(la 0.16 y la 1.x ya no tienen esa API):
 sin él, la petición falla. `certificate.mailway.subjects.0` hace que el motor
 sustituya el certificado al recargar aunque el nuevo sea un comodín; sin él,
 conservaría en memoria el exacto anterior hasta reiniciarse. El instalador lo
@@ -940,19 +947,22 @@ El proyecto de Compose se llama siempre `mailway`, con independencia de la
 carpeta: contenedores `mailway-mail`, `mailway-mail-gw` (la pasarela del
 motor, sección 4.4), `mailway-dns` (su resolutor DNS, sección 12.2) y
 `mailway-webmail`, volúmenes
-`mailway-stalwart-etc` y `mailway-stalwart-data` (Stalwart 0.16; con la 0.15,
+`mailway-stalwart1-etc` y `mailway-stalwart1-data` (Stalwart 1.x; con la
+0.16, `mailway-stalwart-etc` y `mailway-stalwart-data`; con la 0.15,
 `mailway-mail-data`), `mailway-mail-certs` y `mailway-webmail-db`, y red
-`mailway-internal`.
+`mailway-internal`. Tras una migración, los del motor son los que tienen fecha
+y anota `deploy/.env` (`MAILWAY_STALWART1_*_VOLUME` o
+`MAILWAY_STALWART_*_VOLUME`).
 
-El motor lo elige `MAILWAY_MOTOR` en `deploy/.env` (`stalwart-0.16` en una
+El motor lo elige `MAILWAY_MOTOR` en `deploy/.env` (`stalwart-1` en una
 instalación nueva; sin valor, la 0.15): `deploy/docker-compose.mail.yml`
 incorpora al servicio `mailway-mail` el fichero
 `deploy/motor/<motor>/compose.yml` (imagen, volúmenes, credenciales, rutas de
 Traefik y comprobación de salud). Las versiones van fijadas: nunca cambies la
-imagen a mano entre la 0.15 y la 0.16, porque cambian la gestión y el formato
-de los datos; de una a otra se pasa con la migración (sección 8.3).
+imagen a mano entre series (0.15, 0.16 y 1.x), porque cambian la gestión o
+el formato de los datos; de una a otra se pasa con la migración (sección 8.3).
 
-Con **Stalwart 0.16**, el primer arranque deja el motor en modo «bootstrap»
+Con **Stalwart 1.x y 0.16**, el primer arranque deja el motor en modo «bootstrap»
 (solo responde en el 8080 de la red interna) hasta que se completa. El
 instalador lo hace solo (sección 2.3, paso 9); a mano, con la contraseña de
 `deploy/.env` y sin escribirla en la orden:
@@ -974,7 +984,9 @@ La respuesta (que se descarta) trae la contraseña de una cuenta
 `admin@<servidor>` con todos los permisos que crea el motor y que Mailway no
 usa: bórrala en cuanto el panel esté conectado (el instalador lo hace solo).
 El dominio por defecto es el propio nombre del servidor, reservado: así
-ningún dominio de un cliente queda como el del sistema.
+ningún dominio de un cliente queda como el del sistema. Con la 1.x, el nombre
+del servidor es `defaultHostname` en lugar de `serverHostname` (con el otro,
+el motor responde `invalidProperties`).
 
 ### 6.4 Panel en Skyway
 
@@ -1032,7 +1044,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.mail.yml up -d ma
    `https://panel.miempresa.com/setup?token=<MAILWAY_SETUP_TOKEN>`, completa
    el asistente (sección 3) y conecta Skyway a mano (sección 4.1). Al
    conectar el motor se aplican los ajustes recomendados; si fallan,
-   repítelos en **Ajustes → Servidor de correo**. Con Stalwart 0.16, el
+   repítelos en **Ajustes → Servidor de correo**. Con Stalwart 0.16 y 1.x, el
    envío por 587 que crean esos ajustes solo se abre al reiniciar el motor
    (`docker restart mailway-mail`; el panel lo indica). El instalador hace
    todo esto con `sudo mailway update -y --reaplicar`.
@@ -1059,22 +1071,23 @@ Sin el perfil `proxy` (por ejemplo, si 80/443 ya los usa otro servidor web),
 el panel (`127.0.0.1:4100`), el webmail (`127.0.0.1:8000`) y la web del motor
 (`127.0.0.1:8080`, a través de su pasarela, sección 4.4) escuchan **solo en
 local**: coloca delante de ellos un proxy con TLS (Caddy, Nginx…). Nunca los publiques
-en HTTP hacia Internet: por ellos viajan contraseñas. Con Stalwart 0.16,
+en HTTP hacia Internet: por ellos viajan contraseñas. Con Stalwart 0.16 y 1.x,
 publica de la web del motor solo las rutas que deja pasar Traefik (las
-etiquetas de `deploy/motor/stalwart-0.16/compose.yml`): su administración y
+etiquetas de `deploy/motor/stalwart-0.16/compose.yml` y
+`deploy/motor/stalwart-1/compose.yml`): su administración y
 su autoservicio no deben llegar a Internet. Ese proxy debe escribir la IP del
 visitante en `X-Forwarded-For`; la pasarela solo la cree si llega por una red
 de Docker o desde el propio servidor. Bulwark (sección 11.1) necesita el
 Traefik del perfil `proxy`: el panel publica allí sus nombres.
 
 El certificado de IMAP/SMTP se obtiene igual que en la sección 5: con
-Stalwart 0.16, el extractor del certificado que obtiene `mailway-proxy`
-(perfil `tls`, sección 5.2), así que **sin el perfil `proxy` la 0.16 no tiene
+Stalwart 0.16 y 1.x, el extractor del certificado que obtiene `mailway-proxy`
+(perfil `tls`, sección 5.2), así que **sin el perfil `proxy` el motor no tiene
 certificado válido** (el instalador lo avisa, y `--migrar-motor` no empieza);
 con la 0.15, también el ACME del motor con Cloudflare desde **Ajustes →
 Servidor de correo**.
 
-Con Stalwart 0.16, la primera instalación autónoma termina con los ajustes
+Con Stalwart 0.16 y 1.x, la primera instalación autónoma termina con los ajustes
 del motor «INCOMPLETOS»: la herramienta del motor del panel necesita su
 puesta en marcha, que aquí se hace en el navegador. Después del asistente,
 `sudo mailway update -y --reaplicar` los completa y reinicia el motor para
@@ -1114,7 +1127,7 @@ abrir el 587 (sección 2.3, paso 10).
   lo vuelve a desplegar (con `SKYWAY_TOKEN` o, si Skyway corre en este
   servidor, con un token temporal), y empareja de nuevo solo si Skyway no
   está ya conectado con el panel.
-  Todas las imágenes van con su versión exacta (p. ej. Stalwart `v0.16.25`,
+  Todas las imágenes van con su versión exacta (p. ej. Stalwart `v1.3.1`,
   `roundcube/roundcubemail:1.7.5-apache`, `python:3.14.8-alpine`): `pull`
   nunca trae una versión que no se haya probado. Las versiones nuevas llegan
   con Dependabot (más abajo). Si no se pueden descargar las imágenes (límite
@@ -1125,9 +1138,10 @@ abrir el 587 (sección 2.3, paso 10).
   con Stalwart 0.15 sigue en la 0.15 (con sus parches 0.15.x) y `mailway
   update` le recuerda que **deja de recibir parches de seguridad el 1 de
   diciembre de 2026** y cómo migrar; lo mismo dicen `--comprobar` y el aviso
-  de la actualización automática. Para pasar a la 0.16: `sudo mailway
-  migrar-motor` (sección 8.3).
-- **Bulwark** (sección 11.1): con Stalwart 0.16, la primera actualización
+  de la actualización automática. Para pasar a la 0.16 (y, otro día, a la
+  1.x): `sudo mailway migrar-motor` (sección 8.3). Un servidor con la 0.16
+  sigue en la 0.16 hasta que lo migras a la 1.x con la misma orden.
+- **Bulwark** (sección 11.1): con Stalwart 0.16 o 1.x, la primera actualización
   lo activa si nunca se ha elegido (`MAILWAY_BULWARK` sin valor en
   `deploy/.env`); con `MAILWAY_BULWARK=0` lo deja desactivado y retira sus
   contenedores si quedara alguno. Con él activo, lo mantiene (recrea su
@@ -1210,12 +1224,14 @@ todas las comprobaciones de su commit: la CI, la imagen del panel construida
 y arrancada y, si cambian los compose, la pila de correo real con Stalwart y
 Roundcube (sección 16). Las versiones menores y mayores (Roundcube 1.8,
 Node 24, Traefik 3.8…) llegan como PR que revisa una persona. Los parches de
-Stalwart llegan por separado para cada serie (`deploy/motor/stalwart-0.15` y
-`stalwart-0.16`) y, además de lo anterior, tienen que pasar las pruebas con
-los motores reales: el panel contra Stalwart de verdad, la pila con cada motor
-y la migración de la 0.15 a la 0.16 con su vuelta atrás. **Stalwart nunca
-cambia de serie solo** (ni de la 0.15 a la 0.16 ni a una 0.17): de la 0.15 a
-la 0.16 se pasa con `sudo mailway migrar-motor`. **Bulwark** solo recibe sus
+Stalwart llegan por separado para cada serie (`deploy/motor/stalwart-0.15`,
+`stalwart-0.16` y `stalwart-1`) y, además de lo anterior, tienen que pasar las
+pruebas con los motores reales: el panel contra Stalwart de verdad, la pila
+con cada motor y las migraciones (de la 0.15 a la 0.16 y de la 0.16 a la 1.x)
+con sus vueltas atrás. Un parche de la 0.16 exige además un stalwart-migrate
+que lo lea (`MIGRAR_1_DESDE` en `deploy/instalar.sh`; la CI lo comprueba).
+**Stalwart nunca cambia de serie solo** (ni de la 0.15 a la 0.16, ni de la
+0.16 a la 1.x, ni a una 2.x): se pasa con `sudo mailway migrar-motor`. **Bulwark** solo recibe sus
 parches, en un PR propio que nunca se fusiona solo: cada versión pasa por la
 lista «Actualizar Bulwark» de `deploy/bulwark/README.md`, y la CI la ensaya
 con su pasarela.
@@ -1362,13 +1378,25 @@ recomendados** (nombre del servidor, proxy y exención de la red interna), y
 añade al servicio del panel en Skyway las variables nuevas de la sección 6.4
 (`MAILWAY_WEBMAIL_TOKEN`, `MAILWAY_ENGINE_TRUSTED_NETWORK`,
 `MAILWAY_SETUP_TOKEN`…). Estas instalaciones siguen con Stalwart 0.15: para
-pasar a la 0.16, la sección 8.3.
+pasar a la 0.16 y a la 1.x, la sección 8.3.
 
-### 8.3 Pasar de Stalwart 0.15 a 0.16
+### 8.3 Cambiar de motor: de Stalwart 0.15 a 0.16 y de 0.16 a 1.x
 
-Las instalaciones nuevas ya usan Stalwart 0.16. Las anteriores siguen con la
-0.15, que **deja de recibir parches de seguridad el 1 de diciembre de 2026**,
-hasta que se migran con una orden explícita. La migración convierte los datos
+Las instalaciones nuevas usan Stalwart 1.x. Las anteriores siguen en su serie
+hasta que se migran con una orden explícita, `sudo mailway migrar-motor`, que
+avanza una serie cada vez: de la 0.15 a la 0.16 y, otro día, de la 0.16 a la
+1.x (mejor cuando la 0.16 lleve unos días sin problemas). Las dos migraciones
+comprueban todo antes de abrir los puertos del motor nuevo, vuelven solas
+atrás si algo falla, nunca modifican los datos del motor anterior y se pueden
+deshacer después (`sudo mailway revertir-motor`) hasta que se retira el
+anterior (`sudo mailway retirar-motor-anterior`). Una vez confirmadas, el
+corte de la sesión SSH no las detiene (siguen hasta el final) y Ctrl+C las
+lleva a la vuelta atrás, que ni otro Ctrl+C ni la terminal perdida cortan: el
+registro de la orden se sigue escribiendo hasta el final.
+
+#### De la 0.15 a la 0.16
+
+La 0.15 **deja de recibir parches de seguridad el 1 de diciembre de 2026**. La migración convierte los datos
 con las herramientas oficiales de Stalwart, lo comprueba todo antes de abrir
 los puertos de la 0.16 y, si algo falla, vuelve sola a la 0.15. **El volumen
 de la 0.15 nunca se modifica**: es a la vez la copia de seguridad y la vuelta
@@ -1508,13 +1536,166 @@ enseña la orden para guardar una copia. Sin él ya no hay vuelta a la 0.15.
 Dice también, sin borrarlos, los volúmenes de los intentos que volvieron
 atrás.
 
+#### De la 0.16 a la 1.x
+
+Los datos los copia **stalwart-migrate**, la herramienta oficial de Stalwart
+(su imagen, con versión exacta, en `deploy/motor/stalwart-1/compose.yml`), de
+los volúmenes de la 0.16, que solo lee, a unos nuevos con fecha, en dos
+pasadas: la larga con la 0.16 en marcha y la definitiva con ella parada.
+**Los volúmenes de la 0.16 nunca se modifican**: son la vuelta atrás
+automática. stalwart-migrate se ejecuta en contenedores efímeros sin red ni
+capacidades, con el usuario del motor: lee y escribe los almacenes
+directamente y nunca recibe la contraseña del motor.
+
+**Antes de empezar**
+
+- La 0.16 tiene que estar en la versión que lee stalwart-migrate, la que
+  fija `deploy/motor/stalwart-0.16/compose.yml` (con stalwart-migrate 1.1.0,
+  la 0.16.27). Si el servidor tiene otra, la migración no empieza y lo dice:
+  `sudo mailway update -y --reaplicar` la pone al día.
+- El panel desplegado en la versión actual: la migración pide a su
+  herramienta del motor que distinga la 0.16 de la 1.x (las dos tienen la
+  misma API) y no empieza si no sabe.
+- Lo mismo que de la 0.15 a la 0.16: el certificado de Traefik, espacio para
+  una copia de los datos de la 0.16 y margen, un momento tranquilo y ningún
+  cambio de dominio a medias.
+
+```bash
+sudo mailway migrar-motor        # en un servidor con la 0.16: pasa a la 1.x
+sudo mailway migrar-motor -y     # sin preguntar (desatendida)
+```
+
+**Qué hace, en orden**
+
+1. **Comprobaciones, sin cambiar nada**: la 0.16 en marcha, sana y en la
+   versión que lee stalwart-migrate; su contraseña y su cola de salida en una
+   sola petición (con más de 50 mensajes no empieza;
+   `MAILWAY_MIGRACION_COLA_MAX` lo cambia); el panel, que ve la 0.16 y no
+   tiene un cambio de dominio a medias; lo que la comprobación final exige y
+   no depende del motor (como de la 0.15 a la 0.16); el origen del
+   certificado, las imágenes, el espacio y el certificado que sirve la 0.16.
+2. **Panel en mantenimiento**, como de la 0.15 a la 0.16.
+3. **Primera copia, con la 0.16 en marcha**: se anota lo que tiene
+   (dominios, buzones, alias y firmas DKIM), se crean los volúmenes nuevos
+   (`mailway-stalwart1-etc-<fecha>`, `mailway-stalwart1-data-<fecha>` y el
+   estado de stalwart-migrate, `mailway-stalwart-migrate-<fecha>`),
+   `stalwart-migrate prepare` revisa los ajustes de la 0.16 con las respuestas
+   de Mailway (sin preguntar nada) y la primera pasada copia los datos.
+4. **Ventana sin correo**: se paran el webmail, Bulwark, el extractor, la
+   pasarela del motor y la 0.16; la pasada definitiva vigila 30 segundos que
+   la 0.16 no cambia, copia lo que ha cambiado desde la primera y verifica
+   cada cuenta. Si no lo confirma, vuelve atrás.
+5. **Primer arranque de la 1.x, aún sin puertos públicos**: el panel aplica
+   sus ajustes (también las suspensiones), el extractor pone el certificado y
+   se comprueba que la 1.x tiene todo lo anotado en el paso 3, sus escuchas y
+   su nombre, y que sirve el mismo certificado válido (si la 0.16 servía uno).
+6. **El motor definitivo**, con los puertos públicos (`MAILWAY_MOTOR=stalwart-1`
+   y los volúmenes nuevos quedan en `deploy/.env`), el webmail, Bulwark y el
+   extractor, y la comprobación de `--comprobar` (el DNS público, el PTR y el
+   puerto 25 de salida solo avisan).
+7. **El panel** confirma que ve la 1.x y sale del mantenimiento. No hay nada
+   que renovar: la API es la misma.
+
+**Las respuestas de Mailway** a las preguntas de `prepare` (el fichero
+`answers.toml` de su estado): todas las categorías de datos, también la cola
+de salida; la IP del cliente, de `X-Forwarded-For` con un salto (delante del
+motor solo están la pasarela o Traefik: la 1.x cuenta los saltos desde la
+derecha y el cliente ya no elige su IP); los permisos nuevos de la 1.x para
+los roles que tenían los equivalentes; los valores por defecto que
+recomienda Stalwart; y lo que propone para el registro de clientes OAuth
+(Mailway no usa OAuth con el motor; Bulwark tampoco).
+
+**Si algo falla** antes de que pase la comprobación del paso 6 (también con
+Ctrl+C), vuelve sola a la 0.16 y termina con código 1: `deploy/.env` como
+estaba, la 0.16 sobre sus volúmenes de siempre, el webmail, Bulwark y el
+extractor como estaban, el panel con sus ajustes confirmados en la 0.16 y
+fuera de mantenimiento. Los volúmenes del intento se conservan para
+revisarlos (la orden dice cómo borrarlos) y una migración nueva nunca los
+reutiliza. Si el fallo llega con la 1.x ya abierta (paso 6), lo que tiene,
+también el correo recibido desde que abrió, vuelve a la 0.16 con
+`stalwart-migrate rollback`, como al volver después (más abajo; tampoco
+vuelve su cola de salida): a unos volúmenes nuevos de la 0.16 que se
+comprueban sin puertos públicos antes de abrirlos; `deploy/.env` queda como
+estaba salvo esos dos volúmenes. Si eso no se puede, la 0.16 vuelve sobre sus
+volúmenes de siempre y avisa, con la hora, de que lo recibido desde entonces
+está en el volumen de la 1.x. Si tampoco puede volver del todo (código 2),
+dice qué falta: con
+`MAILWAY_MOTOR='stalwart-0.16'` en `deploy/.env`, `sudo bash
+deploy/instalar.sh --actualizar` y `sudo mailway comprobar`.
+
+**Cuánto dura.** La ventana sin correo es la pasada definitiva (30 segundos
+de vigilancia y lo que haya cambiado desde la primera) y el primer arranque
+de la 1.x: en un servidor pequeño, unos minutos.
+
+**Qué notan los usuarios.** Nada: las contraseñas de los buzones, las
+contraseñas de aplicación (stalwart-migrate copia las credenciales), las
+claves de API, los formularios y la configuración de los programas de correo
+siguen igual, y también Roundcube y Bulwark.
+
+**Registro.** `deploy/.migracion-motor/migracion-motor-<fecha>/` (permisos
+700): `registro.log` y la salida completa de cada orden de stalwart-migrate
+(`stalwart-migrate-*.log`), que enmascara los secretos en sus informes. De
+esas salidas, la orden muestra (y copia en `registro.log`) solo el resumen y,
+si falla, las últimas líneas, y antes tapa cualquier valor con aspecto de
+secreto (contraseñas, tokens, claves). Su informe de `prepare`
+(`prepare-report.txt`) queda en el volumen del estado.
+
+**Los permisos nuevos de los roles.** La 1.x añade a sus roles por defecto los
+permisos de sus últimas versiones al arrancar
+(`STALWART_UPDATE_ROLE_PERMISSIONS`), y stalwart-migrate ya no sabe devolver a
+la 0.16 un motor que lo ha hecho. Por eso, mientras se puede volver,
+`deploy/.env` lleva `MAILWAY_STALWART_PERMISOS_ROLES=false` (no lo cambies a
+mano) y `retirar-motor-anterior` lo quita y reinicia la 1.x con los permisos
+nuevos. Una instalación nueva con la 1.x los tiene desde el principio.
+
+**Volver a la 0.16 después** (`sudo mailway revertir-motor`): `stalwart-migrate
+rollback` copia lo que tiene la 1.x, también el correo recibido y lo cambiado
+desde la migración, a unos volúmenes nuevos de la 0.16
+(`mailway-stalwart-etc-<fecha>` y `mailway-stalwart-data-<fecha>`) con los
+ajustes que tenía la 0.16, que guarda el estado de la migración. El correo se
+detiene mientras dura. No vuelven la cola de salida de la 1.x ni lo que solo
+existe en la 1.x, y los clientes de calendario y contactos vuelven a
+descargar sus datos. En orden:
+
+1. **La cola de salida de la 1.x**, que tiene que estar vacía: si tiene
+   mensajes, no empieza (espera a que salgan, o
+   `MAILWAY_MIGRACION_COLA_MAX=<n>` para volver sin ellos). Con la 1.x
+   parada o sin estar sana no se puede mirar, y no empieza salvo que se
+   indique `MAILWAY_MIGRACION_COLA_MAX` (con `0`, para volver igualmente).
+2. **Lo que tiene la 1.x** (dominios, buzones, alias y firmas DKIM), anotado
+   antes de pararla. Sin una 1.x sana, lo que tenía la 0.16 al migrar (si
+   sigue su carpeta de trabajo) o, si no, solo sus escuchas y su nombre.
+3. **Se paran el webmail, Bulwark, el extractor y la pasarela del motor**, se
+   mira la cola otra vez y, solo si sigue vacía, la 1.x. Si mientras tanto ha
+   entrado algún mensaje, no la para y vuelve a arrancar lo demás.
+4. **`stalwart-migrate rollback`** copia y verifica las cuentas.
+5. **La 0.16 devuelta arranca sin puertos públicos** y se comprueba que tiene
+   todo lo anotado en el paso 2, sus escuchas y su nombre. Solo entonces
+   cambia `deploy/.env` y abre los puertos.
+
+Si algo falla (también si a la 0.16 devuelta le falta algo o no arranca),
+vuelve sola a la 1.x sobre sus volúmenes, que solo se han leído, con
+`deploy/.env` como estaba. Se conservan los volúmenes de la 1.x y el estado
+de su migración, y los de la 0.16 de antes de migrar (la orden dice cómo
+borrarlos). Para pasar otra vez a la 1.x, se migra de nuevo.
+
+**Retirar la 0.16** (`sudo mailway retirar-motor-anterior`), cuando lleves
+unos días sin problemas: borra los volúmenes de la 0.16 y el estado de
+stalwart-migrate, solo si ningún contenedor los usa, quita
+`MAILWAY_STALWART_PERMISOS_ROLES` y reinicia la 1.x para que sus roles
+reciban los permisos nuevos. Pide escribir el nombre del volumen de datos de
+la 0.16 (sin terminal: `-y` y `MAILWAY_RETIRAR_VOLUMEN=<nombre>`). Sin ellos
+ya no hay vuelta a la 0.16. Dice también, sin borrarlos, los volúmenes de
+los intentos anteriores. Si se corta después de borrarlos, la misma orden lo
+termina sin pedir nada (el resumen del instalador lo recuerda).
+
 | Variable | Por defecto | Uso |
 |---|---|---|
-| `MAILWAY_MIGRACION_COLA_MAX` | `50` | Mensajes en la cola de salida a partir de los cuales no empieza. |
-| `MAILWAY_MIGRACION_MINUTOS` | `120` | Duración máxima del mantenimiento del panel (se quita al terminar). |
+| `MAILWAY_MIGRACION_COLA_MAX` | `50` (`0` al volver de la 1.x a la 0.16) | Mensajes en la cola de salida a partir de los cuales no empieza. Al volver de la 1.x, indicarla permite además seguir sin una 1.x sana (sin mirar su cola). |
+| `MAILWAY_MIGRACION_MINUTOS` | `120` | Duración máxima del mantenimiento del panel (se retira al terminar). |
 | `MAILWAY_MIGRACION_DIR` | `deploy/.migracion-motor` | Carpeta de trabajo y registros (permisos 700). |
-| `MAILWAY_MIGRACION_CONSERVAR` | — | `1` conserva el volcado y el plan para revisarlos. |
-| `MAILWAY_RETIRAR_VOLUMEN` | — | Nombre del volumen de la 0.15, para `retirar-motor-anterior -y`. |
+| `MAILWAY_MIGRACION_CONSERVAR` | — | `1` conserva el volcado y el plan de la migración de la 0.15 para revisarlos. |
+| `MAILWAY_RETIRAR_VOLUMEN` | — | Nombre del volumen que se retira (el de la 0.15, o el de datos de la 0.16), para `retirar-motor-anterior -y`. |
 
 ---
 
@@ -1590,9 +1771,12 @@ Lo que el instalador no puede hacer por ti, y recuerda en «Siguientes pasos»:
   (sus enlaces de configuración ya llevan el nuevo);
 - pedir al proveedor el **PTR** de la IP hacia el nombre nuevo.
 
-El webmail deja de responder en el nombre anterior. Junto a Skyway, el panel
-conserva su nombre anterior además del nuevo; en la instalación autónoma, el
-anterior deja de responder.
+El webmail sigue respondiendo en el nombre anterior con una redirección
+temporal al nuevo (`WEBMAIL_HOSTNAME_ANTERIOR` en `deploy/.env`, sección 8.5)
+mientras su registro A apunte a este servidor, salvo que ese nombre pase a ser
+el del servidor de correo o el del panel. Junto a Skyway, el panel conserva su
+nombre anterior además del nuevo; en la instalación autónoma, el anterior deja
+de responder.
 
 **Otra IP** (mudanza, IP nueva del proveedor): si la IP guardada no es la de
 este servidor y ninguna de sus interfaces la tiene, con terminal se propone la
@@ -1623,6 +1807,143 @@ lo dice así y solo aparece en la campana del panel, sin enviarse a los
 canales de aviso: al cambiar el dominio de un panel de antes de este
 registro, se abre en su primer arranque y el instalador lo cierra segundos
 después.
+
+### 8.5 Paneles en mailway.nubimio.com y webmail.nubimio.com
+
+Caso concreto de la sección 8.4: el panel y el webmail pasan a un dominio
+distinto del del servidor de correo, sin tocar el servidor de correo. En lo
+que sigue, `ejemplo.com` es el dominio base actual (el servidor de correo es
+`mail.ejemplo.com`, el webmail `webmail.ejemplo.com` y el panel
+`panel.ejemplo.com`) y `203.0.113.7` es la IP del servidor: sustitúyelos por
+los tuyos (están en `deploy/.env`: `MAIL_HOSTNAME`, `WEBMAIL_HOSTNAME`,
+`PANEL_HOSTNAME` y `MAILWAY_PUBLIC_IP`).
+
+**Qué cambia y qué no.**
+
+- Cambian la dirección del panel (y con ella «Mi buzón», los enlaces de
+  configuración y el acceso de un solo uso desde el Área de clientes) y la del
+  webmail general.
+- No cambian el servidor de correo ni su certificado, el MX de los dominios de
+  los clientes, la autoconfiguración, el PTR ni los programas de correo ya
+  configurados. Tampoco los webmails de marca de los clientes.
+- El nombre del servicio del webmail pasa a «Nubimio» (`MAILWAY_MARCA`).
+
+**1. DNS.** En la zona de `nubimio.com`, crea dos registros, sin proxy si la
+zona está en Cloudflare:
+
+| Tipo | Nombre | Valor |
+|---|---|---|
+| A | `mailway.nubimio.com` | `203.0.113.7` |
+| A | `webmail.nubimio.com` | `203.0.113.7` |
+
+El instalador no los crea: solo escribe en la zona del dominio base (con
+`CLOUDFLARE_API_TOKEN`, avisa de que están fuera de ella). No borres los A de
+`panel.ejemplo.com` ni de `webmail.ejemplo.com`: son los que mantienen la
+redirección y los enlaces antiguos. Comprueba que ya resuelven:
+
+```bash
+dig +short A mailway.nubimio.com
+dig +short A webmail.nubimio.com
+```
+
+**2. Órdenes, en el servidor y en este orden.**
+
+```bash
+cd /ruta/a/Mailway
+git pull
+sudo MAILWAY_WEBMAIL_HOST=webmail.nubimio.com MAILWAY_PANEL_HOST=mailway.nubimio.com MAILWAY_MARCA=Nubimio MAILWAY_CAMBIAR_NOMBRES=1 bash deploy/instalar.sh --actualizar
+sudo bash deploy/instalar.sh --comprobar
+```
+
+Sin `MAILWAY_DOMINIO`: el dominio base sigue siendo `ejemplo.com`. Antes de
+escribir nada, el instalador resume el cambio («Webmail: webmail.ejemplo.com →
+webmail.nubimio.com», «Panel: panel.ejemplo.com → mailway.nubimio.com») sin
+ninguna línea de «Servidor de correo». Si aparece, detén la orden: falta o
+sobra alguna variable. Después:
+
+- escribe los nombres nuevos en `deploy/.env` y guarda
+  `WEBMAIL_HOSTNAME_ANTERIOR='webmail.ejemplo.com'`;
+- recrea el webmail, que responde en `webmail.nubimio.com` y redirige
+  `webmail.ejemplo.com` a él;
+- añade `mailway.nubimio.com` a los dominios del servicio del panel en Skyway
+  (conserva `panel.ejemplo.com`) y le pasa las URL nuevas;
+- hace que el panel adopte las dos URL nuevas en Ajustes → Identidad del
+  servidor y vuelve a emparejar con Skyway.
+
+**3. En el panel**, ya en `https://mailway.nubimio.com`:
+
+- Ajustes → Identidad del servidor → «Nombre del servicio»: `Nubimio`. Es la
+  firma de los correos que envía el panel («Ofrecido por Nubimio») y el nombre
+  que muestran los gestores de llaves de acceso.
+- Opcional: Ajustes → Bulwark → «Logotipo del servicio» (PNG, JPEG o WebP),
+  el que Bulwark muestra a los clientes sin logotipo propio.
+
+**4. Cómo comprobar que ha ido bien.**
+
+```bash
+# El panel nuevo responde con su certificado:
+curl -sS https://mailway.nubimio.com/api/health
+# El webmail nuevo responde (200):
+curl -sSI https://webmail.nubimio.com/ | head -n 1
+# El anterior redirige al nuevo con la misma ruta (302 y Location):
+curl -sSI 'https://webmail.ejemplo.com/?_task=mail' | grep -iE '^(HTTP|location)'
+# El servidor de correo no ha cambiado de certificado:
+openssl s_client -connect mail.ejemplo.com:993 -servername mail.ejemplo.com </dev/null 2>/dev/null | openssl x509 -noout -subject
+```
+
+La última debe seguir diciendo `CN = mail.ejemplo.com`. En el panel, Ajustes →
+Identidad del servidor muestra `https://webmail.nubimio.com` y
+`https://mailway.nubimio.com`. El acceso a `https://webmail.nubimio.com`
+muestra «Nubimio» y no lleva «Ofrecido por»: el webmail general ya es el de
+Nubimio. Los webmails de marca de los clientes lo siguen llevando.
+
+**Qué cambia para los usuarios.**
+
+- **Webmail.** Los marcadores y enlaces a `webmail.ejemplo.com` llevan al
+  nuevo, también con la ruta y los parámetros. Las sesiones abiertas no pasan
+  de un nombre a otro: hay que volver a acceder una vez.
+- **Panel y «Mi buzón».** Junto a Skyway, `panel.ejemplo.com` sigue
+  respondiendo (Skyway conserva sus dominios), así que los marcadores y los
+  enlaces de configuración ya enviados siguen funcionando. Los que se generen
+  a partir de ahora llevan `mailway.nubimio.com`. En la instalación autónoma,
+  `panel.ejemplo.com` deja de responder: los enlaces de configuración
+  pendientes se reenvían desde el panel.
+- **Llaves de acceso.** Cada llave queda ligada al nombre en el que se
+  registró. Las de `panel.ejemplo.com` siguen sirviendo allí mientras ese
+  nombre lleve al panel, pero en `mailway.nubimio.com` no existen: el gestor
+  de contraseñas no las ofrece. Cada persona accede una vez con su contraseña
+  en la dirección nueva, añade una llave de acceso nueva y, cuando ya no use
+  la anterior, la elimina. Lo mismo vale para la entrada en Roundcube con
+  llave, que pasa por «Mi buzón». En la instalación autónoma, las llaves
+  anteriores dejan de servir al dejar de responder `panel.ejemplo.com`.
+- **Programas de correo.** Nada: siguen con `mail.ejemplo.com`.
+
+**Terminar la transición** (cuando ya nadie use el nombre anterior del
+webmail):
+
+```bash
+sudo MAILWAY_WEBMAIL_ANTERIOR=0 bash deploy/instalar.sh --actualizar
+```
+
+Quita `WEBMAIL_HOSTNAME_ANTERIOR` de `deploy/.env` y la redirección. Después
+se puede borrar el A de `webmail.ejemplo.com`. El dominio
+`panel.ejemplo.com` del panel se retira en Skyway, en el servicio del panel,
+y con él dejan de servir las llaves registradas allí.
+
+**Volver atrás.**
+
+```bash
+cd /ruta/a/Mailway
+sudo MAILWAY_WEBMAIL_HOST=webmail.ejemplo.com MAILWAY_PANEL_HOST=panel.ejemplo.com MAILWAY_CAMBIAR_NOMBRES=1 bash deploy/instalar.sh --actualizar
+```
+
+El panel y el webmail vuelven a sus nombres anteriores y el panel los adopta;
+`webmail.nubimio.com` pasa a redirigir a `webmail.ejemplo.com` (retíralo con
+`MAILWAY_WEBMAIL_ANTERIOR=0`). Las llaves registradas en
+`panel.ejemplo.com` vuelven a servir allí; las de `mailway.nubimio.com`, solo
+mientras ese nombre siga en Skyway. Para devolver además el nombre del
+servicio, añade `MAILWAY_MARCA=Webmail` (o el que hubiera) a la orden y
+cambia «Nombre del servicio» en Ajustes.
 
 ## 9. Primer cliente
 
@@ -1732,8 +2053,8 @@ Detalle y reglas en [INTEGRACIONES.md](INTEGRACIONES.md).
 **Bulwark**, un correo web JMAP con calendario y contactos, y **Roundcube**
 son dos opciones equivalentes de los webmail propios de cada cliente, que se
 elige cliente a cliente; Roundcube sigue siendo el webmail de la instancia.
-Bulwark solo funciona con **Stalwart 0.16** (el navegador habla JMAP con
-el motor), y con ella el instalador lo **activa por defecto** en la
+Bulwark solo funciona con **Stalwart 0.16 o 1.x** (el navegador habla JMAP
+con el motor), y con ellas el instalador lo **activa por defecto** en la
 instalación y en la primera actualización si nunca se ha elegido, para que la
 administración pueda elegirlo. Los clientes nuevos empiezan con Roundcube,
 salvo que Ajustes → Bulwark diga Bulwark; los que ya existían no cambian
@@ -1747,7 +2068,7 @@ sudo mailway bulwark status   # o: --estado-bulwark (no cambia nada)
 sudo mailway bulwark off      # o: --desactivar-bulwark
 ```
 
-- **Activo por defecto**: con la 0.16 y `MAILWAY_BULWARK` sin valor en
+- **Activo por defecto**: con la 0.16 o la 1.x y `MAILWAY_BULWARK` sin valor en
   `deploy/.env`, la instalación o la actualización lo activa y deja
   `MAILWAY_BULWARK=1`; con `MAILWAY_BULWARK=0` no lo vuelve a activar
   nunca. Con la 0.15 lo deja sin valor y avisa: se activará en la primera
@@ -1788,12 +2109,12 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
   `mailway-bulwark-gw:8080` (servicio `mailway-bulwark` de sus rutas), y el
   puente de Skyway lo admite como cualquier destino `mailway-*`. En la
   instalación autónoma hace falta el Traefik del perfil `proxy`.
-- **El motor**: el panel aplica en la 0.16 lo que Bulwark necesita con sus
+- **El motor**: el panel aplica en la 0.16 y la 1.x lo que Bulwark necesita con sus
   ajustes recomendados: el CORS (abierto mientras algún cliente usa Bulwark
   o los clientes nuevos vayan a empezar con él; el alta lo abre antes de
   crear el cliente y el vigilante lo reabre si hace falta) y que el bloqueo
   por fallos de acceso caduque a la hora. **En las
-  instalaciones con la 0.16 que ya existían**, la comprobación
+  instalaciones con la 0.16 o la 1.x que ya existían**, la comprobación
   `authBanExpiry` de **Ajustes → Servidor de correo** sale pendiente hasta
   volver a aplicar los ajustes recomendados: `sudo mailway update -y
   --reaplicar` (que llama a `provisionar`) o el botón de esa misma pantalla.
@@ -1895,7 +2216,7 @@ arrancar el panel) y deja lo que falle en **Avisos**.
 - **Reglas de Stalwart.** Con Stalwart 0.15 se fija la versión 2.0.5 de sus
   reglas, la última que admite esa serie: la dirección que trae de serie
   (`releases/latest`) ya no tiene el fichero de la 0.15, y sin esto el motor
-  no tenía ninguna regla y dejaba pasar todo. Con la 0.16 el panel le pide
+  no tenía ninguna regla y dejaba pasar todo. Con la 0.16 y la 1.x el panel le pide
   la actualización una vez por semana. El motor las descarga de `github.com`
   por HTTPS: si no puede, el resto se aplica igual y el aviso lo dice.
 - **Reglas de Mailway.** Suplantación de bancos y marcas: el nombre visible
@@ -1961,9 +2282,11 @@ de prueba:
   - volumen `/data` del panel (SQLite y clave maestra; en Skyway, el volumen
     del servicio, que se puede programar desde Skyway);
   - los volúmenes del motor, con todo el correo y su configuración: con
-    Stalwart 0.16, `mailway-stalwart-etc` y `mailway-stalwart-data` (en una
-    instalación migrada, los de `MAILWAY_STALWART_ETC_VOLUME` y
-    `MAILWAY_STALWART_DATA_VOLUME` de `deploy/.env`); con la 0.15,
+    Stalwart 1.x, `mailway-stalwart1-etc` y `mailway-stalwart1-data` (en una
+    instalación migrada, los de `MAILWAY_STALWART1_ETC_VOLUME` y
+    `MAILWAY_STALWART1_DATA_VOLUME` de `deploy/.env`); con la 0.16,
+    `mailway-stalwart-etc` y `mailway-stalwart-data` (o los de
+    `MAILWAY_STALWART_ETC_VOLUME` y `MAILWAY_STALWART_DATA_VOLUME`); con la 0.15,
     `mailway-mail-data` (o el de `MAILWAY_MAIL_VOLUME`, en una instalación
     que viene de la 0.x);
   - volumen `mailway-webmail-db` (ajustes de los usuarios del webmail);
@@ -1974,7 +2297,8 @@ de prueba:
   ```bash
   # Se detiene el motor unos segundos: copiar su base de datos en marcha
   # puede dejarla incoherente. Stalwart 0.16 (con los nombres de deploy/.env
-  # si la instalación se migró):
+  # si la instalación se migró; con la 1.x, mailway-stalwart1-etc y
+  # mailway-stalwart1-data):
   docker stop mailway-mail
   docker run --rm -v mailway-stalwart-etc:/origen/etc:ro -v mailway-stalwart-data:/origen/datos:ro \
     -v /root/copias:/destino alpine tar czf /destino/mailway-correo-$(date +%F).tar.gz -C /origen .
@@ -1989,7 +2313,7 @@ de prueba:
   docker start mailway-bulwark
   ```
   El resumen del instalador muestra la orden exacta para cada servidor.
-- **Registros del motor**: `docker logs -f mailway-mail` (con la 0.16, todo
+- **Registros del motor**: `docker logs -f mailway-mail` (con la 0.16 y la 1.x, todo
   su registro de eventos; con la 0.15, además, `docker exec mailway-mail ls
   /opt/stalwart/logs`).
 - **Cola de salida**: visible en **Resumen → Tu servicio** (panel de administración).
@@ -2030,7 +2354,8 @@ sudo bash deploy/instalar.sh --probar-acceso   # un inicio de sesión real
   `MAILWAY_PANEL_INTERNAL_URL`) están en marcha y sanos;
 - en el motor: el nombre del servidor, la exención de la red interna y qué
   certificado usa (ACME propio, el de Traefik con el extractor o uno a mano).
-  Con Stalwart 0.16, además, que toma la IP real de `X-Forwarded-For`, que
+  Con Stalwart 0.16 y 1.x, además, que toma la IP real de `X-Forwarded-For`
+  (en la 1.x, de su último salto), que
   el 587 con STARTTLS está configurado **y escucha**, y su certificado por
   defecto; con la 0.15, recuerda su fin de soporte. Hace **una sola**
   petición autenticada a su API: si la contraseña de `deploy/.env` no es la
@@ -2167,16 +2492,16 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 |---|---|---|
 | `engine_unreachable` al conectar el motor | El compose del correo no está en marcha, o el panel no está en la red `skyway-edge` | `docker compose --env-file deploy/.env -f deploy/docker-compose.mail.yml up -d`. En Skyway, el servicio del panel necesita un dominio para quedar conectado a `skyway-edge`. |
 | El paso 1 del asistente responde «El token de puesta en marcha no es correcto» | Falta `?token=` o no coincide con `MAILWAY_SETUP_TOKEN` | Usa la dirección que imprime el instalador o copia el valor de `deploy/.env`. |
-| `mailway-mail` nunca llega a *healthy* | Con la 0.15: núcleo sin IPv6, o puertos ocupados. Con la 0.16: casi siempre lo explica su registro | 0.16: `docker logs mailway-mail`. 0.15: vuelve a ejecutar el instalador (cambia el motor a IPv4) y revisa `docker exec mailway-mail ls /opt/stalwart/logs`. |
-| El instalador dice que el motor 0.16 no ha completado su primer arranque | El volumen de datos de la 0.16 ya tenía otra instalación, o la contraseña de `deploy/.env` no es la de ese motor | `docker logs mailway-mail`. El instalador no toca un volumen con datos: revisa `MAILWAY_STALWART_*_VOLUME` y `STALWART_ADMIN_PASSWORD` en `deploy/.env`. |
-| `--comprobar`: «El 587 está en los ajustes del motor, pero no escucha» | La 0.16 abre una escucha nueva solo al reiniciarse | `docker restart mailway-mail` (o `sudo mailway update -y --reaplicar`, que lo hace solo). |
+| `mailway-mail` nunca llega a *healthy* | Con la 0.15: núcleo sin IPv6, o puertos ocupados. Con la 0.16 y la 1.x: casi siempre lo explica su registro | 0.16 y 1.x: `docker logs mailway-mail`. 0.15: vuelve a ejecutar el instalador (cambia el motor a IPv4) y revisa `docker exec mailway-mail ls /opt/stalwart/logs`. |
+| El instalador dice que el motor no ha completado su primer arranque | El volumen de datos del motor (0.16 o 1.x) ya tenía otra instalación, o la contraseña de `deploy/.env` no es la de ese motor | `docker logs mailway-mail`. El instalador no toca un volumen con datos: revisa `MAILWAY_STALWART_*_VOLUME` (o `MAILWAY_STALWART1_*_VOLUME`) y `STALWART_ADMIN_PASSWORD` en `deploy/.env`. |
+| `--comprobar`: «El 587 está en los ajustes del motor, pero no escucha» | La 0.16 y la 1.x abren una escucha nueva solo al reiniciarse | `docker restart mailway-mail` (o `sudo mailway update -y --reaplicar`, que lo hace solo). |
 | `https://mail.<dominio>` responde 502 o 504 | La pasarela del motor (`mailway-mail-gw`) no está en marcha o no llega al motor | `docker logs mailway-mail-gw` y `sudo mailway update -y --reaplicar` (sección 4.4). IMAP y SMTP no dependen de ella. |
-| `https://mail.<dominio>/admin` (o `/account`, `/login`) responde 403 | Con Stalwart 0.16, Traefik solo publica en ese nombre lo que necesitan los programas de correo | Es lo esperado: el motor se administra desde el panel. Por la red interna sigue en `http://mailway-mail:8080`. |
-| `mailway migrar-motor` no empieza | Lo dice el motivo: cola de salida grande, panel sin la herramienta del motor, un cambio de dominio sin terminar, el webmail que no llega al panel, el Traefik de Skyway sin las rutas de Mailway, una identidad pendiente de adoptar en el panel, sin el certificado de Traefik, sin espacio… | Resuélvelo y repite: hasta ese punto no ha cambiado nada (sección 8.3). |
-| `mailway migrar-motor` ha vuelto a la 0.15 | Un paso no ha superado su comprobación | El motivo está en la salida y en `deploy/.migracion-motor/migracion-motor-<fecha>/registro.log`. La 0.15 sigue con sus datos de siempre; repite cuando esté resuelto (sección 8.3). |
-| `sudo mailway bulwark on` responde que Bulwark necesita Stalwart 0.16 | El servidor sigue con la 0.15 | Migra el motor (`sudo mailway migrar-motor`, sección 8.3) y repite. No se ha cambiado nada. |
+| `https://mail.<dominio>/admin` (o `/account`, `/login`) responde 403 | Con Stalwart 0.16 y 1.x, Traefik solo publica en ese nombre lo que necesitan los programas de correo | Es lo esperado: el motor se administra desde el panel. Por la red interna sigue en `http://mailway-mail:8080`. |
+| `mailway migrar-motor` no empieza | Lo dice el motivo: cola de salida grande, panel sin la herramienta del motor, un cambio de dominio sin terminar, el webmail que no llega al panel, el Traefik de Skyway sin las rutas de Mailway, una identidad pendiente de adoptar en el panel, sin el certificado de Traefik, sin espacio… De la 0.16 a la 1.x, además: una 0.16 que no es la que lee stalwart-migrate (la de `MIGRAR_1_DESDE`) o un panel que no distingue la 0.16 de la 1.x | Resuélvelo y repite: hasta ese punto no ha cambiado nada (sección 8.3). Con otra 0.16, `sudo mailway update -y --reaplicar` la pone en la versión fijada. |
+| `mailway migrar-motor` ha vuelto a la 0.15 (o a la 0.16) | Un paso no ha superado su comprobación | El motivo está en la salida y en `deploy/.migracion-motor/migracion-motor-<fecha>/registro.log` (de la 0.16 a la 1.x, también en los `stalwart-migrate-*.log` de esa carpeta). El motor anterior sigue con sus datos de siempre; repite cuando esté resuelto (sección 8.3). |
+| `sudo mailway bulwark on` responde que Bulwark necesita Stalwart 0.16 o 1.x | El servidor sigue con la 0.15 | Migra el motor (`sudo mailway migrar-motor`, sección 8.3) y repite. No se ha cambiado nada. |
 | El panel no deja elegir Bulwark para un cliente | Al panel le falta alguna de sus tres variables, o Bulwark no está sano | `sudo mailway bulwark status` dice qué falta; `sudo mailway update -y --reaplicar` se las vuelve a dar (sección 11.1). |
-| Aviso «… ha empezado con Roundcube» tras dar de alta un cliente | Al crearlo, el servidor de correo no pudo abrir el CORS que necesita Bulwark (motor sin respuesta, en mantenimiento o recarga fallida); el motivo está en el aviso y en la Actividad del cliente | Cuando el motor responda, elige Bulwark en la tarjeta «Correo web» de su ficha (abre el CORS antes de guardar) o pasa a todos desde Ajustes. El cliente funciona con Roundcube mientras tanto. |
+| Aviso «… se ha creado con Roundcube» tras dar de alta un cliente | Al crearlo, el servidor de correo no pudo abrir el CORS que necesita Bulwark (motor sin respuesta, en mantenimiento o recarga fallida); el motivo está en el aviso y en la Actividad del cliente | Cuando el motor responda, elige Bulwark en la tarjeta «Correo web» de su ficha (abre el CORS antes de guardar) o pasa a todos desde Ajustes. El cliente funciona con Roundcube mientras tanto. |
 | `--comprobar`: «Bulwark no puede verificar el certificado de mail.… en el 443 interno del motor» | El motor aún no tiene el certificado de Traefik, o no escucha HTTPS en su 443 | El acceso sigue funcionando (el navegador comprueba la contraseña por su cuenta), pero sin la red exenta. El certificado lo pone el extractor (sección 5.2); `docker logs mailway-certs-dumper`. |
 | Un usuario de Bulwark no puede entrar tras cambiar su contraseña | Una pestaña abierta con la contraseña anterior ha hecho que el motor bloquee su IP | El bloqueo caduca a la hora si los ajustes recomendados están aplicados (sección 11.1); antes, bórralo como se indica más abajo («Una IP legítima…»). |
 | Gmail rechaza con «PTR record» | DNS inverso sin configurar | Panel del proveedor del servidor → DNS inverso → `mail.<dominio>` (sección 1). |
@@ -2192,7 +2517,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | Un envío por API devuelve `status: "failed"` con un error de certificado | El SMTP interno no puede verificar el certificado | Emite el certificado (sección 5) o, solo mientras tanto, `MAILWAY_SMTP_ALLOW_SELF_SIGNED=1` en las variables del panel. |
 | No se puede acceder desde el webmail | El motor no está sano o la IP del webmail está bloqueada | `docker ps`; comprueba en Ajustes → Servidor de correo que la exención de la red interna está aplicada. |
 | El webmail no muestra «Contraseña» o no la cambia | Falta `MAILWAY_WEBMAIL_TOKEN` (en `deploy/.env` y en el panel, con el mismo valor) o `MAILWAY_PANEL_INTERNAL_URL` no apunta al contenedor real del panel | Sección 6.5; recrea `mailway-webmail`. |
-| Una IP legítima no puede conectar al motor (bloqueo automático) | Stalwart bloquea de forma permanente una IP tras demasiados fallos de autenticación | Stalwart 0.15: `docker run --rm --network mailway-internal curlimages/curl:8.11.1 -sS -u "admin:$PASS" -X DELETE http://mailway-mail:8080/api/settings/server.blocked-ip.<IP>` y después `…/api/reload/server.blocked-ip`. Stalwart 0.16: es un objeto `x:BlockedIp`; búscalo con `x:BlockedIp/get` y bórralo con `x:BlockedIp/set` (`destroy`), por JMAP en `http://mailway-mail:8080/jmap` y con la contraseña por la entrada estándar de curl (`-K -`, como en la sección 6.3). |
+| Una IP legítima no puede conectar al motor (bloqueo automático) | Stalwart bloquea de forma permanente una IP tras demasiados fallos de autenticación | Stalwart 0.15: `docker run --rm --network mailway-internal curlimages/curl:8.11.1 -sS -u "admin:$PASS" -X DELETE http://mailway-mail:8080/api/settings/server.blocked-ip.<IP>` y después `…/api/reload/server.blocked-ip`. Stalwart 0.16 y 1.x: es un objeto `x:BlockedIp`; búscalo con `x:BlockedIp/get` y bórralo con `x:BlockedIp/set` (`destroy`), por JMAP en `http://mailway-mail:8080/jmap` y con la contraseña por la entrada estándar de curl (`-K -`, como en la sección 6.3). |
 | No se pueden crear buzones: `domain_ownership_pending` | La propiedad del dominio no está comprobada | Apunta el MX a este servidor o crea el TXT `_mailway.<dominio>` de la ficha del dominio y pulsa «Medir el DNS ahora». |
 | Los nombres `autoconfig.` o la marca blanca dan 404 de Traefik | El DNS aún no apunta aquí (Mailway no los publica), o Traefik no consulta las rutas de Mailway | Pulsa «Comprobar» cuando el DNS esté listo. Con Skyway 0.34, comprueba que Mailway está conectado en Skyway (sección 4.2); en versiones anteriores, el override (sección 4.3). |
 | Ajustes → Rutas de Traefik indica «Destino del panel: Sin detectar» | El panel no se desplegó con Skyway y no define `MAILWAY_PANEL_BACKEND_URL` | Define `MAILWAY_PANEL_BACKEND_URL=http://<contenedor del panel>:4100`. Sin él no se publican los nombres de autoconfiguración ni los dominios de tipo panel. |
@@ -2241,10 +2566,12 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    solo existe con su perfil, y todas las imágenes van fijadas por digest).
    `deploy/prueba-motor016.sh` carga las funciones del instalador con
    `docker`, Compose, el motor y la herramienta del motor del panel
-   simulados y comprueba la elección del motor (y que una actualización
-   nunca lo cambia), el aviso del fin de soporte de la 0.15, el primer
-   arranque de la 0.16 (sin mostrar la contraseña que devuelve el motor),
-   «provisionar» con su reinicio, el diagnóstico de la 0.16, Bulwark (se
+   simulados y comprueba la elección del motor (la 1.x en las instalaciones
+   nuevas, y que una actualización nunca lo cambia), el aviso del fin de
+   soporte de la 0.15, el primer arranque de la 0.16 y de la 1.x (sin
+   mostrar la contraseña que devuelve el motor, y sin la cuenta `admin@` que
+   crea el de la 1.x), «provisionar» con su reinicio, el diagnóstico de las
+   dos, Bulwark (se
    niega con la 0.15; genera sus secretos una sola vez y sin mostrarlos; su
    perfil solo mientras está activo; desactivarlo conserva secretos y
    volúmenes, y volver a la 0.15 lo desactiva) y la migración:
@@ -2253,7 +2580,23 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    estaba, la 0.15 sobre su volumen, ningún volumen borrado y la contraseña
    del motor nunca en los argumentos de un proceso), además de
    `--revertir-motor` y `--retirar-motor-anterior`, también cuando se
-   niegan. Además, `deploy/prueba-emparejado.sh` carga las funciones
+   niegan. Lo mismo de la 0.16 a la 1.x con stalwart-migrate simulado: sus
+   órdenes en orden, sin red ni capacidades, con los volúmenes de la 0.16 en
+   solo lectura y sin la contraseña del motor en sus argumentos; las
+   respuestas de `prepare`; lo que la detiene antes de empezar (otra versión
+   de la 0.16, un panel que no distingue la 1.x, un cambio de dominio a
+   medias, la cola); la vuelta atrás según dónde falle; los roles sin los
+   permisos nuevos mientras se puede volver; la vuelta atrás con la 1.x ya
+   abierta (lo que tiene vuelve a la 0.16 con `stalwart-migrate rollback`,
+   y si no se puede, la 0.16 de antes con el aviso); `--revertir-motor` (con
+   `stalwart-migrate rollback`, la cola mirada otra vez antes de parar la
+   1.x, sin una 1.x sana solo con `MAILWAY_MIGRACION_COLA_MAX`, y de vuelta a
+   la 1.x si a la 0.16 devuelta le falta algo o no arranca) y
+   `--retirar-motor-anterior` con la 1.x (también terminar una retirada
+   cortada). Con el registro de verdad (su `tee`) y la orden en su propio
+   grupo de procesos, como en una terminal: Ctrl+C con el motor parado (de
+   la 0.15 y de la 0.16) o durante la vuelta atrás, el corte de la sesión
+   SSH y Ctrl+C en `--revertir-motor` no dejan nada parado. Además, `deploy/prueba-emparejado.sh` carga las funciones
    del instalador con `docker` y la API de Skyway simulados y comprueba el
    emparejado (correo de la cuenta, avisos de la puesta en marcha, que se
    repite con Skyway ya conectado y no toca otro panel), el paso del token de
@@ -2291,16 +2634,16 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    migrar nunca.
    El aviso al panel (`tools/avisar.js`) se prueba en
    `server/test/avisar.test.ts`.
-2. **El panel contra los motores reales**: el driver de Stalwart 0.16
+2. **El panel contra los motores reales**: el driver de Stalwart 0.16 y 1.x
    (`server/test/motor016-real.test.ts`) y el panel de extremo a extremo
-   (`server/test/panel-motor-real.test.ts`) contra Stalwart 0.16 y 0.15 de
-   verdad, con las imágenes de `deploy/motor/*/compose.yml` (las que sube
+   (`server/test/panel-motor-real.test.ts`) contra Stalwart 1.x, 0.16 y 0.15
+   de verdad, con las imágenes de `deploy/motor/*/compose.yml` (las que sube
    Dependabot), incluido el cambio de dominio de un cliente
    ([INTEGRACIONES.md](INTEGRACIONES.md#10-cambio-de-dominio)): direcciones
    nuevas, renombrado del buzón, inicio de sesión con el usuario anterior y
    baja del dominio viejo.
 3. **La pila con contenedores reales** (`deploy/prueba-stack.py --motor
-   stalwart-0.16` y `--motor stalwart-0.15`): monta con `deploy/instalar.sh
+   stalwart-1`, `--motor stalwart-0.16` y `--motor stalwart-0.15`): monta con `deploy/instalar.sh
    --actualizar` el motor, Roundcube y el extractor con la topología de
    producción (subred interna fija, un Skyway simulado con certificados de
    laboratorio y credenciales desechables) y comprueba el TLS de 993 y 465
@@ -2310,13 +2653,14 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    `MAILWAY_COMPROBAR_SOLO_MOTOR=1`: no hay panel ni DNS público) y
    `--probar-acceso`. Con
    la 0.15, además, que el extractor sustituye al volcado antiguo sin dejar
-   claves de otros dominios. Con la 0.16, el primer arranque, los ajustes de
-   Mailway con la herramienta del motor del panel (simulada en
+   claves de otros dominios. Con la 1.x y la 0.16, el primer arranque, los
+   ajustes de Mailway (con los nombres de cada serie) con la herramienta del
+   motor del panel (simulada en
    `deploy/prueba-panel-motor.js`, con el contrato de la real), que una
    actualización no repite el primer arranque ni reinicia el motor y, con un
    Traefik real, las rutas del nombre
    del servidor de correo (403 en la administración y el autoservicio del
-   motor). Con los dos motores, que Traefik llega al motor por su pasarela y
+   motor). Con todos los motores, que Traefik llega al motor por su pasarela y
    que un `X-Forwarded-For` o un `Forwarded` falsos no llegan al motor; con
    la 0.15, además, que `--activar-bulwark` se niega sin cambiar nada.
 4. **La migración con contenedores reales** (`deploy/prueba-stack.py
@@ -2342,8 +2686,24 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    emparejado se prueba en `deploy/prueba-emparejado.sh` (el instalador),
    `server/test/emparejar.test.ts` (la herramienta del panel) y las pruebas
    de las herramientas de Skyway.
+   `deploy/prueba-stack.py --migracion-1` hace lo mismo de la 0.16 a la 1.x
+   con stalwart-migrate de verdad: una 0.16 con dos dominios con DKIM
+   automático, buzones, uno suspendido, una contraseña de aplicación, un
+   alias con un destino externo y un correo entregado; una migración que no
+   empieza (sin cambiar nada); un intento que falla a propósito y vuelve
+   solo a la 0.16, sin tocar sus volúmenes y conservando los del intento;
+   otro que falla con la 1.x ya abierta y devuelve lo que tiene a unos
+   volúmenes nuevos de la 0.16, comprobados antes de abrirlos; la
+   migración (el mismo correo con la misma contraseña y con la de
+   aplicación, el suspendido sin entrar, el alias y las firmas DKIM iguales,
+   y los roles sin los permisos nuevos); `--revertir-motor`, que devuelve a
+   la 0.16 también el correo recibido con la 1.x y la comprueba antes de
+   abrirla; otra migración; y
+   `--retirar-motor-anterior`, que borra los volúmenes de la 0.16 y el estado
+   de la migración y reinicia la 1.x con los permisos nuevos.
 5. **Bulwark con contenedores reales**: `deploy/prueba-stack.py --bulwark`
-   lo activa con el instalador sobre la pila con la 0.16 y un panel simulado
+   (con `--motor stalwart-1`, el de por defecto, o `--motor stalwart-0.16`)
+   lo activa con el instalador sobre la pila con ese motor y un panel simulado
    y comprueba sus dos contenedores (sanos, en sus redes, sin puertos, en
    solo lectura), que su administración solo responde por la red interna (404
    por la pasarela), que comprueba contraseñas por la red exenta y el 443 del
@@ -2353,7 +2713,7 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    además, el ensayo `deploy/bulwark/prueba.sh` (el correo web de verdad
    contra una 0.16, con su pasarela, la marca, la política y el panel).
 6. **La pasarela del motor** (`deploy/prueba-pasarela.sh --motor
-   stalwart-0.16` y `--motor stalwart-0.15`): con un Traefik real que confía
+   stalwart-1`, `--motor stalwart-0.16` y `--motor stalwart-0.15`): con un Traefik real que confía
    en los rangos de Cloudflare y una red que hace de Cloudflare, comprueba la
    IP que recibe el motor en cada caso de la tabla de
    [SEGURIDAD.md](SEGURIDAD.md#7-el-motor-de-correo) (directo, por
@@ -2362,7 +2722,8 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    también con un `X-Forwarded-For` falso que dice ser de la red interna, y
    que todo lo demás funciona igual que sin ella: sesión y descubrimiento de
    JMAP, subidas grandes, push por EventSource, WebSocket, DAV y
-   autoconfiguración.
+   autoconfiguración. Con la 1.x, además, que sin la pasarela el motor
+   tomaría el último salto (el nodo de Cloudflare) y lo bloquearía a él.
 7. **El cambio de dominio de un cliente con contenedores reales**
    (`deploy/prueba-cambio-dominio.py`): un Stalwart 0.15 desechable recibe
    las mismas peticiones que el driver (direcciones nuevas, paso de la
@@ -2371,7 +2732,7 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    dirección nueva, que renombrar conserva el correo y las contraseñas y que
    la baja solo borra las claves DKIM del dominio viejo. El complemento
    `mailway_cuentas` de Roundcube se prueba con la imagen real del webmail.
-   Con la 0.16, lo mismo lo cubre el punto 2.
+   Con la 0.16 y la 1.x, lo mismo lo cubre el punto 2.
 
 Las pruebas unitarias se ejecutan en cualquier equipo con Python 3 y openssl.
 La prueba de la pasarela usa nombres propios (`mwp-`, o los de

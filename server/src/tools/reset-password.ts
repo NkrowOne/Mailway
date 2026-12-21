@@ -80,6 +80,9 @@ export function restablecerContrasena(correo: string, password: string, generada
     }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), usuario.id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(usuario.id);
+    // Como cualquier restablecimiento: fuera también las llaves de acceso, con
+    // las que seguiría entrando quien conociera la contraseña anterior.
+    const llavesRetiradas = db.prepare('DELETE FROM user_passkeys WHERE user_id = ?').run(usuario.id).changes;
     // El bloqueo por IP (8 intentos) salta antes que el del correo (10), y
     // aquí no se sabe desde qué IP entrará: se retiran los del inicio de
     // sesión del panel (claves sin prefijo) y los de este correo. Los del
@@ -87,7 +90,7 @@ export function restablecerContrasena(correo: string, password: string, generada
     db.prepare(
       "DELETE FROM login_attempts WHERE ip = ? OR (ip NOT LIKE 'email:%' AND ip NOT LIKE 'buzon%' AND ip NOT LIKE 'setup%')",
     ).run(`email:${email}`);
-    auditSystem('auth.password_reset', { email, generated: generada, origen: 'terminal' });
+    auditSystem('auth.password_reset', { email, generated: generada, origen: 'terminal', llavesRetiradas });
     return email;
   })();
 }
@@ -133,8 +136,8 @@ async function main(): Promise<number> {
     const email = restablecerContrasena(correo, password, generada);
     process.stdout.write(
       generada
-        ? `Contraseña nueva de ${email}: ${password}\nSe muestra solo esta vez. Se han cerrado las sesiones anteriores y quitado el bloqueo por intentos fallidos.\n`
-        : `Contraseña actualizada para ${email}. Se han cerrado las sesiones anteriores y quitado el bloqueo por intentos fallidos.\n`,
+        ? `Contraseña nueva de ${email}: ${password}\nSe muestra solo esta vez. Se han cerrado las sesiones anteriores y retirado el bloqueo por intentos fallidos.\n`
+        : `Contraseña actualizada para ${email}. Se han cerrado las sesiones anteriores y retirado el bloqueo por intentos fallidos.\n`,
     );
     return 0;
   } catch (err) {

@@ -155,7 +155,7 @@ export async function caaPermiteLetsEncrypt(host: string): Promise<VeredictoCaa 
 export function avisoCaa(host: string, v: VeredictoCaa): string {
   return (
     `El DNS de ${host} apunta a este servidor, pero el registro CAA de ${v.nombre} (${v.emisores.map((e) => `issue "${e}"`).join(', ')}) no autoriza a Let's Encrypt a emitir su certificado: ` +
-    `sin él, los programas de correo y los navegadores recibirían un certificado que no es de ese nombre. Añade en ${v.nombre} el registro CAA «0 issue "letsencrypt.org"» (sin quitar los que necesites).`
+    `sin él, los programas de correo y los navegadores recibirían un certificado que no es de ese nombre. Añade en ${v.nombre} el registro CAA «0 issue "letsencrypt.org"» (conserva los que necesites).`
   );
 }
 

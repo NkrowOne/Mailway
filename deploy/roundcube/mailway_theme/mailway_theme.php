@@ -6,15 +6,23 @@
  * Apariencia: añade dos hojas de estilo (iconos y tema), una clase en
  * <html>, el color de la barra del navegador, el icono de Mailway en la
  * pestaña y su logotipo (con el nombre del servicio en la pantalla de
- * acceso). No toca la autenticación, el contenido de los mensajes, los
- * atajos ni la navegación: si algo de esto fallara, el webmail seguiría
- * funcionando con el aspecto original de Elastic. Lo único que guarda es la
- * marca de la guía en las preferencias del buzón.
+ * acceso). No toca la autenticación, el contenido de los mensajes ni los
+ * atajos, y la navegación solo la recoloca (los mismos botones de Roundcube
+ * en otro sitio): si algo de esto fallara, el webmail seguiría funcionando
+ * con el aspecto original de Elastic. Lo único que guarda es la marca de la
+ * guía en las preferencias del buzón.
  *
  * Además:
+ * - El esqueleto del correo (barra_superior y esqueleto.js): el carril solo
+ *   con las aplicaciones, y arriba «Redactar», la búsqueda, los ajustes
+ *   rápidos y la cuenta. Mueve lo que ya había (botones de Roundcube y la
+ *   búsqueda de la lista), sin funciones nuevas.
  * - «Ofrecido por» y el logotipo de Nubimio, la empresa que da el servicio
  *   (no la marca del cliente, que se queda como está): bajo el formulario de
- *   acceso, al pie de la columna de carpetas y en «Acerca de».
+ *   acceso, al pie de la columna de carpetas y en «Acerca de». Solo en los
+ *   webmail de los clientes y dentro de Bulwark: en la dirección general de
+ *   la instancia (mailway_webmail_general, de mailway.php) todo el webmail
+ *   ya es de Nubimio y sobra.
  * - La guía del correo (guia.js): un recorrido sobre la bandeja real que se
  *   muestra una vez a cada buzón. Al omitirla o terminarla se anota en sus
  *   preferencias de Roundcube (acción plugin.mailway_guia) y no vuelve a
@@ -49,12 +57,52 @@ class mailway_theme extends rcube_plugin
     /** @var bool Si Roundcube se sirve dentro del correo web de Bulwark de un cliente. */
     private $dentro_de_bulwark = false;
 
+    /** @var bool Si se llega por la dirección general del webmail (sin «Ofrecido por»). */
+    private $host_general = false;
+
+    /** @var bool Si la pila de avisos ya va dentro del formulario de acceso. */
+    private $avisos_en_formulario = false;
+
+    /** Id de la pila de avisos en Elastic (includes/footer.html). */
+    private const PILA_AVISOS = 'messagestack';
+
     /**
      * Ruta de la pasarela de Bulwark (deploy/bulwark/nginx) que olvida la
      * elección de Roundcube y abre Bulwark. Es de la raíz del dominio del
      * webmail, no de Roundcube: no depende de la ruta en la que se sirva.
      */
     private const RUTA_USAR_BULWARK = '/_mailway/usar-bulwark';
+
+    /**
+     * Avisos en español con la guía de estilo: de tú, sin exclamaciones, qué
+     * ha pasado y qué hacer. Los de Roundcube dicen «nombre de usuario» donde
+     * se pide la dirección de correo, tratan de usted o gritan
+     * («¡Error de conexión (fallo al intentar alcanzar el servidor)!»). Solo
+     * los que ve un titular en el uso normal.
+     */
+    private const AVISOS_ES = [
+        // Acceso y sesión.
+        'loginfailed' => 'La dirección de correo o la contraseña no son correctas.',
+        'cookiesdisabled' => 'Tu navegador no acepta cookies. Actívalas para acceder.',
+        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Elimínalas y vuelve a acceder.',
+        'sessionerror' => 'Tu sesión ha caducado. Vuelve a acceder.',
+        'loggedout' => 'Se ha cerrado la sesión.',
+        'noscriptwarning' => 'Este correo web necesita JavaScript. Actívalo en tu navegador.',
+        // Errores generales.
+        'errortitle' => 'Ha ocurrido un error.',
+        'servererror' => 'Error del servidor. Inténtalo de nuevo.',
+        'connerror' => 'No se ha podido conectar con el servidor. Comprueba tu conexión.',
+        'internalerror' => 'Ha ocurrido un error interno. Inténtalo de nuevo.',
+        'invalidrequest' => 'La petición no es válida y no se han guardado los datos.',
+        'opnotpermitted' => 'Esta operación no está permitida.',
+        // Redacción y contactos.
+        'norecipientwarning' => 'Añade al menos un destinatario.',
+        'nosenderwarning' => 'Indica la dirección de correo del remitente.',
+        'noemailwarning' => 'Introduce una dirección de correo válida.',
+        'nonamewarning' => 'Introduce un nombre.',
+        'notuploadedwarning' => 'Aún se están subiendo adjuntos. Espera o cancela la subida.',
+        'senttooquickly' => 'Espera $sec segundos antes de enviar este mensaje.',
+    ];
 
     public function init()
     {
@@ -71,9 +119,30 @@ class mailway_theme extends rcube_plugin
         $this->add_hook('render_page', [$this, 'render_page']);
 
         $rcmail = rcmail::get_instance();
+        // Sin el aviso de la carpeta vacía, que repite lo que dice la lista y
+        // en el móvil tapaba la barra de arriba (ver avisos.js). El navegador
+        // necesita el texto para reconocerlo.
+        if ($rcmail->output instanceof rcmail_output_html) {
+            $rcmail->output->add_label('nomessagesfound');
+            $this->include_script('avisos.js');
+            // En el teléfono, el menú lateral lleva primero las carpetas (ver
+            // menu.js); «Carpetas» es el nombre de ese grupo para los lectores
+            // de pantalla.
+            $rcmail->output->add_label('folders');
+            $this->include_script('menu.js');
+            // La barra superior (barra_superior): búsqueda, ajustes rápidos
+            // y cuenta.
+            $this->include_script('esqueleto.js');
+        }
+        // Avisos del acceso, dentro de la tarjeta (ver avisos_en_formulario).
+        // En cualquier tarea: al cerrar la sesión, la pantalla de acceso sale
+        // de una petición que empezó en el correo.
+        $this->add_hook('template_object_loginform', [$this, 'avisos_en_formulario']);
+        $this->add_hook('template_object_message', [$this, 'sin_pila_al_pie']);
         // Dentro del correo web de Bulwark de un cliente (mailway.php pone el
         // valor con la cabecera de su pasarela): con «Usar Bulwark».
         $this->dentro_de_bulwark = (bool) $rcmail->config->get('mailway_diseno_anterior', false);
+        $this->host_general = !$this->dentro_de_bulwark && (bool) $rcmail->config->get('mailway_webmail_general', false);
 
         // Panel vacío propio (vacio.html) en lugar de la marca de agua de
         // Elastic, que muestra el logotipo de Roundcube aunque haya marca
@@ -84,7 +153,7 @@ class mailway_theme extends rcube_plugin
             $rcmail->output->set_env('blankpage', $this->urlbase . 'vacio.html');
         }
 
-        // Icono de la pestaña: el de Mailway (el mismo que el panel) y no el
+        // Icono de la pestaña: el de Nubimio (el mismo que el panel) y no el
         // de Roundcube, también en los dominios de marca blanca del webmail.
         // Va como valor por defecto de «favicon», que Roundcube solo usa si el
         // operador no ha puesto el suyo en skin_logo; si lo cambió en
@@ -94,13 +163,13 @@ class mailway_theme extends rcube_plugin
             $rcmail->config->set('favicon', $this->urlbase . 'favicon.ico');
         }
 
-        // Logotipo: el de Mailway en lugar del de Roundcube (acceso y menú),
+        // Logotipo: el de Nubimio en lugar del de Roundcube (acceso y menú),
         // también con marca blanca. Se añade a skin_logo con la clave
         // «elastic:*», que Roundcube solo consulta para el logotipo de
         // pantalla: no alcanza al favicon ni a la impresión, que piden un tipo
         // concreto. Va después de decidir los iconos porque esa decisión mira
         // skin_logo y debe ver solo lo que puso el operador. Un tipo «[dark]»
-        // o «[small]» no hace falta: la tesela se lee igual en claro y en
+        // o «[small]» no hace falta: el círculo noche se lee igual en claro y en
         // oscuro y a cualquier tamaño.
         //
         // La fecha del fichero va a mano: Roundcube no la añade a las rutas
@@ -110,8 +179,26 @@ class mailway_theme extends rcube_plugin
         // En el acceso, el usuario es la dirección completa: la etiqueta lo
         // dice en lugar de «Nombre de usuario», que hace dudar a la gente. El
         // botón dice «Acceder», como el panel y «Mi buzón» (guía de estilo).
-        if ($this->logo_propio && $rcmail->task === 'login') {
-            $rcmail->load_language(null, [], ['username' => 'Dirección de correo', 'login' => 'Acceder']);
+        // Solo en español: en otro idioma se quedan los textos de Roundcube.
+        // Con el hook «unauthenticated», que llega antes de cada pantalla de
+        // acceso, también la que sale al cerrar la sesión (una petición que
+        // empieza en otra tarea).
+        $espanol = $this->en_espanol($rcmail);
+        if ($espanol && $this->logo_propio) {
+            $this->add_hook('unauthenticated', [$this, 'textos_de_acceso']);
+        }
+        // Los avisos, con las mismas palabras que el formulario y «Mi buzón»,
+        // de tú y sin exclamaciones. En cualquier tarea: el cierre
+        // de sesión llega con la tarea «logout» y la sesión caducada, también
+        // en las peticiones del correo.
+        if ($espanol) {
+            $rcmail->load_language(null, [], self::AVISOS_ES);
+            // Roundcube pasa estas dos al navegador al preparar la página,
+            // antes de cargar los complementos: se vuelven a pasar con el
+            // texto nuevo. Las demás se piden después y ya salen con él.
+            if ($rcmail->output instanceof rcmail_output_html) {
+                $rcmail->output->add_label('servererror', 'connerror');
+            }
         }
         // El enlace de soporte lleva a «Mi buzón» (mailway.php): se llama así
         // en lugar de «Obtener soporte», que promete algo que no es. Si el
@@ -172,6 +259,8 @@ class mailway_theme extends rcube_plugin
             'spam' => in_array('markasjunk', $activos, true),
             'ausencia' => in_array('managesieve', $activos, true) && (int) $rcmail->config->get('managesieve_vacation', 0) > 0,
             'contrasena' => in_array('password', $activos, true),
+            // La firma «Ofrecido por» de su portada, como en el resto de la página.
+            'ofrecido' => !$this->host_general,
         ]);
         $this->include_stylesheet('guia.css');
         $this->include_script('guia.js');
@@ -278,28 +367,20 @@ class mailway_theme extends rcube_plugin
      */
     public function render_page($args)
     {
-        $html = $args['content'];
-
-        $html = preg_replace_callback('/<html\b([^>]*)>/i', static function (array $m): string {
-            $atributos = $m[1];
-            if (preg_match('/\bclass\s*=\s*(["\'])([^"\']*)\1/i', $atributos, $clase)) {
-                if (preg_match('/(^|\s)mailway(\s|$)/', $clase[2])) {
-                    return $m[0];
-                }
-                $atributos = str_replace($clase[0], 'class=' . $clase[1] . trim($clase[2] . ' mailway') . $clase[1], $atributos);
-            } else {
-                $atributos .= ' class="mailway"';
-            }
-
-            return '<html' . $atributos . '>';
-        }, $html, 1);
+        $html = $this->con_clase_html($args['content'], 'mailway');
 
         // Elastic declara un gris fijo (#f4f4f4). La barra del navegador del
-        // móvil se tiñe con el fondo de la pantalla de acceso y con el de la
-        // barra superior dentro del correo, en claro y en oscuro.
+        // móvil se tiñe con lo que tiene debajo: en el acceso con la portada,
+        // su franja noche; sin ella, el papel; dentro del correo, la barra
+        // superior. En claro y en oscuro (mailway.css).
         $acceso = ($args['template'] ?? '') === 'login';
-        $claro = $acceso ? '#f4f6f4' : '#ffffff';
-        $oscuro = $acceso ? '#1a2120' : '#212a29';
+        if ($acceso && $this->logo_propio) {
+            [$claro, $oscuro] = ['#131928', '#1b2234'];
+        } elseif ($acceso) {
+            [$claro, $oscuro] = ['#f4f4f7', '#131928'];
+        } else {
+            [$claro, $oscuro] = ['#ffffff', '#1b2234'];
+        }
         $html = preg_replace(
             '/<meta name="theme-color"[^>]*>/i',
             '<meta name="theme-color" content="' . $claro . '" media="(prefers-color-scheme: light)">'
@@ -330,7 +411,8 @@ class mailway_theme extends rcube_plugin
         }
 
         // Nubimio: con marca blanca o sin ella, porque es quien da el
-        // servicio, no una marca más del cliente.
+        // servicio, no una marca más del cliente. En la dirección general
+        // solo queda «Ver la guía» en «Acerca de» (ofrecido_por está vacío).
         $plantilla = (string) ($args['template'] ?? '');
         if ($acceso) {
             $html = $this->nubimio_en_acceso($html);
@@ -341,6 +423,17 @@ class mailway_theme extends rcube_plugin
         } elseif ($plantilla === 'about') {
             $html = $this->nubimio_en_acerca($html);
         }
+        // Al pie del menú lateral, que en el teléfono es un cajón (mailway.css
+        // solo lo muestra ahí): en cualquier página con el menú.
+        if (!$acceso && empty($_REQUEST['_framed'])) {
+            $html = $this->nubimio_en_menu($html);
+            $html = $this->cuenta_en_menu($html);
+            // La barra superior, en la página completa (en la ventana aparte
+            // Elastic no muestra el carril y no hace falta).
+            if (empty($_REQUEST['_extwin'])) {
+                $html = $this->barra_superior($html);
+            }
+        }
 
         $args['content'] = $html;
 
@@ -348,24 +441,220 @@ class mailway_theme extends rcube_plugin
     }
 
     /**
-     * Portada de la pantalla de acceso: panel de marca a la izquierda (logo
-     * y nombre del servicio sobre el petróleo de la marca) y la tarjeta a la
-     * derecha; en el móvil, el panel queda como franja de cabecera. Solo con el logotipo de Mailway: un operador con marca
+     * Añade una clase a <html> (si no la tiene ya). Va en el servidor, no
+     * con JavaScript, para que no haya un parpadeo al cargar.
+     */
+    private function con_clase_html(string $html, string $nueva): string
+    {
+        $resultado = preg_replace_callback('/<html\b([^>]*)>/i', static function (array $m) use ($nueva): string {
+            $atributos = $m[1];
+            if (preg_match('/\bclass\s*=\s*(["\'])([^"\']*)\1/i', $atributos, $clase)) {
+                if (preg_match('/(^|\s)' . preg_quote($nueva, '/') . '(\s|$)/', $clase[2])) {
+                    return $m[0];
+                }
+                $atributos = str_replace($clase[0], 'class=' . $clase[1] . trim($clase[2] . ' ' . $nueva) . $clase[1], $atributos);
+            } else {
+                $atributos .= ' class="' . $nueva . '"';
+            }
+
+            return '<html' . $atributos . '>';
+        }, $html, 1);
+
+        return is_string($resultado) ? $resultado : $html;
+    }
+
+    /**
+     * Barra superior del correo (el esqueleto de docs/EXPLORACION-CORREO.md):
+     * cada menú con un solo trabajo y siempre en el mismo sitio.
+     *
+     * - «Redactar» sale del carril (que queda para las aplicaciones: Correo,
+     *   Contactos y las que añadan otros complementos) y va al principio de
+     *   la barra, a la altura de la columna de carpetas. Se mueve el botón
+     *   de Roundcube tal cual (mismo id, misma orden y el data-fab del que
+     *   Elastic copia el botón flotante del móvil), no una copia.
+     * - El hueco de la búsqueda: esqueleto.js sube allí la de la lista.
+     * - Ajustes rápidos (engranaje): el modo oscuro y «Ver todos los
+     *   ajustes». Densidad y panel de lectura no: Elastic solo tiene una
+     *   disposición (widescreen) y Roundcube no tiene densidad.
+     * - Cuenta (avatar): foto o iniciales, nombre y dirección, «Acerca de» y
+     *   «Cerrar sesión».
+     *
+     * Configuración, el modo oscuro, «Acerca de» y «Cerrar sesión» siguen en
+     * el carril (mailway.css los oculta allí en la tableta y el escritorio):
+     * Elastic engancha a ellos el modo oscuro y la barra usa sus órdenes, y
+     * en el teléfono forman el final del cajón. La cabecera de la columna de
+     * carpetas, que llevaba la dirección del titular, dice «Carpetas»: la
+     * cuenta ya está en el avatar.
+     *
+     * Sin sesión o con un marcado que no es el esperado, la página se queda
+     * como estaba (con «Redactar» en el carril).
+     */
+    private function barra_superior(string $html): string
+    {
+        $rcmail = rcmail::get_instance();
+        if (empty($rcmail->user->ID)
+            || substr_count($html, '<div id="layout">') !== 1
+            || !str_contains($html, '<div id="layout-menu"')
+        ) {
+            return $html;
+        }
+
+        $redactar = '';
+        $sin_redactar = preg_replace_callback(
+            '/(<div id="taskmenu"[^>]*>\s*)<span class="action-buttons">((?:\s*<a\b[^>]*>.*?<\/a>)+)\s*<\/span>/s',
+            static function (array $m) use (&$redactar): string {
+                $redactar = trim($m[2]);
+
+                return $m[1];
+            },
+            $html,
+            1
+        );
+        if (is_string($sin_redactar)) {
+            $html = $sin_redactar;
+        }
+
+        [$nombre, $correo] = $this->titular($rcmail);
+        $barra = '<header id="mw-barra">'
+            . '<div class="mw-barra-inicio">' . $redactar . '</div>'
+            . '<div class="mw-barra-busqueda" data-filtros="Filtros"></div>'
+            . '<div class="mw-barra-fin">' . $this->ajustes_rapidos($rcmail) . $this->menu_cuenta($rcmail, $nombre, $correo) . '</div>'
+            . '</header>';
+        $html = $this->insertar_tras('/<div id="layout">/', $html, "\n" . $barra);
+
+        // «Carpetas» en lugar de la dirección (Elastic no usa la clase
+        // «username» para nada más).
+        $carpetas = preg_replace(
+            '/(<div id="layout-sidebar"[^>]*>\s*<div class="header">(?:(?!<\/div>).)*?)<span class="header-title username">[^<]*<\/span>/s',
+            '$1<span class="header-title mw-titulo-carpetas">' . rcube::Q($rcmail->gettext('folders')) . '</span>',
+            $html,
+            1
+        );
+        if (is_string($carpetas)) {
+            $html = $carpetas;
+        }
+
+        return $this->con_clase_html($html, 'mw-con-barra');
+    }
+
+    /** Engranaje de la barra: modo oscuro y «Ver todos los ajustes». */
+    private function ajustes_rapidos(rcmail $rcmail): string
+    {
+        $titulo = 'Ajustes rápidos';
+
+        return '<div class="mw-desplegable" id="mw-ajustes">'
+            . '<button type="button" class="mw-barra-boton mw-boton-ajustes" aria-expanded="false" aria-controls="mw-panel-ajustes" title="' . rcube::Q($titulo) . '">'
+            . '<span class="mw-oculto">' . rcube::Q($titulo) . '</span></button>'
+            . '<div class="mw-panel" id="mw-panel-ajustes" role="group" aria-labelledby="mw-titulo-ajustes" hidden>'
+            . '<div class="mw-panel-cabecera">'
+            . '<h2 class="mw-panel-titulo" id="mw-titulo-ajustes">' . rcube::Q($titulo) . '</h2>'
+            . '<button type="button" class="mw-panel-cerrar" title="' . rcube::Q($rcmail->gettext('close')) . '">'
+            . '<span class="mw-oculto">' . rcube::Q($rcmail->gettext('close')) . '</span></button>'
+            . '</div>'
+            . '<a class="mw-panel-boton mw-todos-ajustes" href="' . rcube::Q($rcmail->url(['_task' => 'settings'])) . '">'
+            . rcube::Q('Ver todos los ajustes') . '</a>'
+            // Solo si Elastic tiene el modo oscuro (esqueleto.js la muestra).
+            . '<div class="mw-panel-seccion mw-seccion-tema" hidden>'
+            . '<h3 class="mw-panel-subtitulo">' . rcube::Q('Tema') . '</h3>'
+            . '<button type="button" role="switch" aria-checked="false" class="mw-interruptor mw-modo-oscuro">'
+            . '<span class="mw-interruptor-texto">' . rcube::Q($rcmail->gettext('darkmode')) . '</span>'
+            . '<span class="mw-interruptor-pista" aria-hidden="true"></span></button>'
+            . '</div>'
+            . '</div></div>';
+    }
+
+    /**
+     * Avatar de la barra y su menú: la foto del panel (las variables de
+     * mailway_perfil, como en la cabecera de las carpetas antes) o las
+     * iniciales, el nombre de la identidad principal y la dirección, y
+     * «Acerca de» y «Cerrar sesión», que esqueleto.js hace funcionar como
+     * los del carril.
+     */
+    private function menu_cuenta(rcmail $rcmail, string $nombre, string $correo): string
+    {
+        $iniciales = rcube::Q($this->iniciales($nombre, $correo));
+        $avatar = static fn (string $clase): string => '<span class="mw-avatar' . $clase . '" aria-hidden="true">'
+            . '<span class="mw-iniciales">' . $iniciales . '</span></span>';
+        $titulo = 'Tu cuenta';
+        $ficha = ($nombre !== '' ? '<span class="mw-ficha-nombre">' . rcube::Q($nombre) . '</span>' : '')
+            . ($correo !== '' ? '<span class="mw-ficha-correo">' . rcube::Q($correo) . '</span>' : '');
+
+        return '<div class="mw-desplegable" id="mw-cuenta">'
+            . '<button type="button" class="mw-barra-boton mw-boton-cuenta" aria-expanded="false" aria-controls="mw-panel-cuenta" title="' . rcube::Q($titulo) . '">'
+            . $avatar('') . '<span class="mw-oculto">' . rcube::Q($titulo) . '</span></button>'
+            . '<div class="mw-panel" id="mw-panel-cuenta" role="group" aria-label="' . rcube::Q($titulo) . '" hidden>'
+            . '<div class="mw-ficha">' . $avatar(' mw-avatar-grande') . $ficha . '</div>'
+            . '<div class="mw-panel-lista">'
+            . '<button type="button" class="mw-panel-opcion mw-opcion-acerca">' . rcube::Q($rcmail->gettext('about')) . '</button>'
+            . '<button type="button" class="mw-panel-opcion mw-opcion-salir">' . rcube::Q($rcmail->gettext('logout')) . '</button>'
+            . '</div>'
+            . '</div></div>';
+    }
+
+    /**
+     * Iniciales del avatar, como las del panel: la primera letra de las dos
+     * primeras palabras del nombre o, sin nombre, de la parte de la
+     * dirección antes de la arroba («ana.garcia» da «AG»; «ana», «AN»).
+     */
+    private function iniciales(string $nombre, string $correo): string
+    {
+        $base = $nombre !== '' ? $nombre : (str_contains($correo, '@') ? strstr($correo, '@', true) : $correo);
+        $palabras = preg_split('/[\s._+-]+/u', (string) $base, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $palabras = array_values(array_filter(
+            array_map(static fn (string $p): string => (string) preg_replace('/[^\p{L}\p{N}]/u', '', $p), $palabras),
+            static fn (string $p): bool => $p !== ''
+        ));
+        if (!$palabras) {
+            return '';
+        }
+        $letras = count($palabras) > 1
+            ? mb_substr($palabras[0], 0, 1) . mb_substr($palabras[1], 0, 1)
+            : mb_substr($palabras[0], 0, 2);
+
+        return mb_strtoupper($letras);
+    }
+
+    /**
+     * Nombre y dirección del titular: los de su identidad principal (el
+     * nombre sigue al nombre visible del panel). Sin nombre, o si el nombre
+     * es la propia dirección, el nombre va vacío.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function titular(rcmail $rcmail): array
+    {
+        $identidad = $rcmail->user->get_identity();
+        $correo = trim((string) ($identidad['email'] ?? ''));
+        if ($correo === '') {
+            $correo = trim((string) $rcmail->get_user_email());
+        }
+        $correo = $correo !== '' ? (string) rcube_utils::idn_to_utf8($correo) : '';
+        $nombre = trim((string) ($identidad['name'] ?? ''));
+        if (strcasecmp($nombre, $correo) === 0) {
+            $nombre = '';
+        }
+
+        return [$nombre, $correo];
+    }
+
+    /**
+     * Portada de la pantalla de acceso: panel de marca a la izquierda (la
+     * palabra «nubimio_» y el nombre del servicio sobre la noche de la marca)
+     * y la tarjeta a la derecha; en el móvil, el panel queda como franja de
+     * cabecera. Solo con el logotipo de la instancia: un operador con marca
      * propia conserva el acceso sencillo con su logotipo.
      *
-     * El nombre (product_name, de MAILWAY_BRAND) sale escapado. Al estar en
+     * El nombre (product_name, de MAILWAY_BRAND) sale escapado; si es el de
+     * la propia marca («Nubimio»), no se repite bajo la palabra. Al estar en
      * el panel, se quita del pie, que si no diría «<nombre> • Obtener
      * soporte» bajo la tarjeta.
      */
     private function marca_en_acceso(string $html, rcmail $rcmail): string
     {
         $nombre = html::quote(trim((string) $rcmail->config->get('product_name', '')) ?: 'Webmail');
-        // La misma URL que Roundcube dio al logotipo (pasa por static.php y
-        // lleva la fecha del fichero): una ruta escrita aquí no se reescribe.
-        $logo = preg_match('/<img\b[^>]*\bid="logo"[^>]*\bsrc="([^"]+)"/i', $html, $m)
-            || preg_match('/<img\b[^>]*\bsrc="([^"]+)"[^>]*\bid="logo"/i', $html, $m)
-            ? $m[1]
-            : $this->urlbase . 'logo.svg';
+        // La palabra de la marca en línea (sigue al color del texto: blanco
+        // sobre la noche) y, si no es el mismo nombre, el del servicio.
+        $firma = strcasecmp(html_entity_decode($nombre), 'Nubimio') === 0 ? '' : '<span>' . $nombre . '</span>';
 
         // Solo marca y diseño, sin textos añadidos: el logotipo y el nombre
         // centrados y, debajo, una bandeja de entrada dibujada (avatares y
@@ -383,7 +672,7 @@ class mailway_theme extends rcube_plugin
             . '<div class="mw-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 6.3 4.7a2 2 0 0 0 2.4 0l6.3-4.7"/></svg></div>'
             . '</div>';
         $portada = "\n" . '<aside id="mailway-portada" aria-hidden="true"><div class="mw-portada-centro">'
-            . '<div class="mw-portada-marca"><img src="' . $logo . '" alt=""><span>' . $nombre . '</span></div>'
+            . '<div class="mw-portada-marca">' . $this->nubimio_svg('mw-portada-logo') . $firma . '</div>'
             . $bandeja
             . '</div></aside>';
 
@@ -422,24 +711,75 @@ class mailway_theme extends rcube_plugin
      * (#f4f4f7), y el guion en su cian (mailway.css). El vector es el de su
      * web y vive en nubimio.svg; si no se puede leer, queda el nombre.
      */
-    private function nubimio_svg(): string
+    private function nubimio_svg(string $clase = 'mw-nubimio'): string
     {
-        static $svg = null;
-        if ($svg === null) {
-            $fichero = (string) @file_get_contents($this->home . '/nubimio.svg');
-            $svg = str_starts_with($fichero, '<svg ')
-                ? '<svg class="mw-nubimio" role="img" aria-label="Nubimio" focusable="false" ' . substr(trim($fichero), 5)
-                : '<span class="mw-nubimio-texto">Nubimio</span>';
-        }
+        static $fichero = null;
+        $fichero ??= trim((string) @file_get_contents($this->home . '/nubimio.svg'));
 
-        return $svg;
+        return str_starts_with($fichero, '<svg ')
+            ? '<svg class="' . $clase . '" role="img" aria-label="Nubimio" focusable="false" ' . substr($fichero, 5)
+            : '<span class="mw-nubimio-texto">Nubimio</span>';
     }
 
-    /** «Ofrecido por nubimio_»: enlace a su web, en otra pestaña. */
+    /**
+     * «Ofrecido por nubimio_»: enlace a su web, en otra pestaña. Vacío en la
+     * dirección general del webmail, que ya es de Nubimio.
+     */
     private function ofrecido_por(): string
     {
+        if ($this->host_general) {
+            return '';
+        }
+
         return '<a class="mw-ofrecido" href="' . self::NUBIMIO_WEB . '" target="_blank" rel="noopener noreferrer">'
             . '<span>Ofrecido por</span>' . $this->nubimio_svg() . '</a>';
+    }
+
+    /** Hook unauthenticated: «Dirección de correo» y «Acceder» (ver init). */
+    public function textos_de_acceso(array $args): array
+    {
+        rcmail::get_instance()->load_language(null, [], ['username' => 'Dirección de correo', 'login' => 'Acceder']);
+
+        return $args;
+    }
+
+    /**
+     * En el acceso, la pila de avisos (#messagestack, que Elastic pone al
+     * final de la página) va dentro de la tarjeta, justo encima de
+     * «Acceder»: el error se lee junto a los campos que hay que corregir y
+     * no tapa nada, tampoco con el teclado del móvil abierto. Va en el
+     * servidor para que no salte al cargar; Roundcube la encuentra por su id
+     * (acceso.js hace que el aviso no se cierre solo). Si el marcado no es el
+     * esperado, se queda donde estaba.
+     *
+     * Hook template_object_loginform: el formulario se pinta antes que el pie
+     * de la página, donde sin_pila_al_pie quita la pila original.
+     */
+    public function avisos_en_formulario(array $args): array
+    {
+        $contenido = (string) ($args['content'] ?? '');
+        $botones = '<p class="formbuttons">';
+        if (substr_count($contenido, $botones) === 1 && !str_contains($contenido, 'id="' . self::PILA_AVISOS . '"')) {
+            $args['content'] = str_replace($botones, '<div id="' . self::PILA_AVISOS . '"></div>' . $botones, $contenido);
+            $this->avisos_en_formulario = true;
+            $this->include_script('acceso.js');
+        }
+
+        return $args;
+    }
+
+    /**
+     * Hook template_object_message: sin la pila del pie cuando ya va en el
+     * formulario de acceso (dos elementos con el mismo id). Roundcube ya la ha
+     * registrado por su id, que es el de la del formulario.
+     */
+    public function sin_pila_al_pie(array $args): array
+    {
+        if ($this->avisos_en_formulario && ($args['id'] ?? '') === self::PILA_AVISOS) {
+            $args['content'] = '';
+        }
+
+        return $args;
     }
 
     /**
@@ -448,6 +788,10 @@ class mailway_theme extends rcube_plugin
      */
     private function nubimio_en_acceso(string $html): string
     {
+        if ($this->usar_bulwark() . $this->ofrecido_por() === '') {
+            return $html;
+        }
+
         return $this->insertar_tras('/<form\b[^>]*\bid="login-form".*?<\/form>/s', $html,
             "\n" . '<div id="mailway-ofrecido-acceso">' . $this->usar_bulwark() . $this->ofrecido_por() . '</div>');
     }
@@ -479,10 +823,58 @@ class mailway_theme extends rcube_plugin
     private function nubimio_en_carpetas(string $html): string
     {
         $bulwark = $this->usar_bulwark();
+        $ofrecido = $this->ofrecido_por();
+        if ($bulwark . $ofrecido === '') {
+            return $html;
+        }
 
         return $this->insertar_tras('/<div id="layout-sidebar"[^>]*>.*?<div class="footer small">/s', $html,
             ($bulwark !== '' ? "\n" . '<div id="mailway-bulwark">' . $bulwark . '</div>' : '')
-            . "\n" . '<div id="mailway-ofrecido">' . $this->ofrecido_por() . '</div>');
+            . ($ofrecido !== '' ? "\n" . '<div id="mailway-ofrecido">' . $ofrecido . '</div>' : ''));
+    }
+
+    /**
+     * Al pie del menú lateral (#layout-menu), detrás de la lista de tareas
+     * (#taskmenu). En el teléfono el menú es un cajón y las carpetas, con su
+     * pie, quedan detrás de otro botón: así «Ofrecido por» se ve al abrir el
+     * menú. En la tableta y el escritorio no se muestra (ya está al pie de
+     * las carpetas). #taskmenu solo lleva enlaces y spans: si un complemento
+     * le añadiera un bloque, no se encuentra su cierre y no se inserta nada.
+     */
+    private function nubimio_en_menu(string $html): string
+    {
+        if ($this->ofrecido_por() === '') {
+            return $html;
+        }
+
+        return $this->insertar_tras('/<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?<\/div>/s', $html,
+            "\n" . '<div id="mailway-ofrecido-menu">' . $this->ofrecido_por() . '</div>');
+    }
+
+    /**
+     * En la cabecera del menú lateral, junto al logotipo: el nombre del
+     * titular (el de su identidad principal, que sigue al nombre visible del
+     * panel) y, debajo, su dirección. Sin nombre, solo la dirección. Solo se
+     * ve en el teléfono (mailway.css), donde el menú es un cajón con sitio
+     * para ello; en el carril de la tableta y el escritorio no cabe.
+     */
+    private function cuenta_en_menu(string $html): string
+    {
+        $rcmail = rcmail::get_instance();
+        if (empty($rcmail->user->ID)) {
+            return $html;
+        }
+        [$nombre, $correo] = $this->titular($rcmail);
+        if ($nombre === '') {
+            [$nombre, $correo] = [$correo, ''];
+        }
+        if ($nombre === '') {
+            return $html;
+        }
+        $bloque = '<span id="mailway-cuenta-menu"><span class="mw-cuenta-nombre">' . rcube::Q($nombre) . '</span>'
+            . ($correo !== '' ? '<span class="mw-cuenta-correo">' . rcube::Q($correo) . '</span>' : '') . '</span>';
+
+        return $this->insertar_tras('/<div id="layout-menu"[^>]*>.*?<div class="popover-header">\s*<img\b[^>]*>/s', $html, $bloque);
     }
 
     /**
@@ -507,6 +899,18 @@ class mailway_theme extends rcube_plugin
         $resultado = preg_replace_callback($patron, static fn (array $m): string => $m[0] . $nuevo, $html, 1);
 
         return is_string($resultado) ? $resultado : $html;
+    }
+
+    /**
+     * Si la interfaz va en español (es_ES, es_419…). En el acceso todavía no
+     * hay usuario: vale el idioma de la sesión, que Roundcube ya ha fijado con
+     * el de la configuración.
+     */
+    private function en_espanol(rcmail $rcmail): bool
+    {
+        $idioma = (string) ($_SESSION['language'] ?? $rcmail->config->get('language', ''));
+
+        return str_starts_with($idioma, 'es');
     }
 
     /**
@@ -542,7 +946,7 @@ class mailway_theme extends rcube_plugin
      * un texto, o una clave sin tipo («login», «elastic:*», «*»...) o con los
      * tipos de Elastic para el modo oscuro y el móvil. Si solo configuró el
      * favicon, el enlace del logotipo o el logotipo de impresión, en pantalla
-     * seguiría saliendo el de Roundcube: ahí sí va el de Mailway.
+     * seguiría saliendo el de Roundcube: ahí sí va el de Nubimio.
      */
     private function sin_logo_del_operador(rcmail $rcmail): bool
     {

@@ -431,14 +431,16 @@ describe('driver de 0.15', () => {
 
 /* ------------------------------ Stalwart 0.16 ------------------------------ */
 
-describe('driver de 0.16', () => {
+describe('driver JMAP (0.16 y 1.x)', () => {
   /*
    * Servidor JMAP mínimo con los objetos del filtro de 0.16 (comprobados con
-   * un 0.16 real): los nombres son únicos (primaryKeyViolation) y de solo
-   * lectura (invalidPatch), «update» sustituye las propiedades que se mandan
-   * (también una expresión entera), y la tarea UpdateRules importa
-   * las reglas de serie: crea las que faltan y, de las que ya existen por
-   * nombre, actualiza el contenido pero conserva su `enable`.
+   * un 0.16 real; 1.3.1 los tiene igual, con más reglas de serie, y además
+   * devuelve avisos con la recarga: `avisosRecarga`): los nombres son
+   * únicos (primaryKeyViolation) y de solo lectura (invalidPatch), «update»
+   * sustituye las propiedades que se mandan (también una expresión entera),
+   * y la tarea UpdateRules importa las reglas de serie: crea las que faltan
+   * y, de las que ya existen por nombre, actualiza el contenido pero
+   * conserva su `enable`.
    */
   const SESION = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'motor016', 'sesion.json'), 'utf8'));
   type Objeto = Record<string, unknown> & { id: string };
@@ -459,6 +461,8 @@ describe('driver de 0.16', () => {
   let rechazarGuion = false;
   let contador = 0;
   let recargas = 0;
+  /** Avisos de ReloadSettings, como los da 1.x (`{ texto: true }`); null, como 0.16. */
+  let avisosRecarga: Record<string, boolean> | null = null;
   let tareas: Record<string, unknown>[] = [];
   let metodos: string[] = [];
   /** Nombre de regla que el motor rechaza al crearla (una expresión que no compila). */
@@ -496,7 +500,7 @@ describe('driver de 0.16', () => {
     if (tipo === 'SpamSettings') return { list: [{ id: 'singleton', enable: true, scoreSpam: 5 }] };
     if (tipo === 'Action') {
       recargas++;
-      return { created: { r: { id: 'a1' } } };
+      return { created: { r: { ...(avisosRecarga ? { warnings: avisosRecarga } : {}), id: 'a1' } } };
     }
     if (tipo === 'Task') {
       tareas.push(a.create.u);
@@ -590,6 +594,7 @@ describe('driver de 0.16', () => {
     singletons = singletonsDeSerie();
     rechazarGuion = false;
     recargas = 0;
+    avisosRecarga = null;
     tareas = [];
     metodos = [];
     rechazar = null;
@@ -709,6 +714,18 @@ describe('driver de 0.16', () => {
     estado = await m.getAntispamStatus();
     assert.equal(estado.senderGuard, true);
     assert.equal(estado.junkRetentionDays, 30);
+  });
+
+  test('con 1.x, los avisos de la recarga vuelven en warnings y no son errores', async () => {
+    avisosRecarga = { 'NetworkListener: IPv6 unavailable on this host; falling back from [::]:25 to 0.0.0.0:25': true };
+    const r = await motor().applyAntispam();
+    assert.deepEqual(r, {
+      changed: true,
+      rulesRequested: true,
+      errors: [],
+      warnings: ['NetworkListener: IPv6 unavailable on this host; falling back from [::]:25 to 0.0.0.0:25'],
+    });
+    assert.equal(recargas, 1);
   });
 
   test('si el motor rechaza el guion, el selector de la fase DATA no apunta a él', async () => {

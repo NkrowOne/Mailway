@@ -47,7 +47,7 @@ export interface ContextoPuesta {
 /** Distintivo del buzón de quien hace la puesta en marcha. */
 export function MarcaTu() {
   return (
-    <span className="rounded-full bg-petroleo-claro px-2 py-px text-sm font-semibold text-petroleo">Tú</span>
+    <span className="rounded-full bg-marca-claro px-2 py-px text-sm font-semibold text-marca">Tú</span>
   );
 }
 
@@ -167,11 +167,11 @@ function Numero({ i, actual, hecho, atencion = false }: { i: number; actual: boo
       aria-hidden
       className={`valor flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors ${
         actual
-          ? 'bg-petroleo text-white'
+          ? 'bg-marca text-white'
           : atencion
             ? 'bg-fuera-fondo text-fuera ring-1 ring-[rgb(var(--fuera)/0.45)]'
             : hecho
-              ? 'bg-petroleo-claro text-petroleo'
+              ? 'bg-marca-claro text-marca'
               : 'bg-hoja-3 text-tinta-3'
       }`}
     >
@@ -220,7 +220,7 @@ export function IndicePasos({
                 <Numero i={i} actual={esActual} hecho={estado.hecho} atencion={estado.veredicto === 'fuera'} />
                 <span className="min-w-0 flex-1">
                   <span
-                    className={`block text-base ${esActual ? 'font-semibold text-petroleo' : estado.hecho ? 'text-tinta' : 'text-tinta-2'}`}
+                    className={`block text-base ${esActual ? 'font-semibold text-marca' : estado.hecho ? 'text-tinta' : 'text-tinta-2'}`}
                   >
                     {paso.rotulo}
                   </span>
@@ -284,7 +284,7 @@ export function IndiceCompacto({
           return (
             <li key={paso.id} className="flex items-center">
               {i > 0 && (
-                <span aria-hidden className={`h-px w-3 sm:w-5 ${estados[PASOS[i - 1]!.id].hecho ? 'bg-[rgb(var(--petroleo)/0.4)]' : 'bg-[var(--regla-fuerte)]'}`} />
+                <span aria-hidden className={`h-px w-3 sm:w-5 ${estados[PASOS[i - 1]!.id].hecho ? 'bg-[rgb(var(--marca)/0.4)]' : 'bg-[var(--regla-fuerte)]'}`} />
               )}
               <button
                 type="button"

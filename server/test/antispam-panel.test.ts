@@ -115,7 +115,7 @@ test('sin el remitente propio o sin el borrado de Spam a 30 días, el aviso lo d
     const aviso = avisoAbierto();
     assert.ok(aviso, 'hay aviso');
     assert.match(aviso.message, /dirección ajena como remitente/);
-    assert.match(aviso.message, /Spam no se borra a los 30 días/);
+    assert.match(aviso.message, /Spam no se elimina a los 30 días/);
   } finally {
     motor.getAntispamStatus = estado;
   }

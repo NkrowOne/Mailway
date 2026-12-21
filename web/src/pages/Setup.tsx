@@ -267,10 +267,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
       <div className="mx-auto w-full max-w-2xl">
         <Membrete
           title={
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Logotipo />
-              Mailway
-            </span>
+            <Logotipo tamano="grande" />
           }
           meta="Primera puesta en marcha. Completa cada paso para pasar al siguiente."
         />
@@ -290,14 +287,14 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                   >
                     <span
                       className={`valor flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-full text-sm font-semibold ${
-                        actual ? 'bg-petroleo text-white' : hecho ? 'bg-petroleo-claro text-petroleo' : 'bg-hoja-3 text-tinta-3'
+                        actual ? 'bg-marca text-white' : hecho ? 'bg-marca-claro text-marca' : 'bg-hoja-3 text-tinta-3'
                       }`}
                     >
                       {i + 1}
                     </span>
                     <span
                       className={`min-w-0 flex-1 basis-32 text-base ${
-                        actual ? 'font-semibold text-petroleo' : hecho ? 'text-tinta' : 'text-tinta-3'
+                        actual ? 'font-semibold text-marca' : hecho ? 'text-tinta' : 'text-tinta-3'
                       }`}
                     >
                       {apartado.rotulo}
@@ -306,7 +303,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                       {hecho ? (
                         <Marca veredicto="normal">Hecho</Marca>
                       ) : actual ? (
-                        <span className="text-sm font-medium text-petroleo">En curso</span>
+                        <span className="text-sm font-medium text-marca">En curso</span>
                       ) : (
                         <span className="text-sm text-tinta-3">Pendiente</span>
                       )}
@@ -383,7 +380,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                       <p className="valor break-all text-sm text-tinta">{motorPorDefecto.url}</p>
                       <p className="mt-1 text-sm text-tinta-3">
                         Usuario {motorPorDefecto.adminUser || 'admin'}. La contraseña está en el
-                        entorno del panel y no sale del servidor.
+                        entorno del panel y permanece en el servidor.
                       </p>
                     </Muestra>
                     {conectarEntorno.isPending && (
@@ -683,7 +680,7 @@ function Comprobacion({
       valor:
         m.engine.kind === 'stalwart'
           ? m.api
-            ? nombreMotor(m.api)
+            ? nombreMotor(m.api, m.serie)
             : 'Stalwart'
           : m.engine.kind === 'demo'
             ? 'Demostración'
@@ -719,7 +716,7 @@ function Comprobacion({
             ? undefined
             : m.acmeSupported
               ? 'Emítelo desde «Ajustes» → «Servidor de correo»; hasta entonces los programas de correo muestran un aviso de seguridad.'
-              : 'Con Stalwart 0.16 lo copia al motor el extractor de Traefik; hasta entonces los programas de correo muestran un aviso de seguridad.',
+              : 'Desde Stalwart 0.16 lo copia al motor el extractor de Traefik; hasta entonces los programas de correo muestran un aviso de seguridad.',
       });
     }
   }

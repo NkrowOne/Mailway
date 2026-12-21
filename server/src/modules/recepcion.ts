@@ -55,7 +55,7 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
     }
 
     if (r.unsupported) {
-      // Stalwart 0.16: las reglas de 0.15 no valen y aún no hay equivalente
+      // Stalwart 0.16 y 1.x: las reglas de 0.15 no valen y aún no hay equivalente
       // comprobado. Se avisa solo si algún dominio las necesita.
       if (dominios.length > 0) {
         fireAlert({
@@ -64,7 +64,7 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
           dedupeKey: ALERTA_SIN_SOPORTE,
           title: 'La entrega por MX de los dominios con el correo en otro proveedor no está disponible con este motor',
           message:
-            `Con Stalwart 0.16, Mailway todavía no escribe las reglas que envían por su MX lo que sale de este servidor hacia ${dominios.join(', ')} (dominios cuyo MX apunta a otro proveedor). ` +
+            `Con Stalwart 0.16 y 1.x, Mailway todavía no escribe las reglas que envían por su MX lo que sale de este servidor hacia ${dominios.join(', ')} (dominios cuyo MX apunta a otro proveedor). ` +
             'Mientras tanto, esos mensajes se entregan en los buzones de este servidor o se rechazan si la dirección no existe en él.',
           remedy:
             'Cambia el MX de esos dominios a este servidor cuando sus buzones estén listos, o avisa a quien envía desde este servidor a esas direcciones de que los mensajes quedan en los buzones de este servidor hasta el cambio.',

@@ -1,7 +1,7 @@
 /*
  * Guía del correo (mailway_theme.php): un recorrido sobre la bandeja real.
  *
- * Empieza con una presentación centrada («Te enseñamos a usar tu correo»,
+ * Empieza con una presentación centrada («Aprende a usar tu correo»,
  * «Empezar» y «Omitir») y sigue paso a paso: oscurece la pantalla, deja a la
  * vista el elemento de cada paso (redactar, buscar, carpetas, correo no
  * deseado y configuración) y lo explica junto a él, con una flecha y un
@@ -32,6 +32,9 @@
 
   var ACCION = 'plugin.mailway_guia';
   var NUBIMIO_WEB = 'https://www.nubimio.com';
+  // Sin «Ofrecido por» en el webmail general de la instancia, que ya es de
+  // Nubimio (mailway_theme.php lo dice con ofrecido: false).
+  var conFirma = true;
   var CURVA = 'cubic-bezier(.2,.8,.2,1)';
 
   /* ------------------------------- Utilidades ------------------------------- */
@@ -91,7 +94,13 @@
   /** El texto de un elemento de la interfaz (su etiqueta), o el de respaldo. */
   function rotuloDe(selector, respaldo) {
     var nodo = document.querySelector(selector);
-    var texto = nodo ? String(nodo.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    var texto = '';
+    // Sin el contador de no leídos que Elastic pone dentro del nombre de la
+    // carpeta: «Spam», no «Spam1».
+    for (var hijo = nodo ? nodo.firstChild : null; hijo; hijo = hijo.nextSibling) {
+      if (hijo.nodeType !== 1 || !hijo.classList.contains('unreadcount')) texto += hijo.textContent || '';
+    }
+    texto = texto.replace(/\s+/g, ' ').trim();
     return texto && texto.length <= 40 ? texto : respaldo;
   }
 
@@ -142,7 +151,7 @@
    * propia interfaz, así que siguen a lo que de verdad pone en pantalla.
    */
   function construirPasos(datos) {
-    var redactar = rotuloDe('#taskmenu a.compose .inner', 'Redactar');
+    var redactar = rotuloDe('#mw-barra a.compose .inner, #taskmenu a.compose .inner', 'Redactar');
     var configuracion = rotuloDe('#taskmenu a.settings .inner', 'Configuración');
     var borradores = rotuloDe('#mailboxlist li.drafts > a .name, #mailboxlist li.drafts > a', 'Borradores');
     var carpetaSpam = rotuloDe('#mailboxlist li.junk > a .name, #mailboxlist li.junk > a', 'SPAM');
@@ -165,8 +174,11 @@
       },
       nota: 'Mientras escribes, se guarda un borrador en «' + borradores + '» cada minuto.',
       objetivos: [
-        { sel: '#taskmenu a.compose', lados: ['right', 'bottom', 'top'] },
+        // En la barra superior (tableta y escritorio), en el botón flotante
+        // (móvil) o, en una página sin barra, en el carril.
+        { sel: '#mw-barra a.compose', lados: ['bottom', 'right'] },
         { sel: '.floating-action-buttons a.compose', lados: ['top', 'left'] },
+        { sel: '#taskmenu a.compose', lados: ['right', 'bottom', 'top'] },
       ],
     });
 
@@ -182,8 +194,11 @@
           ]),
         ]);
       },
-      nota: 'Para buscar también en el texto de los mensajes, abre las opciones con la flecha del buscador.',
-      objetivos: [{ sel: '#layout-list .searchbar', lados: ['bottom', 'right', 'top'] }],
+      nota: 'Para buscar también en el texto de los mensajes, abre los filtros del buscador.',
+      objetivos: [
+        { sel: '#mw-barra .searchbar', lados: ['bottom', 'left', 'right'] },
+        { sel: '#layout-list .searchbar', lados: ['bottom', 'right', 'top'] },
+      ],
     });
 
     var moverConMenu = function () {
@@ -258,7 +273,7 @@
     pasos.push({
       id: 'configuracion',
       titulo: 'Personaliza tu correo',
-      texto: 'En «' + configuracion + '» cambias ' + que + '.',
+      texto: 'En «' + configuracion + '» puedes cambiar ' + que + '.',
       ejemplo: function () {
         var hijos = [];
         ajustes.forEach(function (fila) {
@@ -268,6 +283,12 @@
       },
       nota: 'Repite esta guía cuando quieras desde «' + configuracion + '» > «Preferencias».',
       objetivos: [
+        {
+          // Tableta y escritorio: el engranaje de la barra superior.
+          sel: '#mw-barra .mw-boton-ajustes',
+          texto: 'Pulsa el engranaje y elige «Ver todos los ajustes» para cambiar ' + que + '.',
+          lados: ['bottom', 'left'],
+        },
         { sel: '#taskmenu a.settings', lados: ['right', 'top', 'bottom'] },
         {
           // Teléfono: el carril está en el menú ☰ de la lista.
@@ -402,11 +423,11 @@
         principal = boton('Empezar', 'mwg-primario', function () { ir(actual + 1); });
         globo.appendChild(el('div', { class: 'mwg-cuerpo' }, [
           el('div', { class: 'mwg-tesela' }, [icono(TRAZO.correo, 24)]),
-          el('h2', { id: 'mwg-titulo', texto: 'Te enseñamos a usar tu correo' }),
+          el('h2', { id: 'mwg-titulo', texto: 'Aprende a usar tu correo' }),
           el('p', { id: 'mwg-texto', class: 'mwg-texto', texto: 'Un recorrido de un minuto por lo esencial: escribir, buscar, ordenar y personalizar tu correo.' }),
           el('div', { class: 'mwg-pie' }, [boton('Omitir', 'mwg-secundario', function () { cerrar(); }), principal]),
         ]));
-        globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));
+        if (conFirma) globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));
         anuncio.textContent = '';
         return principal;
       }
@@ -687,7 +708,7 @@
 
   /** Un diálogo o menú de Roundcube abierto: la guía espera a que se cierre. */
   function ocupado() {
-    var nodos = document.querySelectorAll('.ui-dialog, .popover.show, #layout-menu.popover-open');
+    var nodos = document.querySelectorAll('.ui-dialog, .popover.show, #layout-menu.popover-open, #mw-barra .mw-panel:not([hidden]), #mw-barra .searchbar.open');
     for (var i = 0; i < nodos.length; i++) if (visible(nodos[i])) return true;
     return false;
   }
@@ -706,6 +727,7 @@
   rcmail.addEventListener('init', function () {
     var datos = rcmail.env.mailway_guia;
     if (!datos || typeof datos !== 'object' || rcmail.env.task !== 'mail' || !document.getElementById('messagelist')) return;
+    conFirma = datos.ofrecido !== false;
     limpiarDireccion();
 
     // Cuando la lista ha llegado (la pide Roundcube después de cargar la

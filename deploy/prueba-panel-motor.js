@@ -16,15 +16,21 @@
  * la prueba en el fichero de estado (MAILWAY_PRUEBA_ESTADO), donde esta
  * herramienta guarda también el mantenimiento y los hashes copiados. Con
  * `"fallar": {"provisionar": true}` la orden provisionar falla a propósito:
- * así la prueba comprueba la vuelta atrás automática de la migración.
+ * así la prueba comprueba la vuelta atrás automática de la migración. Con un
+ * número n, solo la n-ésima vez (las cuenta en `provisionados`): en la
+ * migración a la 1.x, 2 es la de la 1.x definitiva, ya con los puertos
+ * abiertos.
  *
- * Con Stalwart 0.16, «provisionar» aplica lo que el instalador comprueba
- * (nombre del servidor, X-Forwarded-For, la red interna exenta y la escucha
- * del 587 con STARTTLS, que pide reiniciar el motor mientras el puerto no
- * esté abierto), vuelve a suspender los buzones suspendidos y dice qué falta
- * en el motor de lo que conoce el panel. El panel real hace más (roles,
- * cupo de contraseñas de aplicación…): eso lo prueban sus propias pruebas
- * contra el motor real (server/test/motor016-real.test.ts).
+ * Con Stalwart 0.16 y 1.x, «provisionar» aplica lo que el instalador
+ * comprueba (nombre del servidor, X-Forwarded-For, la red interna exenta y la
+ * escucha del 587 con STARTTLS, que pide reiniciar el motor mientras el
+ * puerto no esté abierto), vuelve a suspender los buzones suspendidos y dice
+ * qué falta en el motor de lo que conoce el panel. Las dos series hablan la
+ * misma API (`jmap016`) con nombres distintos en algunos ajustes; la serie
+ * se informa en `serie` («0.15», «0.16» o «1»), como en el panel, porque el
+ * instalador la exige antes de migrar a la 1.x y al terminar. El panel real
+ * hace más (roles, cupo de contraseñas de aplicación…): eso lo prueban sus
+ * propias pruebas contra el motor real (server/test/motor016-real.test.ts).
  */
 const fs = require('node:fs');
 const net = require('node:net');
@@ -102,7 +108,26 @@ async function detectarApi() {
   throw new Error(`El motor no responde con la API de 0.15 ni la de 0.16 (HTTP ${sesion.estado} y ${rest.estado}).`);
 }
 
-/** Petición JMAP de gestión de 0.16; devuelve las respuestas por su identificador. */
+/**
+ * Serie de un motor JMAP, como el driver del panel: 1.x devuelve siempre
+ * `clientIpSource` en `x:Http` (un /get omite la propiedad que no conoce) y
+ * 0.16, `useXForwarded`.
+ */
+async function detectarSerieJmap() {
+  const r = await jmap([['x:Http/get', { ids: ['singleton'], properties: ['useXForwarded', 'clientIpSource'] }, 'h']]);
+  const http = (r.h.list || [])[0] || {};
+  if ('clientIpSource' in http) return '1';
+  if ('useXForwarded' in http) return '0.16';
+  throw new Error('El motor no dice si es Stalwart 0.16 o 1.x.');
+}
+
+/** API y serie del motor, como las informa el panel (`serie`: 0.15, 0.16 o 1). */
+async function detectarMotor() {
+  const api = await detectarApi();
+  return { api, serie: api === 'rest015' ? '0.15' : await detectarSerieJmap() };
+}
+
+/** Petición JMAP de gestión de 0.16 y 1.x; devuelve las respuestas por su identificador. */
 async function jmap(llamadas) {
   const r = await pedir('POST', '/jmap', { using: ['urn:ietf:params:jmap:core', CAPACIDAD_016], methodCalls: llamadas });
   if (r.estado !== 200 || !r.datos || !Array.isArray(r.datos.methodResponses)) {
@@ -143,31 +168,56 @@ function comprobarSet(respuesta, clave, que, errores) {
   if (fallo) errores.push(`${que}: ${fallo.type}${fallo.description ? ` (${fallo.description})` : ''}`);
 }
 
-async function provisionar016(estado, resultado) {
+/**
+ * Lo que cambia de nombre de 0.16 a 1.x en lo que toca la prueba: la IP real
+ * por X-Forwarded-For (un booleano en 0.16; en 1.x, la fuente y los saltos)
+ * y el TLS implícito de una escucha.
+ */
+const DIALECTOS = {
+  '0.16': {
+    propiedadesHttp: ['useXForwarded'],
+    ipReal: (h) => h.useXForwarded === true,
+    ajusteIpReal: { useXForwarded: true },
+    tlsImplicito: 'tlsImplicit',
+  },
+  '1': {
+    propiedadesHttp: ['clientIpSource', 'forwardedHops'],
+    ipReal: (h) => h.clientIpSource === 'xForwardedFor' && (h.forwardedHops ?? 1) === 1,
+    ajusteIpReal: { clientIpSource: 'xForwardedFor', forwardedHops: 1 },
+    tlsImplicito: 'implicitTls',
+  },
+};
+
+async function provisionar016(estado, resultado, serie) {
+  const dialecto = DIALECTOS[serie];
   // 1. Ajustes: nombre, X-Forwarded-For, red interna exenta y escucha del 587.
   const r = await jmap([
     ['x:SystemSettings/get', { ids: ['singleton'], properties: ['defaultHostname'] }, 's'],
-    ['x:Http/get', { ids: ['singleton'], properties: ['useXForwarded'] }, 'h'],
+    ['x:Http/get', { ids: ['singleton'], properties: dialecto.propiedadesHttp }, 'h'],
     ['x:AllowedIp/get', { ids: null, properties: ['address'] }, 'a'],
-    ['x:NetworkListener/get', { ids: null, properties: ['name', 'protocol', 'bind', 'tlsImplicit'] }, 'l'],
+    ['x:NetworkListener/get', { ids: null, properties: ['name', 'protocol', 'bind', dialecto.tlsImplicito] }, 'l'],
   ]);
   const llamadas = [];
   if (NOMBRE && (r.s.list[0] || {}).defaultHostname !== NOMBRE) {
     llamadas.push(['x:SystemSettings/set', { update: { singleton: { defaultHostname: NOMBRE } } }, 's', 'el nombre del servidor']);
   }
-  if ((r.h.list[0] || {}).useXForwarded !== true) {
-    llamadas.push(['x:Http/set', { update: { singleton: { useXForwarded: true } } }, 'h', 'X-Forwarded-For']);
+  if (!dialecto.ipReal(r.h.list[0] || {})) {
+    llamadas.push(['x:Http/set', { update: { singleton: dialecto.ajusteIpReal } }, 'h', 'X-Forwarded-For']);
   }
   if (!(r.a.list || []).some((ip) => ip.address === RED_INTERNA)) {
     llamadas.push(['x:AllowedIp/set', { create: { red: { address: RED_INTERNA, reason: 'Red interna de Mailway' } } }, 'a', 'la red interna']);
   }
   const hay587 = (r.l.list || []).some(
-    (e) => e.protocol === 'smtp' && !e.tlsImplicit && Object.keys(e.bind || {}).some((b) => b.endsWith(':587')),
+    (e) => e.protocol === 'smtp' && !e[dialecto.tlsImplicito] && Object.keys(e.bind || {}).some((b) => b.endsWith(':587')),
   );
   if (!hay587) {
     llamadas.push([
       'x:NetworkListener/set',
-      { create: { e: { name: 'submission', protocol: 'smtp', bind: { '[::]:587': true }, useTls: true, tlsImplicit: false } } },
+      {
+        create: {
+          e: { name: 'submission', protocol: 'smtp', bind: { '[::]:587': true }, useTls: true, [dialecto.tlsImplicito]: false },
+        },
+      },
       'e',
       'la escucha del 587',
     ]);
@@ -214,6 +264,7 @@ async function provisionar(io) {
   const resultado = {
     ok: false,
     api: null,
+    serie: null,
     aplicados: [],
     avisos: [],
     restartRequired: [],
@@ -221,13 +272,18 @@ async function provisionar(io) {
     suspensiones: { reaplicadas: 0, fallidas: [] },
     faltan: { dominios: [], buzones: [], alias: [] },
   };
-  if (estado.fallar.provisionar) {
+  const fallar = estado.fallar.provisionar;
+  if (typeof fallar === 'number') {
+    estado.provisionados = (estado.provisionados || 0) + 1;
+    guardarEstado(estado);
+  }
+  if (fallar === true || (typeof fallar === 'number' && estado.provisionados === fallar)) {
     resultado.errores.push('Fallo provocado por la prueba (fallar.provisionar).');
   } else {
     try {
-      resultado.api = await detectarApi();
+      Object.assign(resultado, await detectarMotor());
       // Con 0.15 no hay nada que provisionar en la prueba: lo tiene todo.
-      if (resultado.api === 'jmap016') await provisionar016(estado, resultado);
+      if (resultado.api === 'jmap016') await provisionar016(estado, resultado, resultado.serie);
     } catch (err) {
       resultado.errores.push(err.message);
     }
@@ -272,6 +328,7 @@ async function ejecutar(argv, io) {
       const resultado = {
         ok: true,
         api: null,
+        serie: null,
         mantenimiento: mantenimiento(estado),
         buzones: { total: estado.buzones.length, conHash, sinHash: estado.buzones.length - conHash },
         contrasenasAplicacion: { porApi: {}, invalidadas: 0 },
@@ -280,7 +337,7 @@ async function ejecutar(argv, io) {
         bloqueo: estado.bloqueo || null,
       };
       try {
-        resultado.api = await detectarApi();
+        Object.assign(resultado, await detectarMotor());
       } catch (err) {
         resultado.ok = false;
         resultado.error = err.message;
@@ -309,10 +366,12 @@ async function ejecutar(argv, io) {
     case 'provisionar':
       return provisionar(io);
     case 'tras-migrar': {
-      const api = await detectarApi();
+      // De 0.16 a 1.x no se renueva ni se invalida nada; la serie se informa.
+      const { api, serie } = await detectarMotor();
       return {
         ok: true,
         api,
+        serie,
         credencialesInternas: { renovadas: 0, fallidas: [] },
         contrasenasInvalidadas: 0,
         contrasenasRecuperadas: 0,

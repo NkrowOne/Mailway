@@ -115,9 +115,51 @@ export function setInstanceSettings(patch: Partial<InstanceSettings>): InstanceS
   // El nombre del servidor se compara con CNAME y MX leídos del DNS, que
   // llegan en minúsculas y a veces con punto final.
   if (clean.mailHostname !== undefined) clean.mailHostname = normalizeHostname(clean.mailHostname);
-  const merged = { ...getInstanceSettings(), ...clean };
+  const previa = getInstanceSettings();
+  const merged = { ...previa, ...clean };
   setJsonSetting('instance', merged);
+  anotarPanelAnterior(previa.panelUrl, merged.panelUrl);
   return merged;
+}
+
+/* ------------------------ Nombres anteriores del panel --------------------- */
+
+/** Ajuste con los nombres por los que se servía antes el panel (el último, primero). */
+const PANEL_HOSTS_ANTERIORES = 'panel_hosts_anteriores';
+/** Bastan los de los últimos cambios: cada uno solo sirve mientras siga respondiendo. */
+const MAX_PANEL_HOSTS_ANTERIORES = 5;
+
+function hostDeUrl(url: string): string {
+  try {
+    return url ? new URL(url).hostname.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Cuando el panel cambia de nombre (Ajustes o el instalador), el anterior se
+ * guarda: una llave de acceso queda ligada al nombre en el que se registró y,
+ * mientras ese nombre siga llevando al panel (Skyway conserva sus dominios),
+ * se sigue pudiendo acceder con ella allí (llaves.ts). Si se vuelve a un
+ * nombre anterior, deja de contar como anterior.
+ */
+function anotarPanelAnterior(antes: string, despues: string): void {
+  const viejo = hostDeUrl(antes);
+  const nuevo = hostDeUrl(despues);
+  const lista = panelHostsAnteriores().filter((h) => h !== nuevo && h !== viejo);
+  if (viejo && viejo !== nuevo) lista.unshift(viejo);
+  const recortada = lista.slice(0, MAX_PANEL_HOSTS_ANTERIORES);
+  if (JSON.stringify(recortada) !== JSON.stringify(panelHostsAnteriores())) {
+    setJsonSetting(PANEL_HOSTS_ANTERIORES, recortada);
+  }
+}
+
+/** Nombres anteriores del panel, en minúsculas y sin el actual. */
+export function panelHostsAnteriores(): string[] {
+  const guardados = getJsonSetting<unknown>(PANEL_HOSTS_ANTERIORES);
+  if (!Array.isArray(guardados)) return [];
+  return guardados.filter((h): h is string => typeof h === 'string' && h.length > 0).map((h) => h.toLowerCase());
 }
 
 /* -------------------------- Ajustes del motor ----------------------------- */

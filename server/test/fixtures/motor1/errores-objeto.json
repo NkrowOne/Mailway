@@ -1,0 +1,106 @@
+{
+  "listaContraCuenta": {
+    "accountId": "d333333",
+    "notCreated": {
+      "l": {
+        "type": "primaryKeyViolation",
+        "properties": [
+          "email"
+        ],
+        "objectId": {
+          "object": "Account",
+          "id": "d"
+        }
+      }
+    }
+  },
+  "cuentaDuplicada": {
+    "accountId": "d333333",
+    "notCreated": {
+      "a": {
+        "type": "primaryKeyViolation",
+        "properties": [
+          "email"
+        ],
+        "objectId": {
+          "object": "Account",
+          "id": "e"
+        }
+      }
+    }
+  },
+  "borrarPrincipal": {
+    "accountId": "e",
+    "notDestroyed": {
+      "b": {
+        "type": "notFound"
+      }
+    }
+  },
+  "dominioEnlazado": {
+    "accountId": "d333333",
+    "notDestroyed": {
+      "e": {
+        "type": "objectIsLinked",
+        "objectId": {
+          "object": "Domain",
+          "id": "e"
+        },
+        "linkedObjects": [
+          {
+            "object": "Account",
+            "id": "f"
+          },
+          {
+            "object": "DkimSignature",
+            "id": "jt1n9idwabaa"
+          },
+          {
+            "object": "DkimSignature",
+            "id": "jt1n9imuabqa"
+          }
+        ]
+      }
+    }
+  },
+  "dominioPorDefecto": {
+    "accountId": "d333333",
+    "notDestroyed": {
+      "c": {
+        "type": "objectIsLinked",
+        "objectId": {
+          "object": "Domain",
+          "id": "c"
+        },
+        "linkedObjects": [
+          {
+            "object": "SystemSettings",
+            "id": "singleton"
+          }
+        ]
+      }
+    }
+  },
+  "dominioSoloDkim": {
+    "accountId": "d333333",
+    "notDestroyed": {
+      "e": {
+        "type": "objectIsLinked",
+        "objectId": {
+          "object": "Domain",
+          "id": "e"
+        },
+        "linkedObjects": [
+          {
+            "object": "DkimSignature",
+            "id": "jt1n9idwabaa"
+          },
+          {
+            "object": "DkimSignature",
+            "id": "jt1n9imuabqa"
+          }
+        ]
+      }
+    }
+  }
+}

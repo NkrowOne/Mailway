@@ -15,45 +15,82 @@ complemento en solo lectura y lo incluyen en `ROUNDCUBEMAIL_PLUGINS`.
 
 Qué cambia:
 
-- Carril de tareas claro, con «Redactar» como botón relleno y redondeado y la
-  sección activa en una pastilla petróleo tenue; en el móvil, el mismo menú
-  en un cajón blanco y un botón flotante «Redactar».
-- Carpetas y secciones de ajustes en pastillas sobre el fondo gris verdoso;
+- Menús separados, cada uno con un trabajo (`esqueleto.js`): el carril
+  lleva solo las apps (Correo y Contactos), con la activa en una pastilla
+  tenue y el cursor cian de Nubimio a su izquierda; una barra superior, «Redactar» (botón relleno y
+  redondeado, del ancho de las carpetas), la búsqueda de la lista, ancha y
+  con «Filtros», los ajustes rápidos (engranaje: «Ver todos los ajustes» y
+  Modo oscuro) y la cuenta (avatar: foto o iniciales, nombre, dirección,
+  «Acerca de» y «Cerrar sesión»). Los menús se abren con el ratón o el
+  teclado y se cierran con Escape, con un clic fuera o al salir con el
+  tabulador. No sale en las ventanas aparte. En el móvil, el mismo menú en un
+  cajón blanco (carpetas, Contactos y, al final, Configuración, Modo oscuro,
+  Acerca de y Cerrar sesión) y «Redactar» solo en el botón flotante.
+- En pantallas anchas, con la lista de 560 px o más (se puede ensanchar con
+  el separador hasta el 40 %), cada mensaje ocupa una sola línea: remitente,
+  asunto y fecha.
+- Carpetas y secciones de ajustes en pastillas sobre el fondo de papel;
   lista y lectura en paneles blancos de esquinas suaves.
 - Iconos de línea (Lucide, los mismos del panel) en barras de botones de
   icono; las etiquetas siguen ahí para lectores de pantalla y en el `title`.
-- Lista de mensajes con el no leído claro (punto petróleo, negrita y fecha en
-  petróleo), bandera y clip discretos y filas más cómodas en pantallas
+- Lista de mensajes con el no leído claro (punto de tinta, negrita y fecha en
+  tinta), bandera y clip discretos y filas más cómodas en pantallas
   táctiles.
 - Cabecera del mensaje, adjuntos en fichas, citas con una línea gris y texto
   plano en la letra normal; búsqueda en un campo redondeado.
 - Redacción con las cabeceras en filas y los destinatarios en fichas;
   formularios, interruptores, menús, diálogos y avisos con los controles del
   panel; pantalla de acceso con las etiquetas encima de los campos.
+- Avisos emergentes como los del panel: tarjeta con un círculo de estado
+  (rojo en los errores, ámbar en las advertencias, verde en las
+  confirmaciones, como el panel, y tinta en el resto) y el
+  texto en el color normal; se cierran con un clic, como en Elastic. Abajo a
+  la derecha en el escritorio; en el móvil y la tableta, arriba, donde no los
+  tapa el teclado, y debajo de la barra superior, que sigue a mano. No sale
+  «No se han encontrado mensajes en este buzón» (`avisos.js`): la lista vacía
+  y el pie ya lo dicen. Una búsqueda sin resultados sí avisa.
+- En el teléfono, el menú lateral (☰) lleva primero las carpetas, con los
+  mensajes sin leer y la carpeta abierta marcada, como en las aplicaciones de
+  correo del móvil (`menu.js`); Elastic las dejaba detrás del botón
+  «Carpetas». Al pie del menú, «Ofrecido por nubimio_», que en el teléfono
+  no se veía (está al pie de las carpetas).
+- En la pantalla de acceso, los avisos van dentro de la tarjeta, justo encima
+  de «Acceder», como una banda del color del estado: el error se lee junto a
+  los campos y no tapa nada. No se cierran solos (`acceso.js`): siguen hasta
+  que se vuelve a enviar el formulario o se pulsan. Al enviar, el giro va en
+  el botón y no en un aviso «Cargando» que lo movería.
 - Campos de texto con fondo propio y borde visible (también De,
   Destinatario y Asunto al redactar), para que se vean aunque estén vacíos;
-  al enfocarlos pasan a blanco con borde petróleo.
-- Modo oscuro propio y amable (gris verdoso suave, no casi negro; acento
-  apagado para textos e iconos; botones principales en un petróleo
-  intermedio con texto claro; contraste AA) en lugar del gris azulado de
+  al enfocarlos pasan a blanco con borde de tinta.
+- Modo oscuro propio y amable (la noche de Nubimio, no casi negro; botones
+  principales en papel con texto de tinta; contraste AA) en lugar del gris azulado de
   Elastic. El editor HTML también se ve en oscuro (`editor.js`): Elastic lo
   deja en blanco. Es solo la vista al escribir; el mensaje sale sin colores
   añadidos.
 - El panel vacío (sin mensaje abierto) muestra la tesela del panel en vez del
   logotipo de Roundcube, que asomaba aunque hubiera marca blanca.
-- El icono de la pestaña es el de Mailway (`favicon.ico`, `favicon.svg` y
-  `apple-touch-icon.png`, los mismos del panel), salvo que el operador haya
+- El icono de la pestaña es el de Nubimio (`favicon.ico`, `favicon.svg` y
+  `apple-touch-icon.png`, los del kit de marca), salvo que el operador haya
   configurado el suyo (`skin_logo` con `[favicon]` o `favicon`).
-- El logotipo es la tesela de Mailway (`logo.svg`) en el acceso y en el
-  menú; en el menú va en su recuadro (tesela blanca con borde fino y una
-  regla debajo) para que no se confunda con «Redactar», el botón petróleo
-  que tiene debajo. Si el operador puso su logotipo en `skin_logo`, se
+- El logotipo es el avatar de Nubimio (`logo.svg`, la «n» con el cursor) en
+  el menú, solo y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
+  nombre del titular (el de su identidad principal) y su dirección; sin
+  nombre, solo la dirección. Si el operador puso su logotipo en `skin_logo`, se
   respeta tal cual (y el acceso queda en su versión sencilla).
 - La pantalla de acceso es una portada en dos columnas: panel de marca en
-  petróleo (logotipo y nombre del servicio centrados y una bandeja de
-  entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
-  «Dirección de correo» y el botón «Acceder»; en el móvil, el panel queda
-  como franja de cabecera con la marca.
+  la noche de Nubimio (la palabra «nubimio_», el nombre del servicio si no es
+  «Nubimio» y una bandeja de entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
+  «Dirección de correo» y el botón «Acceder» (también la que sale al cerrar
+  la sesión); en el móvil, el panel queda
+  como franja de cabecera con la marca. Con la interfaz en español, sus
+  avisos usan las mismas palabras y tratan de tú: «La dirección de correo o
+  la contraseña no son correctas.», «Tu sesión ha caducado. Vuelve a
+  acceder.», «Tu navegador no acepta cookies. Actívalas para acceder.» y «Se
+  ha cerrado la sesión.». Lo mismo con los avisos generales que ve un
+  titular (conexión, servidor, destinatarios, adjuntos que aún se suben…):
+  «No se ha podido conectar con el servidor. Comprueba tu conexión.» en vez
+  de «¡Error de conexión (fallo al intentar alcanzar el servidor)!»
+  (`AVISOS_ES` en `mailway_theme.php`).
 - El enlace de soporte, que `mailway.php` apunta a «Mi buzón», se llama
   «Mi buzón» en lugar de «Obtener soporte» (si el operador cambia
   `support_url`, conserva la etiqueta de Roundcube).
@@ -67,16 +104,28 @@ Ficheros:
   cliente, añade el enlace «Usar Bulwark» (ver «Roundcube detrás de
   Bulwark»).
 - `mailway.css`: el tema, con la paleta clara y la oscura en variables.
-- `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido).
+- `iconos.css`: los iconos de Lucide en línea (licencia ISC, aviso incluido)
+  y los glifos de los avisos emergentes, los del panel.
+- `menu.js`: en el teléfono, el menú lateral (☰) lleva primero las carpetas,
+  copiadas de la barra lateral al abrirlo (mismo orden, subcarpetas
+  desplegadas, sin leer y la carpeta abierta marcada), y después Contactos,
+  Configuración y el resto; «Correo» se oculta allí. En la tableta y el
+  escritorio la barra lateral ya está a la vista y no cambia nada.
+- `avisos.js`: quita el aviso de la carpeta vacía, que repite lo que dice la
+  lista; lo reconoce por el texto de la etiqueta `nomessagesfound`, que
+  `mailway_theme.php` pasa al navegador.
 - `editor.js`: el editor HTML sigue el modo oscuro (estilo de la vista, no
   del mensaje) y sale en español: Roundcube busca el idioma de TinyMCE como
   `es_ES` o `es` y la imagen solo trae `es_419`, casi todo sin traducir, así
-  que con la interfaz en español carga `tinymce/es.js`.
+  que con la interfaz en español carga `tinymce/es.js`. En el menú de
+  formatos (el desplegable «Párrafo» del móvil), cada opción conserva su
+  letra y su color, sin el fondo del área de escritura.
 - `tinymce/es.js`: los textos del editor en español (barra, diálogos y
   avisos), de `langs5/es.js` del paquete npm `tinymce-i18n` 26.12.15, con la
   licencia de TinyMCE 5 (LGPL 2.1). Mailway lo pasó a «tú», corrigió los
-  avisos de `mailto:` y `http://` y tradujo «Rich Text Area» y «Blockquote»;
-  al actualizarlo, hay que conservar esos cambios.
+  avisos de `mailto:` y `http://`, tradujo «Rich Text Area» y «Blockquote»
+  y ajustó el menú de formatos («Títulos», «Formato», «Bloques»,
+  «Alineación»); al actualizarlo, hay que conservar esos cambios.
 - `vacio.html`: el panel vacío, sin texto, válido para cualquier idioma.
 - `guia.js` y `guia.css`: la guía del correo, un recorrido sobre la bandeja
   que se muestra una vez a cada buzón (solo se cargan cuando toca).
@@ -84,13 +133,17 @@ Ficheros:
   Bulwark), en línea para que siga el color del texto.
 
 **Ofrecido por Nubimio.** Bajo el formulario de acceso, al pie de la columna
-de carpetas, en la presentación de la guía y en «Acerca de», un enlace
+de carpetas, al pie del menú lateral del teléfono, en la presentación de la
+guía y en «Acerca de», un enlace
 discreto «Ofrecido por nubimio_» a https://www.nubimio.com (otra pestaña,
 `rel="noopener noreferrer"`). Sale también con marca blanca: es quien da el
-servicio, no la marca del cliente.
+servicio, no la marca del cliente. No sale en el webmail general (el nombre
+de `MAILWAY_WEBMAIL_HOST`, que los Compose toman de `WEBMAIL_HOSTNAME`): ese
+ya es el de Nubimio (`mailway_webmail_general` en `mailway.php`). Dentro de
+Bulwark sale siempre.
 
 **Guía del correo.** La primera vez que un buzón abre la bandeja, una
-presentación centrada («Te enseñamos a usar tu correo») y cinco pasos sobre la
+presentación centrada («Aprende a usar tu correo») y cinco pasos sobre la
 interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
 deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
 y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
@@ -169,6 +222,56 @@ acceso normal fallido sigue igual. No depende del panel. En una sesión iniciada
 llave de acceso, el aviso de la pantalla de acceso lo pone `mailway_llave`
 (ver más abajo).
 
+### «Recordarme durante 7 días»
+
+El mismo complemento pone en la pantalla de acceso, entre la contraseña y
+«Acceder», la casilla «Recordarme durante 7 días», **sin marcar** (un equipo
+compartido no debe quedarse con el correo abierto).
+
+- **Sin marcarla**, nada cambia: la sesión se cierra tras 30 minutos sin
+  actividad (`session_lifetime` de `mailway.php`) y sus cookies mueren al
+  cerrar el navegador.
+- **Marcada**, la sesión dura **7 días desde el acceso** (no 7 días sin
+  usarla: una vez por semana se vuelve a escribir la contraseña), también con
+  el navegador cerrado. Pasado el plazo, se cierra y la pantalla de acceso
+  dice «Tu sesión ha caducado. Vuelve a acceder.», también desde las
+  peticiones AJAX y los marcos. Salir la cierra, y una contraseña cambiada o
+  un buzón suspendido la cierran en la siguiente petición, como sin la
+  casilla.
+- **Cómo**, sin tocar Roundcube: `rcube_session` usa una sola duración para
+  la caducidad de la fila de la sesión en la base y para las franjas de la
+  cookie de autenticación (`roundcube_sessauth`, que vale en la franja actual
+  y las dos anteriores, de media duración cada una). En cada petición de una
+  sesión recordada, antes de que `index.php` compruebe esa cookie (gancho
+  `startup`), se le da la duración de 7 días; al acceder (`login_after`), se
+  le da y se vuelve a enviar la cookie con la franja de esa duración. Las
+  dos cookies (`roundcube_sessid` y `roundcube_sessauth`) se envían con la
+  fecha de caducidad de la sesión y con los mismos atributos que las de
+  Roundcube (ruta, dominio, `SameSite`, `Secure`, `HttpOnly`), y se vuelven a
+  enviar en cada petición (gancho `ready`): Roundcube renueva la de
+  autenticación al cambiar de franja y la manda sin fecha. Un acceso nuevo
+  encima de una sesión recordada nace con la duración normal salvo que se
+  vuelva a marcar la casilla.
+- **Con llave de acceso** el botón es un enlace, no el formulario:
+  `mailway_llave.js` le añade `_mwrecordar=1` mientras la casilla está
+  marcada, `mailway_llave` lo guarda con el estado del viaje y, a la vuelta,
+  pide al panel la contraseña temporal de 7 días (`recordar: true` en el
+  canje) y abre la sesión recordada hasta un minuto antes de que caduque.
+- **Bulwark** tiene su propio «Recordarme», también de 7 días como máximo (ver
+  `deploy/bulwark/README.md`).
+
+La prueba `pruebas/mailway_sesion.php` (imagen real de Roundcube, IMAP falso
+y panel simulado) cubre la casilla, las dos duraciones (fila de la base y
+cookies), el navegador cerrado, la cookie de autenticación renovada al
+cambiar de franja, el cierre a los 7 días (página y AJAX), salir, un acceso
+nuevo sin marcar encima de uno recordado, la contraseña cambiada y la
+entrada con llave con y sin la casilla:
+
+```bash
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_sesion.php
+```
+
 ## Adjuntar archivos e imágenes (`mailway_adjuntos`)
 
 Complemento funcional de la redacción con Elastic, aparte de la capa visual.
@@ -191,10 +294,10 @@ camino de siempre.
   web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
   ancho.
 - **Fichas** encima del texto, en la región «Adjuntos»: miniatura, nombre,
-  tamaño, progreso de la subida, «Cancelar» y «Quitar». Quitar la ficha de
+  tamaño, progreso de la subida, «Cancelar» y «Eliminar». Eliminar la ficha de
   una imagen del texto la quita también del texto. Mientras algo se sube, el
   mensaje no se puede enviar.
-- **Errores en la propia ficha**, con «Reintentar» y «Quitar»: «El archivo
+- **Errores en la propia ficha**, con «Reintentar» y «Eliminar»: «El archivo
   supera el límite de 25 MB.», «Los adjuntos de un mensaje no pueden superar
   25 MB en total.», «No se ha podido subir el archivo. Comprueba la
   conexión.», archivo vacío y carpeta.
@@ -309,25 +412,33 @@ correo sigue conociendo cada buzón por su usuario anterior (`ana@dominio.es`)
 hasta que su titular pulsa «Actualizar mis dispositivos». El complemento
 `mailway_cuentas` hace que el webmail funcione igual mientras tanto:
 
-- **Al entrar** (gancho `authenticate`) pregunta al panel qué usuario
+- **Al acceder** (gancho `authenticate`) pregunta al panel qué usuario
   corresponde a lo que se ha tecleado —la dirección vieja, la nueva o el
   usuario— con `POST <MAILWAY_PANEL_INTERNAL_URL>/api/webmail/cuenta` y la
-  cabecera `X-Mailway-Token`, el mismo canal que el complemento de contraseña.
-  Entra con ese usuario y, si el buzón ya lo cambió, traslada al nuevo la fila
-  de `users` del anterior: los contactos, las identidades, las respuestas y
-  las preferencias van con ella porque el `user_id` no cambia.
-- **Nunca borra nada.** Si ya había una fila con el usuario vigente (alguien
-  entró con él antes), se aparta renombrándola a
-  `<usuario>#apartado-<user_id>`: conserva sus datos y, si hiciera falta, se
-  recuperan a mano desde esa fila.
-- **Tras entrar** (gancho `login_after`) pasa a la dirección vigente la
-  identidad que aún tenía la anterior, conservando el nombre, la firma y las
+  cabecera `X-Mailway-Token`, el mismo canal que el complemento de contraseña,
+  y accede con ese usuario. Ahí no toca la base de Roundcube: ese gancho se
+  ejecuta con cualquier intento, también con una contraseña errónea.
+- **Con la contraseña ya comprobada** (gancho `login_after`, que Roundcube
+  solo ejecuta cuando el servidor de correo la ha aceptado), si el buzón
+  cambió de usuario, traslada al vigente la fila de `users` del anterior: los
+  contactos, las identidades, las respuestas y las preferencias van con ella
+  porque el `user_id` no cambia. Para entonces Roundcube ya ha creado una
+  fila vacía para el usuario vigente, así que el complemento la aparta y pasa
+  la sesión a la fila trasladada: el titular ve sus datos desde ese mismo
+  acceso.
+- **Nunca borra nada.** La fila que ya había con el usuario vigente (la que
+  Roundcube acaba de crear, o la de alguien que accedió con él antes) se
+  aparta renombrándola a `<usuario>#apartado-<user_id>`: conserva sus datos
+  y, si hiciera falta, se recuperan a mano desde esa fila.
+- **Después**, en el mismo gancho, pasa a la dirección vigente la identidad
+  que aún tenía la anterior, conservando el nombre, la firma y las
   respuestas.
 
-El traslado se hace antes de comprobar la contraseña: solo ocurre cuando el
-panel dice que el usuario vigente del buzón es otro y lleva al mismo estado
-que la siguiente entrada legítima, así que quien no conoce la contraseña solo
-puede adelantarlo (ver `docs/SEGURIDAD.md`).
+Con una contraseña errónea el complemento no toca la base de Roundcube: no
+se traslada ni se aparta ninguna fila, se teclee la dirección que se teclee.
+Si el traslado falla, el acceso sigue adelante con la fila que Roundcube
+tenía, el error queda en el registro y el siguiente acceso lo vuelve a
+intentar.
 
 No necesita configuración propia: lee `MAILWAY_PANEL_INTERNAL_URL` y
 `MAILWAY_WEBMAIL_TOKEN`, que los compose ya pasan al webmail. Sin alguna de
@@ -341,14 +452,22 @@ abierta pide volver a entrar; al hacerlo, el complemento traslada la fila.
 
 La prueba `pruebas/mailway_cuentas.php` usa la biblioteca y el esquema SQLite
 de la imagen real de Roundcube, con el panel simulado dentro del mismo
-contenedor y sin red. Además de los ganchos por separado, entra por el
+contenedor y sin red. Además de los ganchos por separado, accede por el
 `index.php` de la imagen con la configuración `mailway.php` y un IMAP falso,
-como lo haría un navegador:
+como lo haría un navegador, y comprueba que una contraseña errónea deja la
+tabla `users` idéntica y que la sesión que guarda Roundcube es la de la fila
+trasladada:
 
 ```sh
 docker run --rm -v "$PWD/deploy/roundcube:/opt/mailway-rc:ro" \
-  roundcube/roundcubemail:1.7.5-apache php /opt/mailway-rc/pruebas/mailway_cuentas.php
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-rc/pruebas/mailway_cuentas.php
 ```
+
+`deploy/prueba-cambio-dominio.py` repite lo mismo de punta a punta, con un
+Roundcube y un Stalwart 0.15 de verdad: el webmail se levanta con la imagen,
+el entorno y los montajes de `docker-compose.mail.yml`, frente a un panel
+simulado, y se accede por HTTP antes y después de «Actualizar mis
+dispositivos», con la contraseña errónea y con la correcta.
 
 Para desactivarlo, retira `mailway_cuentas` de `ROUNDCUBEMAIL_PLUGINS` y
 recrea solo el webmail. No cambia el esquema de Roundcube.
@@ -377,7 +496,8 @@ del panel, que es quien conoce las llaves del titular.
   estado tiene que coincidir con el guardado, que vale una sola vez y 15
   minutos. Solo entonces se canjea el código (`POST /api/webmail/llave`) por
   el usuario del motor y una contraseña de aplicación temporal (12 horas como
-  mucho) y se entra por el camino normal de Roundcube, como con OAuth: purga
+  mucho; 7 días con «Recordarme», ver `mailway_sesion`) y se entra por el
+  camino normal de Roundcube, como con OAuth: purga
   de la sesión previa, `authenticate`, `rcmail::login` contra el mismo IMAP
   que el formulario, id de sesión nuevo, cookie de autenticación, registro del
   acceso, `login_after` y redirección al correo, con la zona horaria del
@@ -405,6 +525,64 @@ del panel, que es quien conoce las llaves del titular.
   no acepta la contraseña temporal (que entonces se retira), con «No se ha
   podido acceder con tu llave de acceso…».
 
+### Añadir una llave desde el correo
+
+El titular que entra con su contraseña puede añadir una llave sin ir antes a
+«Mi buzón»: el webmail le pide al panel un enlace de un solo uso y lo lleva
+allí ya identificado.
+
+- **Aviso en la bandeja** (gancho `ready`): una tarjeta «Accede sin
+  contraseña» que entra deslizando desde arriba a la derecha (a lo ancho en
+  el móvil), con «Añadir llave de acceso» y «Ahora no». Solo en la página
+  completa de la bandeja (nunca en un marco ni en la ventana aparte) y solo
+  si el panel lo ofrece (`POST /api/webmail/llave/estado` con `{host,
+  user}`: `ofrecer`, `tieneLlave` y `portal`), la sesión no se abrió con una
+  llave, el titular no la ha pospuesto y no está en pantalla la guía del
+  correo de `mailway_theme`: si la guía sale, el aviso espera a la carga
+  siguiente (el servidor repite su condición, la preferencia `mailway_guia` o
+  `_mwguia=1`, y el navegador lo comprueba otra vez). En el móvil espera
+  también a que se vayan los avisos emergentes, que el tema pone arriba, en
+  su mismo sitio. Es un diálogo no modal con nombre y descripción; recibe el
+  foco solo si nadie lo tenía, y Escape equivale a «Ahora no». Sigue al tema
+  (variables `--mw-*`, modo oscuro, móvil, menos movimiento y alto
+  contraste) y queda por debajo de los diálogos, menús y avisos emergentes
+  de Roundcube.
+- **«Añadir llave de acceso»** (acción `plugin.mailway_llave_alta`): manda la
+  contraseña de la sesión (`get_user_password()`) al panel (`POST
+  /api/webmail/llave/alta` con `{host, user, password}`) y lleva la pestaña
+  entera al enlace que devuelve, tras comprobar que es https, del mismo
+  nombre y puerto que el portal, de `/mi-buzon/` y con `#codigo=…`. Si el
+  panel no lo da, un aviso lo explica y se sigue en el correo: contraseña de
+  aplicación (403 `app_password`: además, en esa sesión ya no se ofrece y
+  Preferencias lleva a «Mi buzón»), contraseña no válida (403), demasiados
+  intentos (429), máximo de llaves o contraseña que no se puede comprobar
+  ahora (409 y 503), llaves no disponibles para ese buzón (404) y cualquier
+  otro fallo. Una sesión abierta con llave no manda nunca su contraseña
+  temporal: se le dice que hace falta la principal.
+- **«Ahora no»** (acción `plugin.mailway_llave_ahora_no`): guarda la fecha en
+  la preferencia `mailway_llave_pospuesto` y el aviso no vuelve en 30 días.
+- **Vuelta** (`?_task=mail&_mwllave_alta=1`): olvida el estado guardado,
+  deja de ofrecer en esa sesión y muestra «Se ha añadido la llave de
+  acceso.», salvo que el panel diga que el buzón sigue sin llave (un enlace
+  preparado no da una confirmación falsa). El parámetro se quita de la barra
+  de direcciones.
+- **Configuración > Preferencias > Llaves de acceso** (ganchos
+  `preferences_sections_list` y `preferences_list`): «Accede a tu correo con
+  la huella, la cara o el PIN de tu dispositivo, sin escribir la
+  contraseña.» y «Añadir llave de acceso», o «Ya tienes una llave de acceso
+  para este correo.» y «Añadir otra llave». En una sesión abierta con llave
+  (o con contraseña de aplicación) explica que hace falta la contraseña
+  principal y enlaza con «Mi buzón». Solo aparece si el panel da un portal
+  para el buzón; sin él Roundcube quita la sección. No tiene nada que
+  guardar, así que se retira el botón «Guardar».
+
+Las dos acciones solo responden a un POST por AJAX con el token de la
+sesión en la cabecera `X-Roundcube-Request` (403 en otro caso): Roundcube
+no comprueba el token en un POST vacío, así que lo comprueba el complemento.
+La respuesta de `/estado` se guarda en la sesión cinco minutos (un minuto si
+el panel falla); si el panel no contesta, no hay aviso ni sección y el correo
+sigue igual.
+
 **Por qué el estado**: sin él, cualquiera podría usar su propia llave para
 conseguir un código y mandar el enlace a otra persona, que entraría sin darse
 cuenta en el buzón de quien se lo mandó («login CSRF»). El estado lo genera
@@ -421,7 +599,8 @@ que `mailway_cuentas` lo traduzca, y su aviso tiene que ir antes que el de
 `mailway_sesion`.
 
 No necesita configuración propia: lee `MAILWAY_PANEL_INTERNAL_URL` y
-`MAILWAY_WEBMAIL_TOKEN`; sin alguna de las dos no hace nada (ni botón). Los
+`MAILWAY_WEBMAIL_TOKEN`; sin alguna de las dos no hace nada (ni botón, ni
+aviso, ni sección en Preferencias). Los
 fallos del panel quedan en el registro de errores de Roundcube con el prefijo
 `mailway_llave:`, sin códigos ni contraseñas. El código de un solo uso sí
 aparece en el registro de accesos del servidor web, porque va en la URL de
@@ -434,12 +613,16 @@ del mismo contenedor, sin red): el botón, el viaje con estado (también el
 enlace abierto en otro navegador), la entrada con `mailway_cuentas`
 traduciendo el usuario, la sesión regenerada y la zona horaria, salir, la
 caducidad (también por AJAX), el cierre por `mailway_sesion` con su aviso y
-los fallos del panel. Lee los compose, así que necesita la carpeta `deploy`
-entera:
+los fallos del panel. También el alta desde el correo: cuándo sale el aviso
+(bandeja, marcos, guía, sesión con llave, «Ahora no» y sus 30 días), las
+acciones sin token o por GET, el enlace del panel y los que se rechazan, cada
+error con su aviso, la vuelta con y sin llave, la caché del estado y la
+sección de Preferencias en sus tres formas. Lee los compose, así que necesita
+la carpeta `deploy` entera:
 
 ```sh
 docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
-  roundcube/roundcubemail:1.7.5-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_llave.php
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_llave.php
 ```
 
 Para desactivarlo, retira `mailway_llave` de `ROUNDCUBEMAIL_PLUGINS` y recrea
@@ -643,7 +826,9 @@ preferencias, mensajes, direcciones recogidas ni contraseñas. Nunca escribe.
 
 **Qué hace el panel con ello** (`server/src/modules/traspasoroundcube.ts`):
 escribe en la cuenta del buzón con la administración del motor (Stalwart 0.16
-deja a su administrador actuar sobre cualquier cuenta), sin contraseñas del
+y 1.x dejan a su administrador actuar sobre cualquier cuenta; con 1.x, las
+fotos de los contactos se comparan por su contenido, que el motor guarda
+aparte), sin contraseñas del
 titular. Cada contacto y grupo lleva un identificador fijo, así que repetirlo
 no duplica nada; tampoco se copia un contacto igual a otro que ya tenga
 (mismo nombre, correos y teléfonos). Las firmas HTML se rehacen con las

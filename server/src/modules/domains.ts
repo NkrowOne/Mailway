@@ -33,6 +33,7 @@ import {
 import { lookupA, lookupAaaa, lookupMx, lookupTxt, type MxRecord } from '../core/dns';
 import { canonicalIpv6 } from '../core/hostnames';
 import { exigirSinMantenimiento } from './mantenimiento';
+import { programarLimiteEnvio } from './limiteenvio';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { dominiosPropiosDe, eliminarDominioPropio } from './whitelabel';
 import { cambioAbiertoDeDominio, loginParaMotor, nombreEnMotor } from './direcciones';
@@ -597,6 +598,8 @@ export async function altaDeDominioSinCerrojo(input: {
   }
   // El administrador decide a quién sirven esos registros: la reserva pasa al cliente nuevo.
   if (reserva && reserva.client_id !== clientId) moverReservaDominio(domain, clientId);
+  // Sus buzones reciben en el motor el tope de envío del plan del cliente.
+  programarLimiteEnvio();
   return nuevoId;
 }
 
@@ -939,7 +942,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         await engine.deleteAlias(email);
         db.prepare('DELETE FROM aliases WHERE id = ?').run(alias.id);
       } catch (err) {
-        req.log.warn({ err, email }, 'No se ha podido borrar el alias en el motor');
+        req.log.warn({ err, email }, 'No se ha podido eliminar el alias en el motor');
         fallidos.push(email);
       }
     }
@@ -962,7 +965,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         await engine.deleteMailbox(loginParaMotor(mailbox.id));
         db.prepare('DELETE FROM mailboxes WHERE id = ?').run(mailbox.id);
       } catch (err) {
-        req.log.warn({ err, email }, 'No se ha podido borrar el buzón en el motor');
+        req.log.warn({ err, email }, 'No se ha podido eliminar el buzón en el motor');
         fallidos.push(email);
       }
     }
@@ -994,12 +997,13 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     // queda huérfana sin que nadie conozca su contraseña y, si el dominio
     // vuelve a darse de alta, se adopta con una nueva.
     if (!(await borrarRemitenteConfiguracion(domain))) {
-      req.log.warn({ domain: domain.domain }, 'No se ha podido borrar en el motor la cuenta remitente de configuración');
+      req.log.warn({ domain: domain.domain }, 'No se ha podido eliminar en el motor la cuenta remitente de configuración');
     }
     forgetTransport(`config:${id}`);
 
     await engine.deleteDomain(domain.domain);
     db.prepare('DELETE FROM domains WHERE id = ?').run(id);
+    programarLimiteEnvio();
     for (const propio of propios) {
       eliminarDominioPropio(propio.id);
       audit(req, 'whitelabel.domain_deleted', { id: propio.id, hostname: propio.hostname, withMailDomain: domain.domain }, domain.clientId);

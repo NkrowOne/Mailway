@@ -10,6 +10,7 @@ import { revertirPropiedadSimulada } from './modules/demo';
 import { adoptarEntornoAlArrancar } from './modules/entorno';
 import { liberarIdempotenciaInterrumpida } from './modules/transactional';
 import { startWatchdog } from './modules/watchdog';
+import { programarLimiteEnvio } from './modules/limiteenvio';
 
 async function main(): Promise<void> {
   const app = await buildApp();
@@ -18,7 +19,7 @@ async function main(): Promise<void> {
   const interrumpidas = liberarIdempotenciaInterrumpida();
   if (interrumpidas > 0) {
     app.log.warn(
-      `${interrumpidas} envío(s) con Idempotency-Key quedaron a medias en el arranque anterior: el reintento con la misma clave volverá a enviarlos.`,
+      `${interrumpidas} envío(s) con Idempotency-Key quedaron incompletos en el arranque anterior: el reintento con la misma clave volverá a enviarlos.`,
     );
   }
 
@@ -48,7 +49,7 @@ async function main(): Promise<void> {
   // solos: quien los lanzó decide.
   const cortados = marcarCambiosInterrumpidos();
   if (cortados > 0) {
-    app.log.warn(`${cortados} cambio(s) de dominio quedaron a medias en el arranque anterior: se pueden reintentar desde su asistente.`);
+    app.log.warn(`${cortados} cambio(s) de dominio quedaron incompletos en el arranque anterior: se pueden reintentar desde su asistente.`);
   }
 
   await app.listen({ port: config.port, host: config.host });
@@ -70,13 +71,17 @@ async function main(): Promise<void> {
   void conciliarUsuariosEnCambio().then((r) => {
     if (r.resueltos > 0) app.log.info(`Resueltos ${r.resueltos} cambio(s) de usuario del motor interrumpido(s).`);
     if (r.pendientes > 0) {
-      app.log.warn(`${r.pendientes} cambio(s) de usuario del motor siguen a medias: los reintentará el vigilante.`);
+      app.log.warn(`${r.pendientes} cambio(s) de usuario del motor siguen sin completar: los reintentará el vigilante.`);
     }
   });
   // El instalador cambia el entorno (otro dominio, otra IP) y recrea el
   // contenedor: lo que nadie ha tocado en Ajustes pasa a los valores nuevos.
   // Después de escuchar: aplicar los ajustes recomendados habla con el motor.
   void adoptarEntornoAlArrancar({ info: (msg) => app.log.info(msg), warn: (msg) => app.log.warn(msg) });
+
+  // Límite de envío por buzón de cada plan, en el motor: ya, sin esperar a la
+  // primera vuelta del vigilante (que lo repite si el motor aún no responde).
+  programarLimiteEnvio();
 
   startWatchdog({ warn: (msg) => app.log.warn(msg) });
 
@@ -98,6 +103,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('Mailway no pudo arrancar:', err);
+  console.error('No se ha podido iniciar Mailway:', err);
   process.exit(1);
 });

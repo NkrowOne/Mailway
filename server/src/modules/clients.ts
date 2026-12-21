@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db, now } from '../core/db';
 import { generateMailboxPassword, hashPassword, randomId } from '../core/crypto';
@@ -8,7 +8,11 @@ import { getEngine } from '../engine';
 import { audit } from './audit';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { createUser, requireAdmin, requireClientAccess } from './auth';
+import { clienteExigeCuentaNubimio, nombreCuentaNubimio, sinAccesoLocal } from './cuentaobligatoria';
+import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { dominiosExentos, loginParaMotor } from './direcciones';
+import { MAX_TOPE_ENVIO } from '../engine/limiteenvio';
+import { ENVIOS_POR_BUZON_POR_DEFECTO, programarLimiteEnvio } from './limiteenvio';
 
 /* --------------------------------- Planes -------------------------------- */
 
@@ -21,6 +25,8 @@ export interface Plan {
   mailboxQuotaMb: number;
   apiDailyLimit: number;
   apiPerMinuteLimit: number;
+  /** Destinatarios al día de cada buzón por SMTP y correo web (modules/limiteenvio.ts). */
+  smtpDailyLimit: number;
   notes: string;
 }
 
@@ -33,6 +39,7 @@ interface PlanRow {
   mailbox_quota_mb: number;
   api_daily_limit: number;
   api_per_minute_limit: number;
+  smtp_daily_limit: number;
   notes: string;
 }
 
@@ -46,6 +53,7 @@ function toPlan(row: PlanRow): Plan {
     mailboxQuotaMb: row.mailbox_quota_mb,
     apiDailyLimit: row.api_daily_limit,
     apiPerMinuteLimit: row.api_per_minute_limit,
+    smtpDailyLimit: row.smtp_daily_limit,
     notes: row.notes,
   };
 }
@@ -397,10 +405,16 @@ const planFields = {
   mailboxQuotaMb: entero('la cuota por buzón (en MB)', 64, 1048576),
   apiDailyLimit: entero('el límite diario de envíos por API', 0, 10000000),
   apiPerMinuteLimit: entero('el límite de envíos por minuto', 1, 100000),
+  smtpDailyLimit: entero('el límite diario de envíos por buzón', 1, MAX_TOPE_ENVIO),
   notes: z.string().max(500, 'Las notas no pueden superar los 500 caracteres.'),
 };
 
-const planCreateSchema = z.object({ ...planFields, notes: planFields.notes.optional().default('') });
+const planCreateSchema = z.object({
+  ...planFields,
+  // Opcional: las integraciones que ya creaban planes no lo envían.
+  smtpDailyLimit: planFields.smtpDailyLimit.optional().default(ENVIOS_POR_BUZON_POR_DEFECTO),
+  notes: planFields.notes.optional().default(''),
+});
 const planPatchSchema = z.object(planFields).partial();
 
 const emailSchema = (message: string) =>
@@ -523,11 +537,11 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const id = randomId('plan');
     db.prepare(
       `INSERT INTO plans (id, name, max_domains, max_mailboxes, max_aliases, mailbox_quota_mb,
-         api_daily_limit, api_per_minute_limit, notes, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         api_daily_limit, api_per_minute_limit, smtp_daily_limit, notes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id, body.name, body.maxDomains, body.maxMailboxes, body.maxAliases,
-      body.mailboxQuotaMb, body.apiDailyLimit, body.apiPerMinuteLimit, body.notes, now(),
+      body.mailboxQuotaMb, body.apiDailyLimit, body.apiPerMinuteLimit, body.smtpDailyLimit, body.notes, now(),
     );
     audit(req, 'plan.created', { id, name: body.name });
     return { plan: { ...getPlan(id), clientCount: 0 } };
@@ -542,13 +556,17 @@ export function registerClientRoutes(app: FastifyInstance): void {
     if (next.name !== current.name) assertPlanNameFree(next.name, id);
     db.prepare(
       `UPDATE plans SET name = ?, max_domains = ?, max_mailboxes = ?, max_aliases = ?,
-         mailbox_quota_mb = ?, api_daily_limit = ?, api_per_minute_limit = ?, notes = ?
+         mailbox_quota_mb = ?, api_daily_limit = ?, api_per_minute_limit = ?, smtp_daily_limit = ?, notes = ?
        WHERE id = ?`,
     ).run(
       next.name, next.maxDomains, next.maxMailboxes, next.maxAliases,
-      next.mailboxQuotaMb, next.apiDailyLimit, next.apiPerMinuteLimit, next.notes, id,
+      next.mailboxQuotaMb, next.apiDailyLimit, next.apiPerMinuteLimit, next.smtpDailyLimit, next.notes, id,
     );
     audit(req, 'plan.updated', { id, name: next.name });
+    // El tope de sus buzones en el motor sale de estos dos valores.
+    if (next.smtpDailyLimit !== current.smtpDailyLimit || next.apiDailyLimit !== current.apiDailyLimit) {
+      programarLimiteEnvio();
+    }
     return { plan: { ...getPlan(id), clientCount: clientCountOfPlan(id) } };
   });
 
@@ -644,9 +662,17 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const plan = getPlan(client.planId);
     const usage = getClientUsage(id);
     const users = listClientUsers(id);
+    // Sus usuarios acceden solo con la cuenta Nubimio: la ficha no ofrece
+    // entonces contraseñas ni enlaces de bienvenida, que responderían 409.
+    const cuentaNubimioObligatoria = clienteExigeCuentaNubimio(id);
     // La forma histórica anida plan/uso/usuarios en `client`; el contrato de
     // integraciones los espera también en la raíz. Se sirven ambas.
-    return { client: { ...clientForViewer(client, user.role === 'admin'), plan, usage, users }, plan, usage, users };
+    return {
+      client: { ...clientForViewer(client, user.role === 'admin'), cuentaNubimioObligatoria, plan, usage, users },
+      plan,
+      usage,
+      users,
+    };
   });
 
   app.patch('/api/clients/:id', async (req) => {
@@ -701,6 +727,8 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const changed = (['name', 'contactEmail', 'planId', 'notes'] as const).filter(
       (key) => body[key] !== undefined && body[key] !== current[key],
     );
+    // Con otro plan, sus buzones pasan a tener otro tope de envío en el motor.
+    if (changed.includes('planId')) programarLimiteEnvio();
     if (changed.length > 0) {
       audit(req, 'client.updated', {
         id,
@@ -739,6 +767,13 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const { id } = req.params as { id: string };
     getClient(id);
     const body = clientUserSchema.parse(req.body);
+    // Un usuario creado aquí nace con una contraseña local, y la de este
+    // cliente no abre el panel: sus usuarios se crean al acceder con la cuenta.
+    if (clienteExigeCuentaNubimio(id)) {
+      throw sinAccesoLocal(
+        `Este cliente accede con su cuenta ${nombreCuentaNubimio()}. Sus personas se gestionan en Skyway.`,
+      );
+    }
     assertUserEmailFree(body.email);
     const password = body.password || generateMailboxPassword();
     const user = createUser({ email: body.email, name: body.name, password, role: 'client', clientId: id });
@@ -756,7 +791,15 @@ export function registerClientRoutes(app: FastifyInstance): void {
       .get(userId, id) as { id: string; email: string } | undefined;
     if (!row) throw notFound('Usuario no encontrado.');
 
+    // Una contraseña local nueva no le serviría para acceder: no se cambia
+    // ni se genera. El nombre y la habilitación se siguen gestionando aquí.
+    if ((body.password || body.generatePassword) && clienteExigeCuentaNubimio(id)) {
+      throw sinAccesoLocal(
+        `Este usuario accede con su cuenta ${nombreCuentaNubimio()}. La contraseña se recupera en Skyway.`,
+      );
+    }
     const newPassword = body.password || (body.generatePassword ? generateMailboxPassword() : null);
+    let llavesRetiradas = 0;
     if (newPassword) {
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), userId);
       // Una contraseña restablecida cierra las sesiones abiertas con la anterior.
@@ -765,6 +808,9 @@ export function registerClientRoutes(app: FastifyInstance): void {
       db.prepare(
         'UPDATE panel_password_resets SET revoked_at = ? WHERE user_id = ? AND used_at IS NULL AND revoked_at IS NULL',
       ).run(now(), userId);
+      // Y retira sus llaves de acceso: quien conocía la contraseña anterior
+      // pudo registrarse una y seguiría entrando con ella.
+      llavesRetiradas = retirarLlaves('panel', userId);
     }
     if (body.name !== undefined) {
       db.prepare('UPDATE users SET name = ? WHERE id = ?').run(body.name, userId);
@@ -779,11 +825,53 @@ export function registerClientRoutes(app: FastifyInstance): void {
       email: row.email,
       passwordReset: Boolean(newPassword),
       disabled: body.disabled,
+      ...(newPassword ? { llavesRetiradas } : {}),
     });
     return {
       ok: true,
       password: body.generatePassword && !body.password ? (newPassword ?? undefined) : undefined,
     };
+  });
+
+  /*
+   * Llaves de acceso de un usuario del panel de un cliente: la administración
+   * y el propio cliente pueden ver dónde funcionan y retirarlas, una o todas.
+   * Registrarlas solo lo hace el usuario con su sesión.
+   */
+  function usuarioDelClienteConLlaves(req: FastifyRequest): { id: string; userId: string; email: string } {
+    const { id, userId } = req.params as { id: string; userId: string };
+    requireClientAccess(req, id);
+    const row = db
+      .prepare(`SELECT email FROM users WHERE id = ? AND client_id = ? AND role = 'client'`)
+      .get(userId, id) as { email: string } | undefined;
+    if (!row) throw notFound('Usuario no encontrado.');
+    return { id, userId, email: row.email };
+  }
+
+  app.get('/api/clients/:id/users/:userId/llaves', async (req, reply) => {
+    const { userId } = usuarioDelClienteConLlaves(req);
+    reply.header('Cache-Control', 'no-store');
+    return { llaves: listarLlaves('panel', userId) };
+  });
+
+  app.delete('/api/clients/:id/users/:userId/llaves/:llaveId', async (req) => {
+    const { id, userId, email } = usuarioDelClienteConLlaves(req);
+    const { llaveId } = req.params as { llaveId: string };
+    const llave = borrarLlave('panel', userId, llaveId);
+    audit(
+      req,
+      'client.user_passkey_removed',
+      { clientId: id, userId, email, llave: llave.id, nombre: llave.nombre, host: llave.host },
+      id,
+    );
+    return { ok: true };
+  });
+
+  app.delete('/api/clients/:id/users/:userId/llaves', async (req) => {
+    const { id, userId, email } = usuarioDelClienteConLlaves(req);
+    const retiradas = retirarLlaves('panel', userId);
+    audit(req, 'client.user_passkeys_removed', { clientId: id, userId, email, retiradas }, id);
+    return { ok: true, retiradas };
   });
 
   app.delete('/api/clients/:id/users/:userId', async (req) => {

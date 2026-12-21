@@ -353,11 +353,17 @@ export function HojaInvitaciones({
   clientId,
   clientName,
   onCrear,
+  soloRevocar = false,
 }: {
   clientId: string;
   clientName: string;
   /** Abre el diálogo de crear, con la persona de una invitación caducada si se indica. */
   onCrear: (persona?: { email: string; name: string }) => void;
+  /**
+   * El cliente accede con su cuenta Nubimio: los enlaces que quedaran ya no
+   * abren nada, así que ni se reenvían ni se crean otros; solo se revocan.
+   */
+  soloRevocar?: boolean;
 }) {
   const invitaciones = useInvitaciones(clientId);
   const { reenvio, setReenvio, recuperar, revocar } = useAccionesInvitacion(clientId);
@@ -416,7 +422,7 @@ export function HojaInvitaciones({
                       </>
                     ) : (
                       <>
-                        {inv.recoverable && (
+                        {inv.recoverable && !soloRevocar && (
                           <Button
                             variant="perfil"
                             className="px-2"
@@ -431,7 +437,7 @@ export function HojaInvitaciones({
                         </Button>
                       </>
                     )
-                  ) : estado.etiqueta === 'Caducado' ? (
+                  ) : estado.etiqueta === 'Caducado' && !soloRevocar ? (
                     // Lo habitual con uno caducado es mandar otro a la misma persona.
                     <Button variant="plano" className="px-2" onClick={() => onCrear({ email: inv.email, name: inv.name })}>
                       Enviar uno nuevo

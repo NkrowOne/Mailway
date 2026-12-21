@@ -21,6 +21,11 @@
  *    guardado, el código se canjea (POST /api/webmail/llave) por el usuario del
  *    motor y una contraseña de aplicación temporal (12 horas como mucho), y se
  *    entra con ellos por el camino normal de Roundcube.
+ *    Con «Recordarme durante 7 días» marcada (la casilla de mailway_sesion;
+ *    mailway_llave.js la lleva en el enlace del botón como _mwrecordar=1), se
+ *    guarda con el estado, el canje la pide al panel (recordar: true, y la
+ *    contraseña temporal pasa a durar 7 días) y, ya dentro, la sesión dura lo
+ *    mismo que con contraseña (mailway_sesion::recordar).
  * 4. Al salir o al cerrarse la sesión (gancho session_destroy) se pide al panel
  *    que retire esa contraseña temporal (POST /api/webmail/llave/salir). Antes
  *    de que caduque, la propia sesión se cierra con un aviso claro.
@@ -48,6 +53,22 @@
  * guarda el id de la sesión del panel) y redirige al correo. Por eso
  * mailway_cuentas, mailway_perfil y mailway_sesion funcionan igual que con
  * contraseña.
+ *
+ * Además, ofrece al titular que accedió con su contraseña añadir una llave
+ * desde su propio correo:
+ *
+ * 5. En la bandeja (página completa), si el panel lo ofrece (POST
+ *    /api/webmail/llave/estado), la sesión no se abrió con llave y el titular
+ *    no lo pospuso, el navegador muestra el aviso «Accede sin contraseña»
+ *    (mailway_llave.js). «Ahora no» lo pospone 30 días en sus preferencias.
+ * 6. «Añadir llave de acceso» (acción plugin.mailway_llave_alta, por AJAX con
+ *    el token de la sesión) manda al panel la contraseña de la sesión (POST
+ *    /api/webmail/llave/alta), que la comprueba y devuelve el enlace de «Mi
+ *    buzón» donde se crea la llave; el navegador va allí en la misma pestaña.
+ * 7. «Mi buzón» devuelve al correo con _mwllave_alta=1: aviso de confirmación
+ *    y no se vuelve a ofrecer.
+ * 8. En Configuración > Preferencias, la sección «Llaves de acceso» hace lo
+ *    mismo en cualquier momento (también para añadir otra).
  *
  * Sin MAILWAY_PANEL_INTERNAL_URL o sin MAILWAY_WEBMAIL_TOKEN no registra nada:
  * sin panel no hay a quién preguntar y el webmail funciona como siempre.
@@ -92,8 +113,11 @@ class mailway_llave extends rcube_plugin
      */
     private const MARGEN_MS = 60 * 1000;
 
-    /** El panel da contraseñas temporales de 12 horas como mucho. */
+    /** El panel da contraseñas temporales de 12 horas como mucho… */
     private const MAX_SESION_MS = 12 * 3600 * 1000;
+
+    /** …y de 7 días con «Recordarme» (la vida de una sesión recordada de mailway_sesion). */
+    private const MAX_SESION_RECORDAR_MS = 7 * 86400 * 1000;
 
     /** Cuánto se recuerda la respuesta del panel para cada nombre. */
     private const CACHE_PORTAL = 300;
@@ -101,13 +125,63 @@ class mailway_llave extends rcube_plugin
     /** Si el panel falla, se le vuelve a preguntar antes. */
     private const CACHE_FALLO = 60;
 
+    /* ------------------- Añadir una llave desde el correo ------------------- */
+
+    /** Acción de «Añadir llave de acceso» (AJAX, con sesión y token). */
+    public const ACCION_ALTA = 'plugin.mailway_llave_alta';
+
+    /** Acción de «Ahora no» (AJAX, con sesión y token). */
+    public const ACCION_AHORA_NO = 'plugin.mailway_llave_ahora_no';
+
+    /** Parámetro con el que «Mi buzón» devuelve al correo tras añadir la llave. */
+    public const PARAM_ALTA = '_mwllave_alta';
+
+    /** Preferencia del usuario de Roundcube: cuándo pulsó «Ahora no» (segundos Unix). */
+    public const PREF_POSPUESTO = 'mailway_llave_pospuesto';
+
+    /** «Ahora no» oculta el aviso 30 días. */
+    public const POSPONER = 30 * 86400;
+
+    /** Sección de Configuración > Preferencias. */
+    public const SECCION = 'mailway_llave';
+
+    /** Clave de la sesión con la respuesta del panel sobre las llaves del buzón. */
+    public const SESION_ESTADO = 'mailway_llave_estado';
+
+    /** Clave de la sesión: ya se añadió una llave en esta sesión (no se vuelve a ofrecer). */
+    public const SESION_ALTA_HECHA = 'mailway_llave_alta_hecha';
+
+    /**
+     * Clave de la sesión: el panel dijo que la contraseña de esta sesión es una
+     * contraseña de aplicación. No se vuelve a ofrecer en esta sesión y las
+     * preferencias explican que hace falta la contraseña principal.
+     */
+    public const SESION_APLICACION = 'mailway_llave_aplicacion';
+
+    /** Cuánto se recuerda en la sesión la respuesta del panel sobre las llaves. */
+    private const CACHE_ESTADO = 300;
+
+    /** Preferencia y parámetro de la guía de mailway_theme (ver guiaEnEstaPagina()). */
+    private const PREF_GUIA = 'mailway_guia';
+    private const PARAM_GUIA = '_mwguia';
+
+    /** Avisos de la acción de alta que son advertencias (el resto, errores). */
+    private const AVISOS_ALTA_ADVERTENCIA = ['aplicacion', 'limite', 'sin_comprobar', 'no_disponible', 'intentos'];
+
     private string $panel = '';
     private string $token = '';
+
+    /** Si ya se han añadido el script y la hoja de estilos en esta petición. */
+    private bool $recursos = false;
+    private bool $estilos = false;
+
+    /** Si esta petición pinta la sección «Llaves de acceso» (su marco de Preferencias). */
+    private bool $seccionEnMarco = false;
 
     /** @var array<string, string|null> Portal por nombre en esta petición. */
     private array $portales = [];
 
-    /** @var array{usuario: string, contrasena: string, sesion: string, expira: int}|null Entrada en curso. */
+    /** @var array{usuario: string, contrasena: string, sesion: string, expira: int, recordar?: bool}|null Entrada en curso. */
     private ?array $entrada = null;
 
     public function init()
@@ -127,6 +201,16 @@ class mailway_llave extends rcube_plugin
         $this->add_hook('login_failed', [$this, 'login_failed']);
         $this->add_hook('session_destroy', [$this, 'session_destroy']);
         $this->add_hook('unauthenticated', [$this, 'unauthenticated']);
+
+        // Añadir una llave desde el correo: el aviso de la bandeja, la vuelta
+        // de «Mi buzón» y la sección de Preferencias. Las acciones solo se
+        // ejecutan con la sesión iniciada (index.php muestra el acceso antes).
+        $this->add_hook('ready', [$this, 'ready']);
+        $this->add_hook('preferences_sections_list', [$this, 'preferences_sections_list']);
+        $this->add_hook('preferences_list', [$this, 'preferences_list']);
+        $this->add_hook('render_page', [$this, 'render_page']);
+        $this->register_action(self::ACCION_ALTA, [$this, 'alta']);
+        $this->register_action(self::ACCION_AHORA_NO, [$this, 'ahoraNo']);
     }
 
     /* -------------------------------- Ganchos -------------------------------- */
@@ -215,6 +299,12 @@ class mailway_llave extends rcube_plugin
         unset($args[self::AVISO]);
         if ($this->entrada !== null) {
             $_SESSION[self::SESION] = ['sesion' => $this->entrada['sesion'], 'expira' => $this->entrada['expira']];
+            // Hasta un poco antes de que caduque la contraseña temporal, que es
+            // cuando vigilarCaducidad() la cierra: así las cookies no duran más
+            // que la sesión.
+            if (!empty($this->entrada['recordar']) && class_exists('mailway_sesion', false)) {
+                mailway_sesion::recordar(intdiv($this->entrada['expira'] - self::MARGEN_MS, 1000));
+            }
             $this->entrada = null;
             self::borrarCookieFin();
         }
@@ -295,7 +385,153 @@ class mailway_llave extends rcube_plugin
         return $args;
     }
 
+    /**
+     * Bandeja (página completa): el aviso «Accede sin contraseña» si toca, o
+     * la confirmación al volver de «Mi buzón» con _mwllave_alta=1.
+     *
+     * «ready» llega con el usuario autenticado y la petición comprobada. El
+     * aviso lo pinta el navegador (mailway_llave.js) a partir de
+     * rcmail.env.mailway_llave_aviso; aquí solo se decide si toca. Si el panel
+     * no contesta no hay aviso: nunca se retrasa ni se bloquea el correo más
+     * allá del plazo corto de la consulta, que además se recuerda en la sesión.
+     */
+    public function ready($args)
+    {
+        $rcmail = rcmail::get_instance();
+        if (!self::esLaBandeja($rcmail, $args)) {
+            return $args;
+        }
+        $usuario = self::usuarioSesion();
+        $host = self::hostActual();
+        if ($usuario === null || $host === null) {
+            return $args;
+        }
+
+        if (rcube_utils::get_input_string(self::PARAM_ALTA, rcube_utils::INPUT_GET) === '1') {
+            $this->confirmarAlta($rcmail, $host, $usuario);
+
+            return $args;
+        }
+
+        if (!$this->puedeOfrecer($rcmail)) {
+            return $args;
+        }
+        $estado = $this->estado($host, $usuario);
+        if ($estado === null || !$estado['ofrecer']) {
+            return $args;
+        }
+
+        $this->add_texts('localization/', ['aviso_titulo', 'aviso_texto', 'anadir', 'ahora_no']);
+        $rcmail->output->set_env('mailway_llave_aviso', true);
+        $this->incluirRecursos();
+
+        return $args;
+    }
+
+    /**
+     * Configuración > Preferencias: la sección «Llaves de acceso». Se añade
+     * siempre y Roundcube la quita de la lista si preferences_list no le da
+     * contenido (este webmail no admite llaves para el buzón o el panel no
+     * contesta).
+     */
+    public function preferences_sections_list($args)
+    {
+        $this->add_texts('localization/');
+        $args['list'][self::SECCION] = ['id' => self::SECCION, 'section' => $this->gettext('seccion')];
+        // El icono de la llave en la lista de secciones (mailway_llave.css).
+        $this->incluirEstilos();
+
+        return $args;
+    }
+
+    /**
+     * Contenido de «Llaves de acceso»: una frase y «Añadir llave de acceso» (o
+     * «Añadir otra llave» si ya tiene una). En una sesión abierta con llave o
+     * con una contraseña de aplicación el panel no puede comprobar la
+     * contraseña principal: en lugar del botón, cómo hacerlo.
+     */
+    public function preferences_list($args)
+    {
+        if (($args['section'] ?? '') !== self::SECCION) {
+            return $args;
+        }
+        $usuario = self::usuarioSesion();
+        $host = self::hostActual();
+        $estado = $usuario !== null && $host !== null ? $this->estado($host, $usuario) : null;
+        if ($estado === null || $estado['portal'] === null) {
+            return $args;
+        }
+
+        $this->add_texts('localization/');
+        $args['blocks'][self::SECCION] = [
+            'name' => rcube::Q($this->gettext('seccion')),
+            'content' => $this->contenidoPreferencias($estado),
+        ];
+        if (($args['current'] ?? null) === self::SECCION) {
+            $this->seccionEnMarco = true;
+            $this->incluirRecursos();
+        }
+
+        return $args;
+    }
+
+    /**
+     * En la sección «Llaves de acceso» no hay nada que guardar: sin el botón
+     * «Guardar» de Elastic (que, además, en el móvil se copia al pie de la
+     * ventana). Se quita del HTML antes de que llegue al navegador. Solo si
+     * preferences_list acaba de pintar la sección en este marco (el contenido
+     * de los objetos aún no está en la página: Roundcube lo pone después).
+     */
+    public function render_page($args)
+    {
+        if (!$this->seccionEnMarco || ($args['template'] ?? '') !== 'settingsedit') {
+            return $args;
+        }
+        $sinBoton = preg_replace('#<div class="formbuttons">\s*<button\b[^>]*>.*?</button>\s*</div>#s', '', (string) $args['content'], 1);
+        if (is_string($sinBoton)) {
+            $args['content'] = $sinBoton;
+        }
+
+        return $args;
+    }
+
     /* -------------------------------- Acciones ------------------------------- */
+
+    /**
+     * plugin.mailway_llave_alta: «Añadir llave de acceso».
+     *
+     * El panel comprueba la contraseña de esta sesión (la que el titular
+     * escribió al acceder; Roundcube la guarda cifrada en la sesión) y
+     * devuelve el enlace de «Mi buzón» donde se crea la llave. Contesta al
+     * navegador con el enlace (callback plugin.mailway_llave_alta, {url}) o
+     * con un aviso y {error}: así el titular se queda en el correo.
+     */
+    public function alta(): void
+    {
+        $rcmail = rcmail::get_instance();
+        self::exigirPeticionSegura($rcmail);
+        $this->add_texts('localization/');
+
+        $resultado = $this->prepararAlta($rcmail);
+        if (isset($resultado['url'])) {
+            $rcmail->output->command(self::ACCION_ALTA, ['url' => $resultado['url']]);
+        } else {
+            $aviso = $resultado['error'];
+            $tipo = in_array($aviso, self::AVISOS_ALTA_ADVERTENCIA, true) ? 'warning' : 'error';
+            $rcmail->output->show_message($this->gettext('alta_' . $aviso), $tipo, null, true, 10);
+            $rcmail->output->command(self::ACCION_ALTA, ['error' => $aviso]);
+        }
+        $rcmail->output->send();
+    }
+
+    /** plugin.mailway_llave_ahora_no: «Ahora no» pospone el aviso 30 días. */
+    public function ahoraNo(): void
+    {
+        $rcmail = rcmail::get_instance();
+        self::exigirPeticionSegura($rcmail);
+        $rcmail->user->save_prefs([self::PREF_POSPUESTO => time()]);
+        $rcmail->output->send();
+    }
 
     /**
      * plugin.mailway_llave_ir: estado nuevo en la sesión y al panel. No vuelve.
@@ -324,6 +560,10 @@ class mailway_llave extends rcube_plugin
             'estado' => $estado,
             'hora' => time(),
             'zona' => self::zonaValida($zona) ? $zona : '',
+            // «Recordarme» de la pantalla de acceso (mailway_llave.js la pone en
+            // el enlace). Se guarda aquí, en la sesión de este navegador: la
+            // vuelta del panel no puede pedirla.
+            'recordar' => rcube_utils::get_input_string(self::campoRecordar(), rcube_utils::INPUT_GET) === '1',
         ];
 
         $rcmail->output->redirect($portal . '/mi-buzon/correo-web?' . http_build_query(
@@ -363,12 +603,13 @@ class mailway_llave extends rcube_plugin
             $this->volverAlAcceso($rcmail, 'enlace');
         }
 
-        $canje = $this->canjear($codigo);
+        $recordar = ($ida['recordar'] ?? false) === true;
+        $canje = $this->canjear($codigo, $recordar);
         if (!is_array($canje)) {
             $this->volverAlAcceso($rcmail, $canje);
         }
 
-        $this->entrada = $canje;
+        $this->entrada = $canje + ['recordar' => $recordar];
         if ($ida['zona'] !== '') {
             // rcmail::login la lee de la petición, como la del formulario.
             $_GET['_timezone'] = $ida['zona'];
@@ -415,6 +656,230 @@ class mailway_llave extends rcube_plugin
     {
         $rcmail->output->redirect(['_task' => 'login', self::AVISO => $aviso]);
         exit; // redirect() ya termina; «never» lo deja claro a quien lee volver().
+    }
+
+    /* ------------------- Añadir una llave desde el correo ------------------- */
+
+    /**
+     * Pide al panel el enlace para añadir la llave: ['url' => …] o ['error' =>
+     * aviso], con el aviso sin el prefijo «alta_» de la localización.
+     *
+     * @return array{url: string}|array{error: string}
+     */
+    private function prepararAlta(rcmail $rcmail): array
+    {
+        // Una sesión abierta con llave tiene una contraseña temporal, que el
+        // panel rechazaría: ni se le manda.
+        if (!empty($_SESSION[self::SESION])) {
+            return ['error' => 'aplicacion'];
+        }
+        $usuario = self::usuarioSesion();
+        $host = self::hostActual();
+        if ($usuario === null || $host === null) {
+            return ['error' => 'no_disponible'];
+        }
+        // El enlace tiene que llevar al «Mi buzón» de este webmail.
+        $estado = $this->estado($host, $usuario);
+        if ($estado === null) {
+            return ['error' => 'fallo'];
+        }
+        if ($estado['portal'] === null) {
+            return ['error' => 'no_disponible'];
+        }
+        $contrasena = (string) $rcmail->get_user_password();
+        if ($contrasena === '') {
+            self::registrarError('La sesión no tiene contraseña que mandar al panel para añadir la llave.');
+
+            return ['error' => 'fallo'];
+        }
+
+        // El panel comprueba la contraseña en local (sha512-crypt): unos
+        // segundos de margen.
+        $respuesta = $this->pedir('POST', '/api/webmail/llave/alta', ['json' => [
+            'host' => $host,
+            'user' => $usuario,
+            'password' => $contrasena,
+        ]], 5, 2);
+        if ($respuesta === null) {
+            return ['error' => 'fallo'];
+        }
+        $datos = is_array($respuesta['datos']) ? $respuesta['datos'] : [];
+        $codigo = is_string($datos['code'] ?? null) ? $datos['code'] : '';
+        if ($respuesta['estado'] === 200) {
+            $url = self::validarUrlAlta($datos['url'] ?? null, $estado['portal']);
+            if ($url === null) {
+                self::registrarError('El enlace que ha dado el panel para añadir la llave no es válido o no es de ' . $estado['portal'] . '.');
+
+                return ['error' => 'fallo'];
+            }
+
+            return ['url' => $url];
+        }
+
+        $aviso = self::avisoDeAlta($respuesta['estado'], $codigo);
+        if ($aviso === 'aplicacion') {
+            $_SESSION[self::SESION_APLICACION] = true;
+        } elseif ($aviso === 'no_disponible') {
+            // El panel ya no lo admite para este buzón: deja de ofrecerse.
+            $this->guardarEstado($host, $usuario, self::sinLlaves(), self::CACHE_ESTADO);
+        } elseif ($aviso === 'fallo') {
+            self::registrarError("El panel ha respondido {$respuesta['estado']}"
+                . ($codigo !== '' && preg_match('/^[a-z0-9_]{1,64}$/D', $codigo) ? " ({$codigo})" : '')
+                . ' al pedir el enlace para añadir la llave' . self::pista($respuesta['estado']));
+        }
+
+        return ['error' => $aviso];
+    }
+
+    /**
+     * Vuelta de «Mi buzón» con _mwllave_alta=1: se olvida lo que se sabía de
+     * las llaves del buzón, se vuelve a preguntar y se confirma. Cualquiera
+     * puede escribir ese enlace, así que solo se confirma si el panel no dice
+     * lo contrario (si no contesta, se confía en la vuelta). En esta sesión ya
+     * no se ofrece.
+     */
+    private function confirmarAlta(rcmail $rcmail, string $host, string $usuario): void
+    {
+        $rcmail->session->remove(self::SESION_ESTADO);
+        $_SESSION[self::SESION_ALTA_HECHA] = true;
+        $estado = $this->estado($host, $usuario);
+
+        if ($estado === null || $estado['tieneLlave']) {
+            $this->add_texts('localization/');
+            $rcmail->output->show_message($this->gettext('alta_hecha'), 'confirmation', null, true, 8);
+        }
+        // El navegador quita el parámetro de la barra de direcciones: al
+        // recargar no se repite la confirmación.
+        $rcmail->output->set_env('mailway_llave_alta', true);
+        $this->incluirRecursos();
+    }
+
+    /**
+     * ¿Se puede ofrecer el aviso en esta página? No en una sesión abierta con
+     * llave (ya la tiene), ni si ya se añadió o el panel dijo que la sesión
+     * es de una contraseña de aplicación, ni si el titular lo pospuso, ni
+     * cuando sale la guía del correo de mailway_theme (el aviso espera a la
+     * siguiente carga). Todo antes de preguntar al panel.
+     */
+    private function puedeOfrecer(rcmail $rcmail): bool
+    {
+        return empty($_SESSION[self::SESION])
+            && empty($_SESSION[self::SESION_ALTA_HECHA])
+            && empty($_SESSION[self::SESION_APLICACION])
+            && !self::pospuestoVigente((int) $rcmail->config->get(self::PREF_POSPUESTO, 0), time())
+            && !self::guiaEnEstaPagina($rcmail);
+    }
+
+    /**
+     * Si mailway_theme va a mostrar su guía en esta página: está activo con
+     * Elastic y el buzón no la ha visto o la pide con «Ver la guía». Es la
+     * misma condición de mailway_theme::ready(), que se ejecuta después que
+     * este complemento (va más tarde en la lista). mailway_llave.js lo vuelve
+     * a comprobar con rcmail.env.mailway_guia por si cambiara.
+     */
+    private static function guiaEnEstaPagina(rcmail $rcmail): bool
+    {
+        if (!in_array('mailway_theme', (array) $rcmail->plugins->active_plugins, true)
+            || $rcmail->config->get('skin') !== 'elastic'
+        ) {
+            return false;
+        }
+
+        return rcube_utils::get_input_string(self::PARAM_GUIA, rcube_utils::INPUT_GET) === '1'
+            || empty($rcmail->config->get(self::PREF_GUIA));
+    }
+
+    /** El bloque de «Llaves de acceso» en Preferencias. */
+    private function contenidoPreferencias(array $estado): string
+    {
+        $tiene = $estado['tieneLlave'];
+        $html = html::p(['class' => 'mailway-llave-pref-texto'], rcube::Q($this->gettext($tiene ? 'pref_tiene' : 'pref_texto')));
+
+        if (empty($_SESSION[self::SESION]) && empty($_SESSION[self::SESION_APLICACION])) {
+            $html .= html::tag('button', [
+                'type' => 'button',
+                'class' => 'btn btn-primary mailway-llave-anadir',
+                'data-mwllave' => 'anadir',
+            ], rcube::Q($this->gettext($tiene ? 'anadir_otra' : 'anadir')));
+        } else {
+            // La contraseña de esta sesión no es la principal: o se vuelve a
+            // acceder con ella o se añade en «Mi buzón», que tiene su acceso.
+            $html .= html::p(['class' => 'mailway-llave-pref-nota'], rcube::Q($this->gettext($tiene ? 'pref_principal_otra' : 'pref_principal')))
+                . html::a([
+                    'href' => $estado['portal'] . '/mi-buzon',
+                    'target' => '_blank',
+                    'rel' => 'noopener noreferrer',
+                    'class' => 'btn btn-secondary mailway-llave-mibuzon',
+                ], rcube::Q($this->gettext('ir_mi_buzon')));
+        }
+
+        return html::div(['class' => 'mailway-llave-pref'], $html);
+    }
+
+    /** Script y hoja de estilos del aviso y de Preferencias, una vez por página. */
+    private function incluirRecursos(): void
+    {
+        if (!$this->recursos) {
+            $this->recursos = true;
+            $this->include_script('mailway_llave.js');
+        }
+        $this->incluirEstilos();
+    }
+
+    private function incluirEstilos(): void
+    {
+        if (!$this->estilos) {
+            $this->estilos = true;
+            $this->include_stylesheet('mailway_llave.css');
+        }
+    }
+
+    /**
+     * La bandeja en la página completa: tarea mail sin acción, con usuario, en
+     * HTML y no en un marco ni en la ventana aparte (como la guía).
+     */
+    private static function esLaBandeja(rcmail $rcmail, array $args): bool
+    {
+        return $rcmail->output instanceof rcmail_output_html
+            && ($args['task'] ?? '') === 'mail'
+            && in_array((string) ($args['action'] ?? ''), ['', 'index'], true)
+            && !empty($rcmail->user->ID)
+            && empty($_REQUEST['_framed'])
+            && empty($_REQUEST['_extwin']);
+    }
+
+    /**
+     * Las dos acciones: solo por POST, en AJAX, con sesión y con el token de la
+     * sesión en la cabecera X-Roundcube-Request, como la manda
+     * rcmail.http_post. check_request() de Roundcube da por buena una petición
+     * POST sin cuerpo (y cualquier GET), así que aquí se exige siempre: una
+     * página de otro sitio no puede poner esa cabecera. Sin sesión, Roundcube
+     * ya contesta «session_error» antes de llegar aquí.
+     */
+    private static function exigirPeticionSegura(rcmail $rcmail): void
+    {
+        $esperado = (string) $rcmail->get_request_token();
+        $recibido = (string) rcube_utils::request_header('X-Roundcube-Request');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+            || !$rcmail->output->ajax_call
+            || empty($rcmail->user->ID)
+            || $esperado === ''
+            || !hash_equals($esperado, $recibido)
+        ) {
+            http_response_code(403);
+            exit('Invalid Request');
+        }
+    }
+
+    /**
+     * Usuario de la sesión: el del motor con el que se accedió al IMAP (el
+     * que mailway_cuentas deja tras traducirlo), o null.
+     */
+    private static function usuarioSesion(): ?string
+    {
+        $usuario = trim((string) ($_SESSION['username'] ?? ''));
+
+        return $usuario !== '' && strlen($usuario) <= 320 && !preg_match('/[\s\x00-\x1F\x7F]/', $usuario) ? $usuario : null;
     }
 
     /* ---------------------------- Diálogo con el panel ------------------------ */
@@ -493,11 +958,12 @@ class mailway_llave extends rcube_plugin
      *
      * @return array{usuario: string, contrasena: string, sesion: string, expira: int}|string
      */
-    private function canjear(string $codigo)
+    private function canjear(string $codigo, bool $recordar = false)
     {
         // Más margen que en las consultas: el panel crea la contraseña temporal
         // en el motor antes de contestar.
-        $respuesta = $this->pedir('POST', '/api/webmail/llave', ['json' => ['codigo' => $codigo]], 10, 2);
+        $cuerpo = ['codigo' => $codigo] + ($recordar ? ['recordar' => true] : []);
+        $respuesta = $this->pedir('POST', '/api/webmail/llave', ['json' => $cuerpo], 10, 2);
         if ($respuesta === null) {
             return 'fallo';
         }
@@ -510,7 +976,7 @@ class mailway_llave extends rcube_plugin
 
             return 'fallo';
         }
-        $datos = self::validarCanje($respuesta['datos'], self::ahoraMs());
+        $datos = self::validarCanje($respuesta['datos'], self::ahoraMs(), $recordar);
         if ($datos === null) {
             self::registrarError('La respuesta del panel al canjear el código no es válida.');
 
@@ -522,7 +988,8 @@ class mailway_llave extends rcube_plugin
 
     /**
      * Retira la contraseña temporal. Lo mejor posible: plazo corto y, si el
-     * panel no contesta, la contraseña caduca sola (12 horas como mucho). Salir
+     * panel no contesta, la contraseña caduca sola (12 horas como mucho; 7 días
+     * con «Recordarme»). Salir
      * nunca espera más de eso.
      */
     private function salir(string $sesion): void
@@ -531,6 +998,66 @@ class mailway_llave extends rcube_plugin
         if ($respuesta !== null && $respuesta['estado'] !== 200) {
             self::registrarError("El panel ha respondido {$respuesta['estado']} al cerrar la sesión con llave" . self::pista($respuesta['estado']));
         }
+    }
+
+    /**
+     * Lo que el panel dice de las llaves del buzón en este webmail, recordado
+     * en la sesión unos minutos (un minuto si el panel falla): la bandeja no
+     * pregunta en cada carga, ni le espera cada vez si está caído. null si no
+     * se sabe (el panel no contesta o contesta algo que no se entiende).
+     *
+     * @return array{ofrecer: bool, tieneLlave: bool, portal: string|null}|null
+     */
+    private function estado(string $host, string $usuario): ?array
+    {
+        $clave = hash('sha256', $host . "\n" . $usuario);
+        $guardado = $_SESSION[self::SESION_ESTADO] ?? null;
+        if (is_array($guardado) && ($guardado['clave'] ?? null) === $clave && (int) ($guardado['hasta'] ?? 0) > time()) {
+            return is_array($guardado['datos'] ?? null) ? self::validarEstado($guardado['datos']) : null;
+        }
+
+        [$datos, $vida] = $this->pedirEstado($host, $usuario);
+        $this->guardarEstado($host, $usuario, $datos, $vida);
+
+        return $datos;
+    }
+
+    /** @param array{ofrecer: bool, tieneLlave: bool, portal: string|null}|null $datos */
+    private function guardarEstado(string $host, string $usuario, ?array $datos, int $vida): void
+    {
+        $_SESSION[self::SESION_ESTADO] = [
+            'clave' => hash('sha256', $host . "\n" . $usuario),
+            'hasta' => time() + $vida,
+            'datos' => $datos,
+        ];
+    }
+
+    /** @return array{0: array{ofrecer: bool, tieneLlave: bool, portal: string|null}|null, 1: int} */
+    private function pedirEstado(string $host, string $usuario): array
+    {
+        // Plazos cortos: la bandeja espera, y sin respuesta no hay aviso.
+        $respuesta = $this->pedir('POST', '/api/webmail/llave/estado', ['json' => ['host' => $host, 'user' => $usuario]], 2, 1);
+        if ($respuesta === null) {
+            return [null, self::CACHE_FALLO];
+        }
+        if ($respuesta['estado'] === 404) {
+            // El panel no tiene la ruta (una versión anterior) o no tiene el
+            // token del webmail: no se ofrece, como con la llave en el acceso.
+            return [self::sinLlaves(), self::CACHE_ESTADO];
+        }
+        if ($respuesta['estado'] !== 200) {
+            self::registrarError("El panel ha respondido {$respuesta['estado']} al pedir el estado de las llaves" . self::pista($respuesta['estado']));
+
+            return [null, self::CACHE_FALLO];
+        }
+        $datos = self::validarEstado($respuesta['datos']);
+        if ($datos === null) {
+            self::registrarError('La respuesta del panel sobre las llaves del buzón no es válida.');
+
+            return [null, self::CACHE_FALLO];
+        }
+
+        return [$datos, self::CACHE_ESTADO];
     }
 
     /**
@@ -638,12 +1165,13 @@ class mailway_llave extends rcube_plugin
 
     /**
      * Respuesta de POST /api/webmail/llave, validada. La caducidad se recorta a
-     * 12 horas aunque el panel diga otra cosa. null si no tiene la forma
+     * 12 horas (7 días si se pidió «Recordarme») aunque el panel diga otra
+     * cosa. null si no tiene la forma
      * esperada o ya ha caducado.
      *
      * @return array{usuario: string, contrasena: string, sesion: string, expira: int}|null
      */
-    public static function validarCanje($datos, int $ahoraMs): ?array
+    public static function validarCanje($datos, int $ahoraMs, bool $recordar = false): ?array
     {
         if (!is_array($datos)) {
             return null;
@@ -674,17 +1202,111 @@ class mailway_llave extends rcube_plugin
             'usuario' => $usuario,
             'contrasena' => $contrasena,
             'sesion' => $sesion,
-            'expira' => (int) min($expira, $ahoraMs + self::MAX_SESION_MS),
+            // Nunca más de lo que se ha pedido, diga lo que diga el panel.
+            'expira' => (int) min($expira, $ahoraMs + ($recordar ? self::MAX_SESION_RECORDAR_MS : self::MAX_SESION_MS)),
         ];
     }
 
+    /**
+     * Respuesta de POST /api/webmail/llave/estado, validada. «portal» tiene
+     * que ser un origen https limpio (el panel da null si no lo es); sin
+     * portal no se ofrece nada aunque «ofrecer» diga otra cosa. null si no
+     * tiene la forma esperada.
+     *
+     * @return array{ofrecer: bool, tieneLlave: bool, portal: string|null}|null
+     */
+    public static function validarEstado($datos): ?array
+    {
+        if (!is_array($datos) || !is_bool($datos['ofrecer'] ?? null) || !is_bool($datos['tieneLlave'] ?? null)
+            || !array_key_exists('portal', $datos)
+        ) {
+            return null;
+        }
+        $portal = null;
+        if ($datos['portal'] !== null) {
+            $portal = self::validarPortal($datos['portal']);
+            if ($portal === null || !str_starts_with($portal, 'https://')) {
+                return null;
+            }
+        }
+
+        return [
+            'ofrecer' => $datos['ofrecer'] && $portal !== null,
+            'tieneLlave' => $datos['tieneLlave'],
+            'portal' => $portal,
+        ];
+    }
+
+    /**
+     * Enlace de POST /api/webmail/llave/alta, validado: https, del mismo
+     * nombre y puerto que el portal (el «Mi buzón» de este webmail), sin
+     * credenciales, con una ruta de «Mi buzón» y el código en el fragmento
+     * (#codigo=…). Es el destino de una redirección del navegador: cualquier
+     * otra cosa se descarta. null si no vale.
+     */
+    public static function validarUrlAlta($url, string $portal): ?string
+    {
+        if (!is_string($url) || strlen($url) > 2048 || preg_match('/[\s\x00-\x1F\x7F\\\\]/', $url)) {
+            return null;
+        }
+        $partes = parse_url($url);
+        $origen = parse_url($portal);
+        if (!is_array($partes) || !is_array($origen)
+            || strtolower($partes['scheme'] ?? '') !== 'https' || ($origen['scheme'] ?? '') !== 'https'
+            || strtolower($partes['host'] ?? '') !== ($origen['host'] ?? null)
+            || ($partes['port'] ?? null) !== ($origen['port'] ?? null)
+            || isset($partes['user']) || isset($partes['pass'])
+            || !str_starts_with($partes['path'] ?? '', '/mi-buzon/')
+            || !preg_match('/^codigo=[A-Za-z0-9_-]{16,128}$/D', $partes['fragment'] ?? '')
+        ) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    /**
+     * Aviso (sin el prefijo «alta_») para una respuesta de error de POST
+     * /api/webmail/llave/alta, por su estado HTTP y su código estable.
+     */
+    public static function avisoDeAlta(int $estado, string $codigo): string
+    {
+        return match (true) {
+            $estado === 403 && $codigo === 'app_password' => 'aplicacion',
+            $estado === 403 && $codigo === 'invalid_password' => 'contrasena',
+            $estado === 429 => 'intentos',
+            $estado === 409 && $codigo === 'passkey_limit' => 'limite',
+            $estado === 409 && $codigo === 'password_unverifiable', $estado === 503 => 'sin_comprobar',
+            $estado === 404 && $codigo === 'passkey_webmail_unavailable' => 'no_disponible',
+            default => 'fallo',
+        };
+    }
+
+    /** Si «Ahora no» (pulsado en $marca, segundos Unix) sigue ocultando el aviso en $ahora. */
+    public static function pospuestoVigente(int $marca, int $ahora): bool
+    {
+        return $marca > 0 && $ahora < $marca + self::POSPONER;
+    }
+
     /* -------------------------------- Internos ------------------------------- */
+
+    /** Lo que se recuerda cuando este webmail no admite llaves para el buzón. */
+    private static function sinLlaves(): array
+    {
+        return ['ofrecer' => false, 'tieneLlave' => false, 'portal' => null];
+    }
 
     /** El viaje guardado en la sesión, con su estado y sin caducar. */
     private static function idaVigente($ida): bool
     {
         return is_array($ida) && is_string($ida['estado'] ?? null) && is_string($ida['zona'] ?? null)
             && time() - (int) ($ida['hora'] ?? 0) <= self::VIDA_IDA;
+    }
+
+    /** Nombre del campo «Recordarme» (el de mailway_sesion; el mismo aunque no esté cargado). */
+    private static function campoRecordar(): string
+    {
+        return class_exists('mailway_sesion', false) ? mailway_sesion::CAMPO_RECORDAR : '_mwrecordar';
     }
 
     /** Caché compartida (tabla cache_shared de Roundcube), o null si no hay base. */

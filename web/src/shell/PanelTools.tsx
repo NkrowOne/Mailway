@@ -85,7 +85,7 @@ export function PanelTools({ user }: { user: User }) {
         <button
           type="button"
           onClick={() => setHelpOpen(true)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-2 text-base text-tinta-2 hover:text-petroleo"
+          className="inline-flex min-h-10 shrink-0 items-center gap-2 text-base text-tinta-2 hover:text-marca"
         >
           <CircleHelp className="h-4 w-4" aria-hidden />
           Ayuda
@@ -105,7 +105,7 @@ export function PanelTools({ user }: { user: User }) {
           onChange={(e) => setTerm(e.target.value)}
           placeholder={esAdmin ? 'Nombre, dominio o dirección de correo' : 'Dominio o dirección de correo'}
           className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
-            focus:border-[rgb(var(--petroleo))] focus:outline-none focus:ring-[3px] focus:ring-petroleo/15"
+            focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
         />
         <div className="mt-3" aria-live="polite">
           {loading && !error ? (
@@ -125,7 +125,7 @@ export function PanelTools({ user }: { user: User }) {
                   <Link
                     to={r.to}
                     onClick={() => setSearchOpen(false)}
-                    className="flex items-center gap-3 border-b border-regla py-3 text-tinta hover:text-petroleo"
+                    className="flex items-center gap-3 border-b border-regla py-3 text-tinta hover:text-marca"
                   >
                     {/* Un identificador largo parte de línea, no se recorta. */}
                     <span className="min-w-0 flex-1 break-words">
@@ -159,12 +159,17 @@ export function PanelTools({ user }: { user: User }) {
               title: 'Cambiar tu contraseña',
               text: 'En «Mi cuenta» se cambia la contraseña con la que accedes a este panel.',
             },
+            {
+              to: '/cuenta#llaves-acceso',
+              title: 'Añadir una llave de acceso',
+              text: 'En «Mi cuenta», en «Llaves de acceso», se añade una llave para acceder al panel con la huella, la cara o el PIN de tu dispositivo.',
+            },
           ].map((item) => (
             <li key={item.to}>
               <Link
                 to={item.to}
                 onClick={() => setHelpOpen(false)}
-                className="font-semibold text-petroleo hover:underline"
+                className="font-semibold text-marca hover:underline"
               >
                 {item.title} →
               </Link>

@@ -36,6 +36,10 @@
  * otra dirección ni averiguar cuáles existen. Con la bienvenida o sin ella,
  * lleva el «Mi buzón» de su cliente, que el script enlaza en Configuración
  * («Cambiar contraseña»).
+ *
+ * Llave de acceso: /_mailway/llave lleva al «Mi buzón» del cliente para usar
+ * la llave y, a la vuelta, abre la sesión de Bulwark con una contraseña de
+ * aplicación temporal (ver su sección, más abajo).
  */
 
 const crypto = require('crypto');
@@ -241,7 +245,13 @@ async function acceso(r) {
 
   const propias = [];
   if (aceptada && usuario && TOKEN) propias.push(cookieIdentidad(r, usuario));
-  if (ruta === RUTA_SESION && metodo === 'DELETE') propias.push(COOKIE_BORRADA);
+  if (ruta === RUTA_SESION && metodo === 'DELETE') {
+    propias.push(COOKIE_BORRADA);
+    // Se entró con la llave: la contraseña temporal deja de valer al salir.
+    const sesionLlave = sesionLlaveDeCookie(r);
+    if (sesionLlave) await preguntarPanel('/api/webmail/llave/salir', { sesion: sesionLlave });
+    if (galleta(r, COOKIE_SESION_LLAVE) !== null) propias.push(SESION_LLAVE_BORRADA);
+  }
   copiar(r, respuesta, propias);
 }
 
@@ -289,6 +299,201 @@ async function bienvenida(r) {
   responderJson(r, 200, respuestaBienvenida(datos));
 }
 
+/* ------------------------------ Llave de acceso ----------------------------- */
+
+/*
+ * «Usar llave de acceso» en la pantalla de acceso de Bulwark, como el
+ * complemento mailway_llave de Roundcube. Bulwark no sabe nada de WebAuthn:
+ * la llave se comprueba en «Mi buzón» del panel, que conoce las llaves del
+ * titular.
+ *
+ * GET /_mailway/llave[?recordar=1]
+ *   Pregunta al panel si este nombre es un webmail Bulwark de un cliente
+ *   (GET /api/webmail/llave/portal?host=…&webmail=bulwark), genera un estado
+ *   aleatorio, lo guarda en la cookie __Host-mw_llave (con «Recordarme») y
+ *   lleva al navegador a ${portal}/mi-buzon/correo-web?destino=…&estado=…
+ *   &webmail=bulwark, donde el titular usa su llave.
+ * GET /_mailway/llave?codigo=…&estado=…
+ *   La vuelta del panel. Si el estado coincide con el de la cookie, canjea
+ *   el código (POST /api/webmail/llave, ligado a este nombre) por el usuario
+ *   del motor y una contraseña de aplicación temporal (12 horas; 7 días con
+ *   «Recordarme») y abre con ellos la sesión de Bulwark por su camino normal
+ *   (POST /api/auth/session, que la comprueba contra el motor y pone sus
+ *   cookies). Después, a la bandeja: Bulwark recupera la sesión de su cookie.
+ * GET /_mailway/llave?disponible=1
+ *   {"disponible":true|false}: si la pantalla de acceso ofrece el botón.
+ *
+ * El estado protege contra el «login CSRF»: sin él, quien consiguiera un
+ * código con SU llave podría mandar el enlace a otra persona y hacerla entrar
+ * en su buzón. Lo genera la pasarela para cada navegador y viaja en la URL
+ * del panel; un código conseguido en otro navegador nunca coincide. La
+ * cookie es __Host- (solo este nombre, sin Domain: otro subdominio no puede
+ * ponerla) y Lax (vuelve con la redirección del panel, nunca con un POST de
+ * otro sitio). Con cualquier fallo, la pantalla de acceso con un aviso
+ * (/login?mwllave=error) y la contraseña temporal retirada.
+ *
+ * Al cerrar la sesión (DELETE /api/auth/session, ver acceso), la cookie
+ * firmada mw_llave_sesion dice qué contraseña temporal retirar
+ * (POST /api/webmail/llave/salir).
+ */
+
+const COOKIE_LLAVE = '__Host-mw_llave';
+const VIDA_LLAVE = 600;
+const ESTADO_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const CODIGO_RE = /^[A-Za-z0-9_-]{43}$/;
+const COOKIE_SESION_LLAVE = 'mw_llave_sesion';
+const SESION_LLAVE_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const LLAVE_BORRADA = `${COOKIE_LLAVE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+const SESION_LLAVE_BORRADA = `${COOKIE_SESION_LLAVE}=; Path=/api/auth/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`;
+
+/** GET al panel; null si no está configurado o no contesta 200 con JSON. */
+async function consultarPanel(ruta) {
+  if (!PANEL || !TOKEN) return null;
+  try {
+    const respuesta = await ngx.fetch(PANEL + ruta, {
+      headers: { 'Accept': 'application/json', 'X-Mailway-Token': TOKEN },
+    });
+    if (respuesta.status !== 200) {
+      if (respuesta.status !== 404) ngx.log(ngx.WARN, `mailway: el panel ha respondido ${respuesta.status} a ${ruta.split('?')[0]}`);
+      return null;
+    }
+    return await respuesta.json();
+  } catch (e) {
+    ngx.log(ngx.WARN, `mailway: el panel no responde en ${ruta.split('?')[0]}: ${e.message}`);
+    return null;
+  }
+}
+
+/** Origen https del «Mi buzón» que da el panel para este webmail, o null. */
+async function portalDeLlave(r) {
+  const datos = await consultarPanel(`/api/webmail/llave/portal?host=${encodeURIComponent(hostDe(r))}&webmail=bulwark`);
+  const portal = datos && typeof datos.portal === 'string' ? datos.portal.replace(/\/+$/, '') : '';
+  return /^https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/.test(portal) ? portal : null;
+}
+
+function aleatorio(bytes) {
+  const b = new Uint8Array(bytes);
+  globalThis.crypto.getRandomValues(b);
+  return Buffer.from(b).toString('base64url');
+}
+
+function galleta(r, nombre) {
+  const cabecera = String(r.headersIn.Cookie || '');
+  const partes = cabecera.split(/;\s*/);
+  for (let i = 0; i < partes.length; i++) {
+    if (partes[i].indexOf(nombre + '=') === 0) return partes[i].slice(nombre.length + 1);
+  }
+  return null;
+}
+
+/** A la pantalla de acceso; con un aviso si algo ha fallado. */
+function alAcceso(r, error, cookies) {
+  r.headersOut['Set-Cookie'] = cookies;
+  r.headersOut['Cache-Control'] = 'no-store';
+  r.headersOut['Referrer-Policy'] = 'no-referrer';
+  // El aviso va a /login: Bulwark lleva la raíz al acceso sin la consulta.
+  r.return(302, error ? '/login?mwllave=error' : '/');
+}
+
+/** La cookie que dice qué contraseña temporal retirar al salir (firmada, ligada a este nombre). */
+function cookieSesionLlave(r, sesion, caduca) {
+  const valor = [sesion, caduca, firma(hostDe(r), 'llave:' + sesion, caduca)].join('.');
+  const vida = Math.max(0, caduca - Math.floor(Date.now() / 1000));
+  return `${COOKIE_SESION_LLAVE}=${valor}; Path=/api/auth/; Max-Age=${vida}; Secure; HttpOnly; SameSite=Strict`;
+}
+
+function sesionLlaveDeCookie(r) {
+  const valor = galleta(r, COOKIE_SESION_LLAVE);
+  const m = valor && valor.match(/^([A-Za-z0-9_-]{1,80})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/);
+  if (!m || !TOKEN) return null;
+  return iguales(m[3], firma(hostDe(r), 'llave:' + m[1], Number(m[2]))) ? m[1] : null;
+}
+
+async function llave(r) {
+  if (r.method !== 'GET' && r.method !== 'HEAD') {
+    responderJson(r, 405, { error: 'Method not allowed' });
+    return;
+  }
+  const args = r.args;
+
+  if (args.disponible === '1') {
+    responderJson(r, 200, { disponible: Boolean(await portalDeLlave(r)) });
+    return;
+  }
+
+  // Ida: estado nuevo y al panel.
+  if (args.codigo === undefined && args.estado === undefined) {
+    const portal = await portalDeLlave(r);
+    if (!portal) {
+      alAcceso(r, true, [LLAVE_BORRADA]);
+      return;
+    }
+    const estado = aleatorio(24);
+    const recordar = args.recordar === '1' ? '1' : '0';
+    r.headersOut['Set-Cookie'] = [`${COOKIE_LLAVE}=${estado}.${recordar}; Path=/; Max-Age=${VIDA_LLAVE}; Secure; HttpOnly; SameSite=Lax`];
+    r.headersOut['Cache-Control'] = 'no-store';
+    r.headersOut['Referrer-Policy'] = 'no-referrer';
+    r.return(302, `${portal}/mi-buzon/correo-web?destino=${encodeURIComponent(hostDe(r))}&estado=${estado}&webmail=bulwark`);
+    return;
+  }
+
+  // Vuelta: el estado de este navegador, el código y la sesión de Bulwark.
+  const codigo = typeof args.codigo === 'string' ? args.codigo : '';
+  const estado = typeof args.estado === 'string' ? args.estado : '';
+  const guardada = (galleta(r, COOKIE_LLAVE) || '').match(/^([A-Za-z0-9_-]{16,64})\.([01])$/);
+  if (!CODIGO_RE.test(codigo) || !ESTADO_RE.test(estado) || !guardada || !iguales(estado, guardada[1])) {
+    r.warn(`mailway: vuelta de la llave de acceso sin el estado de este navegador en ${hostDe(r)}`);
+    alAcceso(r, true, [LLAVE_BORRADA]);
+    return;
+  }
+  const recordar = guardada[2] === '1';
+  const canje = await preguntarPanel('/api/webmail/llave', recordar
+    ? { codigo, host: hostDe(r), recordar: true }
+    : { codigo, host: hostDe(r) });
+  const usuario = canje && texto(canje.usuario);
+  const sesion = canje && typeof canje.sesion === 'string' && SESION_LLAVE_RE.test(canje.sesion) ? canje.sesion : null;
+  if (!usuario || !canje || typeof canje.contrasena !== 'string' || canje.contrasena === '') {
+    alAcceso(r, true, [LLAVE_BORRADA]);
+    return;
+  }
+  const retirar = () => (sesion ? preguntarPanel('/api/webmail/llave/salir', { sesion }) : null);
+
+  // El servidor de correo que usa Bulwark: el de su configuración pública.
+  let servidor = null;
+  try {
+    const config = await r.subrequest('/_mw_bulwark/api/config', { method: 'GET' });
+    const datos = config.status === 200 ? json(config.responseText) : null;
+    servidor = datos && texto(datos.jmapServerUrl);
+  } catch (e) {
+    servidor = null;
+  }
+  let respuesta = null;
+  if (servidor) {
+    try {
+      respuesta = await r.subrequest('/_mw_bulwark_sesion', {
+        method: 'POST',
+        body: JSON.stringify({ serverUrl: servidor, username: usuario, password: canje.contrasena, remember: recordar }),
+      });
+    } catch (e) {
+      r.error(`mailway: no se ha podido abrir la sesión de Bulwark con la llave: ${e.message}`);
+    }
+  }
+  if (!respuesta || respuesta.status !== 200) {
+    r.warn(`mailway: Bulwark no ha abierto la sesión de la llave de acceso en ${hostDe(r)} (${respuesta ? respuesta.status : 'sin respuesta'})`);
+    await retirar();
+    alAcceso(r, true, [LLAVE_BORRADA]);
+    return;
+  }
+
+  let cookies = respuesta.headersOut['Set-Cookie'] || [];
+  if (!Array.isArray(cookies)) cookies = [cookies];
+  cookies = cookies.concat([LLAVE_BORRADA]);
+  if (TOKEN) cookies.push(cookieIdentidad(r, usuario));
+  const expira = Math.floor(Number(canje.expira) / 1000);
+  if (sesion && TOKEN && expira > Date.now() / 1000) cookies.push(cookieSesionLlave(r, sesion, expira));
+  alAcceso(r, false, cookies);
+}
+
 /* -------------------------------- Roundcube --------------------------------- */
 
 /**
@@ -333,4 +538,4 @@ function agregarCuenta(r) {
   return pide ? '1' : '0';
 }
 
-export default { acceso, bienvenida, disenoAnterior, agregarCuenta };
+export default { acceso, bienvenida, llave, disenoAnterior, agregarCuenta };

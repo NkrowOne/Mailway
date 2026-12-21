@@ -31,6 +31,7 @@ import {
   type EngineDirectory,
   type EngineDnsRecord,
   type EngineHealth,
+  type EngineSerie,
   type EngineIdentity,
   type EnginePrincipal,
   type EngineReloadResult,
@@ -51,6 +52,16 @@ import {
   reglasRecepcionRemota,
   soloClavesDeRecepcion,
 } from './recepcion';
+import {
+  ajustesLimiteEnvio015,
+  mismosAjustes,
+  PREFIJO_BUSQUEDA_015,
+  PREFIJO_LIMITADOR_ENVIO,
+  PREFIJO_LIMITADORES_015,
+  soloLimiteEnvio015,
+  type SendLimitsInput,
+  type SendLimitsResult,
+} from './limiteenvio';
 
 /**
  * ¿Coinciden las claves de Mailway leídas con las deseadas? Solo las que
@@ -241,12 +252,16 @@ export class Stalwart015Engine implements MailEngine {
     return 'rest015';
   }
 
+  async detectSerie(): Promise<EngineSerie> {
+    return '0.15';
+  }
+
   async ping(): Promise<EngineHealth> {
     try {
       await this.request('GET', '/api/principal?types=domain&page=1&limit=1');
-      return { ok: true, api: 'rest015' };
+      return { ok: true, api: 'rest015', serie: '0.15' };
     } catch (err) {
-      return { ok: false, api: 'rest015', detail: (err as Error).message };
+      return { ok: false, api: 'rest015', serie: '0.15', detail: (err as Error).message };
     }
   }
 
@@ -588,6 +603,7 @@ export class Stalwart015Engine implements MailEngine {
       : null;
     return {
       api: 'rest015',
+      serie: '0.15',
       hostname: hostname || null,
       forwardedHeaders: values['http.use-x-forwarded'] === 'true',
       // Una red exenta se guarda con valor vacío: lo que cuenta es que la clave exista.
@@ -835,6 +851,42 @@ export class Stalwart015Engine implements MailEngine {
     if (!changed) return { changed: false, rulesRequested, errors: [], warnings };
     const recarga = await this.reload();
     return { changed: true, rulesRequested, errors: recarga.errors, warnings: [...warnings, ...recarga.warnings] };
+  }
+
+  /* ---------------------------- Límite de envío ----------------------------- */
+
+  /**
+   * Límite de envío por buzón (engine/limiteenvio.ts): la búsqueda
+   * `mailway-envio` (dominio → tope) y un limitador de entrada por cada tope.
+   * Se lee lo que hay y solo se escribe si difiere; al escribir se vacía lo de
+   * Mailway y se deja entero, para que un dominio que ya no está no conserve
+   * su tope ni quede un limitador sin uso. Los limitadores de serie de
+   * Stalwart (`ip`, `sender`) no se tocan.
+   */
+  async applySendLimits(input: SendLimitsInput, opts: { reload?: boolean } = {}): Promise<SendLimitsResult> {
+    const prefijos = [PREFIJO_BUSQUEDA_015, PREFIJO_LIMITADORES_015].map(encodeURIComponent).join(',');
+    const leidos = await this.request<Record<string, string | null> | null>(
+      'GET',
+      `/api/settings/keys?prefixes=${prefijos}`,
+    );
+    const actuales = soloLimiteEnvio015(
+      Object.fromEntries(Object.entries(leidos || {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
+    );
+    const deseados = ajustesLimiteEnvio015(input);
+    const changed = !mismosAjustes(actuales, deseados);
+    if (changed) {
+      await this.request('POST', '/api/settings', [
+        { type: 'clear', prefix: `${PREFIJO_BUSQUEDA_015}.` },
+        { type: 'clear', prefix: `${PREFIJO_LIMITADORES_015}.${PREFIJO_LIMITADOR_ENVIO}` },
+        { type: 'insert', prefix: null, values: Object.entries(deseados), assert_empty: false },
+      ]);
+    }
+    if (!changed && !opts.reload) return { changed: false, errors: [], warnings: [] };
+    // Las búsquedas tienen su propia recarga (la general no las relee:
+    // comprobado con 0.15.5) y van antes que los limitadores que las usan.
+    await this.request('GET', '/api/reload/lookup');
+    const recarga = await this.reload();
+    return { changed, errors: recarga.errors, warnings: recarga.warnings };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */
