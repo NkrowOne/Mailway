@@ -20,6 +20,13 @@ import {
   type FilaEnlace,
   type Titular,
 } from './portal';
+import {
+  componerCorreoMarca,
+  marcaCorreoDelServicio,
+  resolverMarcaCorreo,
+  type CorreoCompuesto,
+  type MarcaCorreo,
+} from './plantillacorreo';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import { describeSmtpError, getTransport } from './transactional';
@@ -197,33 +204,7 @@ export function fechaLargaConfiguracion(t: number): string {
   return `${FORMATO_FECHA.format(t)} a las ${FORMATO_HORA.format(t)}`;
 }
 
-export function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * Colores de los correos que envía el servicio (este, el de restablecer la
- * contraseña y el aviso tras cambiar el motor): la paleta de Nubimio, la
- * empresa que da el correo. Papel de fondo, tarjeta blanca, tinta para el
- * texto y el botón, y tinta 2 para lo secundario. El cian de su marca no se
- * usa: sobre blanco no llega al contraste de un texto y en un correo no hay
- * cursor que señalar. Los programas de correo no leen variables CSS: cada
- * plantilla escribe estos valores en línea.
- */
-export const COLORES_CORREO = Object.freeze({
-  papel: '#f4f4f7',
-  tarjeta: '#ffffff',
-  raya: '#dcdfe6',
-  tinta: '#131928',
-  tinta2: '#4b5264',
-  boton: '#131928',
-  sobreBoton: '#ffffff',
-});
+export { escaparHtml } from './plantillacorreo';
 
 /** Una sola línea: los nombres los escribe la gente y pueden traer saltos. */
 export function enUnaLinea(texto: string): string {
@@ -248,18 +229,16 @@ export interface DatosCorreoConfiguracion {
    * no nombra la plataforma, solo a la empresa que da el servicio.
    */
   brandName?: string;
+  /** Logotipo o nombre de la cabecera; por defecto, el que sale de brandName. */
+  marca?: MarcaCorreo;
 }
 
 /**
- * Asunto y cuerpos (texto y HTML) del correo de configuración. Todo lo que se
- * interpola en el HTML va escapado: el nombre del buzón, el del cliente y el
- * de quien lo envía los escribe la gente.
+ * Asunto y cuerpos (texto y HTML, con la plantilla de marca) del correo de
+ * configuración. Todo lo que se interpola en el HTML va escapado: el nombre
+ * del buzón, el del cliente y el de quien lo envía los escribe la gente.
  */
-export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): {
-  subject: string;
-  text: string;
-  html: string;
-} {
+export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { subject: string } & CorreoCompuesto {
   const nombre = enUnaLinea(datos.displayName).split(' ')[0] ?? '';
   const saludo = nombre ? `Hola, ${nombre}:` : 'Hola:';
   const cliente = enUnaLinea(datos.clientName);
@@ -268,73 +247,36 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): {
   const conPunto = (frase: string): string => (frase.endsWith('.') ? frase : `${frase}.`);
   const firma = conPunto(remitente ? `Te lo envía ${remitente} desde ${cliente}` : `Te lo envía ${cliente}`);
   const instrucciones = datos.hasPassword
-    ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
-    : 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo; necesitarás la contraseña de tu buzón.';
-  const validez = `El enlace es personal y es válido hasta el ${fechaLargaConfiguracion(datos.expiresAt)}.`;
-  const aviso = datos.hasPassword ? ' Como incluye tu contraseña, no lo reenvíes a nadie.' : '';
+    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
+    : 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos para tu dispositivo; necesitarás la contraseña de tu buzón.';
+  const caduca = fechaLargaConfiguracion(datos.expiresAt);
+  // La fecha de caducidad va en el resumen.
+  const nota = datos.hasPassword
+    ? 'El enlace es personal. Como incluye tu contraseña, no lo reenvíes a nadie.'
+    : 'El enlace es personal.';
   const marca = enUnaLinea(datos.brandName ?? '');
   const ofrecido =
     marca && !['mailway', cliente.toLowerCase()].includes(marca.toLowerCase()) ? `Ofrecido por ${marca}.` : '';
 
-  const text = [
-    saludo,
-    '',
-    `Ya tienes tu buzón de correo ${datos.email}.`,
-    '',
-    instrucciones,
-    '',
-    datos.url,
-    '',
-    `${validez}${aviso}`,
-    '',
-    firma,
-    ...(ofrecido ? ['', ofrecido] : []),
-    '',
-  ].join('\n');
-
-  const e = escaparHtml;
-  const c = COLORES_CORREO;
-  const fuente = "font-family:Arial,Helvetica,sans-serif;";
-  const html = `<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${e(NOMBRE_REMITENTE_CONFIGURACION)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:${c.papel};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
-<p style="margin:0 0 16px 0;">${e(saludo)}</p>
-<p style="margin:0 0 16px 0;">Ya tienes tu buzón de correo <strong>${e(datos.email)}</strong>.</p>
-<p style="margin:0 0 24px 0;">${e(instrucciones)}</p>
-</td></tr>
-<tr><td align="center" style="padding:0 32px 24px 32px;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
-<a href="${e(datos.url)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Configurar mi correo</a>
-</td>
-</tr></table>
-</td></tr>
-<tr><td style="padding:0 32px 24px 32px;${fuente}font-size:13px;line-height:20px;color:${c.tinta2};">
-<p style="margin:0 0 4px 0;">Si el botón no funciona, copia esta dirección en el navegador:</p>
-<p style="margin:0;word-break:break-all;"><a href="${e(datos.url)}" style="color:${c.tinta};text-decoration:underline;">${e(datos.url)}</a></p>
-</td></tr>
-<tr><td style="padding:16px 32px 32px 32px;border-top:1px solid ${c.raya};${fuente}font-size:14px;line-height:22px;color:${c.tinta};">
-<p style="margin:0 0 12px 0;">${e(validez)}${e(aviso)}</p>
-<p style="margin:0;color:${c.tinta2};">${e(firma)}</p>
-${ofrecido ? `<p style="margin:12px 0 0 0;font-size:13px;line-height:20px;color:${c.tinta2};">${e(ofrecido)}</p>` : ''}
-</td></tr>
-</table>
-</td></tr>
-</table>
-</body>
-</html>
-`;
-
-  return { subject: `${NOMBRE_REMITENTE_CONFIGURACION} ${datos.email}`, text, html };
+  const correo = componerCorreoMarca(
+    {
+      preencabezado: `Ya tienes tu buzón ${datos.email}. Configúralo en el móvil o en el ordenador en unos minutos.`,
+      etiqueta: 'Configuración',
+      titulo: 'Configura tu correo',
+      parrafos: [saludo, ['Ya tienes tu buzón de correo ', { negrita: datos.email }, '.'], instrucciones],
+      resumen: [
+        { etiqueta: 'Buzón', valor: datos.email },
+        { etiqueta: 'Contraseña', valor: datos.hasPassword ? 'Incluida en el enlace' : 'No incluida' },
+        { etiqueta: 'Enlace válido hasta', valor: caduca },
+      ],
+      boton: { texto: 'Configurar mi correo', url: datos.url },
+      enlaceEnTexto: true,
+      notas: [nota],
+      pie: [firma, ...(ofrecido ? [ofrecido] : [])],
+    },
+    datos.marca ?? resolverMarcaCorreo(datos.brandName ?? '', null),
+  );
+  return { subject: `${NOMBRE_REMITENTE_CONFIGURACION} ${datos.email}`, ...correo };
 }
 
 /* -------------------------------- Rutas ----------------------------------- */
@@ -455,6 +397,7 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
         clientName: client.name,
         senderName: req.user?.name?.trim() || null,
         brandName: getInstanceSettings().brandName,
+        marca: marcaCorreoDelServicio(),
       });
 
       let status: 'sent' | 'failed' = 'sent';
@@ -478,6 +421,7 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
             subject: mensaje.subject,
             text: mensaje.text,
             html: mensaje.html,
+            attachments: mensaje.attachments,
           });
         } catch (err) {
           status = 'failed';

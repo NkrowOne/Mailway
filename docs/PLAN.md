@@ -808,6 +808,14 @@ controles táctiles de 44 px y un paso a la vez.
   `configuration@<dominio>` («Configura tu correo»), una cuenta oculta del
   motor por dominio. La dirección queda reservada; el envío reutiliza el
   enlace vigente, tiene límites por hora y no devuelve nunca la URL.
+- **Correos propios con la plantilla de marca** (`modules/plantillacorreo.ts`,
+  la misma estructura que los de Skyway): configuración, restablecer la
+  contraseña del panel y aviso de contraseñas de aplicación invalidadas.
+  Cabecera en tinta con el logotipo del servicio para fondo oscuro (PNG o
+  JPEG), el de Nubimio si la instancia no tiene otro nombre o el nombre en
+  texto en marca blanca, siempre incrustado por `cid`; resumen con los datos,
+  botón, modo oscuro y texto plano. `npm run capturas-correos -w server --
+  <carpeta>` los pinta con datos de ejemplo para revisarlos sin enviar nada.
 - **La configuración se lleva por cliente**: «Reiniciar puesta en marcha»
   (`POST /api/clients/:id/onboarding-reset`, solo administración con sesión
   del panel) deja todos los buzones activos del cliente como en el reinicio de

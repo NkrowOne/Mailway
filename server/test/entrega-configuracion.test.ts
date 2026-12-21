@@ -711,9 +711,15 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   assert.match(con.text, /Ya tienes tu buzón de correo ana@acme\.test\./);
   assert.match(con.text, /La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos\./);
   assert.match(con.text, /\nhttps:\/\/panel\.acme\.test\/conectar\/abc_DEF-123\n/);
-  assert.match(con.text, /El enlace es personal y es válido hasta el 15 de octubre de 2026 a las 10:30\. Como incluye tu contraseña, no lo reenvíes a nadie\./);
+  assert.match(con.text, /Enlace válido hasta: 15 de octubre de 2026 a las 10:30\n/);
+  assert.match(con.text, /El enlace es personal\. Como incluye tu contraseña, no lo reenvíes a nadie\./);
   assert.match(con.text, /Te lo envía Luis desde Acme\.\n$/);
   assert.match(con.html, /Configurar mi correo<\/a>/);
+  assert.match(con.text, /Configurar mi correo:\nhttps:\/\/panel\.acme\.test\/conectar\/abc_DEF-123\n/);
+  // La plantilla de marca: logotipo incrustado y el tipo de correo en la cabecera.
+  assert.ok(con.html.includes('src="cid:logo-marca@correo"'));
+  assert.equal(con.attachments.length, 1);
+  assert.match(con.html, />Configuración<\/td>/);
   // La paleta de Nubimio: botón de tinta con texto blanco, sin el petróleo de antes.
   assert.match(con.html, /bgcolor="#131928"/);
   assert.doesNotMatch(con.html, /#0d5c5e/i);
@@ -726,7 +732,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   const base = { email: 'ana@acme.test', displayName: 'Ana', url: 'https://panel.acme.test/conectar/x', expiresAt: caduca, hasPassword: false, clientName: 'Acme', senderName: null };
   const nubimio = componerCorreoConfiguracion({ ...base, brandName: ' Nubimio ' });
   assert.match(nubimio.text, /Te lo envía Acme\.\n\nOfrecido por Nubimio\.\n$/);
-  assert.match(nubimio.html, />Ofrecido por Nubimio\.<\/p>/);
+  assert.ok(nubimio.html.includes('Te lo envía Acme.<br>Ofrecido por Nubimio.</td>'));
   for (const brandName of ['Mailway', 'acme', '']) {
     const sinPie = componerCorreoConfiguracion({ ...base, brandName });
     assert.doesNotMatch(sinPie.text + sinPie.html, /Ofrecido por/, brandName);
@@ -772,7 +778,8 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
     senderName: 'Luis\nBcc: alguien',
   });
   assert.ok(nombreRaro.html.includes('Hola, &lt;img:'));
-  assert.ok(!nombreRaro.html.includes('<img'));
+  assert.ok(!nombreRaro.html.includes('<img src=x'));
+  assert.equal(nombreRaro.html.match(/<img /g)?.length, 1, 'solo el logotipo');
   assert.match(nombreRaro.text, /Te lo envía Luis Bcc: alguien desde Acme\./);
 });
 

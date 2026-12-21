@@ -48,6 +48,9 @@ COPY package.json ./
 COPY server/package.json server/
 COPY --from=prod-deps /app/node_modules node_modules
 COPY --from=build /app/server/dist server/dist
+# Logotipo de serie de los correos del servicio (plantillacorreo.ts lo lee
+# de server/assets, al lado de server/dist).
+COPY server/assets server/assets
 COPY --from=build /app/web/dist web/dist
 COPY deploy/docker-entrypoint.sh /usr/local/bin/mailway-entrypoint
 

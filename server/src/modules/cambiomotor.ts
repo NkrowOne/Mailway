@@ -27,7 +27,7 @@ import {
 import { estadoMantenimiento } from './mantenimiento';
 import { aplicarLimiteEnvio } from './limiteenvio';
 import { NOMBRE_REMITENTE_CONFIGURACION, asegurarRemitenteConfiguracion } from './remitente';
-import { COLORES_CORREO } from './envioconfiguracion';
+import { componerCorreoMarca, marcaCorreoDelServicio, resolverMarcaCorreo, type CorreoCompuesto, type MarcaCorreo } from './plantillacorreo';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
   cifrarCredencialSmtp,
@@ -723,21 +723,14 @@ const FORMATO_FECHA = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid',
 });
 
-function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export interface DatosAvisoInvalidadas {
   email: string;
   domain: string;
   contrasenas: { nombre: string; creadaEn: number }[];
   /** URL de «Mi buzón», o vacía si el panel no tiene URL pública configurada. */
   urlMiBuzon: string;
+  /** Logotipo o nombre de la cabecera; por defecto, el de serie. */
+  marca?: MarcaCorreo;
 }
 
 /**
@@ -745,66 +738,37 @@ export interface DatosAvisoInvalidadas {
  * del propio dominio (configuration@, «Configura tu correo»), como el correo de
  * configuración: el titular lo reconoce y no menciona la plataforma.
  */
-export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subject: string; text: string; html: string } {
-  const lista = datos.contrasenas.map((c) => `«${c.nombre.replace(/\s+/g, ' ').trim()}», creada el ${FORMATO_FECHA.format(c.creadaEn)}`);
-  const explicacion = `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de tu buzón ${datos.email} han dejado de funcionar:`;
-  const consecuencia =
-    'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configures en ellos una contraseña nueva. Tu contraseña principal no ha cambiado.';
-  const accion = datos.urlMiBuzon
-    ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúcela en el dispositivo en lugar de la anterior:'
-    : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítala a la persona que administra tu correo) e introdúcela en el dispositivo en lugar de la anterior.';
-  const text = [
-    'Hola:',
-    '',
-    explicacion,
-    '',
-    ...lista.map((l) => `- ${l}`),
-    '',
-    consecuencia,
-    '',
-    accion,
-    ...(datos.urlMiBuzon ? ['', datos.urlMiBuzon] : []),
-    '',
-  ].join('\n');
-  const e = escaparHtml;
-  const c = COLORES_CORREO;
-  const fuente = 'font-family:Arial,Helvetica,sans-serif;';
-  const html = `<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${e(NOMBRE_REMITENTE_CONFIGURACION)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:${c.papel};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${c.papel};">
-<tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${c.tarjeta};border:1px solid ${c.raya};border-radius:20px;">
-<tr><td style="padding:32px 32px 8px 32px;${fuente}font-size:16px;line-height:24px;color:${c.tinta};">
-<p style="margin:0 0 16px 0;">Hola:</p>
-<p style="margin:0 0 12px 0;">${e(explicacion)}</p>
-<ul style="margin:0 0 16px 0;padding-left:20px;">${lista.map((l) => `<li>${e(l)}</li>`).join('')}</ul>
-<p style="margin:0 0 16px 0;">${e(consecuencia)}</p>
-<p style="margin:0 0 24px 0;">${e(accion)}</p>
-</td></tr>
-${
-  datos.urlMiBuzon
-    ? `<tr><td align="center" style="padding:0 32px 32px 32px;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td align="center" bgcolor="${c.boton}" style="border-radius:12px;background-color:${c.boton};">
-<a href="${e(datos.urlMiBuzon)}" style="display:inline-block;padding:12px 28px;${fuente}font-size:16px;line-height:24px;font-weight:bold;color:${c.sobreBoton};text-decoration:none;border-radius:12px;">Accede a «Mi buzón»</a>
-</td>
-</tr></table>
-</td></tr>`
-    : ''
-}
-</table>
-</td></tr>
-</table>
-</body>
-</html>
-`;
-  return { subject: `Tus contraseñas de aplicación han dejado de funcionar (${datos.email})`, text, html };
+export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subject: string } & CorreoCompuesto {
+  const correo = componerCorreoMarca(
+    {
+      preencabezado: `Las contraseñas de aplicación de ${datos.email} han dejado de funcionar. Tu contraseña principal no ha cambiado.`,
+      etiqueta: 'Aviso',
+      titulo: 'Tus contraseñas de aplicación han dejado de funcionar',
+      parrafos: [
+        'Hola:',
+        [
+          `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de tu buzón `,
+          { negrita: datos.email },
+          ' han dejado de funcionar.',
+        ],
+        'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configures en ellos una contraseña nueva. Tu contraseña principal no ha cambiado.',
+        'Contraseñas afectadas, con su fecha de creación:',
+      ],
+      resumen: datos.contrasenas.map((c) => ({
+        etiqueta: c.nombre.replace(/\s+/g, ' ').trim(),
+        valor: FORMATO_FECHA.format(c.creadaEn),
+      })),
+      boton: datos.urlMiBuzon ? { texto: 'Accede a «Mi buzón»', url: datos.urlMiBuzon } : undefined,
+      notas: [
+        datos.urlMiBuzon
+          ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúcela en el dispositivo en lugar de la anterior.'
+          : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítala a la persona que administra tu correo) e introdúcela en el dispositivo en lugar de la anterior.',
+      ],
+      pie: [`Aviso automático para el titular de ${datos.email}.`],
+    },
+    datos.marca ?? resolverMarcaCorreo('', null),
+  );
+  return { subject: `Tus contraseñas de aplicación han dejado de funcionar (${datos.email})`, ...correo };
 }
 
 /**
@@ -848,6 +812,7 @@ async function avisarTitulares(motor: MailEngine, resultado: ResultadoTrasMigrar
   const base = publicBaseUrl();
   const { mailHostname } = getInstanceSettings();
   const transportes = new Set<string>();
+  const marca = marcaCorreoDelServicio();
   try {
     for (const filas of porBuzon.values()) {
       const { email, domain, domain_id: domainId } = filas[0]!;
@@ -861,6 +826,7 @@ async function avisarTitulares(motor: MailEngine, resultado: ResultadoTrasMigrar
           domain,
           contrasenas: filas.map((f) => ({ nombre: f.name, creadaEn: f.created_at })),
           urlMiBuzon: base ? `${base}/mi-buzon` : '',
+          marca,
         });
         await transporte.sendMail({
           from: { name: NOMBRE_REMITENTE_CONFIGURACION, address: remitente.email },
@@ -868,6 +834,7 @@ async function avisarTitulares(motor: MailEngine, resultado: ResultadoTrasMigrar
           subject: correo.subject,
           text: correo.text,
           html: correo.html,
+          attachments: correo.attachments,
         });
         const marcar = db.prepare('UPDATE app_passwords SET invalidation_notified_at = ? WHERE id = ?');
         const t = now();
