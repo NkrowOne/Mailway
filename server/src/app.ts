@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -143,8 +144,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // Compresión de las respuestas de texto (HTML, CSS, JS, JSON, SVG, XML: los
   // tipos que mime-db marca como comprimibles; nunca imágenes, ZIP ni binarios).
   // Va en la aplicación y no en Traefik para que un Mailway autónomo también la
-  // tenga. Menos de 1 KB no compensa. Solo si el cliente la acepta.
-  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
+  // tenga. Menos de 1 KB no compensa. Solo si el cliente la acepta. Brotli a
+  // calidad 4: el JS del panel (257 KB) baja a 85 KB en 4 ms; a la 11, la de
+  // por defecto, serían 73 KB pero 360 ms de CPU en cada petición.
+  await app.register(compress, {
+    global: true,
+    threshold: 1024,
+    encodings: ['br', 'gzip'],
+    brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+  });
   app.addHook('onRequest', ignorarTipoSinCuerpo);
   app.addHook('onRequest', csrfGuard);
   app.addHook('onRequest', sessionHook);
