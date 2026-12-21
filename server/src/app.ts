@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
+import compress from '@fastify/compress';
 import { ZodError } from 'zod';
 import { config } from './config';
 import { HttpError, badRequest, isUniqueViolation } from './core/errors';
@@ -139,6 +140,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   await app.register(cookie, { secret: config.secret });
+  // Compresión de las respuestas de texto (HTML, CSS, JS, JSON, SVG, XML: los
+  // tipos que mime-db marca como comprimibles; nunca imágenes, ZIP ni binarios).
+  // Va en la aplicación y no en Traefik para que un Mailway autónomo también la
+  // tenga. Menos de 1 KB no compensa. Solo si el cliente la acepta.
+  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
   app.addHook('onRequest', ignorarTipoSinCuerpo);
   app.addHook('onRequest', csrfGuard);
   app.addHook('onRequest', sessionHook);
