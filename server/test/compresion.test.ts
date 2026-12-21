@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../src/app';
+import { buildApp, esWebComprimible } from '../src/app';
 import { config } from '../src/config';
+import { adminContext, createClient } from './helpers';
 
 /*
  * Compresión del panel: el texto (HTML, JS, JSON…) sale comprimido si el
@@ -49,4 +50,18 @@ test('sin accept-encoding, pequeño o de otro tipo sale sin comprimir', async ()
   assert.equal(pequeno.headers['content-encoding'], undefined);
   const bin = await app.inject({ url: '/foto.png', headers: { 'accept-encoding': 'br, gzip' } });
   assert.equal(bin.headers['content-encoding'], undefined);
+});
+
+test('la API, /v1, los formularios y la autoconfiguración nunca se comprimen', async () => {
+  for (const u of ['/api/integrations/info', '/v1/send', '/forms/widget.js', '/.well-known/autoconfig/mail/config-v1.1.xml', '/mail/config-v1.1.xml', '/autodiscover/autodiscover.xml']) {
+    assert.equal(esWebComprimible(u), false, u);
+  }
+  for (const u of ['/', '/index.html', '/assets/app-1234.js', '/assets/x.css?v=1']) assert.equal(esWebComprimible(u), true, u);
+  // Una respuesta JSON grande de /api/ sale tal cual aunque el cliente acepte brotli.
+  const ctx = await adminContext();
+  for (let i = 0; i < 12; i++) await createClient(ctx, { name: `Cliente de compresión ${i}` });
+  const r = await ctx.app.inject({ url: '/api/clients', headers: { cookie: ctx.adminCookie, 'accept-encoding': 'br, gzip' } });
+  assert.equal(r.statusCode, 200, r.body);
+  assert.ok(r.rawPayload.length > 1024, `${r.rawPayload.length} bytes`);
+  assert.equal(r.headers['content-encoding'], undefined);
 });

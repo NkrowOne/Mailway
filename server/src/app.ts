@@ -119,6 +119,12 @@ function limitarElementosCuerpo(req: FastifyRequest, _reply: FastifyReply, done:
   done();
 }
 
+/** La web compilada del panel: el índice y sus recursos con huella. */
+export function esWebComprimible(url: string): boolean {
+  const ruta = url.split('?')[0] ?? '';
+  return ruta === '/' || ruta === '/index.html' || ruta.startsWith('/assets/');
+}
+
 export interface BuildAppOptions {
   /** Registro de Fastify; en las pruebas se desactiva para no ensuciar la salida. */
   logger?: boolean;
@@ -147,6 +153,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // tenga. Menos de 1 KB no compensa. Solo si el cliente la acepta. Brotli a
   // calidad 4: el JS del panel (257 KB) baja a 85 KB en 4 ms; a la 11, la de
   // por defecto, serían 73 KB pero 360 ms de CPU en cada petición.
+  // Solo la web del panel (índice y `/assets/`), que es donde está el ahorro.
+  // Nunca la API, `/v1`, los formularios ni la autoconfiguración: una respuesta
+  // con sesión que mezcla un secreto con texto que elige quien llama no se
+  // comprime (ataque BREACH), y así ninguna respuesta en flujo cambia.
+  app.addHook('onRequest', async (req) => {
+    if (!esWebComprimible(req.url)) req.headers['x-no-compression'] = '1';
+  });
   await app.register(compress, {
     global: true,
     threshold: 1024,
