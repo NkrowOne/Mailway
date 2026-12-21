@@ -1417,6 +1417,31 @@ seguridad:
   `…_retired`, `…_mx_changed`) y cada cambio de usuario, con quién lo pidió
   (`mailbox.login_updated` con `por: panel|integracion|titular|enlace|baja|cancelacion|conciliador`).
 
+## 12 bis. Plazos de conservación
+
+`modules/plazos.ts` tiene en una sola tabla (`PLAZOS`) lo que el panel guarda
+con fecha y cuánto tiempo, y el vigilante lo purga una vez al día
+(`purgarPlazosSiToca`). Hoy todo es de 12 meses, contados por meses del
+calendario:
+
+- Registro de actividad (`audit_log`) y accesos de un solo uso
+  (`sso_accesos`, `cuenta_accesos`): interés legítimo en la seguridad. Con
+  una alerta crítica abierta, la actividad se conserva desde 30 días antes de
+  que empezara.
+- Envíos por la API (`messages`: remitente, destinatarios, fecha, estado y
+  tamaño; nunca el cuerpo): 12 meses exactos (Ley 25/2007, art. 5), también
+  tras la baja del cliente. Solo se entregan con orden judicial; ninguna ruta
+  los expone fuera del panel. El asunto es contenido (art. 1.3): se vacía a
+  los 30 días y la fila sigue (criterio de Legal).
+- Contadores diarios de la API (`api_usage`).
+
+La purga solo toca las tablas del panel: nunca los registros del motor.
+
+**Pendiente**: el tráfico SMTP de los buzones (usuario, IP, destinatario,
+fecha y hora) no pasa por el panel; lo registra el motor. Conservarlo 12 meses
+exactos (Legal confirma que Nubimio es sujeto obligado de la Ley 25/2007) va
+en un almacén propio del panel, igual en las tres series: en un PR aparte.
+
 ## 13. Recomendaciones operativas
 
 - Mantén cerrados en el cortafuegos todos los puertos salvo 22, 25, 80, 443,
