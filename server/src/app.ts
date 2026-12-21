@@ -230,7 +230,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // Producción: sirve la web compilada (SPA) desde el mismo proceso.
   const webDist = options.webDist ?? path.resolve(__dirname, '../../web/dist');
   if (options.serveWeb !== false && fs.existsSync(webDist)) {
-    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    await app.register(fastifyStatic, {
+      root: webDist,
+      wildcard: false,
+      // Los ficheros de `assets/` llevan la huella de su contenido en el nombre
+      // (Vite): no cambian nunca, así que el navegador los guarda un año y no
+      // vuelve a preguntar. El resto (el índice, el icono) se sigue validando
+      // en cada visita, para que una versión nueva se vea al momento.
+      setHeaders: (reply, filePath) => {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/v1/') || req.url.startsWith('/forms/')) {
         reply.status(404).send({ error: 'Ruta no encontrada.', code: 'not_found' });

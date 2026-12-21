@@ -78,7 +78,8 @@ test('índice y recursos con sus tipos y cabeceras de caché', async () => {
   assert.equal(js.status, 200);
   assert.match(String(js.headers['content-type']), /^(application|text)\/javascript/);
   assert.equal(js.body, APP_JS);
-  assert.equal(js.headers['cache-control'], 'public, max-age=0');
+  // Con la huella en el nombre, el navegador lo guarda y no vuelve a pedirlo.
+  assert.equal(js.headers['cache-control'], 'public, max-age=31536000, immutable');
 
   const cabecera = await pedir('/assets/app-1234.js', 'HEAD');
   assert.equal(cabecera.status, 200);
@@ -100,6 +101,8 @@ test('las rutas de la web y los recursos que no existen devuelven el índice; la
     assert.match(String(res.headers['content-type']), /^text\/html/, ruta);
     assert.equal(res.headers.location, undefined, `${ruta}: sin redirecciones`);
     assert.equal(res.body, INDICE, ruta);
+    // El índice servido en lugar de un recurso que no existe nunca se guarda un año.
+    assert.doesNotMatch(String(res.headers['cache-control'] ?? ''), /immutable/, ruta);
   }
   for (const ruta of ['/api/no-existe', '/v1/no-existe', '/forms/a/b']) {
     const res = await pedir(ruta);
