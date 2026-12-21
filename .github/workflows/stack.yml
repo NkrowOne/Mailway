@@ -25,6 +25,9 @@ name: Pila de correo
 #     mailway_llave) con la imagen real de Roundcube;
 #   - cada webmail de marca, solo para los buzones de su cliente (complemento
 #     mailway_acceso) con la imagen real de Roundcube.
+# En «estatica», sin contenedores, las pruebas de los scripts con dobles
+# (deploy/prueba-*.sh), entre ellas la de las copias externas: ningún volumen
+# de los compose sin su regla en deploy/copias.sh.
 
 on:
   push:
@@ -204,6 +207,13 @@ jobs:
 
       - name: Motor de correo en el instalador (0.15, 0.16 y 1.x; migraciones y vueltas atrás simuladas)
         run: bash deploy/prueba-motor016.sh
+
+      # Lo que las copias externas de Skyway copian de Mailway (deploy/copias.sh)
+      # y la cobertura: falla si un volumen de los compose no tiene su regla.
+      # Con el «docker compose» del runner contrasta además la lista de
+      # volúmenes con «docker compose config».
+      - name: Copias externas (inventario de deploy/copias.sh, volúmenes sin regla, parar, arrancar y reaplicar; docker simulado)
+        run: bash deploy/prueba-copias.sh
 
       - name: Compose con un entorno ficticio (cada motor, con y sin los perfiles tls y bulwark)
         run: |
