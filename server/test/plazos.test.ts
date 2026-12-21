@@ -53,3 +53,30 @@ test('la purga del vigilante se hace una vez al día como mucho', () => {
   assert.equal(purgarPlazosSiToca(t + 3_600_000), null);
   assert.ok(purgarPlazosSiToca(t + 86_400_000));
 });
+
+test('con una incidencia abierta no se borra la actividad de esas fechas', () => {
+  const ahora = Date.UTC(2029, 5, 1);
+  const viejo = Date.UTC(2028, 0, 1);
+  db.prepare('INSERT INTO audit_log (action, detail, ip, created_at) VALUES (?, ?, ?, ?)').run('prueba.incidencia', '{}', '203.0.113.2', viejo);
+  const alerta = db
+    .prepare("INSERT INTO alerts (severity, type, title, message, created_at) VALUES ('critical', 'prueba', 'Incidencia', 'En curso', ?)")
+    .run(Date.UTC(2028, 0, 20)).lastInsertRowid;
+  purgarPlazos(ahora);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'prueba.incidencia'").get() as { n: number }).n, 1);
+  db.prepare('UPDATE alerts SET resolved_at = ? WHERE id = ?').run(ahora, alerta);
+  purgarPlazos(ahora);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'prueba.incidencia'").get() as { n: number }).n, 0);
+});
+
+test('dar de baja un cliente no borra sus envíos antes de plazo', async () => {
+  const ctx = await adminContext();
+  const c = await createClient(ctx, { name: 'Baja SL' });
+  db.prepare("INSERT INTO messages (id, client_id, from_address, to_json, status, created_at) VALUES ('msg-baja', ?, 'a@baja.test', '[\"b@x.test\"]', 'sent', ?)").run(
+    c.clientId,
+    Date.now(),
+  );
+  db.prepare('DELETE FROM clients WHERE id = ?').run(c.clientId);
+  const fila = db.prepare("SELECT client_id FROM messages WHERE id = 'msg-baja'").get() as { client_id: string | null } | undefined;
+  assert.ok(fila, 'el envío sigue guardado');
+  assert.equal(fila!.client_id, null);
+});

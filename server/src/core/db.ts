@@ -1077,6 +1077,40 @@ const migrations: Migracion[] = [
       CREATE INDEX idx_cuenta_accesos_user ON cuenta_accesos(user_id, created_at);
     `,
   },
+  {
+    // Plazos de conservación (modules/plazos.ts): los envíos por la API son
+    // datos de tráfico y se guardan 12 meses aunque se dé de baja el cliente
+    // (Ley 25/2007). Antes se borraban con él (ON DELETE CASCADE): ahora el
+    // cliente queda a NULL y la purga los borra al cumplir el plazo. SQLite no
+    // cambia una clave foránea con ALTER: se rehace la tabla con lo mismo.
+    id: '032-trafico-tras-la-baja',
+    sql: `
+      CREATE TABLE messages_nueva (
+        id TEXT PRIMARY KEY,
+        client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+        api_key_id TEXT REFERENCES api_keys(id) ON DELETE SET NULL,
+        from_address TEXT NOT NULL,
+        to_json TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+        error TEXT NOT NULL DEFAULT '',
+        smtp_message_id TEXT NOT NULL DEFAULT '',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        form_id TEXT REFERENCES forms(id) ON DELETE SET NULL,
+        source TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('api', 'form')),
+        recipients INTEGER NOT NULL DEFAULT 1
+      );
+      INSERT INTO messages_nueva (id, client_id, api_key_id, from_address, to_json, subject, status, error, smtp_message_id, size_bytes, created_at, form_id, source, recipients)
+        SELECT id, client_id, api_key_id, from_address, to_json, subject, status, error, smtp_message_id, size_bytes, created_at, form_id, source, recipients FROM messages;
+      DROP TABLE messages;
+      ALTER TABLE messages_nueva RENAME TO messages;
+      CREATE INDEX idx_messages_client ON messages(client_id, created_at);
+      CREATE INDEX idx_messages_key ON messages(api_key_id, created_at);
+      CREATE INDEX idx_messages_form ON messages(form_id, created_at);
+      CREATE INDEX idx_messages_created ON messages(created_at);
+    `,
+  },
 ];
 
 /**

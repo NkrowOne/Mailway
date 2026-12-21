@@ -1423,18 +1423,21 @@ con fecha y cuánto tiempo, y el vigilante lo purga una vez al día
 calendario:
 
 - Registro de actividad (`audit_log`) y accesos de un solo uso
-  (`sso_accesos`, `cuenta_accesos`): interés legítimo en la seguridad.
-- Datos de tráfico de los envíos por la API (`messages`: remitente,
-  destinatarios, fecha y hora; nunca el cuerpo): 12 meses exactos (Ley
+  (`sso_accesos`, `cuenta_accesos`): interés legítimo en la seguridad. Con
+  una alerta crítica abierta, la actividad se conserva desde 30 días antes de
+  que empezara.
+- Envíos por la API (`messages`: remitente, destinatarios, asunto,
+  fecha y hora; nunca el cuerpo): 12 meses exactos (Ley
   25/2007, art. 5). Solo se entregan con orden judicial; ninguna ruta los
   expone fuera del panel.
 - Contadores diarios de la API (`api_usage`).
 
+La purga solo toca las tablas del panel: nunca los registros del motor.
+
 **Pendiente**: el tráfico SMTP de los buzones (usuario, IP, destinatario,
 fecha y hora) no pasa por el panel; lo registra el motor. Conservarlo 12 meses
-exactos exige configurar la retención del histórico de Stalwart o guardar sus
-registros fuera del contenedor. Está por decidir y probar con cada serie del
-motor.
+exactos (Legal confirma que Nubimio es sujeto obligado de la Ley 25/2007) va
+en un almacén propio del panel, igual en las tres series: en un PR aparte.
 
 ## 13. Recomendaciones operativas
 

@@ -606,7 +606,9 @@ export function registerApiKeyRoutes(app: FastifyInstance): void {
     const effectiveClient = user.role === 'admin' ? clientId : user.clientId!;
     const max = Math.min(Math.max(Math.trunc(Number(limit)) || 100, 1), 500);
     let sql = 'SELECT * FROM messages';
-    const where: string[] = [];
+    // Los envíos de un cliente dado de baja se conservan hasta su plazo (datos
+    // de tráfico, `plazos.ts`), pero ya no salen en el panel.
+    const where: string[] = ['client_id IS NOT NULL'];
     const params: (string | number)[] = [];
     if (effectiveClient) {
       where.push('client_id = ?');

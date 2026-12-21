@@ -6,9 +6,10 @@
  * (`docs/legal/tratamientos.md` del repositorio de Nubimio):
  *
  * - Registros de actividad y de seguridad (`audit_log`, accesos de un solo
- *   uso): 12 meses, interés legítimo en la seguridad.
- * - Datos de tráfico de los envíos por la API (`messages`: remitente,
- *   destinatarios, fecha y hora; nunca el cuerpo): 12 meses exactos, contados
+ *   uso): 12 meses, interés legítimo en la seguridad. Con una incidencia
+ *   abierta (alerta crítica sin resolver), la actividad no se borra.
+ * - Envíos por la API (`messages`: remitente, destinatarios, asunto, fecha y
+ *   hora; nunca el cuerpo): 12 meses exactos, contados
  *   por meses del calendario (Ley 25/2007, art. 5). Se entregan solo con
  *   orden judicial: ninguna ruta nueva los expone.
  * - Contadores diarios de la API (`api_usage`): 12 meses.
@@ -49,12 +50,28 @@ export function haceMeses(ahora: number, meses: number): Date {
   return d;
 }
 
-/** Borra lo que ha pasado su plazo. Devuelve cuántas filas se han borrado de cada uno. */
+/**
+ * Con una alerta crítica abierta (una incidencia en curso), el registro de
+ * actividad se conserva desde 30 días antes de que empezara: puede hacer falta
+ * para investigarla. Solo afecta a `audit_log`.
+ */
+const MARGEN_INCIDENCIA_MS = 30 * 86_400_000;
+
+function corteDeActividad(corte: number): number {
+  const abierta = db.prepare("SELECT MIN(created_at) AS desde FROM alerts WHERE severity = 'critical' AND resolved_at IS NULL").get() as { desde: number | null };
+  return abierta.desde == null ? corte : Math.min(corte, abierta.desde - MARGEN_INCIDENCIA_MS);
+}
+
+/**
+ * Borra lo que ha pasado su plazo. Devuelve cuántas filas se han borrado de
+ * cada uno. Solo toca las tablas del panel: nunca los registros del motor.
+ */
 export function purgarPlazos(ahora = now()): Record<string, number> {
   const borradas: Record<string, number> = {};
   for (const p of PLAZOS) {
     const corte = haceMeses(ahora, p.meses);
-    const valor = p.tipo === 'dia' ? corte.toISOString().slice(0, 10) : corte.getTime();
+    const ms = p.tabla === 'audit_log' ? corteDeActividad(corte.getTime()) : corte.getTime();
+    const valor = p.tipo === 'dia' ? corte.toISOString().slice(0, 10) : ms;
     // Tabla y columna salen de la lista fija de arriba, nunca de una petición.
     borradas[p.id] = db.prepare(`DELETE FROM ${p.tabla} WHERE ${p.columna} < ?`).run(valor).changes;
   }
