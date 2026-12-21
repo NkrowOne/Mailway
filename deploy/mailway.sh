@@ -10,6 +10,7 @@
 #   mailway update --reaplicar  # vuelve a aplicar aunque no haya nada nuevo
 #   mailway update --auto       # desatendida: comprueba y vuelve atrás si algo falla
 #   mailway auto-update on      # «update --auto» cada noche (temporizador de systemd)
+#   mailway reiniciar           # para y arranca la pila de correo y la comprueba (-y, sin preguntar)
 #   mailway comprobar           # diagnóstico de solo lectura (instalar.sh --comprobar)
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
 #   mailway migrar-motor        # Stalwart 0.16 → 1.x (o 0.15 → 0.16), con vuelta atrás (instalar.sh --migrar-motor)
@@ -125,6 +126,13 @@ Uso: mailway <orden> [opciones]
   auto-update off            Retira el temporizador.
   auto-update status         Si está activo, la próxima ejecución, el último
                              resultado y el registro (journalctl).
+  reiniciar [-y | --auto]    Para y arranca la pila de correo (motor, webmail,
+                             resolutor DNS y Bulwark) sin cambiar de versión y la
+                             comprueba. Con el motor en mantenimiento o con otra
+                             orden en curso no toca nada. Alrededor de un minuto
+                             sin correo; lo que llegue se reintenta solo.
+                             --auto es la que lanza Skyway cuando se pide desde su
+                             panel: no pregunta.
   comprobar                  Diagnóstico de solo lectura (instalar.sh --comprobar).
   probar-acceso              Prueba el acceso a un buzón desde el webmail
                              (instalar.sh --probar-acceso).
@@ -677,6 +685,11 @@ actualizar_auto() {
   local intentos codigo=0 motivo detalle sha_nueva sha_anterior aplicados resto fin_soporte
   fin_soporte=$(texto_fin_soporte_015)
   objetivo=$(git_mw rev-parse "$upstream^{commit}")
+  # La actualización pedida desde el panel de Skyway solo vale para el commit
+  # cuya CI ha comprobado su host.
+  if [ -n "${ACTUALIZAR_SOLO:-}" ] && [ "$objetivo" != "$ACTUALIZAR_SOLO" ]; then
+    fallo "GitHub ha cambiado mientras se comprobaba: se había comprobado $(corto "$ACTUALIZAR_SOLO") y ahora está en $(corto "$objetivo"). No se ha aplicado nada; repite la orden."
+  fi
   anterior=$(git_mw rev-parse HEAD)
   if [ "$reanudar" = 1 ]; then anterior=$3; fi
   # Solo se avanza: con commits propios en esta copia, no se mezcla nada.
@@ -775,6 +788,67 @@ Detalle: $detalle" \
 Detalle: $SALUD_DETALLE" \
     "Accede al servidor y ejecuta «sudo mailway comprobar»; el registro está en «sudo mailway auto-update status». No se ha tocado ningún volumen ni dato del correo."
   exit 2
+}
+
+# -------------------------------------------------------------- reiniciar --
+
+# Para y arranca la pila de correo con deploy/copias.sh, que ya sabe hacerlo en
+# orden y con margen para que el motor cierre su base de datos, y la comprueba
+# como tras una actualización. No crea ni recrea ningún contenedor. No exige
+# que el servidor esté sano al empezar: reiniciar es lo que se intenta cuando
+# algo falla.
+reiniciar() {
+  local si=0 panel estado respuesta="" codigo=0 copias="$RAIZ/deploy/copias.sh"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -y | --yes | --si | --auto) si=1 ;;
+      *) fallo "Opción desconocida para reiniciar: $1 (consulta «mailway ayuda»)." ;;
+    esac
+    shift
+  done
+  if [ "$si" = 0 ]; then
+    [ -t 0 ] || fallo "Sin terminal no se puede preguntar: usa «mailway reiniciar -y»."
+    read -r -p "¿Reiniciar la pila de correo? Alrededor de un minuto sin correo. [s/N] " respuesta || true
+    case "$respuesta" in s|S|si|SI|sí|Sí|y|Y) ;; *) info "No se ha cambiado nada."; return 0 ;; esac
+  fi
+  tomar_cerrojo ||
+    fallo "Hay una actualización de Mailway u otra orden del motor en curso: no se reinicia nada. Vuelve a intentarlo cuando termine."
+  servidor_listo || fallo "No se reinicia nada: $SALUD_DETALLE"
+
+  panel=$(contenedor_panel)
+  if en_marcha "$panel"; then
+    VIGILAR_PANEL=1
+    # Un cambio de motor o una copia lo tienen parado a propósito: arrancarlo
+    # ahora serviría datos a medias. Si el panel no lo puede decir, tampoco se sigue.
+    estado=$(timeout 60 docker exec -u node "$panel" node server/dist/tools/motor.js estado 2>/dev/null </dev/null || true)
+    case "$estado" in
+      *'"mantenimiento":{"activo":false'*) ;;
+      *'"mantenimiento":{"activo":true'*)
+        fallo "El motor de correo está en mantenimiento (un cambio de motor o una copia): no se reinicia nada. Vuelve a intentarlo cuando termine."
+        ;;
+      *) fallo "El panel ($panel) no responde si el motor está en mantenimiento: no se reinicia nada. Comprueba el servidor con «sudo mailway comprobar»." ;;
+    esac
+  else
+    aviso "El panel ($panel) no está en marcha: se reinicia el correo sin avisarle."
+  fi
+
+  # Mientras, el vigilante del panel no debe tomarlo por una caída.
+  bash "$copias" mantenimiento on </dev/null || aviso "No se ha podido avisar al panel del reinicio: se sigue."
+  # Aunque parar falle a medias, arrancar deja en marcha lo que se haya parado.
+  bash "$copias" parar </dev/null || codigo=1
+  bash "$copias" arrancar </dev/null || codigo=1
+  bash "$copias" mantenimiento off </dev/null || aviso "El panel sale del mantenimiento solo en unos minutos."
+
+  info "Comprobando el servidor (hasta $((SALUD_ESPERA / 60)) minutos)…"
+  if esperar_salud "$SALUD_ESPERA" && [ "$codigo" = 0 ]; then
+    ok "Pila de correo reiniciada y comprobada."
+    notificar info "reinicio:correo" "Correo reiniciado" "La pila de correo se ha reiniciado y el servidor supera la comprobación."
+    return 0
+  fi
+  notificar critico "reinicio:correo-fallido" "El reinicio del correo necesita revisión" \
+    "La pila de correo se ha reiniciado, pero ${SALUD_DETALLE:-no se ha podido parar o arrancar entera.}" \
+    "Accede al servidor y ejecuta «sudo mailway comprobar»."
+  fallo "El reinicio del correo no ha terminado bien. Revisa el servidor: sudo mailway comprobar"
 }
 
 # ----------------------------------------------------- auto-update (systemd) --
@@ -934,6 +1008,10 @@ main() {
       ;;
     auto-update|actualizacion-automatica)
       auto_actualizacion "$@"
+      ;;
+    reiniciar|restart)
+      como_root reiniciar "$@"
+      reiniciar "$@"
       ;;
     comprobar|check|status)
       como_root comprobar "$@"
