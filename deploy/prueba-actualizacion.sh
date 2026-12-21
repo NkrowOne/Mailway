@@ -254,8 +254,11 @@ nuevo_escenario() {
   git -C "$ESC/autor" push -q origin main
   git clone -q "$ESC/origen.git" "$ESC/servidor"
   sed '$d' "$AQUI/mailway.sh" >"$ESC/servidor/deploy/mailway.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo "copias.sh $*" >>"$PRUEBA_REGISTRO"' \
-    '[ "$1" != "${PRUEBA_COPIAS_FALLA:-}" ]' >"$ESC/servidor/deploy/copias.sh"
+  cat >"$ESC/servidor/deploy/copias.sh" <<'FIN'
+#!/usr/bin/env bash
+echo "copias.sh $*" >>"$PRUEBA_REGISTRO"
+[ "$1" != "${PRUEBA_COPIAS_FALLA:-}" ]
+FIN
   printf "MAILWAY_INSTALACION='skyway'\nMAILWAY_PANEL_INTERNAL_URL='http://skyway-mailway-panel:4100'\n" \
     >"$ESC/servidor/deploy/.env"
   export PRUEBA_APLICADA="$ESC/aplicada" PRUEBA_CONTADOR="$ESC/contador" PRUEBA_SERVIDOR="$ESC/servidor"
