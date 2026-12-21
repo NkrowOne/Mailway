@@ -78,7 +78,7 @@ async function checkEngine(): Promise<void> {
   }
 
   if (ok) {
-    resolveAlert('engine_down', { notify: true, what: 'servidor de correo caído' });
+    resolveAlert('engine_down', { notify: true, what: 'servidor de correo sin respuesta' });
     return;
   }
   fireAlert({
@@ -177,9 +177,9 @@ export function evaluarCola(summary: QueueSummary, puerto25: ResultadoPuerto25 |
     title: 'Hay correo retenido en la cola de salida desde hace más de una hora',
     message:
       causa === 'bloqueado'
-        ? 'El puerto 25 de salida está bloqueado: el servidor no puede entregar correo a otros servidores y los mensajes se quedan en la cola hasta que caducan.'
+        ? 'El puerto 25 de salida está bloqueado: el servidor no puede entregar correo a otros servidores y los mensajes permanecen en la cola hasta que caducan.'
         : causa === 'desconocido'
-          ? `${puerto25!.detalle} Sin resolver nombres, el servidor tampoco puede encontrar los servidores de destino y los mensajes se quedan en la cola.`
+          ? `${puerto25!.detalle} Sin resolver nombres, el servidor tampoco puede encontrar los servidores de destino y los mensajes permanecen en la cola.`
           : 'Algún mensaje lleva más de una hora sin poder entregarse. Suele indicar que el puerto 25 de salida está bloqueado o que un destino está rechazando los envíos. El servidor de correo lo sigue intentando y, si no lo consigue, devuelve el mensaje al remitente.',
     remedy:
       causa === 'bloqueado'
@@ -225,7 +225,7 @@ export function evaluarPuerto25(resultado: ResultadoPuerto25): void {
     type: ALERTA_PUERTO25,
     dedupeKey: ALERTA_PUERTO25,
     title: 'El puerto 25 de salida está bloqueado',
-    message: `${resultado.detalle} Sin él no se entrega correo a otros servidores: los mensajes se quedan en la cola hasta que caducan.`,
+    message: `${resultado.detalle} Sin él no se entrega correo a otros servidores: los mensajes permanecen en la cola hasta que caducan.`,
     remedy:
       'Solicita al proveedor del servidor la apertura del puerto 25 de salida: OVH, Hetzner y AWS, entre otros, lo bloquean por defecto. Mientras el aviso siga abierto se vuelve a medir cada hora y se cierra automáticamente en cuanto el puerto responda.',
   });
@@ -276,7 +276,7 @@ export function revisarCaducidadTokens(ahora = now()): void {
     vigentes.add(clave);
     const deAdministracion = token.ownerRole === 'admin';
     const remedy = deAdministracion
-      ? 'Crea un token nuevo en Conexiones → Tokens de gestión, sustitúyelo en la integración (en Skyway, Ajustes → Correo) y revoca el anterior. Para Skyway, «sudo bash deploy/instalar.sh --emparejar» crea uno sin caducidad y lo configura.'
+      ? 'Crea un token nuevo en Conexiones → Tokens de gestión, sustitúyelo en la integración (en Skyway, en Ajustes → «Correo (Mailway)») y revoca el anterior. Para Skyway, «sudo bash deploy/instalar.sh --emparejar» crea uno sin caducidad y lo configura.'
       : 'Crea un token nuevo en Conexiones → Tokens de gestión, sustitúyelo en el script o la integración que lo usa y revoca el anterior.';
     const comun = {
       dedupeKey: clave,
@@ -344,7 +344,7 @@ export async function checkWebmail(): Promise<void> {
     ok = false;
   }
   if (ok) {
-    resolveAlert('webmail_down', { notify: true, what: 'webmail caído' });
+    resolveAlert('webmail_down', { notify: true, what: 'webmail sin respuesta' });
   } else {
     fireAlert({
       severity: 'warning',

@@ -289,7 +289,7 @@ export function registerAlertRoutes(app: FastifyInstance): void {
     const failures = await dispatch({
       severity: 'info',
       title: 'Aviso de prueba',
-      message: 'Si recibes este mensaje, Mailway podrá avisarte por este canal cuando algo falle.',
+      message: 'Si recibes este mensaje, Mailway podrá avisarte por este canal cuando se produzca una incidencia.',
       remedy: 'No es necesario hacer nada: se trata de una prueba.',
     });
     audit(req, 'notify.test_sent', { failures });

@@ -18,6 +18,7 @@ import {
   necesitaSincronizarBulwark,
   normalizarMarcaBulwark,
   PALETA_MAILWAY,
+  HORAS_SESION_BULWARK,
   politicaBulwark,
   politicaCoincide,
   recursoMarcaBulwark,
@@ -142,9 +143,10 @@ test('marcaPorHostBulwark: rechaza lo que Bulwark descartaría o no debe publica
 test('marcaPorHostBulwark: la paleta de Mailway pasa tal cual y Bulwark la conserva', () => {
   const marca = marcaPorHostBulwark([{ ...CLIENTE_B, paleta: PALETA_MAILWAY }]);
   assert.deepEqual(marca, [{ host: 'webmail.b-cliente.test', appName: 'Correo B', palette: PALETA_MAILWAY }]);
-  // El acento petróleo de DESIGN.md en claro, con su tinta y su fondo tenue.
-  assert.equal(PALETA_MAILWAY.light.primary, '#0d5c5e');
-  assert.equal(PALETA_MAILWAY.light.accent, '#e2f0ed');
+  // La paleta de Nubimio: tinta y pozo en claro, papel y noche en oscuro.
+  assert.equal(PALETA_MAILWAY.light.primary, '#131928');
+  assert.equal(PALETA_MAILWAY.light.accent, '#e9eaf0');
+  assert.equal(PALETA_MAILWAY.dark.primary, '#f4f4f7');
   // Los cuatro colores en los dos modos.
   for (const modo of ['light', 'dark'] as const) {
     assert.deepEqual(Object.keys(PALETA_MAILWAY[modo]), [...TOKENS_PALETA_BULWARK], modo);
@@ -157,7 +159,7 @@ test('marcaPorHostBulwark: la paleta de Mailway pasa tal cual y Bulwark la conse
     {
       ...CLIENTE_B,
       paleta: {
-        dark: { 'accent-foreground': '#A3D9D1', primary: '#86CBC1', accent: '#2a3f3c', 'primary-foreground': '#171f1e' },
+        dark: { 'accent-foreground': '#F4F4F7', primary: '#F4F4F7', accent: '#242c41', 'primary-foreground': '#131928' },
         light: { accent: '#E2F0ED', primary: '#0D5C5E', 'accent-foreground': '#0d5c5e', 'primary-foreground': '#FFF' },
       },
     },
@@ -264,6 +266,16 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
     signaturePosition: 'above_quote',
     sendDelaySeconds: 10,
     interfaceLayout: 'mountain-view',
+    // Las etiquetas de color de Bulwark (mismos id y colores), en español.
+    emailKeywords: [
+      { id: 'red', label: 'Rojo', color: 'red' },
+      { id: 'orange', label: 'Naranja', color: 'orange' },
+      { id: 'yellow', label: 'Amarillo', color: 'yellow' },
+      { id: 'green', label: 'Verde', color: 'green' },
+      { id: 'blue', label: 'Azul', color: 'blue' },
+      { id: 'purple', label: 'Morado', color: 'purple' },
+      { id: 'pink', label: 'Rosa', color: 'pink' },
+    ],
   });
   assert.equal('interfaceLayout' in politica.restrictions, false);
   // Un Bulwark para todos los clientes: el directorio, solo con los dominios propios.
@@ -280,6 +292,9 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
     },
   ]);
   assert.equal(politica.pushRelayUrl, '');
+  // «Recordarme» de 7 días como mucho, como en Roundcube.
+  assert.equal(HORAS_SESION_BULWARK, 168);
+  assert.deepEqual(politica.organisation, { session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60 } });
   assert.equal(politica.pushRelayUrlLocked, false);
 
   const otra = politicaBulwark({ archivos: true, calendario: false, contactos: false, relePush: 'https://push.mailway.test/' });
@@ -312,11 +327,44 @@ test('politicaCoincide: compara lo que fija Mailway e ignora los interruptores q
   assert.equal(politicaCoincide({ ...guardada, defaults: {} }, deseada), false);
   assert.equal(politicaCoincide({ ...guardada, directorySameDomainOnly: false }, deseada), false);
   // Lo que Bulwark añade al leerla con la sesión de administración (1.21+) no es un cambio.
-  assert.equal(politicaCoincide({ ...guardada, scopes: [], organisation: {} }, deseada), true);
+  assert.equal(politicaCoincide({ ...guardada, scopes: [] }, deseada), true);
   // Bulwark completa la política de temas al guardarla: una clave nueva no es un cambio.
   assert.equal(politicaCoincide({ ...guardada, themePolicy: { ...guardada.themePolicy, temaDeLa118: 'x' } }, deseada), true);
   assert.equal(politicaCoincide({ ...guardada, themePolicy: { ...guardada.themePolicy, lockColorMode: true } }, deseada), false);
   assert.equal(politicaCoincide(null, deseada), false);
+});
+
+test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway', () => {
+  const deseada = politicaBulwark();
+  const guardada = JSON.parse(JSON.stringify(deseada)) as Record<string, unknown>;
+  // Bulwark devuelve organisation con todas sus secciones y valores por defecto.
+  const completa = {
+    session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60, otraClave: 1 },
+    devices: { noInstallPrompt: false },
+    otraSeccion: { x: true },
+  };
+  assert.equal(politicaCoincide({ ...guardada, organisation: completa }, deseada), true);
+  assert.equal(
+    politicaCoincide({ ...guardada, organisation: { ...completa, session: { ...completa.session, maxHours: 720 } } }, deseada),
+    false,
+  );
+  assert.equal(
+    politicaCoincide({ ...guardada, organisation: { ...completa, session: { idleMinutes: 0, warnSeconds: 60 } } }, deseada),
+    false,
+  );
+  const { organisation: _o, ...sinOrganisation } = guardada;
+  assert.equal(politicaCoincide(sinOrganisation, deseada), false);
+  assert.equal(politicaCoincide({ ...guardada, organisation: {} }, deseada), false);
+});
+
+test('huellaBulwark: la sesión de organisation cambia la huella', () => {
+  const politica = politicaBulwark();
+  const marca = marcaPorHostBulwark([CLIENTE_A]);
+  const { organisation: _o, ...sin } = politica;
+  assert.notEqual(
+    huellaBulwark({ marca, politica }),
+    huellaBulwark({ marca, politica: sin as unknown as typeof politica }),
+  );
 });
 
 test('huellaBulwark: estable ante el orden y sensible a cualquier cambio', () => {
@@ -900,7 +948,9 @@ test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   // Con su tamaño (64×64): la pantalla de acceso de Bulwark solo le pone un
   // máximo (LOGIN_LOGO_MAX_*) y un SVG sin tamaño propio se queda en 0×0.
   const logo = leer('deploy/bulwark/marca/mailway/logo.svg');
-  assert.match(logo, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="64" height="64" viewBox="0 0 64 64">/);
+  assert.match(logo, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="64" height="64" viewBox="0 0 512 512">/);
+  // El de Nubimio (kit de marca): el círculo noche y el guion cian.
+  assert.ok(logo.includes('fill="#131928"') && logo.includes('fill="#0bb5d8"'));
   assert.equal(logo.replace(' width="64" height="64"', ''), leer('deploy/roundcube/mailway_theme/logo.svg'));
 });
 

@@ -268,7 +268,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
                   <span className="min-w-0 basis-full sm:basis-0 sm:grow">
                     <Link
                       to={`/dominios/${domain.id}`}
-                      className="valor break-all text-base text-tinta hover:text-petroleo hover:underline"
+                      className="valor break-all text-base text-tinta hover:text-marca hover:underline"
                     >
                       {visible}
                     </Link>
@@ -292,7 +292,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
                       {/* A los dominios de su ficha: se sigue en la misma tarea, con su contexto. */}
                       <Link
                         to={rutaCliente(domain.clientId, 'dominios')}
-                        className="break-words text-sm text-tinta-2 hover:text-petroleo hover:underline"
+                        className="break-words text-sm text-tinta-2 hover:text-marca hover:underline"
                       >
                         {nombreCliente.get(domain.clientId) ?? '—'}
                       </Link>

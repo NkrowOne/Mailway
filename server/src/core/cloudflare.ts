@@ -220,7 +220,7 @@ export function errorDeCloudflare(httpStatus: number, errores: CfMensaje[] = [])
   if (tiene(9109) && textos.includes('location')) {
     return nuevo(
       400,
-      'Cloudflare no acepta el token desde la dirección IP de este servidor: el token tiene una restricción por dirección IP que no la incluye. Añade la IP del servidor a las restricciones del token o quítalas.',
+      'Cloudflare no acepta el token desde la dirección IP de este servidor: el token tiene una restricción por dirección IP que no la incluye. Añade la IP del servidor a las restricciones del token o elimínalas.',
       'cloudflare_token_ip_restricted',
     );
   }

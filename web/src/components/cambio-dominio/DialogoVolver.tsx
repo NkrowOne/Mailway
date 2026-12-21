@@ -41,7 +41,7 @@ export function DialogoVolver({
       onClose={onClose}
     >
       <p>
-        El correo volverá a salir como @{vista.desde.domain}. Quien ya haya actualizado sus dispositivos seguirá
+        El correo volverá a enviarse como @{vista.desde.domain}. Quien ya haya actualizado sus dispositivos seguirá
         accediendo con su usuario de {vista.hacia.domain}.
       </p>
     </DialogoConfirmar>

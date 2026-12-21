@@ -175,7 +175,7 @@ export function notaEnEjecucion(data: EngineStatus): string | undefined {
   // Con el motor sin responder ya hay una banda de error en la hoja.
   if (data.engine.error) return undefined;
   if (h.runningError) return `No se ha podido leer el nombre con el que se anuncia el motor: ${h.runningError}`;
-  if (!h.running) return 'El motor no ha propuesto ningún registro MX, así que no se sabe con qué nombre se anuncia.';
+  if (!h.running) return 'El motor no ha propuesto ningún registro MX, por lo que se desconoce con qué nombre se anuncia.';
   if (h.runningOk === true) return undefined;
   if (h.runningOk !== false) {
     return 'Indica el nombre del servidor de correo en «Identidad del servidor» para compararlo con el que usa el motor.';

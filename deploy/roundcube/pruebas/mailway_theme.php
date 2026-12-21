@@ -171,6 +171,7 @@ const BULWARK = ['X-Mailway-Diseno' => 'anterior'];
 /* --------------------------- IMAP falso y webmail --------------------------- */
 
 const TMP = '/tmp/mailway-theme';
+const GENERAL = 'webmail.general.test';
 $puertoImap = 18795;
 $puertoRc = 18796;
 @mkdir(TMP, 0700);
@@ -275,7 +276,10 @@ $procesos = [
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', TMP . '/rc.log', 'w']],
         $tuberias,
         INSTALL_PATH . 'public_html',
-        ['PATH' => (string) getenv('PATH'), 'RCUBE_CONFIG_PATH' => INSTALL_PATH . 'config/' . \PATH_SEPARATOR . $configRc . '/']
+        // La dirección general del webmail, como la pasan los compose: el
+        // resto de la prueba usa webmail.a.test, el webmail de un cliente.
+        ['PATH' => (string) getenv('PATH'), 'RCUBE_CONFIG_PATH' => INSTALL_PATH . 'config/' . \PATH_SEPARATOR . $configRc . '/',
+            'MAILWAY_WEBMAIL_HOST' => GENERAL]
     ),
 ];
 register_shutdown_function(static function () use (&$procesos): void {
@@ -328,7 +332,7 @@ function navegador(): array
 /** Petición como un navegador: [estado HTTP, Location, cuerpo]. */
 function pedir(array $navegador, string $ruta, array $cabeceras = [], string $metodo = 'GET', array $opciones = []): array
 {
-    $respuesta = $navegador['cliente']->request($metodo, $ruta, ['headers' => ['Host' => 'webmail.a.test'] + $cabeceras] + $opciones);
+    $respuesta = $navegador['cliente']->request($metodo, $ruta, ['headers' => $cabeceras + ['Host' => 'webmail.a.test']] + $opciones);
 
     return [$respuesta->getStatusCode(), $respuesta->getHeaderLine('Location'), (string) $respuesta->getBody()];
 }
@@ -437,6 +441,51 @@ comprobar(
     (string) $http
 );
 
+// La portada del acceso: la palabra «nubimio_» en línea (sigue al color del
+// texto), sin el logotipo suelto; con «Webmail» (MAILWAY_BRAND sin definir)
+// debajo, y la barra del navegador en la noche de la portada.
+comprobar(
+    (bool) preg_match('#<aside id="mailway-portada" aria-hidden="true"><div class="mw-portada-centro"><div class="mw-portada-marca"><svg class="mw-portada-logo" role="img" aria-label="Nubimio" focusable="false" [^>]*viewBox="0 0 4137 874".*?</svg><span>Webmail</span></div>#s', $acceso)
+        && str_contains($acceso, '<body class="mailway-portada task-login')
+        && str_contains($acceso, '<meta name="theme-color" content="#131928" media="(prefers-color-scheme: light)">'),
+    'acceso: portada con «nubimio_» y el nombre del servicio, y la barra del navegador en su noche'
+);
+
+/* ------------------- Dirección general del webmail -------------------------- */
+
+// Por la dirección general (MAILWAY_WEBMAIL_HOST), el webmail ya es de
+// Nubimio: sin «Ofrecido por» en ningún sitio, también en la guía.
+$general = navegador();
+$enGeneral = ['Host' => GENERAL];
+[$http, , $pagina] = pedir($general, '/?_task=login', $enGeneral);
+comprobar(
+    $http === 200 && str_contains($pagina, 'class="mw-portada-logo"') && str_contains($pagina, 'id="login-form"')
+        && !str_contains($pagina, 'mw-ofrecido') && !str_contains($pagina, 'mailway-ofrecido-acceso'),
+    'dirección general: el acceso lleva la portada y no «Ofrecido por»',
+    (string) $http
+);
+// Con un puerto o en mayúsculas, la misma dirección.
+[, , $pagina] = pedir(navegador(), '/?_task=login', ['Host' => 'WebMail.General.Test:443']);
+comprobar(!str_contains($pagina, 'mw-ofrecido'), 'dirección general con puerto y mayúsculas: tampoco');
+$r = acceder($general, '/', 'olga@a.test', 'Clave-de-olga-1', $enGeneral);
+[$http, , $pagina] = pedir($general, '/?_task=mail&_mbox=INBOX', $enGeneral);
+comprobar(
+    $r[0] === 302 && $http === 200 && !str_contains($pagina, 'mw-ofrecido') && !str_contains($pagina, 'id="mailway-ofrecido')
+        && conGuia($pagina) && (entornoGuia($pagina)['ofrecido'] ?? null) === false,
+    'dirección general: la bandeja, sin «Ofrecido por» al pie de las carpetas ni del menú, y la guía sin su firma',
+    "{$r[0]} {$http} " . json_encode(entornoGuia($pagina))
+);
+[$http, , $pagina] = pedir($general, '/?_task=settings&_action=about&_framed=1', $enGeneral);
+comprobar(
+    $http === 200 && str_contains($pagina, 'id="mailway-acerca"') && str_contains($pagina, 'mw-ver-guia')
+        && !str_contains($pagina, 'mw-ofrecido'),
+    '«Acerca de» en la dirección general: «Ver la guía», sin «Ofrecido por»',
+    (string) $http
+);
+// Dentro de Bulwark manda la marca del cliente, aunque llegue el mismo Host.
+[, , $pagina] = pedir(navegador(), $prefijo . '?_task=login', BULWARK + $enGeneral);
+comprobar(str_contains($pagina, 'mailway-ofrecido-acceso') && str_contains($pagina, 'mw-ofrecido'), 'dentro de Bulwark, «Ofrecido por» se queda');
+
 comprobar(
     (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $acceso)
         && (bool) preg_match('#<button[^>]*id="rcmloginsubmit"[^>]*>Acceder</button>#', $acceso),
@@ -496,7 +545,7 @@ $token = (string) (sesion($a)['request_token'] ?? '');
 [$http, , $correo] = pedir($a, '/?_task=mail&_mbox=INBOX');
 comprobar(
     $http === 200 && conGuia($correo)
-        && entornoGuia($correo) === ['repaso' => false, 'spam' => true, 'ausencia' => true, 'contrasena' => false],
+        && entornoGuia($correo) === ['repaso' => false, 'spam' => true, 'ausencia' => true, 'contrasena' => false, 'ofrecido' => true],
     'la bandeja carga la guía la primera vez, con lo que puede nombrar (spam y ausencia sí; sin «password», contraseña no)',
     $http . ' ' . json_encode(entornoGuia($correo))
 );

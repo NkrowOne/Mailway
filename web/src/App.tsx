@@ -158,7 +158,7 @@ function PanelApp() {
     return (
       <ConCarga pantalla>
         <Routes>
-          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} />} />
+          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} cuenta={status.cuentaNubimio ?? null} />} />
           <Route path="*" element={<Navigate to={irALogin} replace />} />
         </Routes>
       </ConCarga>
@@ -180,7 +180,7 @@ function PanelApp() {
     return (
       <ConCarga pantalla>
         <Routes>
-          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} />} />
+          <Route path="/login" element={<Login brand={marca} enlaceDeArranque={enlaceDeArranque} cuenta={status.cuentaNubimio ?? null} />} />
           <Route path="*" element={<Navigate to={irALogin} replace />} />
         </Routes>
       </ConCarga>

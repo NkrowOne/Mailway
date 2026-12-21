@@ -1970,7 +1970,7 @@ test('herramienta: los errores de uso y de Cloudflare no repiten lo recibido', a
 
   const vacia = await herramienta(['conectar'], '  \n');
   assert.equal(vacia.codigo, 1);
-  assert.match(vacia.err.join('\n'), /No ha llegado ningún token/);
+  assert.match(vacia.err.join('\n'), /No se ha recibido ningún token/);
 
   const larga = await herramienta(['conectar'], 'x'.repeat(5000));
   assert.equal(larga.codigo, 1);
@@ -2025,7 +2025,7 @@ test('herramienta: como programa, rechaza el token en los argumentos y termina c
   const sinEntrada = ejecutar(['conectar'], '');
   assert.equal(sinEntrada.status, 1, sinEntrada.stderr);
   assert.equal(sinEntrada.stdout, '');
-  assert.match(sinEntrada.stderr, /No ha llegado ningún token/);
+  assert.match(sinEntrada.stderr, /No se ha recibido ningún token/);
 });
 
 /* ------------- Alta automática: solo crear, nunca modificar --------------- */

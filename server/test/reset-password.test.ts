@@ -114,7 +114,7 @@ test('quita el bloqueo por intentos fallidos de ese correo: se entra en el acto'
 
   const r = ejecutar([ADMIN]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /quitado el bloqueo por intentos fallidos/);
+  assert.match(r.stdout, /retirado el bloqueo por intentos fallidos/);
   const nueva = /Contraseña nueva de admin@mailway\.test: ([A-Za-z0-9_-]{24})\n/.exec(r.stdout)?.[1];
   assert.ok(nueva, r.stdout);
   assert.ok(await entra(ADMIN, nueva!), 'entra sin esperar a que caduque el bloqueo');

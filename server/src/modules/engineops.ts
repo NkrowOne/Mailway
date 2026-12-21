@@ -543,12 +543,12 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
     title: `El servidor de correo se anuncia como ${actual}, no como ${esperado}`,
     message:
       `El motor genera los registros DNS de los dominios (MX, SRV y autoconfiguración) con el nombre ${actual}, pero en Ajustes figura ${esperado}. ` +
-      `La comprobación de cada dominio pide esos registros: el MX apuntaría a un nombre distinto del que usan los titulares en sus datos de conexión.${consecuencia}`,
+      `La comprobación de cada dominio exige esos registros: el MX apuntaría a un nombre distinto del que usan los titulares en sus datos de conexión.${consecuencia}`,
     remedy:
       primerPaso +
       'Si el motor ya tiene guardado el nombre correcto y sigue anunciándose con otro, ' +
       'lo fija su configuración local (config.toml o las variables del contenedor): corrígela y reinicia el motor. ' +
-      'Mailway vuelve a medir los dominios con la frecuencia habitual; para hacerlo ya, pulsa «Medir el DNS ahora» en su ficha.',
+      'Mailway vuelve a medir los dominios con la frecuencia habitual; para hacerlo de inmediato, pulsa «Medir el DNS ahora» en su ficha.',
   });
 }
 

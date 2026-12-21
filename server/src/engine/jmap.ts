@@ -148,7 +148,7 @@ export function errorDeObjeto(detalle: ErrorDeConjunto, que: string): ErrorDeObj
   if (tipo === 'objectIsLinked') {
     return new ErrorDeObjetoJmap(
       502,
-      `El servidor de correo no puede borrar ${que} porque aún tiene elementos enlazados: ${resumirEnlazados(detalle.linkedObjects)}.`,
+      `El servidor de correo no puede eliminar ${que} porque aún tiene elementos enlazados: ${resumirEnlazados(detalle.linkedObjects)}.`,
       'engine_error',
       tipo,
       detalle,

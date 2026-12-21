@@ -22,7 +22,12 @@
 // (escritorio y móvil), la barra ni Configuración, sin la copia de la lista
 // de cuentas, el acceso en ese modo lleva a la bandeja y quien ya tenía dos
 // cuentas las sigue viendo y cambia de una a otra; y el aviso de las
-// notificaciones en segundo plano, en una frase.
+// notificaciones en segundo plano, en una frase. Lo que trae de Roundcube:
+// «Recordarme durante 7 días», «Usar llave de acceso» (la ida a «Mi buzón» y
+// la vuelta con el código del doble del panel), el nombre y el correo junto
+// al avatar, «Correo» para regresar desde el calendario, «Ofrecido por» al
+// pie de las carpetas, «Insertar imagen» en el mensaje, «Llaves de acceso» en
+// Configuración y el modo oscuro más claro (tema.css).
 //
 // La lanza prueba.sh, que pasa por el entorno:
 //   MWB_PLAYWRIGHT          módulo de Playwright (por defecto, «playwright»)
@@ -571,8 +576,8 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     logoCliente.join() === '/branding/clientes/cliente/logo.svg 64×64', logoCliente.join(', '));
   const acceso = await bloqueNubimio(pagina, 'mailway-nubimio-acceso');
   const formulario = await pagina.locator('#password').evaluate((n) => n.closest('form').getBoundingClientRect().bottom);
-  comprobar('acceso: «Correo gestionado por» y el logotipo de Nubimio, bajo el formulario; debajo, «Usar Roundcube»',
-    Boolean(acceso && acceso.texto === 'Correo gestionado por Usar Roundcube' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
+  comprobar('acceso: «Ofrecido por» y el logotipo de Nubimio, bajo el formulario; debajo, «Usar Roundcube»',
+    Boolean(acceso && acceso.texto === 'Ofrecido por Usar Roundcube' && acceso.logo && acceso.logo.etiqueta === 'Nubimio' &&
       acceso.logo.color === 'rgb(19, 25, 40)' && acceso.logo.alto === 11 && acceso.caja.t > formulario),
     JSON.stringify(acceso));
   comprobar('acceso: enlaza con nubimio.com en otra pestaña, sin opener, y con Roundcube en la misma',
@@ -591,6 +596,10 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const recordarme = pagina.locator('label', { hasText: 'Recordarme' }).locator('input[type="checkbox"]');
   comprobar('«Recordarme» a la vista y sin marcar (la sesión acaba al cerrar el navegador)',
     (await recordarme.count()) === 1 && !(await recordarme.isChecked()));
+  const rotuloRecordar = (await pagina.locator('form label', { hasText: 'Recordarme' }).first().innerText()).trim();
+  comprobar('y dice cuánto: «Recordarme durante 7 días» (lo que deja la política)', rotuloRecordar === 'Recordarme durante 7 días', rotuloRecordar);
+  const marcador = await pagina.locator('#password').getAttribute('placeholder');
+  comprobar('el campo de la contraseña habla de tú: «Escribe tu contraseña»', marcador === 'Escribe tu contraseña', String(marcador));
 
   await pagina.fill('#username', process.env.MWB_BUZON);
   await pagina.fill('#password', process.env.MWB_CLAVE);
@@ -703,20 +712,20 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
       ajustes.logo.etiqueta === 'Nubimio' && ajustes.logo.alto === 13),
     JSON.stringify({ ajustes, acercaDe }));
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
-  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» (su «Mi buzón», en otra pestaña), ' +
-    'el soporte y «Usar Roundcube» (en la misma)',
-    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Soporte Usar Roundcube') &&
+  comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» y «Llaves de acceso» ' +
+    '(su «Mi buzón», en otra pestaña), el soporte y «Usar Roundcube» (en la misma)',
+    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Llaves de acceso Soporte Usar Roundcube') &&
       enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
-        `Soporte=mailto:hola@nubimio.com= | Usar Roundcube=${USAR_ROUNDCUBE}=`,
+        `Llaves de acceso=${MI_BUZON}#llaves-acceso=noopener | Soporte=mailto:hola@nubimio.com= | Usar Roundcube=${USAR_ROUNDCUBE}=`,
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
   const enColumna = await pagina.evaluate(() => {
     const anfitrion = document.getElementById('mailway-nubimio-ajustes');
     const bloque = anfitrion.getBoundingClientRect();
     const cajas = [...anfitrion.shadowRoot.querySelectorAll('.enlaces > *')].map((n) => n.getBoundingClientRect());
-    return cajas.length === 4 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
+    return cajas.length === 5 && cajas.every((c, i) => c.left >= bloque.left && c.right <= bloque.right && c.bottom <= bloque.bottom &&
       (i === 0 || c.top >= cajas[i - 1].bottom - 1) && Math.round(c.left) === Math.round(cajas[0].left));
   }).catch(() => false);
-  comprobar('Configuración: la guía, «Cambiar contraseña», el soporte y «Usar Roundcube», uno debajo de otro y dentro del bloque', enColumna);
+  comprobar('Configuración: la guía, «Cambiar contraseña», «Llaves de acceso», el soporte y «Usar Roundcube», uno debajo de otro y dentro del bloque', enColumna);
   await captura(pagina, 'bulwark-ajustes-escritorio');
   const llamadasAntes = (await panel('estado')).llamadas.length;
   await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
@@ -737,6 +746,96 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     await pagina.waitForTimeout(800);
     comprobar('cerrar la guía no la anota otra vez en el panel', vistas.join(',') === '204', vistas.join(','));
   }
+
+  // ------------------------------------ Lo de Roundcube, en Bulwark (escritorio)
+  // Nombre y correo junto al avatar (el título del selector de cuentas).
+  const rotuloCuenta = await pagina.locator('#mailway-cuenta .cuenta').first().waitFor({ timeout: 10000 })
+    .then(() => pagina.evaluate(() => {
+      const anfitrion = document.getElementById('mailway-cuenta');
+      const selector = document.querySelector('[data-testid="account-switcher"]');
+      const r = anfitrion.getBoundingClientRect();
+      return {
+        texto: anfitrion.shadowRoot.querySelector('.cuenta').innerText.replace(/\s+/g, ' ').trim(),
+        antes: anfitrion.nextElementSibling === selector,
+        visible: r.width > 0 && r.height > 0,
+      };
+    }), () => null);
+  comprobar('barra superior: el nombre y el correo del buzón, junto al avatar',
+    Boolean(rotuloCuenta && rotuloCuenta.antes && rotuloCuenta.visible && rotuloCuenta.texto.endsWith(process.env.MWB_BUZON)),
+    JSON.stringify(rotuloCuenta));
+  // «Ofrecido por nubimio_» al pie de las carpetas, como en Roundcube.
+  const pie = await pagina.locator('.mailway-nubimio-carpetas').first().waitFor({ timeout: 10000 })
+    .then(() => pagina.evaluate(() => {
+      const anfitrion = [...document.querySelectorAll('.mailway-nubimio-carpetas')].find((n) => n.getBoundingClientRect().width > 0);
+      if (!anfitrion) return null;
+      const bloque = anfitrion.shadowRoot.querySelector('.bloque');
+      const enlace = bloque.querySelector('a');
+      const carpetas = anfitrion.previousElementSibling.getBoundingClientRect();
+      const bandeja = anfitrion.previousElementSibling.querySelector('svg.tabler-icon-inbox');
+      return {
+        texto: bloque.innerText.replace(/\s+/g, ' ').trim(),
+        href: enlace && enlace.getAttribute('href'),
+        logo: Boolean(bloque.querySelector('svg.nubimio')),
+        debajo: anfitrion.getBoundingClientRect().top >= carpetas.bottom - 1,
+        // Empieza donde los iconos de las carpetas.
+        sangria: bandeja ? Math.round(enlace.getBoundingClientRect().left - bandeja.getBoundingClientRect().left) : null,
+      };
+    }), () => null);
+  comprobar('al pie de las carpetas, «Ofrecido por» y el logotipo de Nubimio (enlace a nubimio.com)',
+    Boolean(pie && pie.texto === 'Ofrecido por' && pie.logo && pie.href === 'https://www.nubimio.com' && pie.debajo), JSON.stringify(pie));
+  comprobar('y alineado con los iconos de las carpetas', Boolean(pie && pie.sangria === 0), JSON.stringify(pie && pie.sangria));
+  await captura(pagina, 'bulwark-bandeja-escritorio');
+  // Desde el calendario, «Correo» regresa a la bandeja sin cargar la página
+  // (la sesión sin «Recordarme» vive en la pestaña).
+  comprobar('en el correo no hace falta el botón «Correo»', (await pagina.locator('#mailway-volver').count()) === 0);
+  await pagina.locator(MENU_APPS).first().click().catch(() => {});
+  await pagina.locator('[role="menu"] [role="menuitem"]', { hasText: /^Calendario$/ }).first().click().catch(() => {});
+  await pagina.waitForURL(/\/calendar/, { timeout: 15000 }).catch(() => {});
+  const volver = pagina.locator('#mailway-volver button');
+  const hayVolver = await volver.waitFor({ timeout: 10000 }).then(() => true, () => false);
+  comprobar('en el calendario, «Correo» junto al nombre del webmail',
+    hayVolver && /\/calendar/.test(pagina.url()) && (await volver.innerText()).trim() === 'Correo', pagina.url());
+  await captura(pagina, 'bulwark-calendario-escritorio');
+  if (hayVolver) await volver.click();
+  comprobar('«Correo» regresa a la bandeja sin perder la sesión',
+    (await bandejaVisible(pagina)) && (await pagina.locator('#password').count()) === 0 && (await pagina.locator('#mailway-volver').count()) === 0,
+    pagina.url());
+  // «Insertar imagen», junto a adjuntar: la imagen va dentro del mensaje.
+  await pagina.getByRole('button', { name: 'Redactar' }).first().click().catch(() => {});
+  const insertar = pagina.locator('[data-composer-footer] .mailway-imagen button').first();
+  const hayInsertar = await insertar.waitFor({ timeout: 15000 }).then(() => true, () => false);
+  comprobar('al redactar, «Insertar imagen» junto a adjuntar', hayInsertar && (await insertar.getAttribute('title')) === 'Insertar imagen');
+  const iconosPie = hayInsertar ? await pagina.evaluate(() => {
+    const pie = document.querySelector('[data-composer-footer]');
+    const medir = (svg, boton) => svg && boton && {
+      icono: Math.round(svg.getBoundingClientRect().width),
+      boton: `${Math.round(boton.getBoundingClientRect().width)}×${Math.round(boton.getBoundingClientRect().height)}`,
+      centro: Math.round(boton.getBoundingClientRect().top + boton.getBoundingClientRect().height / 2),
+    };
+    const clip = pie.querySelector('svg.tabler-icon-paperclip');
+    const sombra = pie.querySelector('.mailway-imagen').shadowRoot;
+    return { clip: medir(clip, clip && clip.closest('button')), imagen: medir(sombra.querySelector('svg'), sombra.querySelector('button')) };
+  }) : null;
+  comprobar('con el icono, el botón y la altura del de adjuntar',
+    Boolean(iconosPie && iconosPie.clip && iconosPie.imagen && JSON.stringify(iconosPie.clip) === JSON.stringify(iconosPie.imagen)),
+    JSON.stringify(iconosPie));
+  if (hayInsertar) {
+    const eleccion = pagina.waitForEvent('filechooser');
+    await insertar.click();
+    await (await eleccion).setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(logo.split(',')[1], 'base64') });
+    const enElTexto = await pagina.waitForFunction(() => document.querySelectorAll('.ProseMirror img').length > 0, null, { timeout: 20000 })
+      .then(() => true, () => false);
+    const editores = await pagina.evaluate(() => [...document.querySelectorAll('.ProseMirror')].map((n) => ({
+      editable: n.getAttribute('contenteditable'),
+      imagenes: n.querySelectorAll('img').length,
+      total: document.images.length,
+      html: n.innerHTML.slice(0, 300),
+    })));
+    comprobar('la imagen elegida queda dentro del texto del mensaje', enElTexto, JSON.stringify(editores));
+    await captura(pagina, 'bulwark-redactar-imagen');
+  }
+  await pagina.keyboard.press('Escape');
+  await pagina.locator('[data-composer-footer]').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
 
   // --------------------------- Bienvenida: tema oscuro, Esc, menos movimiento
   await panel('reiniciar', { method: 'POST' });
@@ -769,6 +868,17 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     };
   });
   comprobar('tema oscuro: la tarjeta sigue el tema de Bulwark', tema.oscuro && tema.fondo < 0.3, JSON.stringify(tema));
+  const paleta = await oscuro.evaluate(() => {
+    const raiz = getComputedStyle(document.documentElement);
+    return {
+      fondo: raiz.getPropertyValue('--color-background').trim(),
+      lienzo: raiz.getPropertyValue('--mv-canvas').trim(),
+      temaPropio: Boolean(document.getElementById('active-theme')),
+    };
+  });
+  comprobar('tema oscuro: los grises verdosos de Mailway (tema.css), no el casi negro de Bulwark',
+    !paleta.temaPropio && paleta.fondo === '#212a29' && paleta.lienzo === '#1a2120', JSON.stringify(paleta));
+  await captura(oscuro, 'bulwark-bandeja-oscuro');
   comprobar('tema oscuro: el logotipo sin versión oscura va sobre una placa clara',
     tema.conImagen && tema.placa === 'rgb(255, 255, 255)', JSON.stringify(tema));
   comprobar('con «reducir movimiento», sin animaciones', tema.transicion.split(',').every((d) => parseFloat(d) === 0), tema.transicion);
@@ -922,7 +1032,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   comprobar('sin marca del cliente, el acceso lleva el logotipo de Mailway a la vista (64×64)',
     logoMailway.join() === '/branding/mailway/logo.svg 64×64', logoMailway.join(', '));
   comprobar('retirado: el acceso no ofrece Roundcube',
-    Boolean(accesoRetirado && accesoRetirado.texto === 'Correo gestionado por' && accesoRetirado.enlaces.length === 1), JSON.stringify(accesoRetirado));
+    Boolean(accesoRetirado && accesoRetirado.texto === 'Ofrecido por' && accesoRetirado.enlaces.length === 1), JSON.stringify(accesoRetirado));
   await acceder(retirado, RETIRADO);
   await bandejaVisible(retirado);
   await retirado.locator(AJUSTES_ESCRITORIO).first().click();
@@ -933,6 +1043,61 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   await retirado.goto(`${RETIRADO}/roundcube/`, { waitUntil: 'networkidle' });
   comprobar('retirado: /roundcube/ lleva a Bulwark', !/^\/roundcube(\/|$)/.test(new URL(retirado.url()).pathname), retirado.url());
   await contextoRetirado.close();
+
+  // ---------------------------------------------------- Llave de acceso
+  // «Usar llave de acceso»: la ida a «Mi buzón» (panel.cliente.test, que en
+  // el ensayo no existe: basta con la petición) y la vuelta con el código que
+  // daría el panel tras usar la llave (el doble lo crea con la contraseña del
+  // buzón). Primero con un estado ajeno, luego como lo haría el navegador.
+  await panel('reiniciar', { method: 'POST' });
+  const contextoLlave = await nuevoContexto();
+  const conLlave = await contextoLlave.newPage();
+  await conLlave.goto(`${WEBMAIL}/`, { waitUntil: 'networkidle' });
+  const botonLlave = conLlave.locator('#mailway-llave a');
+  const hayLlave = await botonLlave.waitFor({ timeout: 15000 }).then(() => true, () => false);
+  const posicionLlave = hayLlave ? await conLlave.evaluate(() => {
+    const enviar = document.querySelector('form button[type="submit"]').getBoundingClientRect();
+    const llave = document.getElementById('mailway-llave').getBoundingClientRect();
+    return { debajo: llave.top >= enviar.bottom - 1, ancho: Math.abs(llave.width - enviar.width) <= 1 };
+  }) : null;
+  comprobar('acceso: «Usar llave de acceso», bajo «Iniciar sesión» y del mismo ancho',
+    hayLlave && (await botonLlave.innerText()).trim() === 'Usar llave de acceso' && posicionLlave.debajo && posicionLlave.ancho,
+    JSON.stringify(posicionLlave));
+  const aMiBuzon = async () => {
+    await conLlave.locator('label', { hasText: 'Recordarme' }).click();
+    const ida = conLlave.waitForRequest((r) => new URL(r.url()).hostname === 'panel.cliente.test', { timeout: 15000 });
+    await botonLlave.click();
+    const url = new URL((await ida).url());
+    // La única petición fuera del webmail que se espera: el «Mi buzón» de su cliente.
+    ajenos.delete('panel.cliente.test');
+    return url;
+  };
+  const ida = await aMiBuzon();
+  comprobar('la llave lleva al «Mi buzón» de su cliente, con el nombre del webmail, Bulwark y un estado',
+    `${ida.origin}${ida.pathname}` === 'https://panel.cliente.test/mi-buzon/correo-web' && ida.searchParams.get('destino') === 'webmail.cliente.test' &&
+      ida.searchParams.get('webmail') === 'bulwark' && /^[A-Za-z0-9_-]{32}$/.test(ida.searchParams.get('estado') || ''),
+    ida.href.replace(/estado=[^&]+/, 'estado=…'));
+  const { codigo: codigoLlave } = await panel('llave', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ usuario: process.env.MWB_BUZON, contrasena: claveActual, host: 'webmail.cliente.test' }),
+  });
+  await conLlave.goto(`${WEBMAIL}/_mailway/llave?codigo=${codigoLlave}&estado=${'A'.repeat(32)}`, { waitUntil: 'networkidle' }).catch(() => {});
+  const avisoLlave = await avisoEnAcceso(conLlave, 15000);
+  comprobar('con un estado que no es el de este navegador, al acceso con un aviso (y la dirección limpia)',
+    Boolean(avisoLlave && avisoLlave.includes('No se ha podido acceder con tu llave')) && ACCESO_RE.test(conLlave.url()),
+    `${avisoLlave} / ${conLlave.url()}`);
+  await captura(conLlave, 'bulwark-llave-error');
+  const vuelta = await aMiBuzon();
+  await conLlave.goto(`${WEBMAIL}/_mailway/llave?codigo=${codigoLlave}&estado=${vuelta.searchParams.get('estado')}`).catch(() => {});
+  comprobar('con la llave, a la bandeja', await bandejaVisible(conLlave), conLlave.url());
+  const sesionLlave = (await contextoLlave.cookies()).find((c) => c.name === 'jmap_session');
+  comprobar('con «Recordarme», Bulwark recuerda la sesión (y la política la corta a los 7 días)',
+    Boolean(sesionLlave && sesionLlave.expires > Date.now() / 1000 + 6 * 86400), JSON.stringify(sesionLlave && sesionLlave.expires));
+  const canjes = (await panel('estado')).llamadas.filter((l) => l.ruta === '/api/webmail/llave');
+  comprobar('el panel canjea el código una vez, ligado al webmail y con «Recordarme»',
+    canjes.length === 1 && canjes[0].host === 'webmail.cliente.test' && canjes[0].recordar === true, JSON.stringify(canjes));
+  await contextoLlave.close();
 
   // ------------------------------------------------- Idioma por defecto
   // Bulwark usa el inglés si el navegador no pide ninguno de sus idiomas; la

@@ -17,7 +17,7 @@ Qué cambia:
 
 - Menús separados, cada uno con un trabajo (`esqueleto.js`): el carril
   lleva solo las apps (Correo y Contactos), con la activa en una pastilla
-  petróleo tenue; una barra superior, «Redactar» (botón relleno y
+  tenue y el cursor cian de Nubimio a su izquierda; una barra superior, «Redactar» (botón relleno y
   redondeado, del ancho de las carpetas), la búsqueda de la lista, ancha y
   con «Filtros», los ajustes rápidos (engranaje: «Ver todos los ajustes» y
   Modo oscuro) y la cuenta (avatar: foto o iniciales, nombre, dirección,
@@ -29,12 +29,12 @@ Qué cambia:
 - En pantallas anchas, con la lista de 560 px o más (se puede ensanchar con
   el separador hasta el 40 %), cada mensaje ocupa una sola línea: remitente,
   asunto y fecha.
-- Carpetas y secciones de ajustes en pastillas sobre el fondo gris verdoso;
+- Carpetas y secciones de ajustes en pastillas sobre el fondo de papel;
   lista y lectura en paneles blancos de esquinas suaves.
 - Iconos de línea (Lucide, los mismos del panel) en barras de botones de
   icono; las etiquetas siguen ahí para lectores de pantalla y en el `title`.
-- Lista de mensajes con el no leído claro (punto petróleo, negrita y fecha en
-  petróleo), bandera y clip discretos y filas más cómodas en pantallas
+- Lista de mensajes con el no leído claro (punto de tinta, negrita y fecha en
+  tinta), bandera y clip discretos y filas más cómodas en pantallas
   táctiles.
 - Cabecera del mensaje, adjuntos en fichas, citas con una línea gris y texto
   plano en la letra normal; búsqueda en un campo redondeado.
@@ -43,7 +43,7 @@ Qué cambia:
   panel; pantalla de acceso con las etiquetas encima de los campos.
 - Avisos emergentes como los del panel: tarjeta con un círculo de estado
   (rojo en los errores, ámbar en las advertencias, verde en las
-  confirmaciones, como el panel, y petróleo en el resto) y el
+  confirmaciones, como el panel, y tinta en el resto) y el
   texto en el color normal; se cierran con un clic, como en Elastic. Abajo a
   la derecha en el escritorio; en el móvil y la tableta, arriba, donde no los
   tapa el teclado, y debajo de la barra superior, que sigue a mano. No sale
@@ -61,26 +61,25 @@ Qué cambia:
   el botón y no en un aviso «Cargando» que lo movería.
 - Campos de texto con fondo propio y borde visible (también De,
   Destinatario y Asunto al redactar), para que se vean aunque estén vacíos;
-  al enfocarlos pasan a blanco con borde petróleo.
-- Modo oscuro propio y amable (gris verdoso suave, no casi negro; acento
-  apagado para textos e iconos; botones principales en un petróleo
-  intermedio con texto claro; contraste AA) en lugar del gris azulado de
+  al enfocarlos pasan a blanco con borde de tinta.
+- Modo oscuro propio y amable (la noche de Nubimio, no casi negro; botones
+  principales en papel con texto de tinta; contraste AA) en lugar del gris azulado de
   Elastic. El editor HTML también se ve en oscuro (`editor.js`): Elastic lo
   deja en blanco. Es solo la vista al escribir; el mensaje sale sin colores
   añadidos.
 - El panel vacío (sin mensaje abierto) muestra la tesela del panel en vez del
   logotipo de Roundcube, que asomaba aunque hubiera marca blanca.
-- El icono de la pestaña es el de Mailway (`favicon.ico`, `favicon.svg` y
-  `apple-touch-icon.png`, los mismos del panel), salvo que el operador haya
+- El icono de la pestaña es el de Nubimio (`favicon.ico`, `favicon.svg` y
+  `apple-touch-icon.png`, los del kit de marca), salvo que el operador haya
   configurado el suyo (`skin_logo` con `[favicon]` o `favicon`).
-- El logotipo es la tesela de Mailway (`logo.svg`) en el acceso y en el
-  menú, sola y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
+- El logotipo es el avatar de Nubimio (`logo.svg`, la «n» con el cursor) en
+  el menú, solo y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
   nombre del titular (el de su identidad principal) y su dirección; sin
   nombre, solo la dirección. Si el operador puso su logotipo en `skin_logo`, se
   respeta tal cual (y el acceso queda en su versión sencilla).
 - La pantalla de acceso es una portada en dos columnas: panel de marca en
-  petróleo (logotipo y nombre del servicio centrados y una bandeja de
-  entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
+  la noche de Nubimio (la palabra «nubimio_», el nombre del servicio si no es
+  «Nubimio» y una bandeja de entrada dibujada, sin textos añadidos) y la tarjeta, con la etiqueta
   «Dirección de correo» y el botón «Acceder» (también la que sale al cerrar
   la sesión); en el móvil, el panel queda
   como franja de cabecera con la marca. Con la interfaz en español, sus
@@ -138,10 +137,13 @@ de carpetas, al pie del menú lateral del teléfono, en la presentación de la
 guía y en «Acerca de», un enlace
 discreto «Ofrecido por nubimio_» a https://www.nubimio.com (otra pestaña,
 `rel="noopener noreferrer"`). Sale también con marca blanca: es quien da el
-servicio, no la marca del cliente.
+servicio, no la marca del cliente. No sale en el webmail general (el nombre
+de `MAILWAY_WEBMAIL_HOST`, que los Compose toman de `WEBMAIL_HOSTNAME`): ese
+ya es el de Nubimio (`mailway_webmail_general` en `mailway.php`). Dentro de
+Bulwark sale siempre.
 
 **Guía del correo.** La primera vez que un buzón abre la bandeja, una
-presentación centrada («Te enseñamos a usar tu correo») y cinco pasos sobre la
+presentación centrada («Aprende a usar tu correo») y cinco pasos sobre la
 interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
 deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
 y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
@@ -220,6 +222,56 @@ acceso normal fallido sigue igual. No depende del panel. En una sesión iniciada
 llave de acceso, el aviso de la pantalla de acceso lo pone `mailway_llave`
 (ver más abajo).
 
+### «Recordarme durante 7 días»
+
+El mismo complemento pone en la pantalla de acceso, entre la contraseña y
+«Acceder», la casilla «Recordarme durante 7 días», **sin marcar** (un equipo
+compartido no debe quedarse con el correo abierto).
+
+- **Sin marcarla**, nada cambia: la sesión se cierra tras 30 minutos sin
+  actividad (`session_lifetime` de `mailway.php`) y sus cookies mueren al
+  cerrar el navegador.
+- **Marcada**, la sesión dura **7 días desde el acceso** (no 7 días sin
+  usarla: una vez por semana se vuelve a escribir la contraseña), también con
+  el navegador cerrado. Pasado el plazo, se cierra y la pantalla de acceso
+  dice «Tu sesión ha caducado. Vuelve a acceder.», también desde las
+  peticiones AJAX y los marcos. Salir la cierra, y una contraseña cambiada o
+  un buzón suspendido la cierran en la siguiente petición, como sin la
+  casilla.
+- **Cómo**, sin tocar Roundcube: `rcube_session` usa una sola duración para
+  la caducidad de la fila de la sesión en la base y para las franjas de la
+  cookie de autenticación (`roundcube_sessauth`, que vale en la franja actual
+  y las dos anteriores, de media duración cada una). En cada petición de una
+  sesión recordada, antes de que `index.php` compruebe esa cookie (gancho
+  `startup`), se le da la duración de 7 días; al acceder (`login_after`), se
+  le da y se vuelve a enviar la cookie con la franja de esa duración. Las
+  dos cookies (`roundcube_sessid` y `roundcube_sessauth`) se envían con la
+  fecha de caducidad de la sesión y con los mismos atributos que las de
+  Roundcube (ruta, dominio, `SameSite`, `Secure`, `HttpOnly`), y se vuelven a
+  enviar en cada petición (gancho `ready`): Roundcube renueva la de
+  autenticación al cambiar de franja y la manda sin fecha. Un acceso nuevo
+  encima de una sesión recordada nace con la duración normal salvo que se
+  vuelva a marcar la casilla.
+- **Con llave de acceso** el botón es un enlace, no el formulario:
+  `mailway_llave.js` le añade `_mwrecordar=1` mientras la casilla está
+  marcada, `mailway_llave` lo guarda con el estado del viaje y, a la vuelta,
+  pide al panel la contraseña temporal de 7 días (`recordar: true` en el
+  canje) y abre la sesión recordada hasta un minuto antes de que caduque.
+- **Bulwark** tiene su propio «Recordarme», también de 7 días como máximo (ver
+  `deploy/bulwark/README.md`).
+
+La prueba `pruebas/mailway_sesion.php` (imagen real de Roundcube, IMAP falso
+y panel simulado) cubre la casilla, las dos duraciones (fila de la base y
+cookies), el navegador cerrado, la cookie de autenticación renovada al
+cambiar de franja, el cierre a los 7 días (página y AJAX), salir, un acceso
+nuevo sin marcar encima de uno recordado, la contraseña cambiada y la
+entrada con llave con y sin la casilla:
+
+```bash
+docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \
+  roundcube/roundcubemail:1.7.7-apache php /opt/mailway-deploy/roundcube/pruebas/mailway_sesion.php
+```
+
 ## Adjuntar archivos e imágenes (`mailway_adjuntos`)
 
 Complemento funcional de la redacción con Elastic, aparte de la capa visual.
@@ -242,10 +294,10 @@ camino de siempre.
   web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
   ancho.
 - **Fichas** encima del texto, en la región «Adjuntos»: miniatura, nombre,
-  tamaño, progreso de la subida, «Cancelar» y «Quitar». Quitar la ficha de
+  tamaño, progreso de la subida, «Cancelar» y «Eliminar». Eliminar la ficha de
   una imagen del texto la quita también del texto. Mientras algo se sube, el
   mensaje no se puede enviar.
-- **Errores en la propia ficha**, con «Reintentar» y «Quitar»: «El archivo
+- **Errores en la propia ficha**, con «Reintentar» y «Eliminar»: «El archivo
   supera el límite de 25 MB.», «Los adjuntos de un mensaje no pueden superar
   25 MB en total.», «No se ha podido subir el archivo. Comprueba la
   conexión.», archivo vacío y carpeta.
@@ -444,7 +496,8 @@ del panel, que es quien conoce las llaves del titular.
   estado tiene que coincidir con el guardado, que vale una sola vez y 15
   minutos. Solo entonces se canjea el código (`POST /api/webmail/llave`) por
   el usuario del motor y una contraseña de aplicación temporal (12 horas como
-  mucho) y se entra por el camino normal de Roundcube, como con OAuth: purga
+  mucho; 7 días con «Recordarme», ver `mailway_sesion`) y se entra por el
+  camino normal de Roundcube, como con OAuth: purga
   de la sesión previa, `authenticate`, `rcmail::login` contra el mismo IMAP
   que el formulario, id de sesión nuevo, cookie de autenticación, registro del
   acceso, `login_after` y redirección al correo, con la zona horaria del

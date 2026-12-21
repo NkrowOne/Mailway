@@ -269,7 +269,7 @@ export function AltaMasiva({
               setTexto(e.target.value);
             }}
             placeholder={'ana\nluis, Luis Martín\nsoporte, Atención al cliente'}
-            help={`Escribe el nombre del buzón o «nombre, Nombre visible». También se admite la dirección completa y lo pegado desde una hoja de cálculo. Máximo ${MAX_LOTE} por lote.`}
+            help={`Escribe el nombre del buzón o «nombre, Nombre visible». También se admite la dirección completa y el contenido pegado desde una hoja de cálculo. Máximo ${MAX_LOTE} por lote.`}
           />
           {lineas.length > 0 && (
             <p className="text-sm text-tinta-2">

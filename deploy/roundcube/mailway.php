@@ -94,7 +94,20 @@ if ($mailwayDisenoAnterior) {
 }
 // mailway_theme pone «Usar Bulwark» con este valor.
 $config['mailway_diseno_anterior'] = $mailwayDisenoAnterior;
-unset($mailwayDisenoAnterior);
+
+// ¿Se llega por la dirección general del webmail de la instancia
+// (WEBMAIL_HOSTNAME de deploy/.env, que el compose pasa como
+// MAILWAY_WEBMAIL_HOST) y no por el webmail de marca de un cliente ni dentro
+// de Bulwark? Ahí el webmail ya es de Nubimio y mailway_theme quita
+// «Ofrecido por nubimio_»; en los de los clientes se queda. Solo decide eso:
+// un Host escrito a mano solo cambia, para quien lo escribe, si ve esa línea.
+// Sin la variable (una instalación anterior), se trata como de un cliente:
+// la línea se queda, como hasta ahora.
+$mailwayHostGeneral = strtolower(rtrim($mailwayEnv('MAILWAY_WEBMAIL_HOST'), '.'));
+$mailwayHostPedido = strtolower(rtrim((string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')), '.'));
+$config['mailway_webmail_general'] = !$mailwayDisenoAnterior && $mailwayHostGeneral !== ''
+    && $mailwayHostPedido === $mailwayHostGeneral;
+unset($mailwayDisenoAnterior, $mailwayHostGeneral, $mailwayHostPedido);
 
 // Webmail con el proxy de Cloudflare (nube naranja): quien conecta con
 // Traefik es un nodo de Cloudflare, y Roundcube anotaría su IP en la sesión

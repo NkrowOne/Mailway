@@ -40,7 +40,14 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     (enlace por correo para restablecer la contraseña del panel de un usuario
     de un cliente), `sso` (acceso de un solo uso al panel de un cliente, que
     pide Skyway para el Área de clientes de Nubimio: 120 s, un uso, nunca
-    para la administración), `domains`
+    para la administración), `cuentanubimio` (cuenta Nubimio: Skyway
+    identifica y Mailway abre el panel; el acceso de un solo uso de la
+    administración, que solo pide un token de gestión y abre una sesión
+    delegada, el interruptor que solo cambia la sesión local y la salida
+    encadenada), `cuentaobligatoria` (la cuenta Nubimio obligatoria para
+    quien administra un cliente vinculado: `exigeCuentaNubimio`, que
+    consultan todas las vías de acceso locales; sin dependencias de otros
+    módulos), `domains`
     (DNS y propiedad), `zonefile`, `deliverability`, `cloudflare`,
     `mailboxes` (buzones, altas masivas, alias), `direcciones` (usuario del
     motor de cada buzón, cambios abiertos y su conciliador),
@@ -189,7 +196,11 @@ prueba que lo reproduce.
   recurso, y `requireSession` para lo que un token no debe poder hacer (crear
   tokens, cambiar la contraseña). `requireAdminSession` (administrador con
   sesión del panel) es el guarda para cambiar la conexión con el motor: un
-  token de gestión no puede, ni siquiera el de administración. Cuerpo
+  token de gestión no puede, ni siquiera el de administración. Tampoco
+  una sesión delegada (la de la administración que entra con su cuenta
+  Nubimio, `esSesionDelegada`): los dos guardas le responden
+  `403 local_session_required`, porque puede lo mismo que el token que la
+  pidió y nada más. Cuerpo
   validado con **zod**. Errores con los ayudantes de `core/errors.ts` y un
   `code` estable: la respuesta es siempre `{ error, code }`.
   `audit(req, 'area.accion', {...}, clientId)` en las acciones sensibles, con
@@ -265,7 +276,7 @@ prueba que lo reproduce.
   `programarSincronizacionBulwark()`: la sincronización va en segundo plano
   y ninguna ruta la espera. Imágenes de marca: PNG, JPEG o WebP comprobados
   por su contenido, nunca SVG.
-- **Web**: seguir `DESIGN.md` (tarjetas blancas, un solo acento petróleo,
+- **Web**: seguir `DESIGN.md` (tarjetas blancas, la marca de Nubimio: tinta y el cian solo como cursor,
   sin adornos de instrumento). Estados de carga (`Cargando`), vacío (`Vacio`,
   con el icono de la vista) y error (`AvisoError`) en cada vista; tablas
   regladas con flex, nunca `<table>`; enlaces con aspecto de botón mediante
@@ -300,6 +311,16 @@ prueba que lo reproduce.
 - Un token de gestión de administración (el que usa Skyway) lo puede todo:
   ninguna comprobación de pertenencia puede depender solo del rol.
 - La propiedad del dominio se exige a todos, también a la administración.
+- Cuenta Nubimio (`cuentanubimio.ts`): el acceso de la administración solo
+  lo pide un token de gestión (nunca una cookie), solo para un administrador
+  que ya exista (nunca se crea) y abre una sesión delegada, que no puede más
+  que ese token. `adminSso` solo lo cambia la sesión local. Mailway nunca
+  llama a Skyway. Con la cuenta conectada y `exigirClientes` (activo por
+  defecto, y solo lo cambia la sesión local), quien administra un cliente
+  vinculado accede solo con ella: toda vía local nueva (acceso, enlace,
+  contraseña o llave del panel) consulta `exigeCuentaNubimio`
+  (`cuentaobligatoria.ts`) y responde `nubimio_account_required`; nunca se
+  aplica a la administración del servicio ni a los titulares de los buzones.
 - Las cuentas de Cloudflare de la instancia solo las usa la administración
   (`soloCliente=1` lo fuerza aunque llegue un token de administración). Las
   dos excepciones son del registro del webmail de marca: la cuenta con la que

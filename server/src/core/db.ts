@@ -1055,6 +1055,28 @@ const migrations: Migracion[] = [
       UPDATE plans SET smtp_daily_limit = 1000000 WHERE api_daily_limit = 0;
     `,
   },
+  {
+    // Cuenta Nubimio (modules/cuentanubimio.ts): Skyway identifica a la
+    // persona y Mailway le abre el panel. Cada sesión anota por dónde se abrió
+    // («local»: contraseña, llave de acceso, bienvenida; «nubimio»: un acceso
+    // que pidió Skyway): la de la administración abierta así es delegada y no
+    // puede lo reservado a la sesión local. Los accesos de la administración
+    // van en su tabla: los de un cliente (028) exigen un cliente y estos no.
+    id: '031-cuenta-nubimio',
+    sql: `
+      ALTER TABLE sessions ADD COLUMN origen TEXT NOT NULL DEFAULT 'local';
+      CREATE TABLE cuenta_accesos (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      );
+      CREATE INDEX idx_cuenta_accesos_user ON cuenta_accesos(user_id, created_at);
+    `,
+  },
 ];
 
 /**

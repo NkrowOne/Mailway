@@ -19,8 +19,8 @@ $labels['subiendo'] = 'Subiendo…';
 $labels['subiendo_pct'] = 'Subiendo… $pct %';
 $labels['subiendo_nombre'] = 'Subiendo $nombre';
 $labels['en_texto'] = 'En el texto';
-$labels['quitar'] = 'Quitar';
-$labels['quitar_nombre'] = 'Quitar $nombre';
+$labels['quitar'] = 'Eliminar';
+$labels['quitar_nombre'] = 'Eliminar $nombre';
 $labels['cancelar'] = 'Cancelar';
 $labels['cancelar_nombre'] = 'Cancelar la subida de $nombre';
 $labels['reintentar'] = 'Reintentar';
@@ -38,8 +38,8 @@ $labels['error_servidor'] = 'No se ha podido adjuntar el archivo.';
 // pantalla: «captura.png: El archivo supera el límite de 25 MB.»
 $labels['error_nombre'] = '$nombre: $motivo';
 $labels['cancelada'] = 'Se ha cancelado la subida de $nombre.';
-$labels['resto_adjuntado'] = 'Lo que no es una imagen PNG, JPEG, GIF o WebP se ha adjuntado al mensaje.';
+$labels['resto_adjuntado'] = 'Los archivos que no son imágenes PNG, JPEG, GIF o WebP se han adjuntado al mensaje.';
 // Avisos para lectores de pantalla.
 $labels['aviso_adjuntado'] = 'Se ha adjuntado $nombre.';
 $labels['aviso_insertada'] = 'Se ha insertado $nombre en el texto.';
-$labels['aviso_quitado'] = 'Se ha quitado $nombre.';
+$labels['aviso_quitado'] = 'Se ha eliminado $nombre.';

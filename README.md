@@ -32,7 +32,7 @@ nuevas; las anteriores siguen en 0.15 hasta que se migran) y el webmail,
   proveedor, el asistente da la tabla exacta de registros para copiar (o un
   fichero de zona para importar) y verifica cada uno en vivo. El token que das
   al instalador queda conectado como cuenta de la instancia: los dominios que
-  da de alta el administrador configuran su DNS solos, sin modificar los
+  da de alta el administrador configuran su DNS automáticamente, sin modificar los
   registros existentes, y las acciones de los clientes nunca lo usan.
 - **Verificación de la propiedad de los dominios.** No se crean buzones ni
   alias en un dominio hasta comprobar que es de quien lo da de alta: su MX

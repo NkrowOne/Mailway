@@ -106,7 +106,8 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
 | `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
-| `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, y el aviso de acceso denegado. No es código de Bulwark. |
+| `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro en la noche de Nubimio (ver «Modo oscuro»). |
+| `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, la llave de acceso, el nombre en la barra superior, el botón «Correo», «Insertar imagen» y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
 | `cloudflare/rangos.txt` | Fuente única de los rangos de Cloudflare (IPv4 e IPv6), también para la pasarela del motor. |
 | `cloudflare/generar.sh` | Regenera `nginx/cloudflare.conf` y `deploy/motor/pasarela/cloudflare.conf`; `--comprobar` falla si alguno no está al día. |
@@ -211,7 +212,7 @@ Bulwark los conserva.
 | `STALWART_FEATURES` | `false` | Sin pestaña Seguridad: contraseña, contraseñas de aplicación y 2FA siguen en «Mi buzón», que conserva las contraseñas de aplicación, limpia enlaces y sesiones del portal y deja auditoría. |
 | `STALWART_JMAP_PASSTHROUGH_ENABLED` | `false` | Cierra `/api/account/stalwart/jmap`, el paso a los métodos `x:` con la sesión del usuario (la pasarela también lo cierra). |
 | `LOGIN_SHOW_TOTP`, `LOGIN_SHOW_TOKEN_LOGIN` | `false` | Mailway no usa 2FA del motor ni acceso con token. |
-| `LOGIN_SHOW_REMEMBER_ME` | `true` | «Recordarme» a la vista y sin marcar: la sesión acaba al cerrar el navegador salvo que se pida. Sin ella, Bulwark (1.15+) recuerda cada acceso 30 días, con la contraseña cifrada en la cookie, y «Mi buzón» no puede cerrar esas sesiones. |
+| `LOGIN_SHOW_REMEMBER_ME` | `true` | «Recordarme» a la vista y sin marcar: la sesión acaba al cerrar el navegador salvo que se pida, y entonces dura 7 días (`organisation.session` de la política). Sin ella, Bulwark (1.15+) recuerda cada acceso, con la contraseña cifrada en la cookie, y «Mi buzón» no puede cerrar esas sesiones. |
 | `STALWART_ADMIN_ACCESS` | `off` | Ser administrador del motor no abre la administración de Bulwark: solo `ADMIN_PASSWORD`. |
 | `ALLOW_CUSTOM_JMAP_ENDPOINT`, `OAUTH_ENABLED` | `false` | Un único servidor JMAP, el de la instalación. |
 | `DESKTOP_BROWSER_SIGN_IN` | `false` | Sin «Acceder con el navegador» de la aplicación de escritorio de Bulwark (1.21+): comprobaría la contraseña contra el motor sin pasar por el acceso por cliente. La pasarela también cierra sus rutas. |
@@ -223,7 +224,7 @@ Bulwark los conserva.
 | `LOG_FORMAT`, `LOG_LEVEL` | `json`, `info` | Registro estructurado. |
 | `VERSION_CHECK_DATA_DIR`, `TELEMETRY_DATA_DIR` | `/tmp/…` | Con la raíz en solo lectura; sin esto, `/api/system/update-status` responde 500. |
 | `APP_SHORT_NAME`, `FAVICON_URL`, `PWA_ICON_URL`, `APP_LOGO_*`, `LOGIN_LOGO_*_URL` | marca de Mailway | Sin ellos se verían el logotipo y el favicon de Bulwark en cualquier nombre sin marca propia. |
-| `LOGIN_LOGO_MAX_HEIGHT`, `LOGIN_LOGO_MAX_WIDTH` | `64px`, `240px` | El logotipo del acceso cabe apaisado (sin ellas, una caja de 64×64 lo encoge). Son de toda la instancia. Como solo ponen un máximo, el logotipo necesita un tamaño propio: el de Mailway (`marca/mailway/logo.svg`) lleva `width` y `height` (64×64), y sin ellos se quedaría en 0×0; los de los clientes son PNG, JPEG o WebP, que ya lo tienen. |
+| `LOGIN_LOGO_MAX_HEIGHT`, `LOGIN_LOGO_MAX_WIDTH` | `64px`, `240px` | El logotipo del acceso cabe apaisado (sin ellas, una caja de 64×64 lo encoge). Son de toda la instancia. Como solo ponen un máximo, el logotipo necesita un tamaño propio: el de la instancia (`marca/mailway/logo.svg`, el de Nubimio) lleva `width` y `height` (64×64), y sin ellos se quedaría en 0×0; los de los clientes son PNG, JPEG o WebP, que ya lo tienen. |
 
 No se fija `PWA_THEME_COLOR`: sin él, Bulwark ajusta el color de la barra del
 navegador al tema claro u oscuro.
@@ -263,6 +264,11 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
   navegador vuelve a la política por defecto y pierde la de Mailway),
   `/api/admin/branding/<fichero>` (recursos de marca subidos) y
   `/api/admin/themes/<id>/css`.
+- **Rutas propias de Mailway**: `/_mailway/bienvenida.js`, `/_mailway/bienvenida`,
+  `/_mailway/tema.css` (el modo oscuro, ver «Modo oscuro»), `/_mailway/llave`
+  (la llave de acceso, ver «Llave de acceso») y la interna `/_mw_bulwark_sesion`
+  (solo para la pasarela: abre la sesión de Bulwark tras canjear el código de
+  la llave; desde fuera no se llega).
 - **404 en `/api/favicon`, `/api/bimi`, `/api/remote-content` y
   `/api/translate`**: el servidor de Bulwark pediría el favicon y el logotipo
   BIMI (1.19.1) a cada dominio que escribe a un buzón (el remitente sabría
@@ -342,15 +348,20 @@ hay bienvenida: Bulwark nunca depende del panel.
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
   comprime ella; el resto sigue pidiendo compresión.
 - Nubimio, la empresa que da el servicio, firma también el correo web:
-  - Acceso: «Correo gestionado por» y su logotipo bajo el formulario, al
+  - Acceso: «Ofrecido por» y su logotipo bajo el formulario, al
     final del pie de Bulwark (la empresa y los enlaces de cada cliente siguen
-    encima). Enlaza con nubimio.com.
+    encima). Enlaza con nubimio.com. El mismo «Ofrecido por nubimio_» va al
+    pie de la columna de carpetas (barra lateral en escritorio y cajón en
+    móvil), como en Roundcube, alineado con los iconos de las carpetas.
   - Configuración: después de la tarjeta «Acerca de» de Bulwark (desde la
     1.21, en la página «Acerca de», la última de la lista; en la 1.17, al pie
     de la barra lateral de Configuración), su bloque:
     el logotipo (enlace a nubimio.com) y, uno debajo de otro, «Guía de la
     bandeja», «Cambiar contraseña» (el «Mi buzón» del cliente que da el
     panel, en otra pestaña) y «Soporte» (`hola@nubimio.com`).
+    «Llaves de acceso» (junto a «Cambiar contraseña») lleva a «Mi buzón»
+    (`#llaves-acceso`): añadir una llave desde el webmail solo existe en
+    Roundcube.
     La guía es la misma bienvenida a petición
     (`GET /_mailway/bienvenida?repaso=1`): vuelve a la bandeja con la
     navegación de Bulwark (una recarga cerraría la sesión que no se recuerda)
@@ -369,6 +380,49 @@ hay bienvenida: Bulwark nunca depende del panel.
   respuestas del motor y una huella de la cabecera `Authorization` que
   funcionó, nunca la credencial. Inserta sus bloques solo cuando React ya ha
   recorrido ese nodo.
+- **«Recordarme» dura 7 días como máximo**, igual que en Roundcube: la política
+  fija `organisation.session` en `{ idleMinutes: 0, maxHours: 168,
+  warnSeconds: 60 }` (`HORAS_SESION_BULWARK`; sin ella, Bulwark recuerda 30
+  días). La casilla sigue sin marcar y el script la rotula «Recordarme durante
+  7 días» («Remember me for 7 days»); sin marcarla, la sesión acaba al cerrar
+  el navegador. Un cambio de esos tres valores en Bulwark lo corrige la
+  siguiente sincronización (`politicaCoincide()` compara solo esas claves).
+- **Llave de acceso** (botón «Usar llave de acceso» en el acceso, como en
+  Roundcube; el texto del campo de la contraseña es «Escribe tu contraseña»).
+  `GET /_mailway/llave?disponible=1` responde `{disponible}` y decide si el
+  botón se pinta. Con el botón, `GET /_mailway/llave[?recordar=1]` pide al
+  panel `GET /api/webmail/llave/portal?host=…&webmail=bulwark`, pone la cookie
+  `__Host-mw_llave` (estado aleatorio, 10 min, `Lax`) y redirige al «Mi
+  buzón» del cliente (`/mi-buzon/correo-web?destino=…&estado=…&webmail=bulwark`),
+  donde se usa la llave. De vuelta en
+  `https://<webmail>/_mailway/llave?codigo=…&estado=…`, la pasarela comprueba
+  el estado con la cookie, canjea el código (`POST /api/webmail/llave`, un
+  solo uso, 2 min, ligado al nombre) por el usuario del motor y una contraseña
+  de aplicación temporal (12 h; 7 días con «Recordarme»), abre la sesión con
+  `POST /api/auth/session` (`/_mw_bulwark_sesion`) y lleva a la bandeja. Ante
+  cualquier fallo, `/login?mwllave=error` con un aviso y la contraseña
+  temporal retirada. Al cerrar sesión (`DELETE /api/auth/session`) la
+  pasarela retira esa contraseña con la cookie firmada `mw_llave_sesion`.
+  `/_mailway/llave` comparte los límites de las credenciales
+  (`mw_credenciales_ip` y `mw_credenciales_instancia`). Detalle del flujo en
+  el comentario «Llave de acceso» de `nginx/mailway.js` y en
+  `docs/INTEGRACIONES.md`.
+- **Modo oscuro** (`nginx/bienvenida/tema.css`, servido en
+  `/_mailway/tema.css` y enlazado con `sub_filter` antes de `</head>` junto
+  con `bienvenida.js`): la noche de Nubimio, como Roundcube, en lugar del casi
+  negro de Bulwark, con las variables `--color-*` y, en Mountain View, las
+  `--mv-*`. Solo cuenta si el titular no ha elegido un tema de Bulwark propio
+  (`:not(:has(#active-theme))`); el modo claro no cambia.
+- **Nombre y correo junto al avatar** de la barra superior en escritorio
+  (desde 64rem; en móvil los muestra el cajón). Al pulsarlos se abre el menú
+  de la cuenta de Bulwark.
+- **Botón «Correo»** junto al nombre del webmail en la barra superior cuando
+  no se está en el correo (calendario, contactos, Configuración…): vuelve con
+  la navegación de Bulwark. En móvil ya está «Correo» en la barra inferior.
+- **«Insertar imagen»** en el pie del editor, junto al clip de adjuntar:
+  elige PNG, JPEG, GIF o WebP y los inserta en el cuerpo del mensaje, por el
+  mismo camino que pegar una imagen en Bulwark (como las mejoras estilo Gmail
+  de Roundcube).
 - **Una sesión, un buzón.** El script oculta con CSS (hojas adoptadas, sin
   nodos nuevos) «Agregar cuenta» del selector, el «+» de la barra lateral,
   «Añadir cuenta» de «Cuentas conectadas» y la «Copia de la lista de cuentas»
@@ -473,21 +527,22 @@ a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
 - Colores por cliente: los de la aplicación instalada (`pwaThemeColor` y
   `pwaBackgroundColor`), que el cliente pone en su marca.
 - **Aspecto de Mailway** (Bulwark 1.21+, sin complementos ni temas): cada
-  webmail lleva la paleta de Mailway (`PALETA_MAILWAY` en
+  webmail lleva la paleta de Mailway, la de Nubimio (`PALETA_MAILWAY` en
   `server/src/modules/bulwark.ts`, en `palette` de su entrada), que Bulwark
   escribe como variables `--brand-*` en un `<style>` de la página y usa en
   botones, enlaces, el acento, la selección y los no leídos:
 
   | Color | Claro | Oscuro |
   |---|---|---|
-  | `primary` (botones, enlaces, no leídos) | `#0d5c5e` (petróleo) | `#86cbc1` |
-  | `primary-foreground` (texto sobre él) | `#ffffff` | `#171f1e` |
-  | `accent` (fondos de lo activo) | `#e2f0ed` | `#2a3f3c` |
-  | `accent-foreground` | `#0d5c5e` | `#a3d9d1` |
+  | `primary` (botones, enlaces, no leídos) | `#131928` (tinta) | `#f4f4f7` (papel) |
+  | `primary-foreground` (texto sobre él) | `#ffffff` | `#131928` |
+  | `accent` (fondos de lo activo) | `#e9eaf0` | `#242c41` |
+  | `accent-foreground` | `#131928` | `#f4f4f7` |
 
   En oscuro, los del tema oscuro de Roundcube (`mailway_theme`): Bulwark usa
   el mismo color para los botones y para el texto de los enlaces y los no
-  leídos, y el petróleo no se lee sobre su fondo casi negro. Todos los pares
+  leídos, y la tinta no se lee sobre su fondo oscuro. El cian de Nubimio no
+  entra en la paleta: es solo el cursor. Todos los pares
   superan el contraste AA (4,5:1). Lo que la paleta no alcanza: el anillo de
   foco y la selección en modo oscuro (azules fijos de Bulwark), los temas
   que el usuario elija (ganan a la paleta), el modo «más contraste» y los
@@ -513,6 +568,7 @@ interruptores explícitos:
 | `smimeEnabled` | no | S/MIME y PGP son complementos desde Bulwark 1.7.6 (el interruptor ya no hace nada) y los complementos van apagados. Se firma y cifra desde los clientes de escritorio. |
 | `structuredMailEnabled` | sí | Tarjetas de reservas, envíos y pedidos a partir del marcado schema.org del propio mensaje (1.19.1): se leen en el navegador, sin pedir nada fuera. |
 | `remoteContentProxyEnabled` | no | Imágenes remotas descargadas por el servidor de Bulwark (1.22): saldría a cualquier dirección en nombre de cada buzón. El contenido remoto se carga a petición desde el navegador; la pasarela también cierra `/api/remote-content`. |
+| `organisation.session` | `idleMinutes: 0`, `maxHours: 168`, `warnSeconds: 60` | «Recordarme» dura 7 días como mucho (como en Roundcube) y no hay cierre por inactividad en Bulwark (lo hace el script de la pasarela). `politicaCoincide()` compara solo estas claves. |
 | resto | valor de Bulwark | Plantillas, etiquetas, temas incluidos… |
 | `defaultSidebarApps` | «Mi buzón» | Enlace al panel en la barra lateral (en Mountain View, en el menú «Apps»), en otra pestaña. Es de toda la instancia (la política no es por nombre): el enlace de cada cliente es el del pie del acceso. |
 | `pushRelayUrl` | vacío (Ajustes) | Sin relé propio, quien active las notificaciones del navegador las recibe por el relé alojado de Bulwark (ve la suscripción y los identificadores de lo que cambia, no el contenido). Con `relePush` se fija uno propio. |
@@ -533,6 +589,11 @@ navegador; comprobado en el ensayo):
 | `signaturePosition` | de partida | `above_quote` | La firma al final de lo escrito, encima de la cita. |
 | `sendDelaySeconds` | de partida | `10` | «Deshacer envío» durante 10 s: el motor retiene el mensaje (FUTURERELEASE) y cancelarlo no deja rastro fuera. |
 | `interfaceLayout` | de partida | `mountain-view` | El diseño «Mountain View» (la bandeja a lo ancho y la conversación en su lugar). Cada titular puede volver al de Bulwark en Configuración → Apariencia; quien no lo haya elegido nunca, también los que ya usaban Bulwark, pasa a verlo. |
+
+De partida también van las etiquetas de color (`defaults.emailKeywords`): las
+siete de Bulwark en español (Rojo, Naranja, Amarillo, Verde, Azul, Morado y
+Rosa, con sus mismos identificadores y colores;
+`ETIQUETAS_DE_PARTIDA_BULWARK`). Quien ya las había cambiado conserva las suyas.
 
 Con candado, Bulwark lo aplica en cada carga, también sobre lo que el usuario
 hubiera elegido o importado. De partida, solo a quien no lo ha cambiado.

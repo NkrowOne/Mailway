@@ -103,29 +103,31 @@ export interface PaletaBulwark {
 }
 
 /**
- * El petróleo de Mailway (DESIGN.md y la capa de Roundcube,
- * deploy/roundcube/mailway_theme/mailway.css) en Bulwark, sin complementos ni
- * temas: la paleta por nombre que Bulwark admite. En claro, el petróleo con
- * texto blanco y la selección en petróleo tenue con texto petróleo (como la
- * navegación activa del panel). En oscuro, Bulwark usa el mismo color para
- * los botones y para textos y no leídos sobre su fondo casi negro: el
- * aguamarina del modo oscuro de Roundcube, con texto en tinta, es el que
- * mantiene el contraste AA en los dos usos; el acento, el petróleo tenue
- * oscuro con aguamarina claro. Bulwark no expone el anillo de foco ni la
- * selección del modo oscuro: esos siguen siendo los suyos.
+ * La paleta de Nubimio, la empresa que da el correo (la misma que la capa de
+ * Roundcube, deploy/roundcube/mailway_theme/mailway.css), en Bulwark, sin
+ * complementos ni temas: la paleta por nombre que Bulwark admite. En claro,
+ * la tinta (#131928) con texto blanco en los botones y la selección en el
+ * pozo (#e9eaf0) con texto en tinta. En oscuro, Bulwark usa el mismo color
+ * para los botones y para textos y no leídos sobre su fondo casi negro: el
+ * papel (#f4f4f7) con texto en tinta es el que mantiene el contraste AA en los
+ * dos usos; el acento, la noche (#242c41) con texto en papel. El cian de su
+ * marca no va aquí: es solo el cursor del logotipo y, sobre claro, no llega
+ * al contraste de un texto. Bulwark no expone el anillo de foco ni la
+ * selección del modo oscuro: esos siguen siendo los suyos. Un cliente con
+ * colores propios (colorTema, colorFondo) los conserva.
  */
 export const PALETA_MAILWAY: Readonly<Required<PaletaBulwark>> = Object.freeze({
   light: Object.freeze({
-    primary: '#0d5c5e',
+    primary: '#131928',
     'primary-foreground': '#ffffff',
-    accent: '#e2f0ed',
-    'accent-foreground': '#0d5c5e',
+    accent: '#e9eaf0',
+    'accent-foreground': '#131928',
   }),
   dark: Object.freeze({
-    primary: '#86cbc1',
-    'primary-foreground': '#171f1e',
-    accent: '#2a3f3c',
-    'accent-foreground': '#a3d9d1',
+    primary: '#f4f4f7',
+    'primary-foreground': '#131928',
+    accent: '#242c41',
+    'accent-foreground': '#f4f4f7',
   }),
 });
 
@@ -418,7 +420,17 @@ export interface PoliticaBulwark {
   directorySameDomainOnly: boolean;
   /** Nombres de cuenta (lo de antes de la @) que no aparecen en esas listas (1.21.2+). */
   directoryHiddenLocalparts: string[];
+  /** Sesión de la organización: solo la sección que fija Mailway (Bulwark completa el resto). */
+  organisation: {
+    session: { idleMinutes: number; maxHours: number; warnSeconds: number };
+  };
 }
+
+/**
+ * Horas que dura como mucho una sesión de Bulwark: 7 días, como el
+ * «Recordarme durante 7 días» de Roundcube (Bulwark ofrece 30 días).
+ */
+export const HORAS_SESION_BULWARK = 7 * 24;
 
 export interface OpcionesPoliticaBulwark {
   /**
@@ -458,6 +470,21 @@ export const CUENTAS_OCULTAS_BULWARK: readonly string[] = Object.freeze(['config
  * ancho y la conversación en su lugar, como Gmail.
  */
 export const DISENO_DE_PARTIDA_BULWARK = 'mountain-view';
+
+/**
+ * Etiquetas de color de partida (`defaults.emailKeywords` de Bulwark 1.17+):
+ * las de Bulwark (DEFAULT_KEYWORDS, mismos `id` y `color`) con el nombre en
+ * español.
+ */
+export const ETIQUETAS_DE_PARTIDA_BULWARK: readonly { id: string; label: string; color: string }[] = Object.freeze([
+  { id: 'red', label: 'Rojo', color: 'red' },
+  { id: 'orange', label: 'Naranja', color: 'orange' },
+  { id: 'yellow', label: 'Amarillo', color: 'yellow' },
+  { id: 'green', label: 'Verde', color: 'green' },
+  { id: 'blue', label: 'Azul', color: 'blue' },
+  { id: 'purple', label: 'Morado', color: 'purple' },
+  { id: 'pink', label: 'Rosa', color: 'pink' },
+]);
 
 /**
  * La política de Mailway para Bulwark. Todos los interruptores van
@@ -548,6 +575,11 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
       // «Mountain View» de partida; cada titular puede volver al diseño de
       // Bulwark en Configuración → Apariencia, y entonces cuenta su elección.
       interfaceLayout: DISENO_DE_PARTIDA_BULWARK,
+      // Las siete etiquetas de color con las que empieza cada buzón, en
+      // español (Bulwark las trae en inglés aunque la interfaz no lo esté).
+      // Los mismos identificadores y colores que las suyas: quien ya las
+      // usaba no pierde nada, y quien las cambió conserva las suyas.
+      emailKeywords: ETIQUETAS_DE_PARTIDA_BULWARK.map((e) => ({ ...e })),
     },
     themePolicy: {
       disabledBuiltinThemes: [],
@@ -582,6 +614,14 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
     // motor responde a quien pregunta por JMAP.
     directorySameDomainOnly: true,
     directoryHiddenLocalparts: [...CUENTAS_OCULTAS_BULWARK],
+    // «Recordarme» dura 7 días como mucho, igual que en Roundcube; el tope
+    // también acota la sesión sin recordar, que acaba con el navegador. La
+    // inactividad queda en 0: el script de Mailway en la pasarela ya cierra
+    // la sesión no recordada a los 30 minutos sin actividad, como el
+    // session_lifetime de Roundcube.
+    organisation: {
+      session: { idleMinutes: 0, maxHours: HORAS_SESION_BULWARK, warnSeconds: 60 },
+    },
   };
 }
 
@@ -600,9 +640,10 @@ function jsonCanonico(valor: unknown): string {
 /**
  * ¿La política guardada en Bulwark es ya la deseada? Se compara todo lo que
  * Mailway fija; de los interruptores y de la política de temas, solo las
- * claves que Mailway conoce: Bulwark completa ambos con sus valores por
- * defecto al guardar, y las claves que traiga una versión nueva harían que
- * cada sincronización volviera a escribir la política.
+ * claves que Mailway conoce (y lo mismo de la sesión de `organisation`):
+ * Bulwark los completa con sus valores por defecto al guardar, y las claves
+ * que traiga una versión nueva harían que cada sincronización volviera a
+ * escribir la política.
  */
 export function politicaCoincide(guardada: unknown, deseada: PoliticaBulwark): boolean {
   if (!guardada || typeof guardada !== 'object') return false;
@@ -613,7 +654,11 @@ export function politicaCoincide(guardada: unknown, deseada: PoliticaBulwark): b
   };
   if (!conocidas(g.features, deseada.features)) return false;
   if (!conocidas(g.themePolicy, deseada.themePolicy)) return false;
-  const { features: _features, themePolicy: _themePolicy, ...resto } = deseada;
+  // Bulwark completa `organisation` con todas sus secciones: solo cuenta la
+  // sección de sesión, y de ella los tres campos que fija Mailway.
+  const org = (g.organisation && typeof g.organisation === 'object' ? g.organisation : {}) as Record<string, unknown>;
+  if (!conocidas(org.session, deseada.organisation.session)) return false;
+  const { features: _features, themePolicy: _themePolicy, organisation: _organisation, ...resto } = deseada;
   for (const [clave, valor] of Object.entries(resto)) {
     if (jsonCanonico(g[clave] ?? null) !== jsonCanonico(valor)) return false;
   }

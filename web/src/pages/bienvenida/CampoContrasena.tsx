@@ -13,7 +13,7 @@ import { TACTIL } from '../portal/comun';
 const CONTROL =
   'h-10 w-full min-w-0 rounded-lg border border-regla-fuerte bg-hoja pl-3 pr-12 text-base text-tinta shadow-boton ' +
   'placeholder:text-tinta-3 transition duration-150 ' +
-  'hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--petroleo))] focus:outline-none focus:ring-[3px] focus:ring-petroleo/15 ' +
+  'hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15 ' +
   'aria-[invalid=true]:border-[rgb(var(--fuera)/0.6)]';
 
 interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {

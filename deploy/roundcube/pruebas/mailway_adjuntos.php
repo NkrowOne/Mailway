@@ -102,9 +102,9 @@ $prohibidos = array_filter($es, static fn (string $t): bool => (bool) preg_match
 comprobar($prohibidos === [], 'los textos siguen la guía de estilo (sin «se va a», «solo», «usted», «entrar», «webmail» ni exclamaciones)', implode(' | ', $prohibidos));
 comprobar(
     ($es['error_tamano'] ?? '') === 'El archivo supera el límite de $limite.' && ($es['soltar'] ?? '') === 'Suelta los archivos aquí'
-        && ($es['adjuntar'] ?? '') === 'Adjuntar' && ($es['quitar'] ?? '') === 'Quitar' && ($es['reintentar'] ?? '') === 'Reintentar'
+        && ($es['adjuntar'] ?? '') === 'Adjuntar' && ($es['quitar'] ?? '') === 'Eliminar' && ($es['reintentar'] ?? '') === 'Reintentar'
         && ($es['insertar_imagen'] ?? '') === 'Insertar imagen',
-    'los textos principales: «Adjuntar», «Suelta los archivos aquí», «Insertar imagen», «Quitar», «Reintentar» y el límite por archivo'
+    'los textos principales: «Adjuntar», «Suelta los archivos aquí», «Insertar imagen», «Eliminar», «Reintentar» y el límite por archivo'
 );
 comprobar(!preg_match('/[\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}]/u', $js), 'el JavaScript no lleva caracteres invisibles literales (van escapados)');
 // En una redacción nueva env.attachments es un Array vacío con los adjuntos

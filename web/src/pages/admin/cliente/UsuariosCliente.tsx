@@ -11,7 +11,7 @@ import { Input } from '../../../ui/Field';
 import { Dialogo, Hoja, MarcaFondo, Muestra, Vacio } from '../../../ui/kit';
 import { useToast } from '../../../ui/toast';
 import { BandaAviso, BandaError, Botonera, CabeceraVista, Opcion } from '../../../components/gestion/comun';
-import { useDireccionPanel } from '../../../components/gestion/consultas';
+import { useDireccionPanel, useNombreCuentaNubimio } from '../../../components/gestion/consultas';
 import { DialogoBienvenida, HojaInvitaciones } from '../../../components/EnlaceBienvenida';
 import { LlavesDeTercero } from '../../../components/gestion/LlavesDeTercero';
 import { CONFIRMAR_CONTRASENA, useRefrescarCliente, type ContextoCliente } from './datos';
@@ -21,11 +21,17 @@ import { CONFIRMAR_CONTRASENA, useRefrescarCliente, type ContextoCliente } from 
  * panel y los enlaces de bienvenida con los que se dan de alta. El enlace es
  * la forma recomendada de dar acceso (cada persona elige su contraseña);
  * crear el usuario con una contraseña generada sigue disponible.
+ *
+ * Si el cliente accede con su cuenta Nubimio (lo gestiona Skyway y la cuenta
+ * se exige), aquí no se da acceso: no hay contraseñas, enlaces ni llaves que
+ * entregar. Queda la lista, con deshabilitar y eliminar.
  */
 export default function UsuariosCliente({ contexto }: { contexto: ContextoCliente }) {
   const { id, cliente, usuarios } = contexto;
   const location = useLocation();
   const navigate = useNavigate();
+  const conCuenta = Boolean(cliente.cuentaNubimioObligatoria);
+  const nombreCuenta = useNombreCuentaNubimio();
   // Desde el Resumen se puede llegar con la alternativa ya elegida.
   const [anadir, setAnadir] = useState(
     () => Boolean((location.state as { anadirUsuario?: boolean } | null)?.anadirUsuario),
@@ -48,20 +54,33 @@ export default function UsuariosCliente({ contexto }: { contexto: ContextoClient
         title="Usuarios"
         meta={`Personas que acceden al panel de ${cliente.name} para gestionar sus dominios, buzones, alias y claves de API.`}
         actions={
-          <>
-            <Button variant="perfil" onClick={() => setAnadir(true)}>
-              Crear usuario con contraseña
-            </Button>
-            <Button variant="principal" disabled={cliente.suspended} onClick={() => enviarEnlace()}>
-              Enviar enlace de bienvenida
-            </Button>
-          </>
+          conCuenta ? undefined : (
+            <>
+              <Button variant="perfil" onClick={() => setAnadir(true)}>
+                Crear usuario con contraseña
+              </Button>
+              <Button variant="principal" disabled={cliente.suspended} onClick={() => enviarEnlace()}>
+                Enviar enlace de bienvenida
+              </Button>
+            </>
+          )
         }
       />
 
       <div className="flex flex-col gap-4">
+        {conCuenta && (
+          <p role="note" className="max-w-[75ch] rounded-lg border border-regla bg-hoja-2 px-3 py-2 text-base text-tinta-2">
+            Este cliente accede con su cuenta <span translate="no">{nombreCuenta}</span>. Sus personas se gestionan en
+            Skyway.
+          </p>
+        )}
         <Hoja title="Usuarios del panel" meta={plural(usuarios.length, 'usuario', 'usuarios')} flush>
-          {usuarios.length === 0 ? (
+          {usuarios.length === 0 && conCuenta ? (
+            <Vacio icono={UserRound} title="Todavía no hay usuarios">
+              Cada persona de {cliente.name} aparece aquí la primera vez que abre este panel con su cuenta{' '}
+              <span translate="no">{nombreCuenta}</span>.
+            </Vacio>
+          ) : usuarios.length === 0 ? (
             <Vacio
               icono={UserRound}
               title="Todavía no hay usuarios"
@@ -82,17 +101,18 @@ export default function UsuariosCliente({ contexto }: { contexto: ContextoClient
           ) : (
             <ul>
               {usuarios.map((user) => (
-                <FilaUsuario key={user.id} clientId={id} user={user} />
+                <FilaUsuario key={user.id} clientId={id} user={user} conCuenta={conCuenta} />
               ))}
             </ul>
           )}
         </Hoja>
 
-        <HojaInvitaciones clientId={id} clientName={cliente.name} onCrear={enviarEnlace} />
+        {/* Con la cuenta, los enlaces que quedaran de antes ya no sirven: solo se pueden revocar. */}
+        <HojaInvitaciones clientId={id} clientName={cliente.name} onCrear={enviarEnlace} soloRevocar={conCuenta} />
       </div>
 
-      {anadir && <AnadirUsuario clientId={id} clientName={cliente.name} onClose={cerrarAnadir} />}
-      {bienvenida && (
+      {anadir && !conCuenta && <AnadirUsuario clientId={id} clientName={cliente.name} onClose={cerrarAnadir} />}
+      {bienvenida && !conCuenta && (
         <DialogoBienvenida
           clientId={id}
           clientName={cliente.name}
@@ -130,15 +150,15 @@ function ResultadoEnlace({ enlace }: { enlace: EnlaceRestablecer }) {
       {enlace.status === 'sent' ? (
         <p className="text-base text-tinta-2">
           Se ha enviado a <span className="valor text-tinta [overflow-wrap:anywhere]">{enlace.to}</span> el enlace para elegir una
-          contraseña nueva. Vale hasta el {fechaLarga(enlace.expiresAt)}.
+          contraseña nueva. Válido hasta el {fechaLarga(enlace.expiresAt)}.
         </p>
       ) : (
         <BandaError>
           {enlace.error ? `${mayuscula(enlace.error.replace(/[.\s]+$/, ''))}. ` : ''}Copia el enlace y envíalo a{' '}
-          <span className="valor [overflow-wrap:anywhere]">{enlace.to}</span>. Vale hasta el {fechaLarga(enlace.expiresAt)}.
+          <span className="valor [overflow-wrap:anywhere]">{enlace.to}</span>. Válido hasta el {fechaLarga(enlace.expiresAt)}.
         </BandaError>
       )}
-      <Muestra rotulo={enlace.status === 'sent' ? 'Enlace (por si no le llega el correo)' : 'Enlace'} copiar={enlace.url}>
+      <Muestra rotulo={enlace.status === 'sent' ? 'Enlace (si no recibe el correo)' : 'Enlace'} copiar={enlace.url}>
         <p className="codigo break-all text-sm text-tinta">{enlace.url}</p>
       </Muestra>
       <p className="text-sm text-tinta-3">
@@ -296,7 +316,16 @@ function AnadirUsuario({ clientId, clientName, onClose }: { clientId: string; cl
   );
 }
 
-function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser }) {
+function FilaUsuario({
+  clientId,
+  user,
+  conCuenta,
+}: {
+  clientId: string;
+  user: ClientUser;
+  /** Accede con su cuenta Nubimio: aquí no tiene contraseña ni llaves que gestionar. */
+  conCuenta: boolean;
+}) {
   const refrescar = useRefrescarCliente(clientId);
   const toast = useToast();
   const [dialogo, setDialogo] = useState<null | 'restablecer' | 'eliminar' | 'llaves'>(null);
@@ -398,12 +427,16 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <Button variant="plano" className="px-2" onClick={() => abrir('restablecer')}>
-          Restablecer contraseña
-        </Button>
-        <Button variant="plano" className="px-2" onClick={() => abrir('llaves')}>
-          Llaves de acceso
-        </Button>
+        {!conCuenta && (
+          <>
+            <Button variant="plano" className="px-2" onClick={() => abrir('restablecer')}>
+              Restablecer contraseña
+            </Button>
+            <Button variant="plano" className="px-2" onClick={() => abrir('llaves')}>
+              Llaves de acceso
+            </Button>
+          </>
+        )}
         <Button variant="plano" className="px-2" busy={toggle.isPending} onClick={() => toggle.mutate()}>
           {user.disabled ? 'Habilitar' : 'Deshabilitar'}
         </Button>
@@ -458,7 +491,7 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
                   setModo('enlace');
                 }}
                 label="Enviar un enlace por correo"
-                help="El usuario elige su contraseña nueva. El enlace vale 24 horas y sirve una sola vez."
+                help="El usuario elige su contraseña nueva. El enlace es válido durante 24 horas y sirve una sola vez."
               />
               <Opcion
                 name={`restablecer-modo-${user.id}`}
@@ -492,7 +525,7 @@ function FilaUsuario({ clientId, user }: { clientId: string; user: ClientUser })
                     setDestino('otro');
                   }}
                   label="Otro correo"
-                  help="Por si no puede leer el correo de su cuenta."
+                  help="En caso de que no pueda leer el correo de su cuenta."
                 />
                 {destino === 'otro' && (
                   <Input

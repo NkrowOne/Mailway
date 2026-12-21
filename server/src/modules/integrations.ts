@@ -10,6 +10,7 @@ import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
 import { getClient, getClientUsage, getPlan } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
+import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
 import { listDomains } from './domains';
 import { listMailboxes } from './mailboxes';
 import { getInstanceSettings } from './settings';
@@ -365,6 +366,13 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // (POST /api/integrations/clients/:id/sso): el «Abrir mi correo» del
         // Área de clientes solo se ofrece si Skyway lo ve.
         sso: true,
+        // Cuenta Nubimio (/api/integrations/cuenta-nubimio*): Skyway solo
+        // conecta la cuenta y pide accesos de administración si lo ve.
+        cuentaNubimio: true,
+        // Con la cuenta conectada, quien administra un cliente enlazado
+        // accede solo con ella (`cuentaobligatoria.ts`): Skyway deja entonces
+        // de ofrecer el enlace de bienvenida, que respondería 409.
+        cuentaNubimioObligatoria: cuentaNubimioObligatoria(),
       },
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.
@@ -472,10 +480,19 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         }
         throw err;
       }
+      // Enlazado, sus usuarios pasan a acceder con la cuenta Nubimio (si la
+      // regla está en vigor): fuera las sesiones locales que tuvieran abiertas.
+      const cerradas = previous === null ? cerrarSesionesLocalesExigidas(id) : 0;
       audit(
         req,
         'client.external_linked',
-        { id, name: client.name, externalRef: body.externalRef, previous },
+        {
+          id,
+          name: client.name,
+          externalRef: body.externalRef,
+          previous,
+          ...(cerradas ? { sesionesCerradas: cerradas } : {}),
+        },
         id,
       );
     }

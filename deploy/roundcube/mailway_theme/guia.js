@@ -1,7 +1,7 @@
 /*
  * Guía del correo (mailway_theme.php): un recorrido sobre la bandeja real.
  *
- * Empieza con una presentación centrada («Te enseñamos a usar tu correo»,
+ * Empieza con una presentación centrada («Aprende a usar tu correo»,
  * «Empezar» y «Omitir») y sigue paso a paso: oscurece la pantalla, deja a la
  * vista el elemento de cada paso (redactar, buscar, carpetas, correo no
  * deseado y configuración) y lo explica junto a él, con una flecha y un
@@ -32,6 +32,9 @@
 
   var ACCION = 'plugin.mailway_guia';
   var NUBIMIO_WEB = 'https://www.nubimio.com';
+  // Sin «Ofrecido por» en el webmail general de la instancia, que ya es de
+  // Nubimio (mailway_theme.php lo dice con ofrecido: false).
+  var conFirma = true;
   var CURVA = 'cubic-bezier(.2,.8,.2,1)';
 
   /* ------------------------------- Utilidades ------------------------------- */
@@ -270,7 +273,7 @@
     pasos.push({
       id: 'configuracion',
       titulo: 'Personaliza tu correo',
-      texto: 'En «' + configuracion + '» cambias ' + que + '.',
+      texto: 'En «' + configuracion + '» puedes cambiar ' + que + '.',
       ejemplo: function () {
         var hijos = [];
         ajustes.forEach(function (fila) {
@@ -420,11 +423,11 @@
         principal = boton('Empezar', 'mwg-primario', function () { ir(actual + 1); });
         globo.appendChild(el('div', { class: 'mwg-cuerpo' }, [
           el('div', { class: 'mwg-tesela' }, [icono(TRAZO.correo, 24)]),
-          el('h2', { id: 'mwg-titulo', texto: 'Te enseñamos a usar tu correo' }),
+          el('h2', { id: 'mwg-titulo', texto: 'Aprende a usar tu correo' }),
           el('p', { id: 'mwg-texto', class: 'mwg-texto', texto: 'Un recorrido de un minuto por lo esencial: escribir, buscar, ordenar y personalizar tu correo.' }),
           el('div', { class: 'mwg-pie' }, [boton('Omitir', 'mwg-secundario', function () { cerrar(); }), principal]),
         ]));
-        globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));
+        if (conFirma) globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));
         anuncio.textContent = '';
         return principal;
       }
@@ -724,6 +727,7 @@
   rcmail.addEventListener('init', function () {
     var datos = rcmail.env.mailway_guia;
     if (!datos || typeof datos !== 'object' || rcmail.env.task !== 'mail' || !document.getElementById('messagelist')) return;
+    conFirma = datos.ofrecido !== false;
     limpiarDireccion();
 
     // Cuando la lista ha llegado (la pide Roundcube después de cargar la

@@ -187,7 +187,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
 
       <div className="flex flex-col gap-3 px-4 py-3.5">
         <details className="group max-w-[75ch]">
-          <summary className="cursor-pointer text-sm font-medium text-petroleo hover:text-tinta">
+          <summary className="cursor-pointer text-sm font-medium text-marca hover:text-tinta">
             Qué cambia con Bulwark
           </summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -203,7 +203,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
         <p className="max-w-[75ch] text-sm text-tinta-3">
           El correo web de los clientes nuevos y las funciones de Bulwark (comunes a todos los clientes)
           se eligen en{' '}
-          <Link to={RUTA_AJUSTES_CORREO_WEB} className="text-petroleo underline underline-offset-2 hover:text-tinta">
+          <Link to={RUTA_AJUSTES_CORREO_WEB} className="text-marca underline underline-offset-2 hover:text-tinta">
             «Ajustes» → «Bulwark»
           </Link>
           .
@@ -389,7 +389,7 @@ function FormularioMarca({ clientId, marca }: { clientId: string; marca: MarcaCo
       [colorFondo, 'El color de fondo'],
     ] as const) {
       if (!esColor(valor)) {
-        setError(`${texto} debe ser un color como #0d5c5e, o quedar vacío.`);
+        setError(`${texto} debe ser un color como #131928, o quedar vacío.`);
         return;
       }
     }
@@ -525,9 +525,9 @@ export function FilaImagenMarca({
     mutationFn: () => api.delete(url),
     onSuccess: async () => {
       await refrescar();
-      toast('ok', `${info.titulo}: imagen retirada.`);
+      toast('ok', `${info.titulo}: imagen eliminada.`);
     },
-    onError: (err) => setError(mensajeDe(err, 'No se ha podido quitar la imagen.')),
+    onError: (err) => setError(mensajeDe(err, 'No se ha podido eliminar la imagen.')),
   });
 
   function elegido(e: ChangeEvent<HTMLInputElement>) {
@@ -581,7 +581,7 @@ export function FilaImagenMarca({
         </Button>
         {imagen && (
           <Button variant="plano" busy={quitar.isPending} onClick={() => quitar.mutate()}>
-            Quitar
+            Eliminar
           </Button>
         )}
       </div>

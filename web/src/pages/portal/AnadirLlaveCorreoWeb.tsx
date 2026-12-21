@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { FingerprintPattern, Mail } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { api, ApiError, type SetupStatus } from '../../lib/api';
+import { ApiError } from '../../lib/api';
 import {
   codigoAltaValido,
   datosAltaCorreoWeb,
@@ -77,14 +77,6 @@ export default function AnadirLlaveCorreoWeb() {
   const [codigo] = useState(tomarCodigo);
   const [disponible] = useState(llavesDisponibles);
   const tituloRef = useRef<HTMLHeadingElement>(null);
-  // La marca de la instancia, para que el titular reconozca a su proveedor.
-  const setup = useQuery({
-    queryKey: ['setup'],
-    queryFn: () => api.get<SetupStatus>('/api/setup/status'),
-    retry: false,
-  });
-  const marca = setup.data?.instance?.brandName || 'Correo';
-
   useEffect(() => {
     document.title = 'Añadir llave de acceso';
   }, []);
@@ -123,7 +115,7 @@ export default function AnadirLlaveCorreoWeb() {
   const pie = (
     <p>
       También puedes añadir llaves de acceso en{' '}
-      <a href="/mi-buzon" className="font-medium text-petroleo underline underline-offset-2 hover:text-tinta">
+      <a href="/mi-buzon" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
         «Mi buzón»
       </a>
       , después de acceder con tu dirección y tu contraseña.
@@ -133,7 +125,7 @@ export default function AnadirLlaveCorreoWeb() {
   // Sin código (o con uno mal formado) no se pregunta al servidor.
   if (codigo === null) {
     return (
-      <Marco marca={marca} pie={pie}>
+      <Marco pie={pie}>
         <Encabezado tituloRef={tituloRef} titulo="El enlace no es válido">
           {TEXTO_PEDIR_OTRO}
         </Encabezado>
@@ -143,7 +135,7 @@ export default function AnadirLlaveCorreoWeb() {
 
   if (datos.isPending) {
     return (
-      <Marco marca={marca} pie={pie}>
+      <Marco pie={pie}>
         <Cargando label="Comprobando el enlace…" />
       </Marco>
     );
@@ -152,7 +144,7 @@ export default function AnadirLlaveCorreoWeb() {
   if (datos.isError) {
     if (esEnlaceNoValido(datos.error)) {
       return (
-        <Marco marca={marca} pie={pie}>
+        <Marco pie={pie}>
           <Encabezado tituloRef={tituloRef} titulo="El enlace no es válido">
             {datos.error.message}
           </Encabezado>
@@ -162,7 +154,7 @@ export default function AnadirLlaveCorreoWeb() {
     // Abierto en otra dirección: el servidor dice en cuál sirve; repetir no cambia nada.
     if (datos.error instanceof ApiError && datos.error.code === 'passkey_host') {
       return (
-        <Marco marca={marca} pie={pie}>
+        <Marco pie={pie}>
           <Encabezado tituloRef={tituloRef} titulo="Añadir llave de acceso">
             {datos.error.message}
           </Encabezado>
@@ -170,7 +162,7 @@ export default function AnadirLlaveCorreoWeb() {
       );
     }
     return (
-      <Marco marca={marca} pie={pie}>
+      <Marco pie={pie}>
         <Encabezado tituloRef={tituloRef} titulo="Añadir llave de acceso" />
         <AvisoError onRetry={() => void datos.refetch()} retrying={datos.isFetching}>
           {mensajeError(datos.error, 'No se ha podido comprobar el enlace. Comprueba la conexión y vuelve a intentarlo.')}
@@ -187,7 +179,7 @@ export default function AnadirLlaveCorreoWeb() {
 
   if (alta.isSuccess) {
     return (
-      <Marco marca={marca} pie={pie}>
+      <Marco pie={pie}>
         <Encabezado tituloRef={tituloRef} titulo="Se ha añadido la llave de acceso">
           La próxima vez, pulsa «Usar llave de acceso» en la pantalla de acceso de tu correo.
         </Encabezado>
@@ -202,7 +194,7 @@ export default function AnadirLlaveCorreoWeb() {
 
   if (caducado) {
     return (
-      <Marco marca={marca} pie={pie}>
+      <Marco pie={pie}>
         <Encabezado tituloRef={tituloRef} titulo="El enlace no es válido">
           {alta.error instanceof ApiError ? alta.error.message : TEXTO_PEDIR_OTRO}
         </Encabezado>
@@ -216,7 +208,7 @@ export default function AnadirLlaveCorreoWeb() {
   }
 
   return (
-    <Marco marca={marca} pie={pie}>
+    <Marco pie={pie}>
       <Encabezado tituloRef={tituloRef} titulo="Accede sin contraseña" distintivo>
         Añade una llave de acceso para{' '}
         <span className="font-medium text-tinta [overflow-wrap:anywhere]">{email}</span> y accede a tu correo con la
@@ -251,9 +243,9 @@ export default function AnadirLlaveCorreoWeb() {
 }
 
 /** Tarjeta de acceso del titular con el relleno de sus pantallas. */
-function Marco({ marca, pie, children }: { marca: string; pie: ReactNode; children: ReactNode }) {
+function Marco({ pie, children }: { pie: ReactNode; children: ReactNode }) {
   return (
-    <MarcoAccesoPortal marca={marca} pie={pie}>
+    <MarcoAccesoPortal pie={pie}>
       <div className="flex flex-col gap-4 px-5 pb-7 pt-4 sm:px-8">{children}</div>
     </MarcoAccesoPortal>
   );
@@ -275,7 +267,7 @@ function Encabezado({
   return (
     <div className="text-center">
       {distintivo && (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-petroleo-claro px-2.5 py-1 text-sm font-semibold text-petroleo">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
           <Mail className="h-4 w-4" aria-hidden />
           Tu correo
         </span>

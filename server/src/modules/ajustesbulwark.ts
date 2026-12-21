@@ -88,7 +88,7 @@ class SesionBulwark {
     const { res, datos } = await this.peticion('GET', '/api/settings', {
       cabeceras: { 'x-settings-username': this.usuario, 'x-settings-server': this.servidor },
     });
-    if (res.status !== 200) throw new Error(`Bulwark no ha dado los ajustes de ${this.usuario} (HTTP ${res.status}).`);
+    if (res.status !== 200) throw new Error(`Bulwark no ha devuelto los ajustes de ${this.usuario} (HTTP ${res.status}).`);
     const ajustes = (datos as { settings?: unknown } | null)?.settings;
     return ajustes && typeof ajustes === 'object' && !Array.isArray(ajustes) ? (ajustes as Record<string, unknown>) : null;
   }
@@ -104,7 +104,7 @@ class SesionBulwark {
     const { res } = await this.peticion('DELETE', '/api/settings', {
       cuerpo: { username: this.usuario, serverUrl: this.servidor },
     });
-    if (res.status !== 200) throw new Error(`Bulwark no ha borrado los ajustes de ${this.usuario} (HTTP ${res.status}).`);
+    if (res.status !== 200) throw new Error(`Bulwark no ha eliminado los ajustes de ${this.usuario} (HTTP ${res.status}).`);
   }
 }
 
@@ -159,7 +159,7 @@ async function servidorDeBulwark(base: string): Promise<string | null> {
     redirect: 'manual',
     signal: AbortSignal.timeout(LIMITE_PETICION_MS),
   });
-  if (!res.ok) throw new Error(`Bulwark no ha dado su configuración (HTTP ${res.status}).`);
+  if (!res.ok) throw new Error(`Bulwark no ha devuelto su configuración (HTTP ${res.status}).`);
   const datos = (await res.json()) as { jmapServerUrl?: unknown; settingsSyncEnabled?: unknown };
   if (datos.settingsSyncEnabled !== true || typeof datos.jmapServerUrl !== 'string' || !datos.jmapServerUrl) return null;
   return datos.jmapServerUrl;

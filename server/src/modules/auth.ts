@@ -7,6 +7,13 @@ import { db, now } from '../core/db';
 import { HttpError, badRequest, forbidden, tooMany, unauthorized } from '../core/errors';
 import { MENSAJE_CONTRASENA_DEL_ENTORNO, aceptarContrasenaDelEntorno, correoConContrasenaDelEntorno } from './adminenv';
 import { audit } from './audit';
+import {
+  anotarAccesoRechazado,
+  cuentaNubimioRequerida,
+  exigeCuentaNubimio,
+  nombreCuentaNubimio,
+  sinAccesoLocal,
+} from './cuentaobligatoria';
 
 export interface AuthedUser {
   id: string;
@@ -21,7 +28,16 @@ export interface AuthedUser {
  * desde una máquina (crear tokens, cambiar la contraseña) lo consultan con
  * `requireSession`; la auditoría lo anota para saber qué integración actuó.
  */
-export type AuthVia = { kind: 'session' } | { kind: 'token'; tokenId: string; name: string };
+/**
+ * Por dónde se abrió una sesión del panel: «local» (contraseña, llave de
+ * acceso, enlace de bienvenida o de restablecimiento) o «nubimio» (un acceso
+ * de un solo uso que pidió Skyway: la cuenta Nubimio).
+ */
+export type OrigenSesion = 'local' | 'nubimio';
+
+export type AuthVia =
+  | { kind: 'session'; origen?: OrigenSesion }
+  | { kind: 'token'; tokenId: string; name: string };
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -84,12 +100,17 @@ function safeEqual(a: string, b: string): boolean {
 
 /* ------------------------------ Sesiones --------------------------------- */
 
-export function createSession(req: FastifyRequest, reply: FastifyReply, userId: string): void {
+export function createSession(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  userId: string,
+  origen: OrigenSesion = 'local',
+): void {
   const { token, hash } = newSessionToken();
   const createdAt = now();
   db.prepare(
-    `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ip, user_agent)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ip, user_agent, origen)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     hash,
     userId,
@@ -97,6 +118,7 @@ export function createSession(req: FastifyRequest, reply: FastifyReply, userId: 
     createdAt + config.sessionTtlHours * 3600_000,
     req.ip || '',
     String(req.headers['user-agent'] || '').slice(0, 300),
+    origen,
   );
   reply.setCookie(COOKIE, token, {
     path: '/',
@@ -107,12 +129,13 @@ export function createSession(req: FastifyRequest, reply: FastifyReply, userId: 
   });
 }
 
-export function resolveSession(req: FastifyRequest): AuthedUser | null {
+/** El usuario de la sesión de la cookie y por dónde se abrió. */
+function sesionDe(req: FastifyRequest): { user: AuthedUser; origen: OrigenSesion } | null {
   const token = req.cookies?.[COOKIE];
   if (!token) return null;
   const session = db
-    .prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?')
-    .get(hashToken(token)) as { user_id: string; expires_at: number } | undefined;
+    .prepare('SELECT user_id, expires_at, origen FROM sessions WHERE token_hash = ?')
+    .get(hashToken(token)) as { user_id: string; expires_at: number; origen: string } | undefined;
   if (!session) return null;
   if (session.expires_at < now()) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
@@ -122,7 +145,11 @@ export function resolveSession(req: FastifyRequest): AuthedUser | null {
     | UserRow
     | undefined;
   if (!row || row.disabled) return null;
-  return toAuthed(row);
+  return { user: toAuthed(row), origen: session.origen === 'nubimio' ? 'nubimio' : 'local' };
+}
+
+export function resolveSession(req: FastifyRequest): AuthedUser | null {
+  return sesionDe(req)?.user ?? null;
 }
 
 /* --------------------------- Tokens de gestión ---------------------------- */
@@ -234,12 +261,24 @@ export function sessionHook(req: FastifyRequest, _reply: FastifyReply, done: () 
     done();
     return;
   }
-  const user = resolveSession(req);
-  if (user) {
-    req.user = user;
-    req.authVia = { kind: 'session' };
+  const sesion = sesionDe(req);
+  if (sesion) {
+    req.user = sesion.user;
+    req.authVia = { kind: 'session', origen: sesion.origen };
   }
   done();
+}
+
+/**
+ * ¿Es una sesión delegada? La de la administración abierta con la cuenta
+ * Nubimio (un acceso que pidió Skyway con su token de gestión) puede lo mismo
+ * que ese token y nada más: lo reservado a la sesión local (crear tokens,
+ * cambiar la contraseña, las llaves de acceso, la conexión con el motor)
+ * sigue pidiendo la contraseña o la llave de Mailway. Así, que Skyway pueda
+ * abrir el panel no le da nada que su token no tuviera ya.
+ */
+export function esSesionDelegada(req: FastifyRequest): boolean {
+  return req.authVia?.kind === 'session' && req.authVia.origen === 'nubimio' && req.user?.role === 'admin';
 }
 
 /** Exige estar autenticado (sesión del panel o token de gestión). */
@@ -264,6 +303,12 @@ export function requireSession(req: FastifyRequest): AuthedUser {
     throw forbidden(
       'Esta operación solo está disponible al acceder al panel con tu usuario, no con un token de gestión.',
       'session_required',
+    );
+  }
+  if (esSesionDelegada(req)) {
+    throw forbidden(
+      'Has accedido con tu cuenta Nubimio. Para esta operación, accede a este panel con tu contraseña o con tu llave de acceso.',
+      'local_session_required',
     );
   }
   return user;
@@ -448,6 +493,14 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       recordLoginAttempt(req.ip || '', email);
       throw unauthorized('El correo electrónico o la contraseña no son correctos.', 'bad_credentials');
     }
+    // Quien administra un cliente enlazado a Skyway accede con su cuenta
+    // Nubimio. Se comprueba después de la contraseña, y solo se le dice a
+    // quien la ha escrito bien: con una incorrecta, la respuesta es la de
+    // siempre y no revela qué correos existen ni cuáles van con la cuenta.
+    if (exigeCuentaNubimio(toAuthed(row))) {
+      anotarAccesoRechazado(req.ip || '', toAuthed(row), 'contrasena');
+      throw cuentaNubimioRequerida();
+    }
     // Las sesiones caducadas solo se borraban al volver a usarse; el inicio de
     // sesión es un buen momento para retirar las que nadie va a reutilizar.
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now());
@@ -477,15 +530,25 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     const via =
       req.authVia?.kind === 'token'
         ? { kind: 'token' as const, tokenId: req.authVia.tokenId, name: req.authVia.name }
-        : { kind: 'session' as const };
+        : { kind: 'session' as const, origen: req.authVia?.kind === 'session' ? (req.authVia.origen ?? 'local') : 'local', delegada: esSesionDelegada(req) };
     // La web oculta el cambio de contraseña de la cuenta que fija el entorno.
     const passwordFromEnv = req.user.role === 'admin' && correoConContrasenaDelEntorno() === req.user.email;
-    return { user: { ...req.user, passwordFromEnv }, via };
+    // Y la contraseña y las llaves de acceso de quien accede solo con su
+    // cuenta Nubimio: aquí ya no le sirven.
+    const cuentaNubimioObligatoria = exigeCuentaNubimio(req.user);
+    return { user: { ...req.user, passwordFromEnv, cuentaNubimioObligatoria }, via };
   });
 
   app.post('/api/auth/password', async (req) => {
     // Con un token no: quien lo robara podría dejar fuera al titular.
     const user = requireSession(req);
+    // Una contraseña local que ya no abre el panel no se cambia: la que
+    // cuenta es la de la cuenta Nubimio, y esa se cambia en Skyway.
+    if (exigeCuentaNubimio(user)) {
+      throw sinAccesoLocal(
+        `Accedes a este panel con tu cuenta ${nombreCuentaNubimio()}. Su contraseña se cambia en la pantalla de acceso de la cuenta.`,
+      );
+    }
     const body = changePasswordSchema.parse(req.body);
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as UserRow;
     // La fija el entorno: cambiarla aquí duraría hasta el próximo arranque.

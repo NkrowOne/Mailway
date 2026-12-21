@@ -213,7 +213,7 @@ export function ContrasenasAplicacion({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm text-tinta-2">
                       {item.invalidatedAt
-                        ? 'Ya no funciona en ningún dispositivo: solo se quita de la lista.'
+                        ? 'Ya no funciona en ningún dispositivo: solo se elimina de la lista.'
                         : 'El dispositivo que la use dejará de conectarse.'}
                     </span>
                     <Button variant="plano" className="px-2" onClick={() => setARevocar(null)}>

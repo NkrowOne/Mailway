@@ -153,7 +153,7 @@ export function HojaLlavesAcceso({
           <p className="max-w-[70ch] text-sm text-tinta-2">{motivoSinLlaves()}</p>
         ) : alLimite ? (
           <p className="max-w-[70ch] text-sm text-tinta-2">
-            Has llegado al máximo de {MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.
+            Has alcanzado el máximo de {MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.
           </p>
         ) : (
           <form onSubmit={enviarAlta} noValidate className="flex flex-col gap-2">
@@ -176,7 +176,7 @@ export function HojaLlavesAcceso({
               </Button>
             </div>
             <p className="text-sm text-tinta-3">
-              Si no le pones nombre, se llamará como el gestor de contraseñas en el que la guardes.
+              Si no le asignas un nombre, recibirá el del gestor de contraseñas en el que la guardes.
             </p>
           </form>
         )}

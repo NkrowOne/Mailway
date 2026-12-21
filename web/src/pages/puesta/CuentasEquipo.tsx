@@ -486,7 +486,7 @@ export function EnviarConfiguracion({
                   <label className="flex cursor-pointer items-start gap-3">
                     <input
                       type="checkbox"
-                      className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--petroleo))]"
+                      className="mt-1 h-4 w-4 shrink-0 accent-[rgb(var(--marca))]"
                       checked={marcado}
                       disabled={enviando || estado.fase === 'enviado'}
                       onChange={(e) =>
@@ -523,7 +523,7 @@ export function EnviarConfiguracion({
                         error={error ?? undefined}
                         help={
                           b.configuredAt
-                            ? 'Ya usa este buzón: el enlace irá sin contraseña, para no cambiar la que tiene.'
+                            ? 'Ya usa este buzón: el enlace no incluirá la contraseña, para no cambiar la que tiene.'
                             : undefined
                         }
                         onChange={(e) => setPara((prev) => ({ ...prev, [b.id]: e.target.value }))}

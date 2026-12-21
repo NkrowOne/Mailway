@@ -133,7 +133,7 @@ export default function Clientes() {
                 <Link
                   to={rutaCliente(client.id)}
                   className="break-words text-md font-medium text-tinta after:absolute after:inset-0 after:content-['']
-                    hover:text-petroleo group-hover:text-petroleo group-hover:underline"
+                    hover:text-marca group-hover:text-marca group-hover:underline"
                 >
                   {client.name}
                 </Link>
@@ -574,7 +574,7 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
               direcciones serían como nombre@www.{sinWww}.{' '}
               <button
                 type="button"
-                className="font-medium text-petroleo underline"
+                className="font-medium text-marca underline"
                 onClick={() => limpiar(setDominio)(sinWww)}
               >
                 Usar {sinWww}

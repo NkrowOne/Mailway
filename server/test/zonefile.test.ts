@@ -127,7 +127,7 @@ test('la cabecera avisa de la nube naranja, que es el fallo que rompe el correo'
 
 test('avisa del SPF duplicado, que es el otro fallo silencioso al importar', () => {
   const zona = generarZona({ domain: dominio, records: registros, nivel: 'obligatorios' });
-  assert.match(zona, /Importar NO borra los registros existentes/);
+  assert.match(zona, /Importar NO elimina los registros existentes/);
   assert.match(zona, /quedarán dos y ninguno será válido/);
 });
 

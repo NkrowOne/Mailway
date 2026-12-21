@@ -215,6 +215,8 @@ services:
       ROUNDCUBEMAIL_DEFAULT_HOST: ssl://mailway-mail
       ROUNDCUBEMAIL_DEFAULT_PORT: '993'
       ROUNDCUBEMAIL_SMTP_SERVER: ssl://mailway-mail
+      # El webmail general (sin «Ofrecido por», ver roundcube/mailway.php).
+      MAILWAY_WEBMAIL_HOST: ${WEBMAIL_HOSTNAME:-}
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
@@ -235,7 +237,8 @@ services:
       - ./roundcube/mailway_theme:/var/www/html/plugins/mailway_theme:ro
       # Nombre visible y foto del buzón desde el panel (ver roundcube/README.md).
       - ./roundcube/mailway_perfil:/var/www/html/plugins/mailway_perfil:ro
-      # Cierre de sesión con aviso si la contraseña cambia por fuera (ver roundcube/README.md).
+      # Cierre de sesión con aviso si la contraseña cambia por fuera y «Recordarme
+      # durante 7 días» en la pantalla de acceso (ver roundcube/README.md).
       - ./roundcube/mailway_sesion:/var/www/html/plugins/mailway_sesion:ro
       # Cambio de dominio: entrar con la dirección vieja o la nueva y conservar
       # contactos, firmas y preferencias (ver roundcube/README.md).
@@ -280,6 +283,26 @@ services:
       - traefik.http.routers.mailway-webmail-secure.rule=Host(`${WEBMAIL_HOSTNAME}`)
       - traefik.http.routers.mailway-webmail-secure.entrypoints=websecure
       - traefik.http.routers.mailway-webmail-secure.tls.certresolver=le
+      # Nombre anterior del webmail (WEBMAIL_HOSTNAME_ANTERIOR, lo deja el
+      # instalador tras cambiarlo): redirige al nuevo con la misma ruta.
+      # Temporal (302) para que nadie lo guarde como definitivo. Va aquí y no
+      # en /api/traefik/config porque Skyway solo admite redirectScheme en
+      # ese proveedor. Sin la variable, la regla repite WEBMAIL_HOSTNAME con
+      # prioridad 1 y nunca gana a las de arriba.
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.regex=^https?://[^/]+/?(.*)$$
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.replacement=https://${WEBMAIL_HOSTNAME}/$${1}
+      - traefik.http.middlewares.mailway-webmail-anterior.redirectregex.permanent=false
+      - traefik.http.routers.mailway-webmail-anterior.rule=Host(`${WEBMAIL_HOSTNAME_ANTERIOR:-${WEBMAIL_HOSTNAME}}`)
+      - traefik.http.routers.mailway-webmail-anterior.priority=1
+      - traefik.http.routers.mailway-webmail-anterior.entrypoints=web
+      - traefik.http.routers.mailway-webmail-anterior.service=mailway-webmail
+      - traefik.http.routers.mailway-webmail-anterior.middlewares=mailway-webmail-anterior
+      - traefik.http.routers.mailway-webmail-anterior-secure.rule=Host(`${WEBMAIL_HOSTNAME_ANTERIOR:-${WEBMAIL_HOSTNAME}}`)
+      - traefik.http.routers.mailway-webmail-anterior-secure.priority=1
+      - traefik.http.routers.mailway-webmail-anterior-secure.entrypoints=websecure
+      - traefik.http.routers.mailway-webmail-anterior-secure.tls.certresolver=le
+      - traefik.http.routers.mailway-webmail-anterior-secure.service=mailway-webmail
+      - traefik.http.routers.mailway-webmail-anterior-secure.middlewares=mailway-webmail-anterior
       - traefik.http.services.mailway-webmail.loadbalancer.server.port=80
     healthcheck:
       test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1/']
@@ -292,7 +315,7 @@ services:
   # OPCIONAL (perfil `proxy`): Traefik propio con Let's Encrypt en 80/443.
   # --------------------------------------------------------------------------
   mailway-proxy:
-    image: traefik:v3.7.21
+    image: traefik:v3.7.22
     container_name: mailway-proxy
     restart: unless-stopped
     profiles: ['proxy']
@@ -330,7 +353,7 @@ services:
   # docs/DESPLIEGUE-SKYWAY.md.
   # --------------------------------------------------------------------------
   certs-dumper:
-    image: python:3.14.10-alpine
+    image: python:3.14.11-alpine
     container_name: mailway-certs-dumper
     restart: unless-stopped
     profiles: ['tls']

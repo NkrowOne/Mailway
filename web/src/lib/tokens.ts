@@ -98,9 +98,15 @@ export interface PaginaActividad {
 const ETIQUETAS: Record<string, string> = {
   // Sesión y cuenta
   'auth.login': 'Acceso al panel',
+  'auth.login_rechazado': 'Acceso rechazado: se exige la cuenta Nubimio',
   'auth.logout': 'Cierre de sesión',
   'auth.password_changed': 'Cambio de contraseña',
   'auth.password_reset': 'Contraseña restablecida desde la terminal',
+  'cuenta_nubimio.configurada': 'Cuenta Nubimio conectada',
+  'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
+  'cuenta_nubimio.clientes': 'Exigencia de la cuenta Nubimio a los clientes cambiada',
+  'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
+  'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
   // Puesta en marcha y ajustes
   'setup.admin_created': 'Administrador creado',
   'setup.engine_configured': 'Motor configurado',
@@ -187,7 +193,7 @@ const ETIQUETAS: Record<string, string> = {
   'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para Bulwark',
   'client.webmail_brand_updated': 'Marca del correo web actualizada',
   'client.webmail_brand_image_updated': 'Imagen de la marca del correo web actualizada',
-  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web retirada',
+  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web eliminada',
   'bulwark.synced': 'Marca y política aplicadas en Bulwark',
   // Vigilancia
   'alert.dismissed': 'Aviso descartado',
@@ -320,7 +326,8 @@ export function autorAnotacion(anotacion: {
 
 /** Claves internas del detalle que no aportan nada a quien lee el registro. */
 // «code»: el código de error interno de un fallo (client.webmail_fallback).
-const CLAVES_OCULTAS = new Set(['id', 'via', 'planFrom', 'planTo', 'replaceConflicts', 'trustedNetworks', 'code']);
+// «motivo»: el de un acceso rechazado (auth.login_rechazado), que ya dice el rótulo de la acción.
+const CLAVES_OCULTAS = new Set(['id', 'via', 'planFrom', 'planTo', 'replaceConflicts', 'trustedNetworks', 'code', 'motivo']);
 
 /** Identificadores internos («mbx_73296258819c51d3», «cli_…»): nunca se enseñan. */
 const ID_INTERNO = /^[a-z]{2,6}_[0-9a-f]{8,}$/i;
@@ -377,6 +384,7 @@ const RECUENTOS: Record<string, [string, string]> = {
   grupos: ['grupo', 'grupos'],
   gruposActualizados: ['grupo actualizado', 'grupos actualizados'],
   omitidos: ['contacto ya existente', 'contactos ya existentes'],
+  sesionesCerradas: ['sesión cerrada', 'sesiones cerradas'],
   fotosOmitidas: ['foto sin copiar', 'fotos sin copiar'],
   identidades: ['identidad', 'identidades'],
   identidadesActualizadas: ['identidad actualizada', 'identidades actualizadas'],
@@ -418,7 +426,9 @@ const BOOLEANOS: Record<string, [string | null, string | null]> = {
   corsApplied: ['CORS del motor abierto', null],
   marcaCambiada: ['marca cambiada', null],
   politicaCambiada: ['política cambiada', null],
-  cambiosRoundcube: ['lo cambiado después en Roundcube', null],
+  cambiosRoundcube: ['cambios posteriores en Roundcube', null],
+  exigirClientes: ['exigida', 'no exigida'],
+  enVigor: [null, 'sin aplicar: la cuenta no está conectada'],
 };
 
 /** Listas de valores cuyo significado depende de la clave. */

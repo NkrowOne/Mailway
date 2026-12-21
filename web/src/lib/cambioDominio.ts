@@ -316,7 +316,7 @@ export function textoMensajeEquipo(
   enlaces: { email: string; url: string; nombre?: string }[],
 ): string {
   const lineas = [
-    `Nuestra dirección de correo pasa a ser @${hacia} y ya recibes correo en las dos. Para que tu móvil y tu ordenador sigan conectando, abre tu enlace y pulsa «Actualizar mis dispositivos». Tu contraseña no cambia.`,
+    `Nuestra dirección de correo cambia a @${hacia}. Ya recibes correo en las dos direcciones. Para que tu móvil y tu ordenador sigan conectando, abre tu enlace y pulsa «Actualizar mis dispositivos». Tu contraseña no cambia.`,
     '',
     ...enlaces.map((e) => `${personaEnMensaje(e.email, e.nombre)}: ${e.url}`),
     '',

@@ -231,7 +231,7 @@ texto_fin_soporte_015() {
   else
     printf 'El motor sigue en Stalwart 0.15, que ya no recibe parches de seguridad (desde el %s).' "$FIN_SOPORTE_015_TEXTO"
   fi
-  printf ' Ninguna actualización cambia de motor: para pasar a la 0.16, y de ahí a la 1.x (unos minutos sin correo cada vez; vuelve atrás sola si algo falla), sudo mailway migrar-motor.'
+  printf ' Ninguna actualización cambia de motor: para pasar a la 0.16, y de ahí a la 1.x (unos minutos sin correo cada vez; vuelve atrás automáticamente si algo falla), sudo mailway migrar-motor.'
 }
 
 # Número entero o 0 (lo que se lee de un fichero puede venir roto).
@@ -626,7 +626,7 @@ actualizar_auto() {
   if en_marcha "$(contenedor_panel)"; then VIGILAR_PANEL=1; fi
 
   if [ "$reanudar" = 0 ] && [ "$intentos" -ge "$MAX_INTENTOS" ]; then
-    info "La versión ${version_objetivo:-nueva} ($sha_nueva) ya ha fallado $intentos veces y el servidor ha vuelto a la anterior: no se reintenta sola."
+    info "La versión ${version_objetivo:-nueva} ($sha_nueva) ya ha fallado $intentos veces y el servidor ha vuelto a la anterior: no se reintenta automáticamente."
     info "Se intentará con la próxima versión que llegue; para aplicarla ya manualmente: sudo mailway update -y"
     exit 0
   fi
@@ -801,7 +801,7 @@ desactivar_auto() {
   else
     info "La actualización automática no estaba activada."
   fi
-  info "Una actualización que estuviera en curso termina sola. Para actualizar manualmente: sudo mailway update"
+  info "Una actualización que estuviera en curso termina automáticamente. Para actualizar manualmente: sudo mailway update"
 }
 
 texto_resultado() {
