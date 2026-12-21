@@ -640,6 +640,18 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
         valor: s.junkRetentionDays === null ? 'Nunca' : `A los ${s.junkRetentionDays} días`,
         veredicto: s.junkRetentionDays === 30 ? 'normal' : 'fuera',
       },
+      {
+        concepto: 'Informes automáticos',
+        valor:
+          s.reportsHeld === null ? 'Se entregan en los buzones' : s.reportsHeld ? 'No llegan a los buzones' : 'Pendiente',
+        veredicto: s.reportsHeld === null ? 'vigilar' : s.reportsHeld ? 'normal' : 'fuera',
+        nota:
+          s.reportsHeld === true
+            ? undefined
+            : s.reportsHeld === null
+              ? 'Stalwart 0.15 no distingue un informe de un mensaje normal: los informes de DMARC y de TLS que otros servidores envían a postmaster@ llegan a quien lo recibe. Con Stalwart 0.16 o 1.x se quedan en el servidor de correo.'
+              : 'Los informes de DMARC y de TLS que otros servidores envían a postmaster@ se quedan en el servidor de correo y no llegan a ningún buzón.',
+      },
     ];
     contenido = (
       <>

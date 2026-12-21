@@ -384,9 +384,15 @@ export class ClienteCorreo {
 
   /**
    * Entrega un mensaje por el 25 sin autenticar, como un servidor de
-   * Internet que entrega a un dominio de esta instancia.
+   * Internet que entrega a un dominio de esta instancia. Con `adjunto`, el
+   * mensaje lleva además ese fichero de texto (un informe en XML, por ejemplo).
    */
-  async smtpEntregar(opciones: { de: string; para: string; asunto: string }): Promise<void> {
+  async smtpEntregar(opciones: {
+    de: string;
+    para: string;
+    asunto: string;
+    adjunto?: { nombre: string; tipo: string; contenido: string };
+  }): Promise<void> {
     await turnoSmtp();
     const c = new Conversacion(await this.conectarPlano(this.destino.puertos.smtp));
     try {
@@ -400,6 +406,26 @@ export class ClienteCorreo {
       await paso(`MAIL FROM:<${opciones.de}>`, /^250 /m, 'el remitente');
       await paso(`RCPT TO:<${opciones.para}>`, /^250 /m, 'el destinatario');
       await paso('DATA', /^354 /m, 'DATA');
+      const texto = 'Mensaje de la prueba del panel contra un motor real.';
+      const frontera = `mailway-${crypto.randomUUID()}`;
+      const cuerpo = opciones.adjunto
+        ? [
+            'MIME-Version: 1.0',
+            `Content-Type: multipart/mixed; boundary="${frontera}"`,
+            '',
+            `--${frontera}`,
+            'Content-Type: text/plain; charset=utf-8',
+            '',
+            texto,
+            `--${frontera}`,
+            `Content-Type: ${opciones.adjunto.tipo}; charset=utf-8; name="${opciones.adjunto.nombre}"`,
+            `Content-Disposition: attachment; filename="${opciones.adjunto.nombre}"`,
+            '',
+            // Una línea que empieza por punto se duplica (RFC 5321, 4.5.2).
+            ...opciones.adjunto.contenido.split(/\r?\n/).map((linea) => (linea.startsWith('.') ? `.${linea}` : linea)),
+            `--${frontera}--`,
+          ]
+        : ['', texto];
       await paso(
         [
           `From: <${opciones.de}>`,
@@ -407,8 +433,7 @@ export class ClienteCorreo {
           `Subject: ${opciones.asunto}`,
           `Message-ID: <${crypto.randomUUID()}@prueba.mailway.test>`,
           `Date: ${new Date().toUTCString()}`,
-          '',
-          'Mensaje de la prueba del panel contra un motor real.',
+          ...cuerpo,
           '.',
         ].join('\r\n'),
         /^250 /m,

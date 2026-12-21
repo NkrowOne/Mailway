@@ -6,6 +6,7 @@ import { conflict } from '../core/errors';
 import { isInternalHost, normalizeHostname } from '../core/hostnames';
 import { db } from '../core/db';
 import { esDmarc, esSpf, politicaDmarc } from '../core/mailauth';
+import { ultimaApiDelMotor } from '../engine/apiconocida';
 import { getInstanceSettings } from './settings';
 
 /**
@@ -192,19 +193,23 @@ function nombreDelServidor(domain: string, records: EngineDnsRecord[]): string {
 }
 
 /**
- * Buzón o alias del dominio que puede recibir los informes DMARC (dmarc@ o
- * postmaster@), o null. Sin destino no se piden informes: irían a una
- * dirección que no existe.
+ * Buzón o alias del dominio al que se piden los informes DMARC, o null. Sin
+ * destino no se piden: irían a una dirección que no existe. Primero dmarc@,
+ * que crea quien quiere leerlos; si no, postmaster@, donde el motor los
+ * retiene sin entregarlos en ningún buzón (engine/informes.ts). Stalwart 0.15
+ * no puede retenerlos: con él solo se piden a dmarc@, para que no acaben cada
+ * día en el buzón de quien recibe postmaster@.
  */
 export function destinoInformesDmarc(domain: string): string | null {
+  const admitidos = ultimaApiDelMotor() === 'rest015' ? ['dmarc'] : ['dmarc', 'postmaster'];
   const fila = db
     .prepare(
       `SELECT local_part FROM (
          SELECT m.local_part FROM mailboxes m JOIN domains d ON d.id = m.domain_id WHERE d.domain = ?
          UNION SELECT a.local_part FROM aliases a JOIN domains d ON d.id = a.domain_id WHERE d.domain = ?
-       ) WHERE local_part IN ('dmarc', 'postmaster') ORDER BY local_part = 'dmarc' DESC LIMIT 1`,
+       ) WHERE local_part IN (${admitidos.map(() => '?').join(', ')}) ORDER BY local_part = 'dmarc' DESC LIMIT 1`,
     )
-    .get(domain, domain) as { local_part: string } | undefined;
+    .get(domain, domain, ...admitidos) as { local_part: string } | undefined;
   return fila ? `${fila.local_part}@${domain}` : null;
 }
 
@@ -231,7 +236,7 @@ export function dmarcPropuesto(informes: string | null): string {
  * - DMARC «p=reject; rua=…; ruf=…» a postmaster@<dominio>, que no existe:
  *   Mailway propone «p=none» (no rechaza correo legítimo mientras se revisa)
  *   e informes solo si hay un buzón o alias dmarc@ o postmaster@ que los
- *   reciba. La política se puede endurecer después.
+ *   reciba (destinoInformesDmarc). La política se puede endurecer después.
  * Lo que ya está publicado no se toca: la comprobación acepta cualquier SPF
  * que autorice a este servidor y cualquier DMARC con una política válida.
  */

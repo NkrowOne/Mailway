@@ -947,6 +947,62 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     assert.equal(recibidos, 1);
   });
 
+  test('informes automáticos: el que llega a postmaster@ se queda en el motor; un mensaje normal llega a su destino', { timeout: 180_000 }, async () => {
+    const POSTMASTER = `postmaster@${DOMINIO}`;
+    esperarOk(
+      await admin('PUT', `/api/domains/${domainId}/essential-addresses`, { destinations: [ana.email] }),
+      'postmaster@ y abuse@',
+    );
+    assert.ok((await getEngine().listDirectory()).lists.includes(POSTMASTER), 'postmaster@ existe en el motor');
+
+    // El vigilante ya lo ha aplicado (una vez por hora); aquí, otra vez, para leer su resultado.
+    const aplicado = await aplicarAntispam();
+    assert.ok(aplicado, 'con el motor configurado');
+    assert.deepEqual(aplicado.resultado.errors, []);
+    // 0.15 no distingue un informe de un mensaje normal: no los retiene (engine/informes.ts).
+    assert.equal(aplicado.estado?.reportsHeld, es016 ? true : null);
+
+    // Un informe agregado de DMARC como los que envía cada día un proveedor grande.
+    const ahora = Math.floor(Date.now() / 1000);
+    const informe = `Report domain: ${DOMINIO} Submitter: externo-${sufijo}.invalid`;
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<feedback>',
+      `  <report_metadata><org_name>externo-${sufijo}.invalid</org_name><email>${REMITENTE_EXTERNO}</email>`,
+      `    <report_id>${sufijo}</report_id><date_range><begin>${ahora - 86_400}</begin><end>${ahora}</end></date_range></report_metadata>`,
+      `  <policy_published><domain>${DOMINIO}</domain><adkim>r</adkim><aspf>r</aspf><p>none</p><sp>none</sp><pct>100</pct></policy_published>`,
+      '  <record><row><source_ip>192.0.2.10</source_ip><count>1</count>',
+      '    <policy_evaluated><disposition>none</disposition><dkim>pass</dkim><spf>pass</spf></policy_evaluated></row>',
+      `    <identifiers><header_from>${DOMINIO}</header_from></identifiers>`,
+      `    <auth_results><spf><domain>${DOMINIO}</domain><result>pass</result></spf></auth_results></record>`,
+      '</feedback>',
+    ].join('\n');
+    await correo.smtpEntregar({
+      de: REMITENTE_EXTERNO,
+      para: POSTMASTER,
+      asunto: informe,
+      adjunto: { nombre: `externo-${sufijo}.invalid!${DOMINIO}!${ahora - 86_400}!${ahora}.xml`, tipo: 'text/xml', contenido: xml },
+    });
+    // El normal va después: cuando ha llegado, el informe ya habría tenido tiempo de llegar.
+    const normal = `Para postmaster ${sufijo}`;
+    await correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: POSTMASTER, asunto: normal });
+    assert.equal(
+      await hasta(() => correo.imapBuscar(ana.email, ana.password, normal), (n) => n > 0, 60_000),
+      1,
+      'lo que escribe una persona a postmaster@ llega a quien eligió el cliente',
+    );
+    if (es016) {
+      await esperar(5_000);
+      assert.equal(await correo.imapBuscar(ana.email, ana.password, informe), 0, 'el informe no llega a ningún buzón');
+    } else {
+      assert.equal(
+        await hasta(() => correo.imapBuscar(ana.email, ana.password, informe), (n) => n > 0, 60_000),
+        1,
+        'con 0.15 el informe se sigue entregando',
+      );
+    }
+  });
+
   test('suspensión del buzón y del cliente: el motor deja de aceptar sus contraseñas, pero no su correo', { timeout: 120_000 }, async () => {
     // La suspensión corta también las contraseñas de aplicación (dispositivos).
     const tableta = esperarOk(

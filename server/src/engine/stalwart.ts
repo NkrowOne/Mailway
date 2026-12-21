@@ -796,6 +796,9 @@ export class Stalwart015Engine implements MailEngine {
       spamThreshold: Number.isFinite(umbral) ? umbral : null,
       senderGuard: remitenteIgual015(leidos),
       junkRetentionDays: diasDeDuracion015(leidos[CLAVE_RETENCION_015]),
+      // 0.15 no distingue un informe de un mensaje normal: retenerlos sería
+      // descartar todo lo que va a postmaster@ (engine/informes.ts). No se toca.
+      reportsHeld: null,
     };
   }
 

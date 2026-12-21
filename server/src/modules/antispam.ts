@@ -12,9 +12,11 @@ import { getJsonSetting, setJsonSetting } from './settings';
 
 /**
  * Filtro de correo no deseado del motor (engine/antispam.ts), con el
- * remitente propio y el borrado de Spam: el vigilante lo deja como lo quiere
- * Mailway en cada instalación, también en las que ya existían (basta con
- * actualizar), y Ajustes → Servidor de correo enseña su estado. Nada de esto bloquea una ruta ni la puesta en marcha: si el motor
+ * remitente propio, el borrado de Spam y la retención de los informes
+ * automáticos que llegan a postmaster@ (engine/informes.ts): el vigilante lo
+ * deja como lo quiere Mailway en cada instalación, también en las que ya
+ * existían (basta con actualizar), y Ajustes → Servidor de correo enseña su
+ * estado. Nada de esto bloquea una ruta ni la puesta en marcha: si el motor
  * no puede descargar sus reglas, el resto se aplica igual y se reintenta.
  */
 
@@ -49,6 +51,10 @@ export function carenciasAntispam(estado: EngineAntispamStatus): string[] {
   }
   if (estado.junkRetentionDays !== DIAS_SPAM) {
     faltan.push(`el correo de Spam no se elimina a los ${DIAS_SPAM} días`);
+  }
+  // null es Stalwart 0.15, que no puede retenerlos: no es una carencia.
+  if (estado.reportsHeld === false) {
+    faltan.push('los informes automáticos de otros servidores que llegan a postmaster@ se siguen entregando en los buzones');
   }
   return faltan;
 }

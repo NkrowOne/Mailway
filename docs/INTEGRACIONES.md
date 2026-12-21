@@ -428,7 +428,12 @@ que solo envía desde este servidor:
   `postmaster@`) solo si existe ese buzón o alias, y nunca `ruf` (Stalwart
   propone `p=reject` con informes a `postmaster@`, que no existe). La política
   se endurece después, cuando los informes confirmen que todo el correo
-  legítimo supera SPF o DKIM. Un DMARC existente nunca se toca.
+  legítimo supera SPF o DKIM. Un DMARC existente nunca se toca. Los informes
+  que llegan a `postmaster@` se quedan en el motor y no se entregan en ningún
+  buzón (Stalwart 0.16 y 1.x; estado en `GET /api/engine/antispam`,
+  `status.reportsHeld`); quien quiera leerlos crea `dmarc@`, que se entrega
+  como cualquier dirección. Stalwart 0.15 no puede retenerlos
+  (`reportsHeld: null`): con él solo se proponen a `dmarc@`.
 - **CNAME `mail.<dominio>`**: no se publica. Mailway no lo usa (los datos de
   conexión y el certificado del motor llevan siempre el nombre del servidor) y
   crearlo, o reemplazar con él el `mail.<dominio>` de un hosting, haría que los

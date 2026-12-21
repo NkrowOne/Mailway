@@ -2247,9 +2247,17 @@ arrancar el panel) y deja lo que falle en **Avisos**.
   titular mueve a «Junk Mail» (correo no deseado) o saca de ella (correo
   bueno), desde cualquier programa de correo y desde el webmail con
   «Marcar como spam» y «No es spam».
+- **Informes automáticos.** Los informes de DMARC y de TLS que otros
+  servidores (Google, Microsoft…) envían cada día a `postmaster@` de un
+  dominio se quedan en el servidor de correo y no llegan a ningún buzón. Un
+  mensaje normal a `postmaster@` sigue llegando a quien eligió el cliente.
+  Hace falta Stalwart 0.16 o 1.x: con 0.15 se siguen entregando hasta migrar
+  el motor (`sudo mailway migrar-motor`) o hasta quitar `rua=` del DMARC del
+  dominio.
 - **Estado.** En **Ajustes → Servidor de correo → Correo no deseado**:
   filtro activo y umbral, reglas de Stalwart, reglas de Mailway, listas de
-  bloqueo, remitente propio y borrado de Spam a los 30 días. «Aplicar y actualizar reglas» lo aplica en el momento.
+  bloqueo, remitente propio, borrado de Spam a los 30 días e informes
+  automáticos. «Aplicar y actualizar reglas» lo aplica en el momento.
 - **Ajustes propios.** Mailway solo reescribe lo suyo (las reglas y listas
   que empiezan por `MAILWAY_`, las listas de serie que sustituye y, en 0.15,
   la dirección de las reglas). El umbral y el resto de reglas del motor se

@@ -225,6 +225,11 @@ export interface EstadoAntispam {
     senderGuard: boolean;
     /** Días tras los que el motor borra el correo de Spam (null: nunca). */
     junkRetentionDays: number | null;
+    /**
+     * Los informes automáticos (DMARC y TLS) que llegan a postmaster@ se quedan
+     * en el motor y no llegan a ningún buzón (null: Stalwart 0.15 no puede).
+     */
+    reportsHeld: boolean | null;
   } | null;
   /** El motor no respondió (el estado guardado sigue valiendo). */
   error: string | null;

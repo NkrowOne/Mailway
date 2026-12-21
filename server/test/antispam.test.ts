@@ -330,6 +330,10 @@ describe('driver de 0.15', () => {
     assert.equal(despues.spamThreshold, 5);
     assert.equal(despues.senderGuard, true);
     assert.equal(despues.junkRetentionDays, 30);
+    // 0.15 no distingue un informe de un mensaje normal: retenerlos sería
+    // descartar todo lo que va a postmaster@. Ni se aplica ni se echa en falta.
+    assert.equal(despues.reportsHeld, null);
+    assert.ok(![...ajustes.keys()].some((k) => k.startsWith('report.')), 'los informes no se tocan en 0.15');
     assert.equal(ajustes.get('session.data.script.0000.then'), "'mailway-remitente'");
     assert.equal(ajustes.get('sieve.trusted.scripts.mailway-remitente.contents'), GUION_REMITENTE);
     assert.equal(ajustes.has('email.auto-expunge'), false, 'con 30 días de serie no hace falta escribirlo');
@@ -455,8 +459,15 @@ describe('driver JMAP (0.16 y 1.x)', () => {
     MtaStageData: { script: { match: {}, else: 'false' }, enableSpamFilter: { match: {}, else: 'is_empty(authenticated_as)' } },
     MtaStageAuth: { mustMatchSender: { match: {}, else: 'true' } },
     DataRetention: { expungeTrashAfter: 30 * 24 * 3600_000, expungeSubmissionsAfter: 3 * 24 * 3600_000 },
+    ReportSettings: {
+      inboundReportAddresses: { 'postmaster@*': true },
+      inboundReportForwarding: true,
+      maxInboundReportSize: 26214400,
+    },
   });
   let singletons = singletonsDeSerie();
+  /** Lo que se ha escrito en cada objeto único, en orden: [tipo, cambios]. */
+  let escritosEnUnicos: [string, Record<string, unknown>][] = [];
   /** El guion del sistema que el motor rechaza al crearlo (no compila). */
   let rechazarGuion = false;
   let contador = 0;
@@ -514,6 +525,7 @@ describe('driver JMAP (0.16 y 1.x)', () => {
         const visto = props ? Object.fromEntries(Object.entries(unico).filter(([k]) => props.includes(k))) : unico;
         return { list: [{ ...visto, id: 'singleton' }] };
       }
+      escritosEnUnicos.push([tipo, a.update.singleton]);
       Object.assign(unico, a.update.singleton);
       return { updated: { singleton: null } };
     }
@@ -592,6 +604,7 @@ describe('driver JMAP (0.16 y 1.x)', () => {
   beforeEach(() => {
     for (const c of Object.values(colecciones)) c.clear();
     singletons = singletonsDeSerie();
+    escritosEnUnicos = [];
     rechazarGuion = false;
     recargas = 0;
     avisosRecarga = null;
@@ -637,6 +650,17 @@ describe('driver JMAP (0.16 y 1.x)', () => {
       spamThreshold: 5,
       senderGuard: true,
       junkRetentionDays: 30,
+      reportsHeld: true,
+    });
+    // Los informes dejan de entregarse; el resto del objeto, intacto.
+    assert.deepEqual(
+      escritosEnUnicos.filter(([tipo]) => tipo === 'ReportSettings'),
+      [['ReportSettings', { inboundReportForwarding: false }]],
+    );
+    assert.deepEqual(singletons.ReportSettings, {
+      inboundReportAddresses: { 'postmaster@*': true },
+      inboundReportForwarding: false,
+      maxInboundReportSize: 26214400,
     });
     const guion = porNombre('SieveSystemScript', 'mailway-remitente')!;
     assert.equal(guion.contents, GUION_REMITENTE);
@@ -714,6 +738,42 @@ describe('driver JMAP (0.16 y 1.x)', () => {
     estado = await m.getAntispamStatus();
     assert.equal(estado.senderGuard, true);
     assert.equal(estado.junkRetentionDays, 30);
+  });
+
+  test('informes automáticos: los que llegan a postmaster@ dejan de entregarse, y se repara si alguien lo cambia', async () => {
+    const m = motor();
+    assert.equal((await m.getAntispamStatus()).reportsHeld, false, 'de serie, el motor los entrega');
+    await m.applyAntispam();
+    assert.equal((await m.getAntispamStatus()).reportsHeld, true);
+
+    // Alguien vuelve a entregarlos y quita postmaster@ de las direcciones.
+    singletons.ReportSettings = { inboundReportAddresses: { 'dmarc@*': true }, inboundReportForwarding: true };
+    const estado = await m.getAntispamStatus();
+    assert.equal(estado.reportsHeld, false);
+    assert.equal(estado.senderGuard, true, 'lo demás no se ve afectado');
+
+    metodos = [];
+    escritosEnUnicos = [];
+    const r = await m.applyAntispam();
+    assert.deepEqual(r, { changed: true, rulesRequested: false, errors: [], warnings: [] });
+    assert.equal(recargas, 2, 'una recarga más');
+    assert.deepEqual(
+      metodos.filter((x) => x.endsWith('/set')),
+      ['x:ReportSettings/set', 'x:Action/set'],
+      'solo los informes y la recarga',
+    );
+    assert.deepEqual(escritosEnUnicos, [
+      [
+        'ReportSettings',
+        { inboundReportForwarding: false, inboundReportAddresses: { 'dmarc@*': true, 'postmaster@*': true } },
+      ],
+    ]);
+    assert.equal((await m.getAntispamStatus()).reportsHeld, true);
+
+    // Idempotente: ya no hay nada que escribir.
+    metodos = [];
+    assert.deepEqual(await m.applyAntispam(), { changed: false, rulesRequested: false, errors: [], warnings: [] });
+    assert.ok(metodos.every((x) => !x.endsWith('/set')), metodos.join(', '));
   });
 
   test('con 1.x, los avisos de la recarga vuelven en warnings y no son errores', async () => {

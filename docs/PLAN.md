@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.12.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.13.0. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -218,8 +218,9 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     **Lo que se propone no es siempre lo del motor.** SPF `v=spf1
     a:<servidor> ~all` (autoriza a este servidor antes y después del cambio de
     MX, con una sola consulta), DMARC `p=none` con informes solo si existe
-    `dmarc@` o `postmaster@`, y nunca el CNAME `mail.<dominio>`, que Mailway no
-    usa y que adelantaría la llegada de los dispositivos sin reconfigurar.
+    `dmarc@` o `postmaster@` (con Stalwart 0.15, solo `dmarc@`: decisión 43),
+    y nunca el CNAME `mail.<dominio>`, que Mailway no usa y que adelantaría
+    la llegada de los dispositivos sin reconfigurar.
 15. **Cuentas de Cloudflare de la instancia solo para la administración.** Un
     cliente usa sus propias cuentas y nunca una de la instancia, ni siquiera
     la que quedó asociada a su dominio porque la administración aplicó su DNS
@@ -557,6 +558,14 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
       respuesta de bloqueo que llegue por el respaldo nunca suma.
     - Remitente propio: guion Sieve de sistema en DATA (From igual a MAIL
       FROM) y Spam borrado a los 30 días, aplicados con el filtro.
+    - Informes automáticos: los agregados de DMARC y los de TLS que otros
+      servidores envían a `postmaster@` se quedan en el motor (los analiza y
+      los guarda 30 días) y no se entregan en ningún buzón; un mensaje normal
+      a `postmaster@` sigue llegando a quien eligió el cliente. Con 0.16 y
+      1.x (`x:ReportSettings`, `engine/informes.ts`). Stalwart 0.15 no
+      distingue un informe de un mensaje normal y retenerlos sería descartar
+      todo lo que va a `postmaster@`: allí no se toca y el DMARC propuesto
+      solo pide informes a `dmarc@`.
     `engine/antispam.ts` lo define para las dos series y el vigilante lo
     aplica cada hora (`modules/antispam.ts`), también en las instalaciones
     que ya existían. No entra en los ajustes recomendados: depende de que el
