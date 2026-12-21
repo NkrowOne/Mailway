@@ -16,7 +16,7 @@
     "test": "node --test --import tsx --import ./test/env.ts test/*.test.ts"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.1.5",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^10.1.12",
     "@simplewebauthn/server": "14.2.1",
     "better-sqlite3": "^13.2.0",
