@@ -1,4 +1,5 @@
 import { getJsonSetting } from '../modules/settings';
+import { decryptSecret } from './crypto';
 
 export type Severity = 'critical' | 'warning' | 'info';
 
@@ -11,6 +12,10 @@ export interface NotifyChannels {
   telegramToken: string;
   /** ID del chat de Telegram al que enviar. */
   telegramChat: string;
+  /** Repositorio «propietario/nombre» donde se abren los encargos a Programación. */
+  githubRepo: string;
+  /** Clave de GitHub de grano fino, cifrada con `encryptSecret`. */
+  githubToken: string;
 }
 
 const EMPTY: NotifyChannels = {
@@ -18,6 +23,8 @@ const EMPTY: NotifyChannels = {
   discordUrl: '',
   telegramToken: '',
   telegramChat: '',
+  githubRepo: '',
+  githubToken: '',
 };
 
 export function getChannels(): NotifyChannels {
@@ -30,6 +37,7 @@ export function channelsConfigured(): string[] {
   if (c.webhookUrl) list.push('webhook');
   if (c.discordUrl) list.push('discord');
   if (c.telegramToken && c.telegramChat) list.push('telegram');
+  if (c.githubRepo && c.githubToken) list.push('github');
   return list;
 }
 
@@ -47,6 +55,88 @@ export interface OutgoingNotification {
   remedy?: string;
   /** Nombre del cliente afectado, si la alerta es de uno concreto. */
   client?: string | null;
+  /**
+   * Aviso de prueba del panel. El canal de GitHub no abre una incidencia por
+   * él: solo comprueba que la clave puede leer las incidencias del repo.
+   */
+  prueba?: boolean;
+}
+
+/** Repositorio «propietario/nombre». */
+export const REPO_GITHUB_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+
+/** Etiquetas de las incidencias: Programación las busca por `incidencia`. */
+const ETIQUETAS_GITHUB = ['mailway', 'incidencia'];
+
+async function github(token: string, metodo: string, ruta: string, cuerpo?: unknown): Promise<unknown> {
+  const res = await fetch(`https://api.github.com${ruta}`, {
+    method: metodo,
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'user-agent': 'mailway',
+      ...(cuerpo ? { 'content-type': 'application/json' } : {}),
+    },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    signal: AbortSignal.timeout(8000),
+  });
+  const texto = await res.text().catch(() => '');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return texto ? JSON.parse(texto) : null;
+}
+
+/** Título de la incidencia: el mismo aviso del mismo cliente da el mismo título. */
+export function tituloIncidencia(n: OutgoingNotification): string {
+  return `[Mailway] ${n.title}${n.client ? ` (${n.client})` : ''}`.slice(0, 250);
+}
+
+/** El plan ante incidentes vive en el mismo repositorio que recibe los encargos. */
+export function cuerpoIncidencia(n: OutgoingNotification, repo: string): string {
+  return [
+    `**Gravedad:** ${n.severity === 'critical' ? 'crítica' : 'aviso'}`,
+    n.client ? `**Cliente:** ${n.client}` : null,
+    '',
+    `**Qué pasa:** ${n.message}`,
+    '',
+    `**Arreglo propuesto:** ${n.remedy || 'el aviso no trae uno; sigue el plan ante incidentes.'}`,
+    '',
+    `Plan ante incidentes: https://github.com/${repo}/blob/HEAD/docs/INCIDENTES.md. Abierto por Mailway al saltar el aviso; se cierra al arreglarlo.`,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+}
+
+/**
+ * Encargo a Programación: una incidencia de GitHub por aviso. Los avisos ya
+ * llegan sin repetir mientras siguen abiertos, pero uno que se resuelve y
+ * vuelve abriría otra: si ya hay una abierta con el mismo título, se comenta
+ * en ella. Los de información (recuperaciones) no abren nada.
+ */
+async function enviarAGithub(token: string, repo: string, n: OutgoingNotification): Promise<void> {
+  if (n.prueba) {
+    await github(token, 'GET', `/repos/${repo}/issues?per_page=1`);
+    return;
+  }
+  if (n.severity === 'info') return;
+  const titulo = tituloIncidencia(n);
+  const abiertas = (await github(
+    token,
+    'GET',
+    `/repos/${repo}/issues?state=open&labels=${ETIQUETAS_GITHUB[0]}&per_page=100`,
+  )) as { number: number; title: string; pull_request?: unknown }[];
+  const previa = abiertas.find((i) => i.title === titulo && !i.pull_request);
+  if (previa) {
+    await github(token, 'POST', `/repos/${repo}/issues/${previa.number}/comments`, {
+      body: `Ha vuelto a saltar: ${n.message}`,
+    });
+    return;
+  }
+  await github(token, 'POST', `/repos/${repo}/issues`, {
+    title: titulo,
+    body: cuerpoIncidencia(n, repo),
+    labels: ETIQUETAS_GITHUB,
+  });
 }
 
 async function post(url: string, body: unknown): Promise<void> {
@@ -113,6 +203,14 @@ export async function dispatch(n: OutgoingNotification): Promise<string[]> {
       });
     } catch {
       failures.push('telegram');
+    }
+  }
+
+  if (channels.githubRepo && channels.githubToken) {
+    try {
+      await enviarAGithub(decryptSecret(channels.githubToken), channels.githubRepo, n);
+    } catch {
+      failures.push('github');
     }
   }
 
