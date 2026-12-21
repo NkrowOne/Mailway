@@ -80,3 +80,22 @@ test('dar de baja un cliente no borra sus envíos antes de plazo', async () => {
   assert.ok(fila, 'el envío sigue guardado');
   assert.equal(fila!.client_id, null);
 });
+
+test('el asunto se vacía a los 30 días y la fila del envío sigue', async () => {
+  const ctx = await adminContext();
+  const cliente = await createClient(ctx, { name: 'Asunto SL' });
+  const ahora = Date.UTC(2030, 3, 1, 12);
+  const msg = db.prepare(
+    "INSERT INTO messages (id, client_id, from_address, to_json, subject, status, created_at) VALUES (?, ?, 'a@asunto.test', '[\"b@x.test\"]', 'Factura 12', 'sent', ?)",
+  );
+  msg.run('asu-viejo', cliente.clientId, ahora - 31 * 86_400_000);
+  msg.run('asu-reciente', cliente.clientId, ahora - 29 * 86_400_000);
+
+  const r = purgarPlazos(ahora);
+  assert.ok(r.asunto_api >= 1);
+  const filas = db.prepare("SELECT id, subject, from_address FROM messages WHERE id LIKE 'asu-%' ORDER BY id").all() as { id: string; subject: string; from_address: string }[];
+  assert.deepEqual(filas, [
+    { id: 'asu-reciente', subject: 'Factura 12', from_address: 'a@asunto.test' },
+    { id: 'asu-viejo', subject: '', from_address: 'a@asunto.test' },
+  ]);
+});

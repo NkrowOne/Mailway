@@ -8,10 +8,12 @@
  * - Registros de actividad y de seguridad (`audit_log`, accesos de un solo
  *   uso): 12 meses, interés legítimo en la seguridad. Con una incidencia
  *   abierta (alerta crítica sin resolver), la actividad no se borra.
- * - Envíos por la API (`messages`: remitente, destinatarios, asunto, fecha y
- *   hora; nunca el cuerpo): 12 meses exactos, contados
- *   por meses del calendario (Ley 25/2007, art. 5). Se entregan solo con
- *   orden judicial: ninguna ruta nueva los expone.
+ * - Envíos por la API (`messages`: remitente, destinatarios, fecha, estado y
+ *   tamaño; nunca el cuerpo): 12 meses exactos, contados por meses del
+ *   calendario (Ley 25/2007, art. 5), también tras la baja del cliente. Se
+ *   entregan solo con orden judicial: ninguna ruta nueva los expone.
+ * - El asunto es contenido (Ley 25/2007, art. 1.3): se vacía a los 30 días
+ *   (RGPD arts. 5.1.c y 5.1.e) y la fila sigue. Criterio de Legal.
  * - Contadores diarios de la API (`api_usage`): 12 meses.
  *
  * Lo que caduca antes por su cuenta (sesiones, intentos de acceso, enlaces)
@@ -39,6 +41,9 @@ export const PLAZOS: readonly Plazo[] = [
   { id: 'accesos_cuenta', tabla: 'cuenta_accesos', columna: 'created_at', tipo: 'ms', meses: 12, motivo: 'Accesos de un solo uso con la cuenta Nubimio' },
 ];
 
+/** El asunto de un envío se vacía a los 30 días; el resto de la fila sigue su plazo. */
+export const DIAS_ASUNTO = 30;
+
 /** El mismo instante `meses` meses antes, por el calendario (UTC). El 31 pasa al último día del mes. */
 export function haceMeses(ahora: number, meses: number): Date {
   const d = new Date(ahora);
@@ -55,7 +60,8 @@ export function haceMeses(ahora: number, meses: number): Date {
  * actividad se conserva desde 30 días antes de que empezara: puede hacer falta
  * para investigarla. Solo afecta a `audit_log`.
  */
-const MARGEN_INCIDENCIA_MS = 30 * 86_400_000;
+const DIA_MS = 86_400_000;
+const MARGEN_INCIDENCIA_MS = 30 * DIA_MS;
 
 function corteDeActividad(corte: number): number {
   const abierta = db.prepare("SELECT MIN(created_at) AS desde FROM alerts WHERE severity = 'critical' AND resolved_at IS NULL").get() as { desde: number | null };
@@ -75,11 +81,13 @@ export function purgarPlazos(ahora = now()): Record<string, number> {
     // Tabla y columna salen de la lista fija de arriba, nunca de una petición.
     borradas[p.id] = db.prepare(`DELETE FROM ${p.tabla} WHERE ${p.columna} < ?`).run(valor).changes;
   }
+  borradas.asunto_api = db
+    .prepare("UPDATE messages SET subject = '' WHERE created_at < ? AND subject <> ''")
+    .run(ahora - DIAS_ASUNTO * DIA_MS).changes;
   return borradas;
 }
 
 const CLAVE_ULTIMA = 'plazos.ultima_purga';
-const DIA_MS = 86_400_000;
 
 /** Una vez al día como mucho (el vigilante pasa cada pocos minutos). */
 export function purgarPlazosSiToca(ahora = now()): Record<string, number> | null {

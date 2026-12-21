@@ -1426,10 +1426,11 @@ calendario:
   (`sso_accesos`, `cuenta_accesos`): interés legítimo en la seguridad. Con
   una alerta crítica abierta, la actividad se conserva desde 30 días antes de
   que empezara.
-- Envíos por la API (`messages`: remitente, destinatarios, asunto,
-  fecha y hora; nunca el cuerpo): 12 meses exactos (Ley
-  25/2007, art. 5). Solo se entregan con orden judicial; ninguna ruta los
-  expone fuera del panel.
+- Envíos por la API (`messages`: remitente, destinatarios, fecha, estado y
+  tamaño; nunca el cuerpo): 12 meses exactos (Ley 25/2007, art. 5), también
+  tras la baja del cliente. Solo se entregan con orden judicial; ninguna ruta
+  los expone fuera del panel. El asunto es contenido (art. 1.3): se vacía a
+  los 30 días y la fila sigue (criterio de Legal).
 - Contadores diarios de la API (`api_usage`).
 
 La purga solo toca las tablas del panel: nunca los registros del motor.
