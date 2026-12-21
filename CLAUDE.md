@@ -10,6 +10,14 @@ nuevo) en
 **[docs/SEGURIDAD.md](docs/SEGURIDAD.md)**. Sistema de diseño de la web en
 **[DESIGN.md](DESIGN.md)** y producto en **[PRODUCT.md](PRODUCT.md)**.
 
+Dentro de Nubimio, Mailway es el dueño del correo y Skyway lo gobierna con un
+token de gestión; Mailway nunca llama a Skyway y tiene que seguir funcionando
+solo. Qué pieza es dueña de cada dato y las reglas para cambiar la API que usa
+Skyway (compatible hacia atrás, lo nuevo declarado en `features` de
+`GET /api/integrations/info`) están en `docs/PLATAFORMA.md` del repositorio
+`NkrowOne/Nubimio`. Léelo antes de cambiar una ruta de
+`/api/integrations/*`.
+
 ## Qué es
 
 Servicio de correo multi-cliente auto-alojado: el administrador da de alta
