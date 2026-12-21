@@ -315,7 +315,7 @@ services:
   # OPCIONAL (perfil `proxy`): Traefik propio con Let's Encrypt en 80/443.
   # --------------------------------------------------------------------------
   mailway-proxy:
-    image: traefik:v3.7.21
+    image: traefik:v3.7.22
     container_name: mailway-proxy
     restart: unless-stopped
     profiles: ['proxy']
@@ -353,7 +353,7 @@ services:
   # docs/DESPLIEGUE-SKYWAY.md.
   # --------------------------------------------------------------------------
   certs-dumper:
-    image: python:3.14.10-alpine
+    image: python:3.14.11-alpine
     container_name: mailway-certs-dumper
     restart: unless-stopped
     profiles: ['tls']
