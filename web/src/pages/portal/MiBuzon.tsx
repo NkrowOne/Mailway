@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Inbox, Smartphone } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   api,
@@ -8,7 +8,7 @@ import {
   TEXTO_CREDENCIALES_INCORRECTAS,
   type BloqueVariables,
 } from '../../lib/api';
-import { formatDate } from '../../lib/format';
+import { formatDate, plural } from '../../lib/format';
 import {
   esUsadoPorApp,
   formatoBytes,
@@ -21,7 +21,7 @@ import {
 } from '../../lib/portal';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Field';
-import { Cargando, Dialogo, Escala, Hoja, Marca, MarcaFondo, Muestra, Vacio } from '../../ui/kit';
+import { Cargando, Dialogo, Escala, Hoja, HojaPlegable, Marca, MarcaFondo, Muestra } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
 import { ConfigurarDispositivos, EnlaceCorreoWeb } from './dispositivos/ConfigurarDispositivos';
 import { ConfiguracionManual } from './dispositivos/ConfiguracionManual';
@@ -222,7 +222,11 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         <div className="flex items-center gap-3">
           <AvatarBuzon src={me.photoUrl} nombre={me.displayName} />
           <div className="min-w-0">
-            <p className="break-all font-medium text-white">{me.email}</p>
+            <p className="font-medium text-white [overflow-wrap:anywhere]">
+              {/* Si no cabe en una línea, se parte después de la «@». */}
+              {me.email.split('@')[0]}@<wbr />
+              {me.email.split('@')[1]}
+            </p>
             {me.displayName && <p className="break-words">{me.displayName}</p>}
           </div>
         </div>
@@ -238,9 +242,15 @@ function InicioBuzon({ me }: { me: PortalMe }) {
       {(me.loginPending || actualizado) && (
         <HojaNuevaDireccion me={me} usuario={usuario} actualizado={actualizado} onActualizado={setActualizado} />
       )}
-      {actualizado && <Dispositivos me={me} usuario={usuario} />}
 
-      <HojaEspacio me={me} />
+      {/* Lo que trae a casi todos: configurar un dispositivo. Lo demás, después. */}
+      <Dispositivos me={me} usuario={usuario} />
+
+      {me.webmailUrl && (
+        <Hoja title="Su correo en el navegador">
+          <EnlaceCorreoWeb url={me.webmailUrl} secundario />
+        </Hoja>
+      )}
 
       <HojaPerfil
         displayName={me.displayName}
@@ -256,17 +266,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         onCambio={() => queryClient.invalidateQueries({ queryKey: ['portal-me'] })}
       />
 
-      {/* Tras actualizar el usuario, las guías van justo debajo del aviso, arriba. */}
-      {!actualizado && <Dispositivos me={me} usuario={usuario} />}
-
-      <Hoja title="Su correo en el navegador">
-        <div className="flex flex-col gap-3">
-          <p className="max-w-[70ch] text-base text-tinta-2">
-            Lea y envíe correo desde cualquier navegador con su dirección y su contraseña.
-          </p>
-          <EnlaceCorreoWeb url={me.webmailUrl} secundario />
-        </div>
-      </Hoja>
+      <HojaEspacio me={me} />
 
       {/* Destino del aviso de contraseñas que han dejado de funcionar. */}
       <div id="contrasenas-aplicacion" className="scroll-mt-4">
@@ -277,6 +277,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         <HojaLlavesAcceso
           base="/api/portal"
           tactil
+          plegable
           nota={(lista) => <NotaLlavesCorreoWeb lista={lista} />}
           notaEliminar="También se cierran las sesiones de su correo en el navegador abiertas con ella."
         />
@@ -629,15 +630,19 @@ function HojaContrasenasAplicacion() {
   // Las revocadas, plegadas: enterraban las que siguen en uso. Se quitan de la
   // lista a mano.
   const revocadas = todas.filter((app) => app.revokedAt);
+  const activas = todas.length - revocadas.length;
   const apps = verRevocadas ? todas : todas.filter((app) => !app.revokedAt);
 
   return (
-    <Hoja title="Contraseñas de aplicación" flush>
+    <HojaPlegable
+      title="Contraseñas de aplicación"
+      meta={activas > 0 ? plural(activas, 'activa', 'activas') : undefined}
+      ancla="contrasenas-aplicacion"
+      flush
+    >
       <div className="flex flex-col gap-4 p-4">
         <p className="max-w-[70ch] text-base text-tinta-2">
-          Cree una contraseña distinta para cada dispositivo o programa (por ejemplo, el móvil, el portátil u Outlook)
-          y utilícela en lugar de la contraseña principal. Si pierde el móvil, revoque solo la suya: el resto seguirá funcionando y
-          no tendrá que cambiar la contraseña principal.
+          Una contraseña por dispositivo. En caso de pérdida, basta con revocar la de ese dispositivo.
         </p>
 
         {nueva ? (
@@ -718,11 +723,7 @@ function HojaContrasenasAplicacion() {
           </AvisoError>
         </div>
       ) : todas.length === 0 ? (
-        <div className="border-t border-regla">
-          <Vacio icono={Smartphone} title="Aún no hay contraseñas de aplicación">
-            Cree la primera para el dispositivo que vaya a configurar.
-          </Vacio>
-        </div>
+        <p className="border-t border-regla px-4 py-4 text-base text-tinta-2">Aún no hay contraseñas de aplicación.</p>
       ) : apps.length === 0 ? (
         <p className="border-t border-regla px-4 py-4 text-base text-tinta-2">
           No hay contraseñas de aplicación activas.
@@ -820,7 +821,7 @@ function HojaContrasenasAplicacion() {
           </div>
         )}
       </Dialogo>
-    </Hoja>
+    </HojaPlegable>
   );
 }
 
@@ -879,7 +880,7 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
   }
 
   return (
-    <Hoja title="Cambiar la contraseña">
+    <HojaPlegable title="Cambiar la contraseña">
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         {cerrarCorreoWeb && (
           <AvisoAtencion titulo="Vuelva a acceder a su correo en el navegador">
@@ -936,7 +937,7 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
         <Casilla
           checked={cerrarLlaves}
           onChange={setCerrarLlaves}
-          label="Eliminar también mis llaves de acceso"
+          label="Eliminar también las llaves de acceso"
           help="Hágalo si cree que otra persona conocía su contraseña: podría haberse añadido una llave. Después puede volver a añadir las suyas."
         />
         {error && <AvisoError>{error}</AvisoError>}
@@ -944,6 +945,6 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
           Cambiar la contraseña
         </Button>
       </form>
-    </Hoja>
+    </HojaPlegable>
   );
 }

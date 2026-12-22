@@ -83,7 +83,8 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
   const [elegido, setElegido] = useState<Destino>(detectado);
   const tarjeta = useRef<HTMLElement>(null);
   const enMovil = detectado === 'iphone' || detectado === 'android';
-  const otros = ORDEN.filter((d) => d !== elegido);
+  // Sin correo web no se ofrece: su guía solo podría decir que no está.
+  const otros = ORDEN.filter((d) => d !== elegido && (d !== 'correoweb' || props.conexion.webmailUrl));
 
   function elegir(d: Destino) {
     setElegido(d);

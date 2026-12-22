@@ -20,7 +20,7 @@ import {
 } from '../lib/llaves';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
-import { AvisoError, Cargando, Dialogo, Hoja, Vacio } from '../ui/kit';
+import { AvisoError, Cargando, Dialogo, Hoja, HojaPlegable, Vacio } from '../ui/kit';
 import { useToast } from '../ui/toast';
 import { TACTIL } from '../pages/portal/comun';
 
@@ -69,12 +69,15 @@ export function AnclaLlavesAcceso({ children }: { children: ReactNode }) {
 export function HojaLlavesAcceso({
   base,
   tactil = false,
+  plegable = false,
   nota,
   notaEliminar,
 }: {
   base: BaseLlaves;
   /** Controles de 44 px en el móvil (portal del titular). */
   tactil?: boolean;
+  /** Plegada hasta pulsarla o llegar a su ancla, y sin el bloque de lista vacía («Mi buzón»). */
+  plegable?: boolean;
   /** Contexto propio del área, debajo de la explicación (p. ej. el webmail en «Mi buzón»). */
   nota?: (lista: ListaLlaves) => ReactNode;
   /** Frase añadida a la confirmación de eliminar. */
@@ -131,9 +134,12 @@ export function HojaLlavesAcceso({
   const hostActual = lista.data?.hostActual ?? '';
   const alLimite = llaves.length >= MAX_LLAVES;
 
+  const Tarjeta = plegable ? HojaPlegable : Hoja;
+
   return (
-    <Hoja
+    <Tarjeta
       title="Llaves de acceso"
+      {...(plegable ? { ancla: ANCLA_LLAVES } : {})}
       meta={lista.isSuccess && llaves.length > 0 ? plural(llaves.length, 'llave', 'llaves') : undefined}
       flush
     >
@@ -194,6 +200,8 @@ export function HojaLlavesAcceso({
               : t.errorCargar}
           </AvisoError>
         </div>
+      ) : llaves.length === 0 && plegable ? (
+        <p className="border-t border-regla px-4 py-4 text-base text-tinta-2">Aún no hay llaves de acceso.</p>
       ) : llaves.length === 0 ? (
         <div className="border-t border-regla">
           <Vacio icono={FingerprintPattern} title="Aún no hay llaves de acceso">
@@ -263,7 +271,7 @@ export function HojaLlavesAcceso({
           </div>
         )}
       </Dialogo>
-    </Hoja>
+    </Tarjeta>
   );
 }
 
