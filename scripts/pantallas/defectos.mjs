@@ -18,7 +18,7 @@ export function comoIphone() {
 
 /**
  * Se ejecuta dentro de la página. Devuelve una frase por defecto, sin repetir.
- * Lo que flota a propósito (barras fijas) y lo que se desplaza dentro de su caja no cuenta.
+ * Lo que flota a propósito (barras fijas y menús desplegables) y lo que se desplaza dentro de su caja no cuenta.
  */
 export function defectos() {
   const ancho = document.documentElement.clientWidth;
@@ -108,7 +108,13 @@ export function defectos() {
     return b.left >= c.left && b.right <= c.right && b.top >= c.top - 2 && b.bottom <= c.bottom + 2 &&
       (b.left >= c.right - parseFloat(e.paddingRight) - 2 || b.right <= c.left + parseFloat(e.paddingLeft) + 2);
   };
-  const flota = (el) => padres(el).some((p) => /fixed|sticky/.test(estilo(p).position));
+  // Un menú desplegable con fondo tapa a propósito lo que tiene debajo, como una barra fija. Dentro del
+  // mismo menú, los botones se siguen comparando entre sí.
+  const menu = (p) =>
+    p.parentElement?.tagName === 'DETAILS' &&
+    estilo(p).position === 'absolute' &&
+    !/^(transparent|rgba\(.*, 0\))$/.test(estilo(p).backgroundColor);
+  const flota = (el) => padres(el).some((p) => /fixed|sticky/.test(estilo(p).position) || menu(p));
   for (const p of piezas) p.flota = flota(p.el);
   piezas.sort((a, b) => a.caja.top - b.caja.top);
   for (let i = 0; i < piezas.length; i++) {
