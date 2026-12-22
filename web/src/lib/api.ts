@@ -591,6 +591,8 @@ export interface NotifyChannelsView {
   discordUrl: string;
   telegramChat: string;
   hasTelegramToken: boolean;
+  githubRepo: string;
+  hasGithubToken: boolean;
 }
 
 export interface ConnectionInfo {

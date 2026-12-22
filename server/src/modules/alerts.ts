@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db, now } from '../core/db';
-import { channelsConfigured, dispatch, getChannels, type Severity } from '../core/notify';
+import { channelsConfigured, dispatch, getChannels, REPO_GITHUB_RE, type Severity } from '../core/notify';
+import { encryptSecret } from '../core/crypto';
 import { isUniqueViolation, notFound } from '../core/errors';
 import { setJsonSetting } from './settings';
 import { audit } from './audit';
@@ -210,6 +211,14 @@ const channelsSchema = z.object({
   telegramChat: z.string().trim().max(60),
   /** Borra el token de Telegram guardado (vacío por sí solo significa «conservarlo»). */
   clearTelegramToken: z.boolean().optional(),
+  githubRepo: z
+    .string()
+    .trim()
+    .refine((r) => r === '' || REPO_GITHUB_RE.test(r), 'Indica el repositorio como «propietario/nombre».')
+    .optional(),
+  githubToken: z.string().trim().max(400).optional(),
+  /** Borra la clave de GitHub guardada (vacía por sí sola significa «conservarla»). */
+  clearGithubToken: z.boolean().optional(),
 });
 
 export function registerAlertRoutes(app: FastifyInstance): void {
@@ -257,6 +266,9 @@ export function registerAlertRoutes(app: FastifyInstance): void {
         discordUrl: c.discordUrl,
         telegramChat: c.telegramChat,
         hasTelegramToken: Boolean(c.telegramToken),
+        githubRepo: c.githubRepo,
+        // La clave de GitHub tampoco: solo si está puesta.
+        hasGithubToken: Boolean(c.githubToken),
       },
       configured: channelsConfigured(),
     };
@@ -268,10 +280,13 @@ export function registerAlertRoutes(app: FastifyInstance): void {
     // Token vacío = conservar el actual (para poder editar el resto sin
     // tener que volver a escribirlo).
     const current = getChannels();
-    const { clearTelegramToken, ...channels } = body;
+    const { clearTelegramToken, clearGithubToken, githubToken, ...channels } = body;
     setJsonSetting('notify', {
       ...channels,
+      githubRepo: channels.githubRepo ?? current.githubRepo,
       telegramToken: clearTelegramToken ? '' : channels.telegramToken || current.telegramToken,
+      // Cifrada: hay que recuperarla para cada envío.
+      githubToken: clearGithubToken ? '' : githubToken ? encryptSecret(githubToken) : current.githubToken,
     });
     audit(req, 'notify.channels_updated', { configured: channelsConfigured() });
     return { ok: true, configured: channelsConfigured() };
@@ -291,6 +306,7 @@ export function registerAlertRoutes(app: FastifyInstance): void {
       title: 'Aviso de prueba',
       message: 'Si recibes este mensaje, Mailway podrá avisarte por este canal cuando se produzca una incidencia.',
       remedy: 'No es necesario hacer nada: se trata de una prueba.',
+      prueba: true,
     });
     audit(req, 'notify.test_sent', { failures });
     return {

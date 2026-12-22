@@ -39,7 +39,7 @@ function ordenar(lista: Alert[]): Alert[] {
 const rejilla = 'sm:grid-cols-[8.5rem_minmax(0,1fr)_12rem]';
 
 /** Nombre visible de cada canal (el servidor los identifica en minúsculas). */
-const NOMBRE_CANAL: Record<string, string> = { webhook: 'Webhook', discord: 'Discord', telegram: 'Telegram' };
+const NOMBRE_CANAL: Record<string, string> = { webhook: 'Webhook', discord: 'Discord', telegram: 'Telegram', github: 'GitHub' };
 
 function mensajeDe(err: unknown, porDefecto: string): string {
   return err instanceof ApiError ? err.message : porDefecto;
@@ -217,6 +217,8 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
     discordUrl: '',
     telegramToken: '',
     telegramChat: '',
+    githubRepo: '',
+    githubToken: '',
   });
 
   useEffect(() => {
@@ -227,17 +229,23 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
       discordUrl: c.discordUrl,
       telegramToken: '',
       telegramChat: c.telegramChat,
+      githubRepo: c.githubRepo,
+      githubToken: '',
     });
   }, [channels.data]);
 
   const save = useMutation({
-    mutationFn: (opciones: { clearTelegramToken?: boolean } = {}) =>
+    mutationFn: (opciones: { clearTelegramToken?: boolean; clearGithubToken?: boolean } = {}) =>
       api.put('/api/notify/channels', { ...form, ...opciones }),
     onSuccess: async (_res, opciones) => {
       await queryClient.invalidateQueries({ queryKey: ['notify-channels'] });
       onToast(
         'ok',
-        opciones?.clearTelegramToken ? 'Token de Telegram eliminado.' : 'Canales guardados.',
+        opciones?.clearTelegramToken
+          ? 'Token de Telegram eliminado.'
+          : opciones?.clearGithubToken
+            ? 'Clave de GitHub eliminada.'
+            : 'Canales guardados.',
       );
     },
     onError: (err) => onToast('error', mensajeDe(err, 'No se han podido guardar los canales.')),
@@ -265,6 +273,7 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
 
   const configured = channels.data?.configured ?? [];
   const hayToken = channels.data?.channels.hasTelegramToken ?? false;
+  const hayClaveGithub = channels.data?.channels.hasGithubToken ?? false;
 
   return (
     <Hoja
@@ -347,6 +356,43 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
                 placeholder="-1001234567890"
               />
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Repositorio de GitHub"
+                help="Propietario/nombre. Cada aviso crítico o de atención abre una incidencia con su arreglo."
+                mono
+                value={form.githubRepo}
+                onChange={(e) => setForm({ ...form, githubRepo: e.target.value })}
+                placeholder="propietario/repositorio"
+              />
+              <div className="flex flex-col gap-1.5">
+                <Input
+                  label="Clave de GitHub"
+                  help={
+                    hayClaveGithub
+                      ? 'Hay una clave guardada. Déjala vacía para conservarla.'
+                      : 'De grano fino, solo para ese repositorio, con Issues de lectura y escritura y con caducidad.'
+                  }
+                  mono
+                  type="password"
+                  autoComplete="off"
+                  value={form.githubToken}
+                  onChange={(e) => setForm({ ...form, githubToken: e.target.value })}
+                  placeholder="github_pat_…"
+                />
+                {hayClaveGithub && (
+                  <Button
+                    type="button"
+                    variant="plano"
+                    className="self-start"
+                    busy={save.isPending && save.variables?.clearGithubToken === true}
+                    onClick={() => save.mutate({ clearGithubToken: true })}
+                  >
+                    Eliminar la clave guardada
+                  </Button>
+                )}
+              </div>
+            </div>
             <Input
               label="Webhook genérico"
               help="Recibe un JSON con cada aviso. Útil para n8n, Zapier o un sistema propio."
@@ -368,7 +414,7 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
               <Button
                 type="submit"
                 variant="principal"
-                busy={save.isPending && !save.variables?.clearTelegramToken}
+                busy={save.isPending && !save.variables?.clearTelegramToken && !save.variables?.clearGithubToken}
               >
                 Guardar canales
               </Button>
