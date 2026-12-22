@@ -26,11 +26,6 @@ export function formatDay(ts: number | null | undefined): string {
 
 const numeroEs = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
 
-export function formatMb(mb: number): string {
-  if (mb >= 1024) return `${numeroEs.format(mb / 1024)} GB`;
-  return `${numeroEs.format(mb)} MB`;
-}
-
 /** Tamaño en bytes con la unidad adecuada (B, KB, MB, GB), en base 1024. */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '—';

@@ -148,27 +148,6 @@ function clienteDe(row: CuentaRow): CloudflareClient {
   return new CloudflareClient(token);
 }
 
-/**
- * Token en claro de una cuenta, para procesos del servidor que lo necesitan
- * tal cual (p. ej. el reto DNS-01 de ACME del motor de correo). Nunca debe
- * devolverse por la API ni registrarse; quien lo use comprueba antes que el
- * usuario puede usar esa cuenta (las de la instancia, solo el administrador).
- */
-export function tokenDeCuenta(id: string): { token: string; clientId: string | null; label: string } {
-  const fila = cuentaRow(id);
-  if (!fila) throw notFound('Cuenta de Cloudflare no encontrada.');
-  let token: string;
-  try {
-    token = decryptSecret(fila.token_enc);
-  } catch {
-    throw badRequest(
-      'No se ha podido descifrar el token de esta cuenta (la clave de Mailway ha cambiado). Elimina la cuenta y vuelve a conectarla.',
-      'cloudflare_token_unreadable',
-    );
-  }
-  return { token, clientId: fila.client_id, label: fila.label };
-}
-
 function mensajeDe(err: unknown): string {
   if (err instanceof CloudflareError) return err.message;
   return 'Se ha producido un error inesperado al consultar Cloudflare.';

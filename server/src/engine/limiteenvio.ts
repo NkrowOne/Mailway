@@ -157,17 +157,6 @@ export function soloLimiteEnvio015(leidos: Record<string, string>): Record<strin
   );
 }
 
-/** Ids de los limitadores de Mailway que hay entre las claves leídas. */
-export function limitadoresDeEnvio015(leidos: Record<string, string>): string[] {
-  const ids = new Set<string>();
-  const prefijo = `${PREFIJO_LIMITADORES_015}.`;
-  for (const clave of Object.keys(leidos)) {
-    if (!clave.startsWith(`${prefijo}${PREFIJO_LIMITADOR_ENVIO}`)) continue;
-    ids.add(clave.slice(prefijo.length).split('.')[0]!);
-  }
-  return [...ids].sort();
-}
-
 export function mismosAjustes(a: Record<string, string>, b: Record<string, string>): boolean {
   const clavesA = Object.keys(a);
   return clavesA.length === Object.keys(b).length && clavesA.every((clave) => a[clave] === b[clave]);

@@ -214,11 +214,11 @@ function hashDeReferenciaLegada(ref: string): string | null {
   return hash.startsWith('$6$') ? hash : null;
 }
 
-function coincideConAplicacion(mailboxId: string, password: string, incluirInvalidadas: boolean): boolean {
+function coincideConAplicacion(mailboxId: string, password: string): boolean {
   const filas = db
     .prepare(
       `SELECT verifier, stored_secret FROM app_passwords
-       WHERE mailbox_id = ? AND revoked_at IS NULL ${incluirInvalidadas ? '' : 'AND invalidated_at IS NULL'}`,
+       WHERE mailbox_id = ? AND revoked_at IS NULL AND invalidated_at IS NULL`,
     )
     .all(mailboxId) as { verifier: string | null; stored_secret: string }[];
   for (const fila of filas) {
@@ -228,15 +228,6 @@ function coincideConAplicacion(mailboxId: string, password: string, incluirInval
     if (verificador && verifySha512Crypt(password, verificador)) return true;
   }
   return false;
-}
-
-/**
- * ¿Es una contraseña de aplicación del buzón (aunque ya no funcione)? Para
- * rechazarla donde hace falta la principal: quien encuentre el móvil perdido
- * no debe poder adueñarse del buzón con la contraseña guardada.
- */
-export function esContrasenaDeAplicacion(mailboxId: string, password: string): boolean {
-  return coincideConAplicacion(mailboxId, password, true);
 }
 
 /**
@@ -266,7 +257,7 @@ export async function comprobarContrasenaBuzon(
   const fila = filaCopia(buzon.id);
   const copia = descifrarCopia(fila);
   if (copia && verifySha512Crypt(password, copia.hash)) return 'principal';
-  if (coincideConAplicacion(buzon.id, password, false)) return 'aplicacion';
+  if (coincideConAplicacion(buzon.id, password)) return 'aplicacion';
 
   // Con un cambio de usuario a medias no se pregunta al motor: con el nombre
   // equivocado diría que no existe. Hasta que el conciliador lo resuelva vale

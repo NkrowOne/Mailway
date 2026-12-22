@@ -971,11 +971,6 @@ async function vistaDe(fila: FilaCambio, ctx: ContextoVista = {}): Promise<Cambi
   };
 }
 
-/** Vista de un cambio por id (para las rutas y las pruebas). */
-export async function vistaCambio(id: string): Promise<CambioDominioVista> {
-  return vistaDe(exigir(id));
-}
-
 /* ----------------------------------- Plan ----------------------------------- */
 
 interface Bloqueo extends AvisoCambio {

@@ -148,10 +148,6 @@ function sesionDe(req: FastifyRequest): { user: AuthedUser; origen: OrigenSesion
   return { user: toAuthed(row), origen: session.origen === 'nubimio' ? 'nubimio' : 'local' };
 }
 
-export function resolveSession(req: FastifyRequest): AuthedUser | null {
-  return sesionDe(req)?.user ?? null;
-}
-
 /* --------------------------- Tokens de gestión ---------------------------- */
 
 interface TokenAuthRow {
