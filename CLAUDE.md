@@ -330,7 +330,9 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
 - **Web**: seguir `DESIGN.md` (tarjetas blancas, la marca de Nubimio: tinta y el cian solo como cursor,
   sin adornos de instrumento). Estados de carga (`Cargando`), vacío (`Vacio`,
   con el icono de la vista) y error (`AvisoError`) en cada vista; tablas
-  regladas con flex, nunca `<table>`; enlaces con aspecto de botón mediante
+  regladas con flex, nunca `<table>`; búsqueda, filtros y orden de una lista,
+  con las piezas de `ui/listas.tsx` (`DESIGN.md`, «Listas»), sin párrafos que
+  expliquen la pantalla; enlaces con aspecto de botón mediante
   `estiloBoton`; sin desplazamiento horizontal en móvil.
 - **Copias de seguridad**: todo volumen o fichero nuevo con estado se
   declara en `deploy/copias.sh`: los volúmenes en `regla_volumen` (rol,

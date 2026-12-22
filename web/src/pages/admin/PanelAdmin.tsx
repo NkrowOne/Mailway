@@ -27,7 +27,7 @@ import { autorAnotacion, detalleAnotacion } from '../../lib/tokens';
  * lo que promete el texto del botón.
  */
 const accesosRapidos: { to: string; label: string }[] = [
-  { to: '/clientes?nuevo=1', label: 'Dar de alta un cliente' },
+  { to: '/clientes?nuevo=1', label: 'Añadir cliente' },
   { to: '/dominios?nuevo=1', label: 'Añadir dominio' },
   { to: '/buzones?nuevo=1', label: 'Crear buzón' },
   { to: '/conexiones', label: 'Conexiones' },
@@ -355,7 +355,7 @@ export default function PanelAdmin() {
               title="Todavía no hay actividad"
               action={
                 <Link to="/clientes?nuevo=1" className={estiloBoton('perfil')}>
-                  Dar de alta un cliente
+                  Añadir cliente
                 </Link>
               }
             >
