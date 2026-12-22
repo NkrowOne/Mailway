@@ -126,6 +126,7 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
 - `deploy/` — `instalar.sh` (instalador idempotente), `mailway.sh` (la orden
   `mailway update -y` del servidor: `git pull` y `instalar.sh --actualizar`;
   `update --auto`, con comprobación antes y después y vuelta atrás,
+  `reiniciar`, que para y arranca la pila de correo y la comprueba,
   `auto-update on|off|status`, su temporizador de systemd, y
   `bulwark on|off|status`, Bulwark, activo por defecto con
   Stalwart 0.16 y 1.x, y `bulwark roundcube on|off`, Roundcube dentro de su webmail, y `copias`, que pasa a

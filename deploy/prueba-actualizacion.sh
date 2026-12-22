@@ -29,6 +29,9 @@
 #     cerradura de la actualización; sin Skyway o sin copias configuradas,
 #     una línea y se sigue; si falla, la automática avisa en el panel y
 #     aplica igual, a mano con -y se sigue y sin -y se pregunta;
+#   - «reiniciar» para y arranca la pila con copias.sh (simulado), la comprueba
+#     y avisa; con el motor en mantenimiento, sin poder saberlo o con otra
+#     orden en curso no toca nada, y si parar falla, arranca igualmente;
 #   - «copias» pasa a «skyway copias» con sus argumentos y, sin Skyway, lo
 #     explica.
 #
@@ -111,6 +114,9 @@ case "$*" in
   "exec skyway-mailway-panel test -f server/dist/tools/avisar.js") exit 0 ;;
   "exec -u node skyway-mailway-panel node server/dist/tools/avisar.js "*)
     echo "Incidencia abierta en Avisos (no hay canales de aviso configurados)."
+    ;;
+  "exec -u node skyway-mailway-panel node server/dist/tools/motor.js estado")
+    printf '{"ok":true,"mantenimiento":%s}\n' "${PRUEBA_MANTENIMIENTO-{\"activo\":false,\"hasta\":null\}}"
     ;;
   "exec skyway-mailway-panel node -e "*) [ "$aplicada" != "${PRUEBA_PANEL_CAIDO_EN:-}" ] ;;
   *)
@@ -248,6 +254,11 @@ nuevo_escenario() {
   git -C "$ESC/autor" push -q origin main
   git clone -q "$ESC/origen.git" "$ESC/servidor"
   sed '$d' "$AQUI/mailway.sh" >"$ESC/servidor/deploy/mailway.sh"
+  cat >"$ESC/servidor/deploy/copias.sh" <<'FIN'
+#!/usr/bin/env bash
+echo "copias.sh $*" >>"$PRUEBA_REGISTRO"
+[ "$1" != "${PRUEBA_COPIAS_FALLA:-}" ]
+FIN
   printf "MAILWAY_INSTALACION='skyway'\nMAILWAY_PANEL_INTERNAL_URL='http://skyway-mailway-panel:4100'\n" \
     >"$ESC/servidor/deploy/.env"
   export PRUEBA_APLICADA="$ESC/aplicada" PRUEBA_CONTADOR="$ESC/contador" PRUEBA_SERVIDOR="$ESC/servidor"
@@ -270,7 +281,7 @@ publicar() {
 ejecutar_mailway() {
   : >"$REGISTRO"
   (
-    while [[ ${1:-} == PRUEBA_*=* ]]; do
+    while [[ ${1:-} == PRUEBA_*=* || ${1:-} == ACTUALIZAR_SOLO=* ]]; do
       export "${1?}"
       shift
     done
@@ -321,6 +332,18 @@ comprobar "con lo aplicado" contiene "$REGISTRO" "ha aplicado 1 cambio de GitHub
 comprobar "tapa el token de puesta en marcha" no_contiene "$SALIDA" "token-de-puesta-1234"
 comprobar "y la contraseña del administrador" no_contiene "$SALIDA" "clave-del-administrador-1234"
 comprobar "pero deja ver el resto del resumen" contiene "$SALIDA" "Token de puesta en marcha: •••"
+
+echo "# Pedida desde el panel de Skyway: solo aplica el commit que se ha comprobado"
+nuevo_escenario
+V131=$(publicar 1.3.1)
+V132=$(publicar 1.3.2)
+ejecutar_mailway ACTUALIZAR_SOLO="$V131" update --auto
+comprobar "con otro commit: termina con 1" igual "$CODIGO" 1
+comprobar "lo dice" contiene "$SALIDA" "GitHub ha cambiado mientras se comprobaba"
+comprobar "y no aplica nada" no_contiene "$REGISTRO" "instalar --actualizar"
+comprobar "la copia no se mueve" igual "$(cabeza)" "$V130"
+ejecutar_mailway ACTUALIZAR_SOLO="$V132" update --auto
+comprobar "con ese commit: lo aplica" igual "$(cabeza)" "$V132"
 
 echo "# La nueva tarda en estar sana: la comprobación se repite hasta que pasa"
 nuevo_escenario
@@ -716,6 +739,43 @@ ejecutar_mailway copias estado
 comprobar "sin Skyway: termina con 1" igual "$CODIGO" 1
 comprobar "lo explica" contiene "$SALIDA" "Skyway no está instalado en este servidor. Para copiar Mailway sin Skyway, sigue la sección 13.4 de docs/DESPLIEGUE-SKYWAY.md."
 comprobar "sin llamar a nada" no_contiene "$REGISTRO" "skyway "
+
+echo "# mailway reiniciar: para, arranca, comprueba y avisa, sin cambiar de versión"
+nuevo_escenario
+ejecutar_mailway reiniciar --auto
+comprobar "termina con 0" igual "$CODIGO" 0
+comprobar "en orden y con el panel avisado" igual "$(grep '^copias.sh' "$REGISTRO" | paste -sd, -)" \
+  "copias.sh mantenimiento on,copias.sh parar,copias.sh arrancar,copias.sh mantenimiento off"
+comprobar "comprueba después" despues_de "$REGISTRO" "copias.sh arrancar" "instalar --comprobar 1.3.0"
+comprobar "no aplica ninguna versión" no_contiene "$REGISTRO" "instalar --actualizar"
+comprobar "avisa en el panel" contiene "$REGISTRO" "avisar.js --nivel info --clave reinicio:correo"
+
+echo "# mailway reiniciar: con el motor en mantenimiento, sin saberlo o con otra orden en curso, nada"
+ejecutar_mailway 'PRUEBA_MANTENIMIENTO={"activo":true,"hasta":1}' reiniciar --auto
+comprobar "en mantenimiento: termina con 1" igual "$CODIGO" 1
+comprobar "lo dice" contiene "$SALIDA" "El motor de correo está en mantenimiento"
+comprobar "sin parar nada" no_contiene "$REGISTRO" "copias.sh"
+ejecutar_mailway PRUEBA_MANTENIMIENTO=null reiniciar --auto
+comprobar "sin poder saberlo: termina con 1" igual "$CODIGO" 1
+comprobar "sin parar nada" no_contiene "$REGISTRO" "copias.sh"
+exec 8>>"$ESC/servidor/deploy/.actualizacion.lock"
+flock -n 8
+ejecutar_mailway reiniciar --auto
+exec 8>&-
+comprobar "con otra orden en curso: termina con 1" igual "$CODIGO" 1
+comprobar "sin parar nada" no_contiene "$REGISTRO" "copias.sh"
+ejecutar_mailway reiniciar
+comprobar "sin terminal ni -y: termina con 1" igual "$CODIGO" 1
+comprobar "sin parar nada" no_contiene "$REGISTRO" "copias.sh"
+
+echo "# mailway reiniciar: si algo falla, arranca igualmente, avisa como crítico y termina con 1"
+ejecutar_mailway PRUEBA_COPIAS_FALLA=parar reiniciar -y
+comprobar "parar falla: termina con 1" igual "$CODIGO" 1
+comprobar "pero arranca" contiene "$REGISTRO" "copias.sh arrancar"
+comprobar "avisa como crítico" contiene "$REGISTRO" "avisar.js --nivel critico --clave reinicio:correo-fallido"
+ejecutar_mailway PRUEBA_ROTAS=1.3.0 reiniciar -y
+comprobar "no supera la comprobación: termina con 1" igual "$CODIGO" 1
+comprobar "avisa con el detalle" contiene "$REGISTRO" "mailway-webmail: unhealthy"
 
 echo "# Ningún doble ha recibido una llamada que no esperaba"
 comprobar "ninguna llamada sin simular" igual "$(cat "$IMPREVISTOS")" ""

@@ -1221,6 +1221,21 @@ nunca coinciden dos a la vez. El registro de cada ejecución está en `sudo
 mailway auto-update status` (o `journalctl -u mailway-auto-update`) y el
 código en `systemctl status mailway-auto-update`.
 
+**Reiniciar la pila de correo.** `sudo mailway reiniciar` para y arranca el
+motor, el webmail, el resolutor DNS y Bulwark en orden, sin cambiar de versión
+ni recrear nada, y repite la comprobación de arriba (alrededor de un minuto sin
+correo; lo que llegue se reintenta solo). Se niega, y lo dice, si hay una
+actualización en curso, si el motor está en mantenimiento (un cambio de motor o
+una copia) o si el panel no puede confirmar que no lo está. Avisa a la
+administración del resultado.
+
+**Desde el panel de Skyway.** Skyway 0.49 o posterior puede lanzar en el servidor
+`mailway update --auto` y `mailway reiniciar --auto` a petición de un
+administrador, si se han activado con `sudo skyway ordenes on`. Lo hace el host,
+en la terminal: Mailway no abre ninguna ruta ni llama a Skyway. Con
+`ACTUALIZAR_SOLO=<commit>` en el entorno, `update --auto` solo aplica ese commit,
+el que Skyway ha comprobado.
+
 **Qué llega solo y qué no.** Cada lunes, Dependabot propone en GitHub las
 versiones nuevas de npm, de las imágenes (Node, Roundcube, Python, Traefik y
 Stalwart) y de las acciones. Solo los **parches** (x.y.Z) se fusionan solos
