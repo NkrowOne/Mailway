@@ -12,7 +12,7 @@
  *    enlace la casilla «Recordarme durante 7 días» (_mwrecordar=1) mientras
  *    está marcada.
  *
- * 2. Aviso «Acceda sin contraseña» en la bandeja (rcmail.env.mailway_llave_aviso,
+ * 2. Aviso «Accede sin contraseña» en la bandeja (rcmail.env.mailway_llave_aviso,
  *    que el servidor solo pone cuando toca): una tarjeta que entra deslizando
  *    desde arriba, con «Añadir llave de acceso» y «Ahora no». No sale si en la
  *    misma página está la guía del correo de mailway_theme

@@ -184,7 +184,7 @@ $esperados = [
     'markasjunk.asjunk' => 'Como spam',
     'markasjunk.reportedasjunk' => 'Movido a Spam.',
     'markasjunk.reportedasnotjunk' => 'Movido a la bandeja de entrada.',
-    'mailway_spam.avisocarpeta' => 'Este mensaje está en Spam. No abra enlaces ni adjuntos si no conoce al remitente.',
+    'mailway_spam.avisocarpeta' => 'Este mensaje está en Spam. No abras enlaces ni adjuntos si no conoces al remitente.',
     'mailway_spam.vaciar' => 'Vaciar Spam',
 ];
 $vistos = array_map(static fn (string $clave): string => $rcmail->gettext($clave), array_combine(array_keys($esperados), array_keys($esperados)));
@@ -266,7 +266,7 @@ $contenido = $objetos['content'];
 comprobar(
     count($contenido) === 2 && str_contains($contenido[0], 'id="mailway-spam-aviso"') && str_contains($contenido[0], 'class="warning"')
         && str_contains($contenido[0], 'role="alert"')
-        && str_contains($contenido[0], 'Este mensaje está en Spam. No abra enlaces ni adjuntos si no conoce al remitente.')
+        && str_contains($contenido[0], 'Este mensaje está en Spam. No abras enlaces ni adjuntos si no conoces al remitente.')
         && str_contains($contenido[0], 'Dirección del remitente: avisos@banco-falso.test.')
         && $contenido[1] === '<div id="otro">Otro</div>',
     'el aviso va el primero, con la dirección completa del remitente, en lugar de «Permitir» las imágenes',

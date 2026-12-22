@@ -1,7 +1,7 @@
 /*
  * Guía del correo (mailway_theme.php): un recorrido sobre la bandeja real.
  *
- * Empieza con una presentación centrada («Aprenda a usar su correo»,
+ * Empieza con una presentación centrada («Aprende a usar tu correo»,
  * «Empezar» y «Omitir») y sigue paso a paso: oscurece la pantalla, deja a la
  * vista el elemento de cada paso (redactar, buscar, carpetas, correo no
  * deseado y configuración) y lo explica junto a él, con una flecha y un
@@ -164,15 +164,15 @@
 
     pasos.push({
       id: 'redactar',
-      titulo: 'Escribir un mensaje',
-      texto: 'Pulse «' + redactar + '» para escribir un mensaje nuevo.',
+      titulo: 'Escribe un mensaje',
+      texto: 'Pulsa «' + redactar + '» para escribir un mensaje nuevo.',
       ejemplo: function () {
         return ejemplo([
           el('span', { class: 'mwg-rotulo', texto: 'Para' }), el('span', { texto: 'ana@empresa.es' }),
           el('span', { class: 'mwg-rotulo', texto: 'Asunto' }), el('span', { texto: 'Presupuesto de marzo' }),
         ], 'mwg-tabla');
       },
-      nota: 'Mientras escribe, se guarda un borrador en «' + borradores + '» cada minuto.',
+      nota: 'Mientras escribes, se guarda un borrador en «' + borradores + '» cada minuto.',
       objetivos: [
         // En la barra superior (tableta y escritorio), en el botón flotante
         // (móvil) o, en una página sin barra, en el carril.
@@ -184,8 +184,8 @@
 
     pasos.push({
       id: 'buscar',
-      titulo: 'Buscar en su correo',
-      texto: 'Escriba un nombre, un asunto o una palabra y pulse Intro.',
+      titulo: 'Busca en tu correo',
+      texto: 'Escribe un nombre, un asunto o una palabra y pulsa Intro.',
       ejemplo: function () {
         return ejemplo([
           el('div', { class: 'mwg-buscador' }, [
@@ -194,7 +194,7 @@
           ]),
         ]);
       },
-      nota: 'Para buscar también en el texto de los mensajes, abra los filtros del buscador.',
+      nota: 'Para buscar también en el texto de los mensajes, abre los filtros del buscador.',
       objetivos: [
         { sel: '#mw-barra .searchbar', lados: ['bottom', 'left', 'right'] },
         { sel: '#layout-list .searchbar', lados: ['bottom', 'right', 'top'] },
@@ -205,20 +205,20 @@
       // Con la barra del mensaje a la vista (escritorio y tableta) «Más» está
       // en ella; en el teléfono, dentro del menú ⋮ del mensaje.
       return primeroVisible('#messagemenulink')
-        ? 'Para mover un mensaje, ábralo y elija «' + mas + '» > «' + mover + '».'
-        : 'Para mover un mensaje, ábralo y elija ⋮ > «' + mas + '» > «' + mover + '».';
+        ? 'Para mover un mensaje, ábrelo y elige «' + mas + '» > «' + mover + '».'
+        : 'Para mover un mensaje, ábrelo y elige ⋮ > «' + mas + '» > «' + mover + '».';
     };
     pasos.push({
       id: 'carpetas',
-      titulo: 'Ordenar sus mensajes',
-      texto: 'Sus carpetas están en el panel de carpetas.',
+      titulo: 'Ordena tus mensajes',
+      texto: 'Tus carpetas están en el panel de carpetas.',
       nota: moverConMenu,
       objetivos: [
         {
           // Con ratón: arrastrar un mensaje hasta la carpeta.
           sel: '#layout-sidebar #mailboxlist',
           si: function () { return !tactil(); },
-          texto: 'Arrastre un mensaje hasta una carpeta para moverlo.',
+          texto: 'Arrastra un mensaje hasta una carpeta para moverlo.',
           ejemplo: function () {
             return ejemplo([
               el('span', { class: 'mwg-ficha' }, [icono(TRAZO.correo, 15), el('span', { texto: 'Factura de marzo' })]),
@@ -226,18 +226,18 @@
               el('span', { class: 'mwg-ficha mwg-ficha-carpeta' }, [icono(TRAZO.carpeta, 15), el('span', { texto: 'Facturas' })]),
             ], 'mwg-arrastre');
           },
-          nota: 'Cree carpetas nuevas en «' + configuracion + '» > «Carpetas».',
+          nota: 'Crea carpetas nuevas en «' + configuracion + '» > «Carpetas».',
           lados: ['right', 'bottom'],
         },
         {
           sel: '#layout-sidebar #mailboxlist',
-          texto: 'Pulse una carpeta para ver sus mensajes.',
+          texto: 'Pulsa una carpeta para ver sus mensajes.',
           lados: ['right', 'bottom'],
         },
         {
           // Teléfono y tableta: las carpetas se abren con este botón.
           sel: '#messagelist-header a.back-sidebar-button',
-          texto: 'Pulse aquí para ver sus carpetas y cambiar de una a otra.',
+          texto: 'Pulsa aquí para ver tus carpetas y cambiar de una a otra.',
           lados: ['bottom', 'right'],
         },
       ],
@@ -247,33 +247,33 @@
       pasos.push({
         id: 'spam',
         titulo: 'Correo no deseado',
-        texto: 'Abra un mensaje y elija «' + botonSpam + '» en sus acciones. Pasa a la carpeta «' + carpetaSpam + '».',
-        nota: 'Si se equivoca, abra el mensaje en «' + carpetaSpam + '» y elija «' + noSpam + '».',
+        texto: 'Abre un mensaje y elige «' + botonSpam + '» en sus acciones. Pasa a la carpeta «' + carpetaSpam + '».',
+        nota: 'Si te equivocas, abre el mensaje en «' + carpetaSpam + '» y elige «' + noSpam + '».',
         objetivos: [
           {
             sel: '#layout-content .header a.junk',
-            texto: 'Seleccione un mensaje y pulse este botón para marcarlo como spam. Pasa a la carpeta «' + carpetaSpam + '».',
-            nota: 'Si se equivoca, selecciónelo en «' + carpetaSpam + '» y pulse «' + noSpam + '».',
+            texto: 'Selecciona un mensaje y pulsa este botón para marcarlo como spam. Pasa a la carpeta «' + carpetaSpam + '».',
+            nota: 'Si te equivocas, selecciónalo en «' + carpetaSpam + '» y pulsa «' + noSpam + '».',
             lados: ['bottom', 'left', 'right'],
           },
           {
             // Teléfono: las acciones del mensaje están en el menú ⋮.
             sel: '#messagelist-header a.toolbar-menu-button',
-            texto: 'Abra un mensaje, pulse ⋮ y elija «' + botonSpam + '». Pasa a la carpeta «' + carpetaSpam + '».',
+            texto: 'Abre un mensaje, pulsa ⋮ y elige «' + botonSpam + '». Pasa a la carpeta «' + carpetaSpam + '».',
             lados: ['bottom', 'left'],
           },
         ],
       });
     }
 
-    var ajustes = [['Su firma', 'Identidades']];
+    var ajustes = [['Tu firma', 'Identidades']];
     if (datos.ausencia) ajustes.push(['Respuesta automática', 'Aviso de ausencia'], ['Reglas para ordenar', 'Filtros']);
-    if (datos.contrasena) ajustes.push(['Su contraseña', 'Contraseña']);
-    var que = datos.ausencia ? 'su firma, el aviso de ausencia o los filtros' : 'su firma y sus preferencias';
+    if (datos.contrasena) ajustes.push(['Tu contraseña', 'Contraseña']);
+    var que = datos.ausencia ? 'tu firma, el aviso de ausencia o los filtros' : 'tu firma y tus preferencias';
     pasos.push({
       id: 'configuracion',
-      titulo: 'Personalizar su correo',
-      texto: 'En «' + configuracion + '» puede cambiar ' + que + '.',
+      titulo: 'Personaliza tu correo',
+      texto: 'En «' + configuracion + '» puedes cambiar ' + que + '.',
       ejemplo: function () {
         var hijos = [];
         ajustes.forEach(function (fila) {
@@ -281,19 +281,19 @@
         });
         return ejemplo(hijos, 'mwg-tabla');
       },
-      nota: 'Repita esta guía cuando quiera desde «' + configuracion + '» > «Preferencias».',
+      nota: 'Repite esta guía cuando quieras desde «' + configuracion + '» > «Preferencias».',
       objetivos: [
         {
           // Tableta y escritorio: el engranaje de la barra superior.
           sel: '#mw-barra .mw-boton-ajustes',
-          texto: 'Pulse el engranaje y elija «Ver todos los ajustes» para cambiar ' + que + '.',
+          texto: 'Pulsa el engranaje y elige «Ver todos los ajustes» para cambiar ' + que + '.',
           lados: ['bottom', 'left'],
         },
         { sel: '#taskmenu a.settings', lados: ['right', 'top', 'bottom'] },
         {
           // Teléfono: el carril está en el menú ☰ de la lista.
           sel: '#messagelist-header a.task-menu-button',
-          texto: 'Abra el menú y pulse «' + configuracion + '» para cambiar ' + que + '.',
+          texto: 'Abre el menú y pulsa «' + configuracion + '» para cambiar ' + que + '.',
           lados: ['bottom', 'right'],
         },
       ],
@@ -423,8 +423,8 @@
         principal = boton('Empezar', 'mwg-primario', function () { ir(actual + 1); });
         globo.appendChild(el('div', { class: 'mwg-cuerpo' }, [
           el('div', { class: 'mwg-tesela' }, [icono(TRAZO.correo, 24)]),
-          el('h2', { id: 'mwg-titulo', texto: 'Aprenda a usar su correo' }),
-          el('p', { id: 'mwg-texto', class: 'mwg-texto', texto: 'Un recorrido de un minuto por lo esencial: escribir, buscar, ordenar y personalizar su correo.' }),
+          el('h2', { id: 'mwg-titulo', texto: 'Aprende a usar tu correo' }),
+          el('p', { id: 'mwg-texto', class: 'mwg-texto', texto: 'Un recorrido de un minuto por lo esencial: escribir, buscar, ordenar y personalizar tu correo.' }),
           el('div', { class: 'mwg-pie' }, [boton('Omitir', 'mwg-secundario', function () { cerrar(); }), principal]),
         ]));
         if (conFirma) globo.appendChild(el('div', { class: 'mwg-firma' }, [ofrecidoPor()]));

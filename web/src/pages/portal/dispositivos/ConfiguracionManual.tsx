@@ -7,7 +7,7 @@ import { Icono } from './Marcas';
   Datos para configurar a mano (Gmail, Samsung Email, Outlook, otros
   programas) y para el calendario y los contactos. Van plegados al final de
   la página: no son lo primero que se ve, pero cada valor lleva su botón de
-  copiar. De usted: es la versión del titular; el panel de quien administra
+  copiar. Es la versión del titular; el panel de quien administra
   usa `DatosManuales` (components/DatosManuales.tsx).
 */
 
@@ -16,7 +16,7 @@ function usuarioDistinto(email: string, usuario: string | undefined): usuario is
   return usuario !== undefined && usuario !== '' && usuario.toLowerCase() !== email.toLowerCase();
 }
 
-const SIN_SERVIDOR = 'Sin configurar todavía. Consulte a quien administra su correo.';
+const SIN_SERVIDOR = 'Sin configurar todavía. Consulta a quien administra tu correo.';
 
 export function ConfiguracionManual({
   email,
@@ -32,8 +32,8 @@ export function ConfiguracionManual({
 }) {
   const login = usuarioDistinto(email, usuario) ? usuario : email;
   const notaUsuario = usuarioDistinto(email, usuario)
-    ? `El usuario anterior al cambio de dirección: se usa hasta actualizar los dispositivos. Su dirección es ${email}.`
-    : 'Su dirección de correo completa.';
+    ? `El usuario anterior al cambio de dirección: se usa hasta actualizar los dispositivos. Tu dirección es ${email}.`
+    : 'Tu dirección de correo completa.';
   const dav = conexion.imap.host ? `https://${conexion.imap.host}/` : undefined;
   return (
     <details className="hoja-panel group rounded-2xl border border-regla bg-hoja">
@@ -46,12 +46,12 @@ export function ConfiguracionManual({
       </summary>
       <div className="flex flex-col gap-4 px-5 pb-5">
         <Nota>
-          Para Gmail, Samsung Email, Outlook u otros programas: añada una cuenta de tipo <strong>IMAP</strong> («Otra» o
-          «Personal (IMAP)») y copie estos datos.
+          Para Gmail, Samsung Email, Outlook u otros programas: añade una cuenta de tipo <strong>IMAP</strong> («Otra» o
+          «Personal (IMAP)») y copia estos datos.
         </Nota>
         <Ficha>
           <Fila rotulo="Usuario" valor={login} nota={notaUsuario} />
-          <Fila rotulo="Contraseña" nota={contrasena ?? 'La contraseña de su buzón.'} />
+          <Fila rotulo="Contraseña" nota={contrasena ?? 'La contraseña de tu buzón.'} />
           <Fila
             rotulo="Servidor de entrada (IMAP)"
             valor={conexion.imap.host || undefined}
@@ -66,7 +66,7 @@ export function ConfiguracionManual({
             rotulo="Si el puerto de salida está bloqueado"
             nota={`Puerto ${conexion.smtpAlt.port} · ${conexion.smtpAlt.security}`}
           />
-          <Fila rotulo="Autenticación" nota="Contraseña normal. No active la contraseña segura (SPA)." />
+          <Fila rotulo="Autenticación" nota="Contraseña normal. No actives la contraseña segura (SPA)." />
         </Ficha>
 
         <h3 className="mt-2 flex items-center gap-2 text-md font-semibold text-tinta">
@@ -75,7 +75,7 @@ export function ConfiguracionManual({
         </h3>
         <Nota>
           En el iPhone y el Mac ya los añade el perfil. En Android, la app DAVx⁵ los sincroniza con el teléfono (de pago en
-          Google Play y gratuita en F-Droid): pulse <strong>+</strong>, elija «Acceder con URL y nombre de usuario» y copie
+          Google Play y gratuita en F-Droid): pulsa <strong>+</strong>, elige «Acceder con URL y nombre de usuario» y copia
           estos datos.
         </Nota>
         <Ficha>

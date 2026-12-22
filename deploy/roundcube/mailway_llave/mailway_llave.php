@@ -59,7 +59,7 @@
  *
  * 5. En la bandeja (página completa), si el panel lo ofrece (POST
  *    /api/webmail/llave/estado), la sesión no se abrió con llave y el titular
- *    no lo pospuso, el navegador muestra el aviso «Acceda sin contraseña»
+ *    no lo pospuso, el navegador muestra el aviso «Accede sin contraseña»
  *    (mailway_llave.js). «Ahora no» lo pospone 30 días en sus preferencias.
  * 6. «Añadir llave de acceso» (acción plugin.mailway_llave_alta, por AJAX con
  *    el token de la sesión) manda al panel la contraseña de la sesión (POST
@@ -386,7 +386,7 @@ class mailway_llave extends rcube_plugin
     }
 
     /**
-     * Bandeja (página completa): el aviso «Acceda sin contraseña» si toca, o
+     * Bandeja (página completa): el aviso «Accede sin contraseña» si toca, o
      * la confirmación al volver de «Mi buzón» con _mwllave_alta=1.
      *
      * «ready» llega con el usuario autenticado y la petición comprobada. El

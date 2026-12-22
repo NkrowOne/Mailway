@@ -8,7 +8,7 @@ import {
   MAX_LLAVES,
   mensajeErrorLlave,
   registrarLlave,
-  textosLlaves,
+  TEXTOS_LLAVES,
   type BaseLlaves,
   type ListaLlaves,
 } from '../lib/llaves';
@@ -114,7 +114,7 @@ export function AvisoLlaveAcceso({
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const t = textosLlaves(base);
+  const t = TEXTOS_LLAVES;
   const regionRef = useRef<HTMLElement>(null);
   const tituloId = useId();
   const textoId = useId();

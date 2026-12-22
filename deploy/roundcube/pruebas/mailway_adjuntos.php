@@ -101,10 +101,10 @@ comprobar($sobran === [], 'no hay etiquetas sin usar (las del botón las usa el 
 $prohibidos = array_filter($es, static fn (string $t): bool => (bool) preg_match('/\b(se va a|sol[oa]s?|usted|entrar|webmail|roundcube)\b|!/iu', $t));
 comprobar($prohibidos === [], 'los textos siguen la guía de estilo (sin «se va a», «solo», «usted», «entrar», «webmail» ni exclamaciones)', implode(' | ', $prohibidos));
 comprobar(
-    ($es['error_tamano'] ?? '') === 'El archivo supera el límite de $limite.' && ($es['soltar'] ?? '') === 'Suelte los archivos aquí'
+    ($es['error_tamano'] ?? '') === 'El archivo supera el límite de $limite.' && ($es['soltar'] ?? '') === 'Suelta los archivos aquí'
         && ($es['adjuntar'] ?? '') === 'Adjuntar' && ($es['quitar'] ?? '') === 'Eliminar' && ($es['reintentar'] ?? '') === 'Reintentar'
         && ($es['insertar_imagen'] ?? '') === 'Insertar imagen',
-    'los textos principales: «Adjuntar», «Suelte los archivos aquí», «Insertar imagen», «Eliminar», «Reintentar» y el límite por archivo'
+    'los textos principales: «Adjuntar», «Suelta los archivos aquí», «Insertar imagen», «Eliminar», «Reintentar» y el límite por archivo'
 );
 comprobar(!preg_match('/[\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}]/u', $js), 'el JavaScript no lleva caracteres invisibles literales (van escapados)');
 // En una redacción nueva env.attachments es un Array vacío con los adjuntos
@@ -414,7 +414,7 @@ comprobar(
     'la redacción enlaza mailway_adjuntos.css (si el complemento está dentro de Roundcube, como en la imagen)'
 );
 comprobar(
-    ($labels['mailway_adjuntos.soltar'] ?? '') === 'Suelte los archivos aquí'
+    ($labels['mailway_adjuntos.soltar'] ?? '') === 'Suelta los archivos aquí'
         && ($labels['mailway_adjuntos.error_tamano'] ?? '') === 'El archivo supera el límite de $limite.'
         && count(array_filter(array_keys($labels), static fn (string $k): bool => str_starts_with($k, 'mailway_adjuntos.'))) === count($es),
     'la redacción lleva todos los textos del complemento, en español',

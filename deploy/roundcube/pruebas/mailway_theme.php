@@ -519,8 +519,8 @@ comprobar(
 [$http, , $pagina] = pedir(navegador(), '/?_task=login&_err=session');
 $aviso = preg_match('/display_message\(("(?:[^"\\\\]|\\\\.)*")/', $pagina, $m) === 1 ? json_decode($m[1]) : null;
 comprobar(
-    $aviso === 'Su sesión ha caducado. Vuelva a acceder.',
-    'sesión caducada: «Su sesión ha caducado. Vuelva a acceder.» (de usted, como en «Mi buzón»)',
+    $aviso === 'Tu sesión ha caducado. Vuelve a acceder.',
+    'sesión caducada: «Tu sesión ha caducado. Vuelve a acceder.» (de tú, como en «Mi buzón»)',
     $http . ' ' . json_encode($aviso, JSON_UNESCAPED_UNICODE)
 );
 
@@ -571,14 +571,14 @@ comprobar(
 );
 
 // Los avisos que la bandeja deja preparados para el navegador (sin conexión,
-// error del servidor) también van de usted y sin exclamaciones.
+// error del servidor) también van de tú y sin exclamaciones.
 $conTexto = static fn (string $pagina, string $texto): bool => str_contains($pagina, json_encode($texto))
     || str_contains($pagina, json_encode($texto, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 comprobar(
-    $conTexto($correo, 'No se ha podido conectar con el servidor. Compruebe su conexión.')
-        && $conTexto($correo, 'Error del servidor. Inténtelo de nuevo.')
+    $conTexto($correo, 'No se ha podido conectar con el servidor. Comprueba tu conexión.')
+        && $conTexto($correo, 'Error del servidor. Inténtalo de nuevo.')
         && !str_contains($correo, 'fallo al intentar alcanzar') && !str_contains($correo, '¡Error del servidor!'),
-    'la bandeja lleva los avisos de conexión y de servidor de usted y sin exclamaciones'
+    'la bandeja lleva los avisos de conexión y de servidor de tú y sin exclamaciones'
 );
 // Sin el aviso de la carpeta vacía (la lista ya lo dice; en el móvil tapaba la
 // barra de arriba): avisos.js lo reconoce por el texto de la etiqueta.
@@ -671,7 +671,7 @@ foreach (['/?_task=mail&_mwguia=1&_framed=1', '/?_task=mail&_mwguia=0', '/?_task
 preg_match('#<a href="([^"]*)" target="_top" class="btn btn-secondary mw-ver-guia">Ver la guía</a>#', $prefs, $enlace);
 comprobar(
     $http === 200 && isset($enlace[1]) && html_entity_decode($enlace[1]) === '/?_task=mail&_mwguia=1'
-        && str_contains($prefs, 'Lo esencial de su correo, paso a paso') && !str_contains($prefs, 'mw-usar-bulwark'),
+        && str_contains($prefs, 'Lo esencial de tu correo, paso a paso') && !str_contains($prefs, 'mw-usar-bulwark'),
     'Preferencias > Interfaz de usuario: «Ver la guía», a la bandeja con _mwguia=1 en la página completa; sin «Usar Bulwark»',
     $http . ' ' . ($enlace[1] ?? 'sin enlace')
 );
@@ -731,7 +731,7 @@ comprobar(
 );
 [$http, , $prefs] = pedir($b, $prefijo . '?_task=settings&_action=edit-prefs&_section=general&_framed=1', BULWARK);
 comprobar(
-    $http === 200 && str_contains($prefs, 'Su correo en Bulwark')
+    $http === 200 && str_contains($prefs, 'Tu correo en Bulwark')
         && str_contains($prefs, '<a href="/_mailway/usar-bulwark" target="_top" class="btn btn-secondary mw-usar-bulwark-boton">Usar Bulwark</a>')
         && str_contains($prefs, '<a href="' . $prefijo . '?_task=mail&amp;_mwguia=1" target="_top" class="btn btn-secondary mw-ver-guia">Ver la guía</a>')
         && !preg_match(PROHIBIDOS, $prefs),
