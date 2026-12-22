@@ -53,6 +53,21 @@
 }
 
 @layer base {
+  /*
+   * Con la apariencia del sistema, Safari en iPhone y iPad ignora el ancho de la
+   * página en los campos de fecha y hora (impone `box-sizing: content-box` y un
+   * ancho mínimo) y el campo se monta sobre el de al lado. Sin ella, el selector
+   * se abre igual. Además centra el valor y, vacío, deja su línea sin alto.
+   */
+  input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input::-webkit-date-and-time-value {
+    min-height: 1.4em;
+    text-align: left;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
     /* El hueco de la barra de desplazamiento se reserva siempre: pasar de una
