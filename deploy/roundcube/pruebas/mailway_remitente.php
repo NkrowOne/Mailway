@@ -462,7 +462,7 @@ $html = (string) ($form['form']['addressing']['content']['email']['value'] ?? ''
 comprobar(
     ($form['record']['email'] ?? '') === 'ana@nuevo.test' && str_contains($html, 'value="ana@nuevo.test"')
         && str_contains($html, 'disabled') && str_contains($html, 'name="_email"')
-        && str_contains($html, 'Todas tus identidades envían desde tu dirección de correo.'),
+        && str_contains($html, 'Todas sus identidades envían desde su dirección de correo.'),
     'el formulario muestra la dirección del buzón desactivada y por qué',
     $html
 );
@@ -500,7 +500,7 @@ foreach ($ajenos as $caso => [$sobre, $cabeceras]) {
     );
 }
 comprobar(
-    textoDeError(['label' => 'mailway_remitente.ajeno']) === 'Solo puedes enviar desde tu propia dirección de correo. Elige una de tus identidades en «De» y vuelve a enviarlo.',
+    textoDeError(['label' => 'mailway_remitente.ajeno']) === 'Solo puede enviar desde su propia dirección de correo. Elija una de sus identidades en «De» y vuelva a enviarlo.',
     'el mensaje de error es el del complemento, en español'
 );
 comprobar(
@@ -514,7 +514,7 @@ $redirigir = new rcmail_resend_mail(['bounce_headers' => ['Resent-From' => 'ana@
 $hook = $api->exec_hook('message_before_send', ['message' => $redirigir, 'from' => 'ana@nuevo.test', 'mailto' => 'x@externo.test', 'options' => []]);
 comprobar(
     !empty($hook['abort']) && ($hook['error']['label'] ?? '') === 'mailway_remitente.redirigir'
-        && str_contains(textoDeError($hook['error']), 'Usa «Reenviar»'),
+        && str_contains(textoDeError($hook['error']), 'Use «Reenviar»'),
     'Redirigir no se envía y se explica que use «Reenviar»'
 );
 

@@ -70,8 +70,8 @@ const PANEL = `http://127.0.0.1:${process.env.MWB_PUERTO_PANEL}`;
 const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test', 'correo.retirado.test']);
 const PESTANA_MS = Math.max(20, Number(process.env.MWB_PESTANA_SEGUNDOS || 0)) * 1000;
 const MI_BUZON = 'https://panel.cliente.test/mi-buzon';
-const AVISO_CLAVE = 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.';
-const AVISO_INACTIVIDAD = 'Tu sesión ha caducado por inactividad. Vuelve a acceder.';
+const AVISO_CLAVE = 'Su contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelva a acceder.';
+const AVISO_INACTIVIDAD = 'Su sesión ha caducado por inactividad. Vuelva a acceder.';
 const MOVIL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const USAR_ROUNDCUBE = '/_mailway/usar-roundcube';
 const USAR_BULWARK = '/_mailway/usar-bulwark';
@@ -89,7 +89,7 @@ const AJUSTES_ESCRITORIO = `[data-tour="nav-settings"], ${AJUSTES_ARRIBA}`;
 
 // Lo que debe resaltar cada paso de la bienvenida: grupos de selectores (de
 // cada grupo, el primero que se vea; el paso resalta la unión de todos).
-const PASOS = ['Escribe un mensaje', 'Busca en tu correo', 'Organiza tus mensajes', 'Calendario y contactos', 'Personaliza tu correo'];
+const PASOS = ['Escribir un mensaje', 'Buscar en su correo', 'Organizar sus mensajes', 'Calendario y contactos', 'Personalizar su correo'];
 const ZONAS_ESCRITORIO = [
   [['[data-tour="compose-button"]']],
   [['[data-tour="search-input"]']],
@@ -599,7 +599,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const rotuloRecordar = (await pagina.locator('form label', { hasText: 'Recordarme' }).first().innerText()).trim();
   comprobar('y dice cuánto: «Recordarme durante 7 días» (lo que deja la política)', rotuloRecordar === 'Recordarme durante 7 días', rotuloRecordar);
   const marcador = await pagina.locator('#password').getAttribute('placeholder');
-  comprobar('el campo de la contraseña habla de tú: «Escribe tu contraseña»', marcador === 'Escribe tu contraseña', String(marcador));
+  comprobar('el campo de la contraseña trata de usted: «Escriba su contraseña»', marcador === 'Escriba su contraseña', String(marcador));
 
   await pagina.fill('#username', process.env.MWB_BUZON);
   await pagina.fill('#password', process.env.MWB_CLAVE);
@@ -633,7 +633,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   comprobar('aparece la bienvenida de Mailway', await esperarTarjeta(pagina));
   let g = await geometria(pagina, []);
   comprobar('abajo a la derecha', g.ancho - g.tarjeta.r <= 24 && g.alto - g.tarjeta.b <= 24, JSON.stringify(g.tarjeta));
-  comprobar('con su título', g.titulo === 'Hemos cambiado tu bandeja de correo', g.titulo);
+  comprobar('con su título', g.titulo === 'Hemos cambiado su bandeja de correo', g.titulo);
   const nubimio = await tarjetaDe(pagina).locator('.marca svg.nubimio').evaluate((svg) => {
     const r = svg.getBoundingClientRect();
     const cursor = svg.querySelector('.nubimio-cursor');
@@ -961,7 +961,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     await ajena.waitForTimeout(800);
     const texto = sale ? await aviso.innerText() : '';
     comprobar(`${donde}: un buzón de otro cliente ve por qué no accede`,
-      /No puedes acceder desde aquí/.test(texto) && /Accede a tu correo desde la dirección de tu empresa/.test(texto), texto);
+      /No puede acceder desde aquí/.test(texto) && /Acceda a su correo desde la dirección de su empresa/.test(texto), texto);
     comprobar(`${donde}: y se queda en la pantalla de acceso`, /\/login/.test(ajena.url()), ajena.url());
     if (sale) {
       const cajas = await ajena.evaluate(() => {
@@ -1085,7 +1085,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   await conLlave.goto(`${WEBMAIL}/_mailway/llave?codigo=${codigoLlave}&estado=${'A'.repeat(32)}`, { waitUntil: 'networkidle' }).catch(() => {});
   const avisoLlave = await avisoEnAcceso(conLlave, 15000);
   comprobar('con un estado que no es el de este navegador, al acceso con un aviso (y la dirección limpia)',
-    Boolean(avisoLlave && avisoLlave.includes('No se ha podido acceder con tu llave')) && ACCESO_RE.test(conLlave.url()),
+    Boolean(avisoLlave && avisoLlave.includes('No se ha podido acceder con su llave')) && ACCESO_RE.test(conLlave.url()),
     `${avisoLlave} / ${conLlave.url()}`);
   await captura(conLlave, 'bulwark-llave-error');
   const vuelta = await aMiBuzon();

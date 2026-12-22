@@ -877,7 +877,7 @@ comprobar(
 );
 [, , $html] = pedir($f, $destino);
 comprobar(
-    str_contains($html, 'iniciaste con tu llave de acceso ha caducado') && cookie($f, mailway_llave::COOKIE_FIN) === null,
+    str_contains($html, 'inició con su llave de acceso ha caducado') && cookie($f, mailway_llave::COOKIE_FIN) === null,
     'con el aviso de sesión caducada (y sin cookie pendiente)'
 );
 
@@ -955,7 +955,7 @@ comprobar(
     "{$http} {$destino} " . json_encode($salidas)
 );
 [, , $html] = pedir($j, $destino);
-comprobar(str_contains($html, 'No se ha podido acceder con tu llave de acceso'), 'que explica que no se ha podido acceder');
+comprobar(str_contains($html, 'No se ha podido acceder con su llave de acceso'), 'que explica que no se ha podido acceder');
 
 // Código gastado o caducado (404 passkey_code_invalid).
 $k = navegador();
@@ -1139,8 +1139,8 @@ comprobar(
     json_encode($estados)
 );
 $etiquetas = [
-    'aviso_titulo' => 'Accede sin contraseña',
-    'aviso_texto' => 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
+    'aviso_titulo' => 'Acceda sin contraseña',
+    'aviso_texto' => 'Añada una llave de acceso y acceda con la huella, la cara o el PIN de su dispositivo.',
     'anadir' => 'Añadir llave de acceso',
     'ahora_no' => 'Ahora no',
 ];
@@ -1255,19 +1255,19 @@ function altaCon(array $navegador, string $usuario, array $respuesta): array
 $errores = registroDeErrores();
 [$avisos, $callbacks] = altaCon($s2, 'sara@ejemplo.test', [200, ['url' => urlAlta('https://otro.test')]]);
 comprobar(
-    $avisos === [['En este momento no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error']]
+    $avisos === [['En este momento no se puede añadir una llave de acceso. Vuelva a intentarlo en unos minutos.', 'error']]
         && $callbacks === [['plugin.mailway_llave_alta', ['error' => 'fallo']]]
         && str_contains(substr(registroDeErrores(), strlen($errores)), 'mailway_llave: El enlace que ha dado el panel para añadir la llave no es válido'),
     'un enlace de otro sitio no se sigue: aviso y queda en el registro',
     json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
 );
 $casos = [
-    'contraseña incorrecta (403 invalid_password)' => [[403, ['error' => 'x', 'code' => 'invalid_password']], 'No se ha podido comprobar tu contraseña. Cierra la sesión y vuelve a acceder.', 'error', 'contrasena'],
-    'demasiados intentos (429)' => [[429, ['error' => 'x', 'code' => 'too_many_attempts']], 'Se han realizado demasiados intentos. Espera unos minutos y vuelve a intentarlo.', 'warning', 'intentos'],
-    'diez llaves ya (409 passkey_limit)' => [[409, ['error' => 'x', 'code' => 'passkey_limit']], 'Ya tienes el máximo de llaves de acceso. Elimina alguna en «Mi buzón» para añadir otra.', 'warning', 'limite'],
-    'sin copia del hash (409 password_unverifiable)' => [[409, ['error' => 'x', 'code' => 'password_unverifiable']], 'No se puede comprobar tu contraseña en este momento. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
-    'sin respuesta (503)' => [[503, ['error' => 'x', 'code' => 'engine_unreachable']], 'No se puede comprobar tu contraseña en este momento. Añade la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
-    'error del panel (500)' => [[500, ['error' => 'x', 'code' => 'internal']], 'En este momento no se puede añadir una llave de acceso. Vuelve a intentarlo en unos minutos.', 'error', 'fallo'],
+    'contraseña incorrecta (403 invalid_password)' => [[403, ['error' => 'x', 'code' => 'invalid_password']], 'No se ha podido comprobar su contraseña. Cierre la sesión y vuelva a acceder.', 'error', 'contrasena'],
+    'demasiados intentos (429)' => [[429, ['error' => 'x', 'code' => 'too_many_attempts']], 'Se han realizado demasiados intentos. Espere unos minutos y vuelva a intentarlo.', 'warning', 'intentos'],
+    'diez llaves ya (409 passkey_limit)' => [[409, ['error' => 'x', 'code' => 'passkey_limit']], 'Ya tiene el máximo de llaves de acceso. Elimine alguna en «Mi buzón» para añadir otra.', 'warning', 'limite'],
+    'sin copia del hash (409 password_unverifiable)' => [[409, ['error' => 'x', 'code' => 'password_unverifiable']], 'No se puede comprobar su contraseña en este momento. Añada la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
+    'sin respuesta (503)' => [[503, ['error' => 'x', 'code' => 'engine_unreachable']], 'No se puede comprobar su contraseña en este momento. Añada la llave desde «Mi buzón».', 'warning', 'sin_comprobar'],
+    'error del panel (500)' => [[500, ['error' => 'x', 'code' => 'internal']], 'En este momento no se puede añadir una llave de acceso. Vuelva a intentarlo en unos minutos.', 'error', 'fallo'],
 ];
 foreach ($casos as $caso => [$respuesta, $texto, $tipo, $codigo]) {
     [$avisos, $callbacks] = altaCon($s2, 'sara@ejemplo.test', $respuesta);
@@ -1288,9 +1288,9 @@ panelLlaves('teo@ejemplo.test', [200, ESTADO_OFRECER], [403, ['error' => 'x', 'c
 [, $cuerpo] = ajax($t, 'plugin.mailway_llave_alta');
 [$avisos, $callbacks] = respuestaAjax($cuerpo);
 comprobar(
-    $avisos === [['Para añadir una llave de acceso, accede a tu correo con tu contraseña principal.', 'warning']]
+    $avisos === [['Para añadir una llave de acceso, acceda a su correo con su contraseña principal.', 'warning']]
         && $callbacks === [['plugin.mailway_llave_alta', ['error' => 'aplicacion']]],
-    'con una contraseña de aplicación (403 app_password): «accede a tu correo con tu contraseña principal»',
+    'con una contraseña de aplicación (403 app_password): «acceda a su correo con su contraseña principal»',
     json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
 );
 [, , $pagina] = pedir($t, '?_task=mail');
@@ -1306,7 +1306,7 @@ $conAvisoAntes = conAviso($pagina);
 $antes = count(peticionesPanel());
 [, , $pagina] = pedir($u, '?_task=mail');
 comprobar(
-    $conAvisoAntes && $avisos === [['Las llaves de acceso no están disponibles para tu correo.', 'warning']]
+    $conAvisoAntes && $avisos === [['Las llaves de acceso no están disponibles para su correo.', 'warning']]
         && sinAviso($pagina) && !peticionesDesde($antes, '/api/webmail/llave/estado'),
     'si el panel ya no lo admite (404 passkey_webmail_unavailable), lo dice y deja de ofrecerse',
     json_encode($avisos, \JSON_UNESCAPED_UNICODE)
@@ -1329,7 +1329,7 @@ comprobar(
 [, $cuerpo] = ajax($e, 'plugin.mailway_llave_alta');
 [$avisos, $callbacks] = respuestaAjax($cuerpo);
 comprobar(
-    $avisos === [['Para añadir una llave de acceso, accede a tu correo con tu contraseña principal.', 'warning']]
+    $avisos === [['Para añadir una llave de acceso, acceda a su correo con su contraseña principal.', 'warning']]
         && !peticionesDesde($antes, '/api/webmail/llave/alta'),
     'y la acción de alta no manda la contraseña temporal al panel: pide la principal',
     json_encode([$avisos, $callbacks], \JSON_UNESCAPED_UNICODE)
@@ -1377,7 +1377,7 @@ panelLlaves('sara@ejemplo.test', [200, ESTADO_OFRECER]);
 [$enLista, $marco] = seccionLlaves($p);
 comprobar(
     $enLista && str_contains($marco, '<legend>Llaves de acceso</legend>')
-        && str_contains($marco, '<p class="mailway-llave-pref-texto">Accede a tu correo con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña.</p>')
+        && str_contains($marco, '<p class="mailway-llave-pref-texto">Acceda a su correo con la huella, la cara o el PIN de su dispositivo, sin escribir la contraseña.</p>')
         && str_contains($marco, '<button type="button" class="btn btn-primary mailway-llave-anadir" data-mwllave="anadir">Añadir llave de acceso</button>')
         && str_contains($marco, 'plugins/mailway_llave/mailway_llave.js'),
     'Preferencias tiene la sección «Llaves de acceso» con la frase y «Añadir llave de acceso»',
@@ -1395,9 +1395,9 @@ comprobar(str_contains($general, 'class="formbuttons"'), 'las demás secciones c
 panelLlaves('teo@ejemplo.test', [200, ESTADO_CON_LLAVE]);
 [$enLista, $marco] = seccionLlaves($p2);
 comprobar(
-    $enLista && str_contains($marco, 'Ya tienes una llave de acceso para este correo.')
+    $enLista && str_contains($marco, 'Ya tiene una llave de acceso para este correo.')
         && str_contains($marco, 'data-mwllave="anadir">Añadir otra llave</button>'),
-    'si ya tiene una: «Ya tienes una llave de acceso para este correo.» y «Añadir otra llave»'
+    'si ya tiene una: «Ya tiene una llave de acceso para este correo.» y «Añadir otra llave»'
 );
 
 [$p3] = accederConContrasena('uma@ejemplo.test', 'Clave-de-uma-1');
@@ -1414,16 +1414,16 @@ comprobar(!$enLista, 'si el panel falla tampoco (y Preferencias carga igual)');
 panelLlaves('eva@ejemplo.test', [200, ESTADO_CON_LLAVE]);
 [$enLista, $marco] = seccionLlaves($e);
 comprobar(
-    $enLista && str_contains($marco, 'Ya tienes una llave de acceso para este correo.')
-        && str_contains($marco, 'Para añadir otra llave, accede a tu correo con tu contraseña principal o hazlo desde «Mi buzón».')
-        && str_contains($marco, '<a href="https://portal.test/mi-buzon" target="_blank" rel="noopener noreferrer" class="btn btn-secondary mailway-llave-mibuzon">Accede a «Mi buzón»</a>')
+    $enLista && str_contains($marco, 'Ya tiene una llave de acceso para este correo.')
+        && str_contains($marco, 'Para añadir otra llave, acceda a su correo con su contraseña principal o hágalo desde «Mi buzón».')
+        && str_contains($marco, '<a href="https://portal.test/mi-buzon" target="_blank" rel="noopener noreferrer" class="btn btn-secondary mailway-llave-mibuzon">Acceda a «Mi buzón»</a>')
         && !str_contains($marco, 'data-mwllave="anadir"'),
     'en una sesión abierta con llave, en lugar del botón: accede con la contraseña principal o desde «Mi buzón»',
     substr((string) strstr($marco, '<fieldset'), 0, 700)
 );
 [$enLista, $marco] = seccionLlaves($t);
 comprobar(
-    $enLista && str_contains($marco, 'Para añadir una llave de acceso, accede a tu correo con tu contraseña principal o hazlo desde «Mi buzón».')
+    $enLista && str_contains($marco, 'Para añadir una llave de acceso, acceda a su correo con su contraseña principal o hágalo desde «Mi buzón».')
         && !str_contains($marco, 'data-mwllave="anadir"'),
     'igual en una sesión con contraseña de aplicación'
 );

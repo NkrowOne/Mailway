@@ -26,7 +26,8 @@ terminología de Mailway.
 - **Excepción, el titular del buzón** (Diseño, con el visto bueno de la
   dirección de Nubimio, 22-12-2026): todo lo que ve quien usa el buzón va de
   **usted**: el enlace de configuración («Configure su correo»), «Mi buzón»,
-  sus guías por dispositivo y su ficha de nombre y foto. Los paneles de quien
+  sus guías por dispositivo, su ficha de nombre y foto, y el correo web
+  (Roundcube, y lo que Mailway añade a Bulwark). Los paneles de quien
   administra (el del cliente y la administración) siguen de tú. «Accede a…»
   pasa a «Acceda a…» («Acceda a su correo»). También los mensajes de error que
   devuelve el servidor en esas páginas; los que comparten con el panel van en

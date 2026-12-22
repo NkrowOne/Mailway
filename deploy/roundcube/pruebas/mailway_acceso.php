@@ -569,7 +569,7 @@ function ajax(array $navegador, string $host, string $accion = 'refresh'): array
     return pedir($navegador, "?_task=mail&_action={$accion}&_remote=1", $host, ['X-Roundcube-Request' => $token]);
 }
 
-const AVISO = 'no puede acceder a este correo web. Accede a tu correo desde el de tu empresa.';
+const AVISO = 'no puede acceder a este correo web. Acceda a su correo desde el de su empresa.';
 
 function registroDeErrores(): string
 {

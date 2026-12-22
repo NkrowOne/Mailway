@@ -388,7 +388,7 @@ hay bienvenida: Bulwark nunca depende del panel.
   el navegador. Un cambio de esos tres valores en Bulwark lo corrige la
   siguiente sincronización (`politicaCoincide()` compara solo esas claves).
 - **Llave de acceso** (botón «Usar llave de acceso» en el acceso, como en
-  Roundcube; el texto del campo de la contraseña es «Escribe tu contraseña»).
+  Roundcube; el texto del campo de la contraseña es «Escriba su contraseña»).
   `GET /_mailway/llave?disponible=1` responde `{disponible}` y decide si el
   botón se pinta. Con el botón, `GET /_mailway/llave[?recordar=1]` pide al
   panel `GET /api/webmail/llave/portal?host=…&webmail=bulwark`, pone la cookie
