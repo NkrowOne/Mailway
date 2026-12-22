@@ -59,7 +59,9 @@ por casa.
 
 | En lugar de | Se escribe |
 |---|---|
-| «se hace solo», «se cierra sola», «va solo» | «automáticamente», «de forma automática»; o el sustantivo: «cierre automático» |
+| «se hace solo», «se configura sola», «se envía solo», «se cierra sola», «va solo» | el sustantivo: «Configuración automática», «Envío automático»; o «automáticamente», «de forma automática», «sin intervención manual» |
+| «lo hace por ti», «lo hacemos por usted» | «el sistema gestiona el proceso», «nos encargamos de…» |
+| «Un toque y listo», «en un clic» | «Instalación automática», «Configuración en tres pasos» |
 | «a mano», «puesto a mano», «creado a mano» (fuera de su sentido literal) | «manualmente», «configurado manualmente», «manual» |
 | «borrar» (suprimir) | «eliminar». «Borrador» no cambia |
 | «quitar» | «retirar», «eliminar» o «desactivar», según lo que ocurra |
@@ -91,6 +93,25 @@ por casa.
   Los productos que quien administra tiene que reconocer (Cloudflare,
   Stalwart…) sí se nombran. Roundcube y Bulwark siguen su regla (ver
   «Roundcube y Bulwark»).
+
+## Menos «se», «lo» y «para que»
+
+Decisión de Eduardo (22-12-2026). Cada frase lleva un sujeto claro y un verbo directo, o un sustantivo. Solo se
+mantienen «se», «lo» y «para que» cuando la alternativa es menos clara o menos natural (por ejemplo, el error
+impersonal «No se ha podido…»).
+
+| En lugar de | Se escribe |
+|---|---|
+| «La app se configura sola» | «Configuración automática» |
+| «La factura se envía automáticamente al emitirla» | «Envío automático de facturas» o «El sistema envía la factura» |
+| «Al aceptar el presupuesto, se abona el 50 % del alta» | «Al aceptar el presupuesto, abonas el 50 % del alta» |
+| «¿Cómo se realiza el pago?» | «¿Cuáles son las formas de pago?» |
+| «El enlace solo se puede usar una vez» | «El enlace es de un solo uso» |
+| «Se lo envía Acme» (pie de un correo) | «Enviado por Acme» |
+| «Le escribimos para que pueda confirmarlo» | «Confirme los datos en este enlace» |
+
+La prueba `server/test/muletillas.test.ts` falla si un texto de la interfaz, de un correo o de un aviso lleva una de las expresiones más
+repetidas. Al añadir una expresión, se añade en los tres repositorios.
 
 ## Lo innecesario
 

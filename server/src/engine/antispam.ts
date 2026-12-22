@@ -310,7 +310,7 @@ export function expresion016(e: ExpresionMotor): { match: Record<string, { if: s
 
 const TIPO_016: Record<AmbitoLista, string> = { ip: 'Ip', domain: 'Domain', email: 'Email', url: 'Url' };
 
-export const DESCRIPCION_016 = 'Mailway (se reescribe solo; no lo modifiques)';
+export const DESCRIPCION_016 = 'Mailway (gestión automática; no modificar)';
 
 /** `x:SpamRule` de Mailway en 0.16 (sin id). */
 export function reglas016(): Record<string, unknown>[] {

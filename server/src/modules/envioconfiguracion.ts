@@ -232,14 +232,14 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
   const conPunto = (frase: string): string => (frase.endsWith('.') ? frase : `${frase}.`);
   // Firma el cliente, nunca una persona: quien lo pide desde el panel va en
   // Reply-To, no en el cuerpo.
-  const firma = cliente ? conPunto(`Se lo envía ${cliente}`) : '';
+  const firma = cliente ? conPunto(`Enviado por ${cliente}`) : '';
   const instrucciones = datos.hasPassword
     ? 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
     : 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo; necesitará la contraseña de su buzón.';
   const caduca = fechaLargaConfiguracion(datos.expiresAt);
   // La fecha de caducidad va en el resumen.
   const nota = datos.hasPassword
-    ? 'El enlace es personal. Como incluye su contraseña, no lo reenvíe a nadie.'
+    ? 'El enlace es personal. Incluye su contraseña: no debe reenviarlo.'
     : 'El enlace es personal.';
   const marca = enUnaLinea(datos.brandName ?? '');
   const ofrecido =

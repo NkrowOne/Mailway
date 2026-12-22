@@ -106,8 +106,7 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
             <p className="rotulo">En su móvil</p>
             <h2 className="titular text-xl text-tinta">Escanee con la cámara</h2>
             <p className="max-w-[44ch] text-base text-tinta-2">
-              Se abre esta página en el móvil y el correo se configura con un toque en el iPhone, o en tres pasos en
-              Android.
+              La página se abrirá en el móvil. Configuración con un perfil en el iPhone y en tres pasos en Android.
             </p>
             <QR texto={props.urlPagina} etiqueta="Código QR para abrir esta página en el móvil" />
             <Nota>En el iPhone, ábrala en Safari para poder instalar el perfil.</Nota>
@@ -200,12 +199,12 @@ function GuiaIphone(props: PropsGuia) {
       <Cabecera
         icono={<Icono nombre="movil" />}
         contexto={aqui ? 'Se ha detectado un iPhone o iPad' : 'iPhone o iPad, con la app Mail'}
-        titulo="Un toque y listo"
+        titulo="Instalación automática"
       />
       <div className="flex flex-col gap-4">
         <p className="max-w-[60ch] text-base text-tinta-2">
-          Se instalan el correo, el calendario y los contactos en la app <strong className="text-tinta">Mail</strong>.{' '}
-          {props.perfilIncluyeContrasena ? 'No tiene que escribir nada.' : 'Solo se le pedirá la contraseña del buzón.'}
+          El perfil añade el correo, el calendario y los contactos a la app <strong className="text-tinta">Mail</strong>.{' '}
+          {props.perfilIncluyeContrasena ? 'La contraseña ya está incluida.' : 'Durante la instalación, introduzca la contraseña del buzón.'}
         </p>
         {!aqui && (
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
@@ -240,7 +239,7 @@ function GuiaIphone(props: PropsGuia) {
 function GuiaMac(props: PropsGuia) {
   return (
     <>
-      <Cabecera icono={<Icono nombre="ordenador" />} contexto="Mac, con la app Mail" titulo="Un perfil y listo" />
+      <Cabecera icono={<Icono nombre="ordenador" />} contexto="Mac, con la app Mail" titulo="Instalación con un perfil" />
       <div className="flex flex-col gap-4">
         <p className="max-w-[60ch] text-base text-tinta-2">
           El mismo perfil del iPhone añade el correo, el calendario y los contactos a la app{' '}
@@ -270,7 +269,7 @@ function GuiaAndroid(props: PropsGuia) {
       <Cabecera
         icono={<LogoThunderbird tamano={32} />}
         contexto="Recomendado: la app Thunderbird, gratuita y sin anuncios"
-        titulo={aqui ? 'Tres pasos y listo' : 'Android con Thunderbird'}
+        titulo={aqui ? 'Configuración en tres pasos' : 'Android con Thunderbird'}
       />
       <Pasos>
         <Paso n={1}>
@@ -280,7 +279,7 @@ function GuiaAndroid(props: PropsGuia) {
           </div>
         </Paso>
         <Paso n={2}>
-          <strong className="font-semibold">Ábrala y escriba su dirección.</strong> Se configura sola.
+          <strong className="font-semibold">Ábrala y escriba su dirección.</strong> El resto de la configuración es automática.
           <Copiable valor={props.email} />
         </Paso>
         <Paso n={3}>
@@ -317,7 +316,7 @@ function GuiaAndroid(props: PropsGuia) {
         <EnlaceCorreoWeb url={props.conexion.webmailUrl} secundario />
       </div>
       <Nota>
-        ¿Usa Gmail o Samsung Email? No se configuran solos con este servidor: use la «Configuración manual» de más abajo.
+        ¿Usa Gmail o Samsung Email? Estas apps requieren la «Configuración manual», disponible más abajo.
       </Nota>
     </>
   );
@@ -329,7 +328,7 @@ function GuiaOrdenador(props: PropsGuia) {
       <Cabecera
         icono={<LogoThunderbird tamano={32} />}
         contexto={props.detectado === 'ordenador' ? 'En este ordenador' : 'Windows, Mac o Linux'}
-        titulo="Thunderbird: escriba su dirección y se configura solo"
+        titulo="Thunderbird: configuración automática con su dirección"
       />
       <div className="flex flex-col gap-4">
         <p className="max-w-[60ch] text-base text-tinta-2">
