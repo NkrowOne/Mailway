@@ -99,7 +99,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Pruebas unitarias del extractor del certificado
         run: python3 -m unittest discover -s deploy/tls -v
@@ -306,8 +308,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -420,7 +424,9 @@ jobs:
       matrix:
         motor: ['1', '0.16', '0.15']
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Pila completa montada por el instalador
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
@@ -451,7 +457,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Cambio de dominio con Stalwart 0.15 y el webmail de Roundcube
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
@@ -494,7 +502,9 @@ jobs:
       matrix:
         motor: ['1', '0.16']
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Pila con Bulwark montada por el instalador
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
@@ -516,7 +526,9 @@ jobs:
       matrix:
         motor: ['1', '0.16', '0.15']
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Prueba con contenedores reales
         run: bash deploy/prueba-pasarela.sh --motor "stalwart-${{ matrix.motor }}"
 
@@ -530,8 +542,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: ¿El PR toca Bulwark?
         id: cambios
@@ -550,7 +563,7 @@ jobs:
           else
             echo "Este PR no toca Bulwark: no se ensaya."
           fi
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.cambios.outputs.ensayar == '1'
         with:
           node-version: 22
@@ -581,7 +594,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Migración con contenedores reales
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
@@ -602,7 +617,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Migración con contenedores reales
         env:
           MAILWAY_PRUEBA_DESECHABLE: '1'
