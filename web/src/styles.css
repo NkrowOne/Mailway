@@ -89,6 +89,13 @@
     -webkit-font-smoothing: antialiased;
     min-width: 320px;
     min-height: 100vh;
+    /*
+     * Un correo, un dominio o un nombre de empresa pueden no tener espacios.
+     * Sin esto no se parten y se salen de la tarjeta. `break-word` y no
+     * `anywhere`: este último también encoge las columnas y partiría palabras
+     * normales en las filas con flex.
+     */
+    overflow-wrap: break-word;
   }
 
   /* Superficies del navegador: también son del diseño. */

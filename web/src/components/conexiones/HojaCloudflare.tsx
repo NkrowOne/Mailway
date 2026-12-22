@@ -169,7 +169,7 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
                       )}
                     </span>
                     {isAdmin && (
-                      <span className="min-w-0 shrink-0 sm:basis-40">
+                      <span className="min-w-0 sm:shrink-0 sm:basis-40">
                         <span className="rotulo mr-1.5 sm:hidden">Ámbito</span>
                         <span className="break-words text-sm text-tinta-2">
                           {cuenta.clientId ? nombreCliente.get(cuenta.clientId) ?? 'Cliente' : 'Toda la instancia'}

@@ -115,7 +115,7 @@ export function FichaBuzon({
             <button
               type="button"
               onClick={() => (contrasenaPendiente && vista === 'conectar' ? setVista('credenciales') : volver())}
-              className="self-start text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
+              className="max-w-full self-start text-left text-sm text-marca underline decoration-1 underline-offset-2 hover:text-tinta"
             >
               {contrasenaPendiente && vista === 'conectar'
                 ? 'Volver a las credenciales'

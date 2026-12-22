@@ -371,7 +371,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
           ) : (
             <>
               {/* Cabecera de columnas: en pantalla estrecha cada dato lleva su rótulo. */}
-              <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 lg:flex">
+              <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
                 <span className="rotulo min-w-0 grow basis-0">Buzón</span>
                 {verCliente && <span className="rotulo w-28 shrink-0">Cliente</span>}
                 <span className="rotulo w-32 shrink-0">Ocupación</span>
@@ -486,7 +486,7 @@ function FilaBuzon({
         last:border-b-0 hover:bg-hoja-2 ${tinte}`}
     >
       {/* El dato que identifica la fila: línea propia en móvil, nunca truncado. */}
-      <div className="min-w-0 grow basis-full lg:basis-0">
+      <div className="min-w-0 grow basis-full xl:basis-0">
         <button
           type="button"
           onClick={() => onAbrir('resumen')}
@@ -517,9 +517,9 @@ function FilaBuzon({
         </div>
       )}
 
-      <div className="flex shrink-0 flex-col gap-1 lg:w-32">
+      <div className="flex shrink-0 flex-col gap-1 xl:w-32">
         <div className="flex items-baseline gap-1.5">
-          <span className="rotulo lg:hidden">Ocupación</span>
+          <span className="rotulo xl:hidden">Ocupación</span>
           <span className={`valor text-sm ${veredicto === 'fuera' ? 'text-fuera' : veredicto === 'vigilar' ? 'text-vigilar' : 'text-tinta-2'}`}>
             {mailbox.usedBytes === null ? '—' : formatBytes(mailbox.usedBytes)}
             <span className="text-tinta-3"> / {formatQuota(mailbox.quotaMb)}</span>
@@ -537,7 +537,7 @@ function FilaBuzon({
         </div>
       </div>
 
-      <div className="shrink-0 lg:w-32">
+      <div className="shrink-0 xl:w-32">
         {mailbox.status === 'suspended' ? (
           <MarcaFondo veredicto="fuera">Suspendido</MarcaFondo>
         ) : clienteSuspendido ? (
@@ -547,7 +547,7 @@ function FilaBuzon({
         )}
       </div>
 
-      <div className="flex w-full flex-wrap items-center gap-1 lg:w-44 lg:flex-nowrap lg:justify-end">
+      <div className="flex w-full flex-wrap items-center gap-1 xl:w-44 xl:flex-nowrap xl:justify-end">
         <Button variant="plano" className="px-2" onClick={() => onAbrir('conectar')}>
           Conectar
         </Button>
