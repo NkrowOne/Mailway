@@ -32,6 +32,7 @@ import { VariablesIntegracion } from '../../components/VariablesIntegracion';
 import { AvatarBuzon } from '../../components/FotoBuzon';
 import { HojaPerfil } from './Perfil';
 import { HojaTraslado } from './TrasladoCorreo';
+import { HojaDescarga } from './DescargaCorreo';
 import { AnclaLlavesAcceso, EntrarConLlave, HojaLlavesAcceso } from '../../components/LlavesAcceso';
 import { AvisoLlaveAcceso } from '../../components/AvisoLlaveAcceso';
 import { claveLlaves, entrarConLlave, leerOrigen, type ListaLlaves } from '../../lib/llaves';
@@ -211,6 +212,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
     queryClient.removeQueries({ queryKey: ['portal-app-passwords'] });
     queryClient.removeQueries({ queryKey: ['llaves'] });
     queryClient.removeQueries({ queryKey: ['portal-traslado'] });
+    queryClient.removeQueries({ queryKey: ['portal-descarga'] });
     await queryClient.resetQueries({ queryKey: ['portal-me'] });
     setSaliendo(false);
   }
@@ -287,6 +289,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         />
       </AnclaLlavesAcceso>
       <HojaCambioContrasena correoWebNuevo={me.newWebmail === true} />
+      <HojaDescarga />
       <NotaMarcas servicio={me.brandName || 'El servicio de correo'} />
     </MarcoPortal>
   );

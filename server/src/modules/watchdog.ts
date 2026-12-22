@@ -2,6 +2,7 @@ import { config } from '../config';
 import { db, now } from '../core/db';
 import { purgarPlazosSiToca } from './plazos';
 import { vigilarTrafico } from './trafico';
+import { retirarClavesDeDescarga } from './descargabuzon';
 import { revisarCopiasDeTraslado } from './trasladocopia';
 import { checkDnsbl } from '../core/dns';
 import { comprobarPuerto25, type ResultadoPuerto25 } from '../core/puerto25';
@@ -750,6 +751,7 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
     await paso('traslados de correo', async () => {
       await revisarCopiasDeTraslado();
     }, log);
+    await paso('descargas de correo', retirarClavesDeDescarga, log);
     // Plazos de conservación (actividad y datos de tráfico, 12 meses): una vez al día.
     await paso('plazos de conservación', async () => {
       purgarPlazosSiToca();

@@ -6,7 +6,7 @@ import { db, now } from '../core/db';
 import { HttpError, notFound, unauthorized } from '../core/errors';
 import { withLock } from '../core/locks';
 import { resolverServidorImap } from '../core/servidorimap';
-import { createAppPassword, revokeAppPassword } from './apppasswords';
+import { crearTemporal, retirarTemporales } from './apppasswords';
 import { loginParaMotor } from './direcciones';
 import { mantenimientoActivo } from './mantenimiento';
 import { revisarTraslados, trasladoDisponible, type FalloTraslado, type FilaTraslado } from './traslado';
@@ -33,9 +33,6 @@ export const SIN_SENAL_MS = 3 * 60_000;
 export const MAX_INTERRUPCIONES = 3;
 /** Espera antes de volver a empezar una que se ha quedado a medias. */
 export const ESPERA_REINTENTO_MS = 5 * 60_000;
-
-/** Identifica las temporales en app_passwords: con este nombre se eliminan al dejar de hacer falta. */
-export const NOMBRE_CLAVE_TEMPORAL = 'Traslado del correo (temporal)';
 
 export interface EncargoDeCopia {
   turno: string;
@@ -71,22 +68,9 @@ function fallar(turno: string, fallo: FalloTraslado): void {
  * Elimina las contraseñas temporales de los buzones sin una copia en curso.
  * Si el motor no responde, se quedan para la vuelta siguiente del vigilante.
  */
-async function eliminarClavesTemporales(): Promise<void> {
-  const filas = db
-    .prepare(
-      `SELECT id, mailbox_id FROM app_passwords
-       WHERE name = ? AND NOT EXISTS (
-         SELECT 1 FROM traslados_correo t WHERE t.mailbox_id = app_passwords.mailbox_id AND t.estado = 'en_curso')`,
-    )
-    .all(NOMBRE_CLAVE_TEMPORAL) as { id: string; mailbox_id: string }[];
-  for (const fila of filas) {
-    try {
-      await revokeAppPassword(fila.mailbox_id, fila.id);
-      db.prepare('DELETE FROM app_passwords WHERE id = ?').run(fila.id);
-    } catch {
-      // Se vuelve a intentar: la fila es la única referencia para retirarla del motor.
-    }
-  }
+function eliminarClavesTemporales(): Promise<void> {
+  const enCurso = db.prepare("SELECT 1 FROM traslados_correo WHERE mailbox_id = ? AND estado = 'en_curso'");
+  return retirarTemporales('traslado', (mailboxId) => enCurso.get(mailboxId) !== undefined);
 }
 
 /** Vencidos, copias sin señal y contraseñas temporales que sobran. Lo llaman el vigilante y el contenedor al pedir trabajo. */
@@ -116,7 +100,7 @@ async function prepararEncargo(fila: FilaTraslado, turno: string): Promise<Encar
   try {
     const clave = decryptSecret(fila.clave_cifrada!);
     const destino = loginParaMotor(fila.mailbox_id);
-    const temporal = await createAppPassword(fila.mailbox_id, NOMBRE_CLAVE_TEMPORAL, null, true);
+    const temporal = await crearTemporal(fila.mailbox_id, 'traslado');
     // Cancelado mientras se preparaba: no se entrega ninguna contraseña.
     const sigue = db.prepare("SELECT 1 FROM traslados_correo WHERE turno = ? AND estado = 'en_curso'").get(turno);
     if (!sigue) {
@@ -126,7 +110,7 @@ async function prepararEncargo(fila: FilaTraslado, turno: string): Promise<Encar
     return {
       turno,
       origen: { ...origen, usuario: fila.usuario!, clave },
-      destino: { usuario: destino, clave: temporal.password },
+      destino: { usuario: destino, clave: temporal },
     };
   } catch (err) {
     // Motor sin respuesta o usuario del buzón a medio cambiar: se vuelve a

@@ -28,6 +28,7 @@ import { registerIntegrationRoutes } from './modules/integrations';
 import { registerCloudflareRoutes } from './modules/cloudflare';
 import { registerAutoconfigRoutes } from './modules/autoconfig';
 import { registerPortalRoutes } from './modules/portal';
+import { registerDescargaBuzonRoutes } from './modules/descargabuzon';
 import { registerTrasladoCopiaRoutes } from './modules/trasladocopia';
 import { registerTrasladoRoutes } from './modules/trasladorutas';
 import { registerLlavesRoutes } from './modules/llaves';
@@ -245,6 +246,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerPortalRoutes(app);
   registerTrasladoRoutes(app);
   registerTrasladoCopiaRoutes(app);
+  registerDescargaBuzonRoutes(app);
   registerAppPasswordRoutes(app);
   registerCredencialesRevocadasRoutes(app);
   registerProfileRoutes(app);

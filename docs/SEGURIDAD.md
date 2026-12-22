@@ -1610,6 +1610,48 @@ responden `404 traslado_no_disponible`. Está desactivado de serie; lo activa
   que se elimine en el proveedor anterior al terminar: desde ese momento, la
   que quede en una copia no sirve.
 
+## 12 quater. Descarga del correo del buzón
+
+El titular puede llevarse su correo desde «Mi buzón»: un ZIP con un MBOX por
+carpeta (`modules/descargabuzon.ts`). **No se guarda en ningún sitio**: se genera
+mientras se descarga, así que no queda en el disco ni en las copias de
+seguridad.
+
+- **Solo el titular**, con su sesión y escribiendo otra vez su contraseña
+  principal. Los fallos cuentan en el mismo límite que el acceso. Ni la
+  administración, ni el cliente, ni un token de gestión, ni un enlace de
+  configuración pueden pedirla.
+- **Dos pasos.** El primero (`POST /api/portal/descarga`) comprueba la contraseña
+  y devuelve un código de un solo uso, que vale 60 segundos y solo en esa sesión.
+  El segundo entrega el fichero; el código va en el cuerpo, nunca en la
+  dirección, y no se registra.
+- **Lee el buzón con una contraseña de aplicación temporal** (JMAP, con las
+  credenciales del buzón y no las de administración). Se revoca al acabar, al
+  cortarse, al fallar y si el código no se usa. Si el panel se reinicia a mitad,
+  la retira el vigilante. Su nombre está reservado: nadie puede crear otra igual.
+- **Se detiene** en unos segundos si se cierra la sesión, se suspende el buzón o su
+  cliente o el motor entra en mantenimiento; tras 3 minutos sin que el
+  navegador reciba nada, y a las 4 horas.
+- **Una por buzón, dos en todo el servidor y cinco al día por buzón.** Los mensajes
+  pasan por lotes de 4 MB como máximo, al ritmo de la descarga: la memoria no
+  crece con el buzón.
+- **Una descarga cortada no parece completa**: el índice del ZIP va al final y la
+  conexión se cierra con error. El último fichero, `LEEME.txt`, lleva el
+  recuento por carpeta.
+- **Un mensaje que falta nunca pasa inadvertido.** Si el motor dice que ya no
+  existe (se eliminó mientras se leía), se cuenta en `LEEME.txt`, en «Mi buzón» y
+  en la actividad; si falta por otro motivo, la descarga falla. La lista de
+  mensajes se reúne antes de empezar, y de nuevo si el buzón cambia entre dos
+  páginas: moverlos de carpeta durante la descarga no los deja fuera. Los que
+  llegan después no entran.
+- **Nombres de carpeta** sin rutas, «..», controles ni nombres reservados, y sin
+  repetir. En el MBOX se protegen las líneas que empiezan por «From ».
+- **En la actividad**, la fecha, el buzón, el número de mensajes, el de los que
+  ya no estaban y si acabó. Nunca carpetas ni asuntos.
+- **Tiene que hacerse antes de la baja.** Con el buzón o el cliente suspendidos no
+  se puede: quien administra el servicio lo reactiva mientras dura la descarga. Una
+  vez eliminado el buzón, su correo ya no existe.
+
 ## 13. Recomendaciones operativas
 
 - Mantén cerrados en el cortafuegos todos los puertos salvo 22, 25, 80, 443,
