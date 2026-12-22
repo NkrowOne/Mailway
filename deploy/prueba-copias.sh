@@ -202,6 +202,8 @@ case "$*" in
     printf '%s\n' mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw
     case "$*" in *docker-compose.standalone.yml*) printf '%s\n' mailway-panel mailway-proxy ;; esac
     ;;
+  "rm -f mailway-almacen") exit 0 ;;
+  "run --rm --name mailway-almacen "*" almacen estado") echo "${PRUEBA_ALMACEN_ESTADO:-cerrado}" ;;
   "compose "*) exit "${PRUEBA_COMPOSE_CODIGO:-0}" ;;
   *)
     echo "docker no simulado: $*" >>"$PRUEBA_IMPREVISTOS"
@@ -870,6 +872,9 @@ comprobar "si no toca: termina con 0" igual "$CODIGO" 0
 comprobar "y sin marca" test ! -e "$MARCA"
 comprobar "dice al panel que queda el volumen de un motor anterior" contiene "$REGISTRO" "motor.js almacen preparar --motores-anteriores 1"
 comprobar "y que el correo web está limpio" contiene "$REGISTRO" "motor.js almacen webmail-limpio --inicio 1700000000000"
+sin_cerrar() { [ "$CODIGO" = 1 ] && [ ! -e "$MARCA" ]; }
+ejecutar PRUEBA_DOCKER=1 PRUEBA_ALMACEN_NECESARIO=true PRUEBA_ALMACEN_ESTADO=cambiado PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen preparar
+comprobar "con un cambio anterior sin cerrar: termina con 1 y sin marca" sin_cerrar
 ejecutar PRUEBA_DOCKER=1 PRUEBA_ALMACEN_NECESARIO=true PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen preparar
 comprobar "si toca: deja la marca con su inicio" igual "$CODIGO/$(cat "$MARCA")" "0/1700000000000"
 ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen rehacer

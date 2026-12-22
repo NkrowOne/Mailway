@@ -471,7 +471,7 @@ jobs:
           exit "$estado"
 
   # Borrado real: el almacén de Stalwart 1.x se rehace sin el correo eliminado
-  # y vuelve al anterior si el motor no arranca; Roundcube y Bulwark dejan de
+  # y ningún corte ni fallo pierde correo ni da por hecho lo que no lo está; Roundcube y Bulwark dejan de
   # guardar datos de los buzones eliminados (deploy/prueba-almacen.py).
   borrado-real:
     name: Borrado real del correo eliminado con Stalwart 1.x, Roundcube y Bulwark

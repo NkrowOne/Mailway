@@ -56,9 +56,12 @@ async function main(): Promise<void> {
   }
 
   // Antes de escuchar: compactar bloquea la base mientras dura.
-  if (compactarBaseUnaVez()) {
+  const compactada = compactarBaseUnaVez();
+  if (compactada === 'hecha') {
     anotarBorradosAnteriores();
     app.log.info('Base de datos compactada: lo borrado hasta ahora ya no está en su fichero.');
+  } else if (compactada === 'fallo') {
+    app.log.warn('No se ha podido compactar la base de datos: se repite en el próximo arranque.');
   }
 
   await app.listen({ port: config.port, host: config.host });

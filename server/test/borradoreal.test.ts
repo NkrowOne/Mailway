@@ -64,7 +64,7 @@ test('borrar un buzón deja pendiente el borrado real hasta que se rehace el alm
   assert.deepEqual([p.necesario, p.inicio, limpiezas], [true, t, 1]);
   assert.equal((await publicado()).borradoReal.correo.pendiente, true, 'preparar no lo da por hecho');
 
-  registrarReconstruccion(true, t, t + 1000);
+  registrarReconstruccion('bien', t, t + 1000);
   assert.deepEqual((await publicado()).borradoReal.correo, { pendiente: false, inicioAt: t, terminadoAt: t + 1000, motoresAnteriores: 2 });
 });
 
@@ -73,23 +73,26 @@ test('lo borrado mientras se rehace el almacén espera a la siguiente vez', asyn
   anotarBorrado(t - 10);
   const { inicio } = await prepararReconstruccion(0, t);
   anotarBorrado(t + 5);
-  registrarReconstruccion(true, inicio!, t + 1000);
+  registrarReconstruccion('bien', inicio!, t + 1000);
   assert.equal((await publicado()).borradoReal.correo.pendiente, true);
 });
 
 test('como mucho una vez por semana, y otra vez a la noche siguiente si falla', async () => {
   const t = now();
   anotarBorrado(t - 10);
-  registrarReconstruccion(true, t);
+  registrarReconstruccion('bien', t);
   anotarBorrado(t + DIA);
   assert.equal((await prepararReconstruccion(0, t + 2 * DIA)).necesario, false);
   // La copia no sale siempre a la misma hora exacta: unos minutos antes también vale.
   assert.equal((await prepararReconstruccion(0, t + 7 * DIA - 60_000)).necesario, true);
-  registrarReconstruccion(false, t + 7 * DIA);
+  registrarReconstruccion('mal', t + 7 * DIA);
   assert.equal(alertaAbierta('borrado_real'), true);
   assert.equal((await publicado()).borradoReal.correo.inicioAt, t, 'un fallo no cuenta como borrado');
   assert.equal((await prepararReconstruccion(0, t + 8 * DIA)).necesario, true);
-  registrarReconstruccion(true, t + 8 * DIA);
+  registrarReconstruccion('sin-cerrar', t + 8 * DIA);
+  assert.equal(alertaAbierta('borrado_real:sin-cerrar'), true);
+  registrarReconstruccion('bien', t + 8 * DIA);
+  assert.equal(alertaAbierta('borrado_real:sin-cerrar'), false);
   assert.equal(alertaAbierta('borrado_real'), false);
 });
 
@@ -125,14 +128,21 @@ test('lo borrado en la base del panel desaparece de sus ficheros', async () => {
   assert.equal(enFicheros(), true);
   db.prepare("DELETE FROM settings WHERE key LIKE 'prueba-%'").run();
   assert.equal(enFicheros(), true, 'el registro de escritura aún lo guarda');
+  compactarBaseUnaVez();
   assert.equal(limpiarBases(), true);
   assert.equal(enFicheros(), false);
   assert.ok((await publicado()).borradoReal.bases.limpiasAt);
 });
 
 test('al actualizar se compacta la base una sola vez y lo ya borrado queda pendiente en el motor', async () => {
-  assert.equal(compactarBaseUnaVez(), true);
-  assert.equal(compactarBaseUnaVez(), false);
+  // Con la base ocupada no puede: el panel arranca igual y no da nada por limpio.
+  db.exec('BEGIN');
+  assert.equal(compactarBaseUnaVez(), 'fallo');
+  db.exec('COMMIT');
+  assert.equal(limpiarBases(), false);
+  assert.equal((await publicado()).borradoReal.bases.limpiasAt, null);
+  assert.equal(compactarBaseUnaVez(), 'hecha');
+  assert.equal(compactarBaseUnaVez(), 'ya');
   assert.equal((await publicado()).borradoReal.correo.pendiente, true);
 });
 

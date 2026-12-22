@@ -8,13 +8,19 @@
 #
 #   rehacer <sello>  (motor parado) crea el almacén en una carpeta nueva del
 #                    volumen de datos, lo compara y cambia a él config.json
-#   cambiado         0 si config.json ya apunta al nuevo y el anterior sigue ahí
+#   estado           «cambiado» si config.json ya apunta al nuevo y el anterior
+#                    sigue ahí; «a-medias» si el cambio se cortó justo antes;
+#                    «cerrado» si no hay nada pendiente
 #   confirmar        elimina el almacén anterior
-#   volver           vuelve al almacén anterior y elimina el nuevo
+#   volver           vuelve al anterior y aparta el nuevo, sin eliminarlo: puede
+#                    tener correo recibido después del cambio
 #
 # config.json dice dónde está el almacén y se sustituye con un solo cambio de
 # nombre: un corte en cualquier momento deja en uso uno de los dos, entero. El
 # anterior no se modifica hasta «confirmar».
+#
+# Antes de cambiar se arranca el motor, sin red, con otra copia del almacén: así
+# se sabe que arranca sin que llegue a recibir correo en el nuevo.
 # ============================================================================
 set -eu
 
@@ -58,7 +64,31 @@ motor() {
   }
 }
 
+# Con su propia copia, que se tira: al arrancar, el motor escribe en ella.
+probar_arranque() {
+  sed "s#\(\"path\" *: *\"\)[^\"]*\"#\1$TRABAJO/prueba/\"#" "$CONFIG" >"$TRABAJO/prueba.json"
+  mkdir "$TRABAJO/prueba"
+  motor --config "$TRABAJO/prueba.json" --import "$TRABAJO/antes"
+  stalwart --config "$TRABAJO/prueba.json" >"$TRABAJO/registro" 2>&1 &
+  pid=$!
+  espera=0
+  until curl -fsS -o /dev/null http://127.0.0.1:8080/healthz/ready 2>/dev/null; do
+    espera=$((espera + 1))
+    if [ "$espera" -gt "${ESPERA_ARRANQUE:-120}" ] || ! kill -0 "$pid" 2>/dev/null; then
+      tail -n 5 "$TRABAJO/registro" >&2
+      fallo "El motor no arranca con el almacén rehecho."
+    fi
+    sleep 1
+  done
+  kill "$pid"
+  wait "$pid" || true
+  rm -rf "$TRABAJO/prueba"
+}
+
 rehacer() {
+  # Con un cambio sin cerrar, el anterior se perdería de vista con lo eliminado dentro.
+  [ ! -e "$ANTERIOR" ] || fallo "El cambio de almacén anterior sigue sin cerrar."
+  [ -z "$(ls -d "$DATOS"/almacen-*.apartado 2>/dev/null)" ] || fallo "Hay un almacén apartado: hay que revisarlo y retirarlo antes."
   nuevo="$DATOS/almacen-$1"
   actual=$(ruta_de "$CONFIG")
   [ ! -e "$nuevo" ] || fallo "Ya existe $nuevo."
@@ -78,6 +108,7 @@ rehacer() {
   [ "$(ruta_de "$TRABAJO/config.json")" = "$nuevo" ] || fallo "No se ha podido preparar config.json."
   motor --config "$CONFIG" --export "$TRABAJO/antes"
   [ -n "$(ls "$TRABAJO/antes")" ] || fallo "La exportación está vacía."
+  probar_arranque
   motor --config "$TRABAJO/config.json" --import "$TRABAJO/antes"
   # Lo que cuenta es lo que se lee del almacén nuevo: se exporta y se compara.
   motor --config "$TRABAJO/config.json" --export "$TRABAJO/despues"
@@ -90,6 +121,16 @@ rehacer() {
   hecho=1
   mv "$CONFIG.nuevo" "$CONFIG"
   sync
+}
+
+estado() {
+  if [ ! -f "$ANTERIOR" ]; then
+    echo cerrado
+    return 0
+  fi
+  actual=$(ruta_de "$CONFIG")
+  viejo=$(ruta_de "$ANTERIOR")
+  if [ "$viejo" = "$actual" ]; then echo a-medias; else echo cambiado; fi
 }
 
 confirmar() {
@@ -107,12 +148,13 @@ volver() {
   viejo=$(ruta_de "$ANTERIOR")
   mv "$ANTERIOR" "$CONFIG"
   sync
-  if [ "$viejo" != "$nuevo" ]; then quitar "$nuevo"; fi
+  if [ "$viejo" != "$nuevo" ]; then mv "$nuevo" "$nuevo.apartado"; fi
+  sync
 }
 
 case "${1:-}" in
   rehacer) rehacer "$2" ;;
-  cambiado) [ -f "$ANTERIOR" ] && [ "$(ruta_de "$ANTERIOR")" != "$(ruta_de "$CONFIG")" ] ;;
+  estado) estado ;;
   confirmar) confirmar ;;
   volver) volver ;;
   *) fallo "Orden desconocida." ;;

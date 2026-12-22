@@ -43,14 +43,32 @@ export async function prepararReconstruccion(motoresAnteriores: number, t = now(
   return { ok: true, necesario: true, inicio: t, motivo: '' };
 }
 
+/**
+ * `mal`: no se ha rehecho y el motor sigue con el almacén de siempre.
+ * `sin-cerrar`: se ha rehecho, pero el motor no responde con el nuevo.
+ */
+export type ResultadoReconstruccion = 'bien' | 'mal' | 'sin-cerrar';
+
 /** Resultado de la reconstrucción, que da `deploy/copias.sh` con el motor ya en marcha. */
-export function registrarReconstruccion(bien: boolean, inicio: number, t = now()): BorradoReal {
-  if (bien) {
+export function registrarReconstruccion(resultado: ResultadoReconstruccion, inicio: number, t = now()): BorradoReal {
+  if (resultado === 'bien') {
     guardarBorradoReal({ inicioAt: inicio, terminadaAt: t });
     auditSystem('engine.store_rebuilt', { inicio, terminada: t });
     resolveAlert(ALERTA);
+    resolveAlert(`${ALERTA}:sin-cerrar`);
+  } else if (resultado === 'sin-cerrar') {
+    auditSystem('engine.store_rebuild_failed', { inicio, sinCerrar: true });
+    fireAlert({
+      severity: 'critical',
+      type: ALERTA,
+      dedupeKey: `${ALERTA}:sin-cerrar`,
+      title: 'El motor no responde con el almacén rehecho',
+      message: 'El almacén nuevo y el anterior se conservan enteros. No se cambia de uno a otro automáticamente, porque el nuevo puede tener correo recibido después del cambio.',
+      remedy: 'Revisa el motor con «docker logs mailway-mail». Si el fallo es del almacén, vuelve al anterior con «sudo bash deploy/copias.sh almacen volver»: el nuevo queda apartado.',
+    });
   } else {
     auditSystem('engine.store_rebuild_failed', { inicio });
+    resolveAlert(`${ALERTA}:sin-cerrar`);
     fireAlert({
       severity: 'warning',
       type: ALERTA,

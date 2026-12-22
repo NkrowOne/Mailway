@@ -28,7 +28,7 @@
  *                               el almacén del motor para que lo eliminado deje
  *                               de estar en sus ficheros (`necesario`, `inicio`)
  *                               y, si toca, limpia el correo eliminado.
- *   almacen resultado bien|mal --inicio MS
+ *   almacen resultado bien|mal|sin-cerrar --inicio MS
  *                               anota cómo ha terminado (deploy/copias.sh).
  *   almacen webmail             buzones eliminados cuyos datos hay que quitar del
  *                               correo web (`inicio`, `borrados`).
@@ -66,7 +66,7 @@ import {
 } from '../modules/mantenimiento';
 
 const USO =
-  'Uso: node server/dist/tools/motor.js estado | capturar | mantenimiento on [--minutos N] | mantenimiento off | provisionar | tras-migrar | almacen preparar | almacen resultado bien|mal --inicio MS | almacen webmail | almacen webmail-limpio --inicio MS';
+  'Uso: node server/dist/tools/motor.js estado | capturar | mantenimiento on [--minutos N] | mantenimiento off | provisionar | tras-migrar | almacen preparar | almacen resultado bien|mal|sin-cerrar --inicio MS | almacen webmail | almacen webmail-limpio --inicio MS';
 
 /** Así aparecen estas acciones en la Actividad (junto a «Sistema»). */
 const ORIGEN = 'terminal';
@@ -172,8 +172,8 @@ async function ejecutarOrden(argv: readonly string[], io: EntradaSalidaMotor): P
         io.err(resultado.necesario ? 'Correo eliminado limpiado: toca rehacer el almacén del motor.' : resultado.motivo);
         return { ...resultado };
       }
-      if (paso === 'resultado' && (opciones[0] === 'bien' || opciones[0] === 'mal')) {
-        return { ok: true, ...registrarReconstruccion(opciones[0] === 'bien', leerNumero(opciones.slice(1), '--inicio')) };
+      if (paso === 'resultado' && (opciones[0] === 'bien' || opciones[0] === 'mal' || opciones[0] === 'sin-cerrar')) {
+        return { ok: true, ...registrarReconstruccion(opciones[0], leerNumero(opciones.slice(1), '--inicio')) };
       }
       if (paso === 'webmail') {
         sinArgumentos('almacen webmail', opciones);

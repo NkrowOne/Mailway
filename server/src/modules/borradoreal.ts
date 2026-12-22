@@ -71,10 +71,12 @@ export function borradoReal(): BorradoReal {
   };
 }
 
-/** Vacía el registro de escritura de la base del panel. false si alguien la estaba leyendo: se repite después. */
+const compactada = (): boolean => getJsonSetting<boolean>(CLAVE_COMPACTADA) === true;
+
+/** Vacía el registro de escritura de la base del panel. false si alguien la estaba leyendo o falta compactarla: se repite después. */
 export function limpiarBases(t = now()): boolean {
   const [r] = db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
-  if (r?.busy !== 0) return false;
+  if (r?.busy !== 0 || !compactada()) return false;
   guardarBorradoReal({ basesAt: t });
   return true;
 }
@@ -83,13 +85,19 @@ export function limpiarBases(t = now()): boolean {
  * Lo borrado antes de activar `secure_delete` sigue en páginas libres: se
  * compacta la base una sola vez, al arrancar y antes de atender peticiones.
  * Los buzones borrados hasta entonces tampoco constan: se anota un borrado para
- * que la primera reconstrucción del almacén los alcance.
+ * que la primera reconstrucción del almacén los alcance. Si falla (disco lleno,
+ * base ocupada), el panel arranca igual, `limpiasAt` no se publica y se repite
+ * en el siguiente arranque.
  */
-export function compactarBaseUnaVez(): boolean {
-  if (getJsonSetting<boolean>(CLAVE_COMPACTADA)) return false;
-  db.exec('VACUUM');
+export function compactarBaseUnaVez(): 'ya' | 'hecha' | 'fallo' {
+  if (compactada()) return 'ya';
+  try {
+    db.exec('VACUUM');
+  } catch {
+    return 'fallo';
+  }
   setJsonSetting(CLAVE_COMPACTADA, true);
   anotarBorrado();
   limpiarBases();
-  return true;
+  return 'hecha';
 }

@@ -1501,9 +1501,13 @@ en los ficheros. Dejan de estar así:
 - **Motor (Stalwart 1.x).** Su almacén conserva los mensajes eliminados sin fecha de
   caducidad. `deploy/copias.sh almacen` lo exporta y lo vuelve a crear con el motor
   parado, dentro de la copia externa y como mucho una vez por semana. Dos
-  exportaciones iguales, byte a byte, demuestran que no se ha perdido nada; si el
-  motor no arranca con el almacén nuevo, vuelve al anterior. Con la 0.15 y la 0.16
-  no se hace.
+  exportaciones iguales, byte a byte, demuestran que no se ha perdido nada, y el
+  motor tiene que arrancar antes, sin red, con otra copia del mismo almacén. El
+  anterior solo se elimina con el motor en marcha sobre el nuevo. Si no responde, se
+  conservan los dos y salta un aviso crítico: nunca se vuelve automáticamente, porque
+  el nuevo puede tener correo recibido después. `almacen volver`, a mano, recupera el
+  anterior y aparta el nuevo. Con un cambio sin cerrar o un almacén apartado no se
+  empieza otro. Con la 0.15 y la 0.16 no se hace.
 - **Correo web.** De Roundcube se quitan la fila del buzón, sus contactos, firmas,
   preferencias, cachés y sesiones, y se compacta la base. De Bulwark, sus ajustes
   cifrados y su archivo de cuentas. Bulwark nombra cada fichero con una huella del

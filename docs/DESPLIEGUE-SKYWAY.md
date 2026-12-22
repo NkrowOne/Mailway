@@ -2576,7 +2576,7 @@ eliminados, en tres pasos: `deploy/copias.sh almacen preparar` antes de copiar,
 `almacen rehacer` con el motor parado y sus volúmenes ya copiados, y `almacen
 terminar` con el motor otra vez en marcha. Sin nada eliminado no hacen nada. El
 espacio libre necesario es el triple de lo que ocupa el correo. Qué se borra y cómo
-se comprueba: [SEGURIDAD.md](SEGURIDAD.md), «Borrado real».
+se comprueba, y cuándo hace falta `almacen volver`: [SEGURIDAD.md](SEGURIDAD.md), «Borrado real».
 
 **Restaurar en otro servidor** (el anterior no arranca, una mudanza): en un
 servidor nuevo, sin nada instalado, con `restaurar.sh` (está en cada kit y en

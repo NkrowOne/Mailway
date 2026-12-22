@@ -142,7 +142,7 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `skyway copias`), `copias.sh` (la parte de Mailway de las copias externas
   de Skyway: `inventario` de lo que hay que copiar y cómo, `parar`,
   `arrancar`, `reaplicar`, `mantenimiento on|off`, que avisa al panel
-  mientras la copia para el motor, y `almacen preparar|rehacer|terminar`, el
+  mientras la copia para el motor, y `almacen preparar|rehacer|terminar|volver`, el
   borrado real del correo eliminado, con `motor/almacen.sh` dentro de la
   imagen del motor), pruebas de los
   scripts con dobles (`prueba-*.sh`), compose del motor y el

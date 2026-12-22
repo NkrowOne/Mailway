@@ -4,7 +4,7 @@
 Comprueba «deploy/copias.sh almacen» (preparar, rehacer y terminar) con un motor
 y sus volúmenes desechables: que lo escrito en un buzón borrado deja de estar en
 los ficheros, que el otro buzón conserva todos sus mensajes, que se puede repetir
-y que, si el motor no arranca con el almacén nuevo, vuelve al anterior.
+y que ningún corte ni fallo pierde correo ni da por hecho lo que no lo está.
 
 El panel es un contenedor con un motor.js de mentira que pide la reconstrucción y
 anota el resultado; la limpieza previa se pide al motor con la misma petición que
@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -143,6 +144,10 @@ def almacen(paso, **extra):
     return orden('bash', os.path.join(AQUI, 'copias.sh'), 'almacen', paso, admite_fallo=True, entorno={**os.environ, 'MAILWAY_ENV_FILE': ENV, **extra})
 
 
+def en_volumenes(guion):
+    docker('run', '--rm', '--network', 'none', '--entrypoint', 'sh', '-v', f'{VOLUMENES[0]}:/etc/stalwart', '-v', f'{VOLUMENES[1]}:/var/lib/stalwart', IMAGEN, '-c', guion)
+
+
 def ordenes_del_panel():
     return docker('exec', 'mailway-panel', 'cat', '/tmp/ordenes')
 
@@ -215,6 +220,11 @@ with open(ENV, 'w', encoding='utf-8') as f:
 os.makedirs(f'{trabajo}/panel/server/dist/tools')
 with open(f'{trabajo}/panel/server/dist/tools/motor.js', 'w', encoding='utf-8') as f:
     f.write(PANEL)
+# «docker» que quita curl al contenedor de la reconstrucción: el motor de prueba nunca parece listo.
+os.makedirs(f'{trabajo}/bin')
+with open(f'{trabajo}/bin/docker', 'w', encoding='utf-8') as f:
+    f.write('#!/bin/bash\nreal=REAL\nif [ "$1" = run ] && [[ "$*" == *" rehacer "* ]]; then\n  shift\n  exec "$real" run -e ESPERA_ARRANQUE=5 -v /dev/null:/usr/bin/curl:ro "$@"\nfi\nexec "$real" "$@"\n'.replace('REAL', shutil.which('docker')))
+os.chmod(f'{trabajo}/bin/docker', 0o755)
 os.chmod(trabajo, 0o755)
 
 try:
@@ -290,20 +300,61 @@ try:
     segunda = ruta()
     comprobar('solo queda el último almacén', segunda != primera and raiz_del_volumen() == [segunda.rstrip('/').rsplit('/', 1)[1]], str(raiz_del_volumen()))
 
-    print('# Si el motor no arranca con el almacén nuevo, vuelve al anterior')
+    print('# Un día entero con el almacén nuevo sin cerrar: no se pierde el correo de ese día')
     almacen('preparar')
     docker('stop', '-t', '60', 'mailway-mail')
     almacen('rehacer')
-    rota = ruta().rstrip('/')
-    docker('run', '--rm', '--network', 'none', '--entrypoint', 'sh', '-v', f'{VOLUMENES[1]}:/var/lib/stalwart', IMAGEN, '-c', f'for f in {rota}/MANIFEST-*; do echo roto >"$f"; done')
+    nueva = ruta()
     docker('start', 'mailway-mail')
-    r = almacen('terminar', MAILWAY_ALMACEN_ESPERA='15')
-    comprobar('terminar lo dice con código 1', r.returncode == 1 and 'almacén anterior' in r.stderr, r.stderr)
     listo()
-    comprobar('vuelve al de antes', ruta() == segunda)
+    llenar('conservado', c_conservado, conservado, lotes=1)
+    total = mensajes(c_conservado)
+    docker('stop', '-t', '60', 'mailway-mail')
+    r = almacen('preparar', MAILWAY_ALMACEN_ESPERA='3')
+    comprobar('con el motor parado, preparar falla y no vuelve al anterior', r.returncode == 1 and ruta() == nueva and os.path.exists(MARCA), r.stderr)
+    comprobar('conserva los dos almacenes', {segunda.rstrip('/').rsplit('/', 1)[1], nueva.rstrip('/').rsplit('/', 1)[1]} <= set(raiz_del_volumen()), str(raiz_del_volumen()))
+    comprobar('el panel lo anota sin darlo por bueno', ordenes_del_panel().rstrip().endswith('almacen resultado sin-cerrar --inicio 1700000000000'))
+    comprobar('rehacer se niega mientras siga sin cerrar', almacen('rehacer').returncode == 1 and ruta() == nueva)
+    docker('start', 'mailway-mail')
+    listo()
+    comprobar('el correo de ese día sigue', mensajes(c_conservado) == total)
+
+    print('# Un cambio sin cerrar y sin marca: ni se empieza otro ni se da por hecho')
+    os.remove(MARCA)
+    bien = ordenes_del_panel().count('almacen resultado bien')
+    r = almacen('preparar')
+    comprobar('preparar falla sin dejar marca', r.returncode == 1 and not os.path.exists(MARCA), r.stderr)
+    comprobar('no anota ningún «bien»', ordenes_del_panel().count('almacen resultado bien') == bien)
+    with open(MARCA, 'w', encoding='utf-8') as f:
+        f.write('1700000000000\n')
+    comprobar('con su marca, terminar lo cierra', almacen('terminar').returncode == 0 and raiz_del_volumen() == [nueva.rstrip('/').rsplit('/', 1)[1]], str(raiz_del_volumen()))
+
+    print('# Un corte justo antes de cambiar de almacén')
+    almacen('preparar')
+    en_volumenes('cp /etc/stalwart/config.json /etc/stalwart/config.json.anterior')
+    r = almacen('terminar')
+    comprobar('no se da por hecho y queda cerrado', r.returncode == 1 and not os.path.exists(MARCA) and ordenes_del_panel().rstrip().endswith('almacen resultado mal --inicio 1700000000000'), r.stderr)
+    comprobar('y se puede volver a empezar', almacen('preparar').returncode == 0 and os.path.exists(MARCA))
+
+    print('# El almacén rehecho no arranca')
+    docker('stop', '-t', '60', 'mailway-mail')
+    # Un motor que importa y exporta, pero no llega a estar listo.
+    r = almacen('rehacer', PATH=f'{trabajo}/bin:{os.environ["PATH"]}')
+    comprobar('rehacer lo ve antes de cambiar', r.returncode == 1 and ruta() == nueva and 'no arranca' in r.stderr, r.stderr)
+    comprobar('sin restos', raiz_del_volumen() == [nueva.rstrip('/').rsplit('/', 1)[1]], str(raiz_del_volumen()))
+    comprobar('rehacer termina bien después', almacen('rehacer').returncode == 0)
+    rota = ruta().rstrip('/')
+    en_volumenes(f'for f in {rota}/MANIFEST-*; do echo roto >"$f"; done')
+    docker('start', 'mailway-mail')
+    comprobar('si se estropea después, terminar no toca nada', almacen('terminar', MAILWAY_ALMACEN_ESPERA='5').returncode == 1 and ruta().rstrip('/') == rota)
+    r = almacen('volver')
+    comprobar('volver, a mano, termina bien', r.returncode == 0 and ruta() == nueva, r.stderr)
+    listo()
     comprobar('sin perder ningún mensaje', mensajes(c_conservado) == total)
-    comprobar('elimina el que no servía', raiz_del_volumen() == [segunda.rstrip('/').rsplit('/', 1)[1]], str(raiz_del_volumen()))
-    comprobar('y el panel lo anota', ordenes_del_panel().rstrip().endswith('almacen resultado mal --inicio 1700000000000'))
+    comprobar('el otro queda apartado, no eliminado', f'{rota.rsplit("/", 1)[1]}.apartado' in raiz_del_volumen(), str(raiz_del_volumen()))
+    almacen('preparar')
+    docker('stop', '-t', '60', 'mailway-mail')
+    comprobar('con uno apartado no se rehace', almacen('rehacer').returncode == 1 and ruta() == nueva)
 finally:
     limpiar()
 
