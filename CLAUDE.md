@@ -61,7 +61,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     motor de cada buzón, cambios abiertos y su conciliador),
     `domainmigrations` (cambio de dominio: plan, preparar, pasar, volver,
     cancelar y dar de baja), `recepcion` (dominios con el correo en otro
-    proveedor y sus reglas en el motor), `apppasswords`, `perfil`
+    proveedor y sus reglas en el motor), `apppasswords`, `credencialesrevocadas`
+    (eliminar de las listas claves, tokens y contraseñas de aplicación ya
+    revocadas, nunca activas, y regenerar una clave de API), `perfil`
     (nombre visible y foto del buzón), `portal` (enlaces de configuración y
     su reinicio, «Mi buzón», «Actualizar mis dispositivos», rutas
     `/api/webmail/*` de Roundcube), `remitente` (cuenta oculta

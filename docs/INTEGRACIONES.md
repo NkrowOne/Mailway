@@ -72,6 +72,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$BASE/api/integrations/info"
 | `GET /api/tokens` | Tokens propios (`{ tokens }`). La administración ve los de todos con `?all=1`. |
 | `POST /api/tokens` | `{ name (1–60), expiresInDays? (1–3650 o null) }` → `{ token, info }`. **Solo con sesión del panel.** |
 | `DELETE /api/tokens/:id` | Revoca → `{ ok, token }`. Idempotente. Un token ajeno responde `404 token_not_found`. |
+| `DELETE /api/tokens/:id/revocado` | Elimina de la lista un token ya revocado → `{ ok }`. `409 credential_not_revoked` si no lo está. Queda en la actividad (`token.deleted`). |
 
 `info`: `{ id, name, prefix, createdAt, expiresAt, lastUsedAt, lastUsedIp,
 revokedAt, status: active|expired|revoked, userId, ownerEmail, ownerName,
@@ -680,6 +681,7 @@ clave de API, que solo envía desde su buzón ([API.md](API.md#4-bots-y-workers)
 | `GET /api/mailboxes/:id/app-passwords` | `{ appPasswords: [{ id, mailboxId, email, name, createdAt, revokedAt, invalidatedAt }] }`. Las fechas, en milisegundos desde 1970. |
 | `POST /api/mailboxes/:id/app-passwords` | `{ name (1–60) }` → `{ appPassword, password, snippets }` con `Cache-Control: no-store`; **`password` y `snippets` solo aparecen aquí**. Máximo 25 activas por buzón: `409 app_password_limit`. |
 | `DELETE /api/mailboxes/:id/app-passwords/:appId` | Revoca al instante → `{ ok }`. Idempotente: una ya revocada responde `{ ok }` sin cambios. |
+| `DELETE /api/mailboxes/:id/app-passwords/:appId/revocada` | Elimina de la lista una ya revocada → `{ ok }`. `409 credential_not_revoked` si no lo está. En «Mi buzón», `DELETE /api/portal/app-passwords/:appId/revocada`. |
 
 `password` es opaco: con Stalwart 0.16 lo genera el propio motor, así que no
 supongas su longitud ni su formato.

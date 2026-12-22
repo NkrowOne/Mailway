@@ -29,6 +29,7 @@ import { registerAutoconfigRoutes } from './modules/autoconfig';
 import { registerPortalRoutes } from './modules/portal';
 import { registerLlavesRoutes } from './modules/llaves';
 import { registerAppPasswordRoutes } from './modules/apppasswords';
+import { registerCredencialesRevocadasRoutes } from './modules/credencialesrevocadas';
 import { registerProfileRoutes } from './modules/perfil';
 import { registerInviteRoutes } from './modules/invitaciones';
 import { registerPasswordResetRoutes } from './modules/restablecimientos';
@@ -237,6 +238,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerAutoconfigRoutes(app);
   registerPortalRoutes(app);
   registerAppPasswordRoutes(app);
+  registerCredencialesRevocadasRoutes(app);
   registerProfileRoutes(app);
   registerInviteRoutes(app);
   registerPasswordResetRoutes(app);

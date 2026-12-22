@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Field';
 import { MarcaFondo, Cargando, Muestra } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
+import { DialogoEliminarRevocadas, PieRevocadas } from '../Revocadas';
 import { VariablesIntegracion } from '../VariablesIntegracion';
 import { BandaAviso, BandaError } from './comun';
 
@@ -74,6 +75,24 @@ export function ContrasenasAplicacion({
     onError: (err) => toast('error', mensajeDe(err, 'No se ha podido revocar la contraseña.')),
   });
 
+  const [aEliminar, setAEliminar] = useState<AppPasswordInfo[] | null>(null);
+  const eliminar = useMutation({
+    mutationFn: async (lista: AppPasswordInfo[]) => {
+      for (const app of lista) await api.delete(`/api/mailboxes/${mailboxId}/app-passwords/${app.id}/revocada`);
+    },
+    onSuccess: (_data, lista) =>
+      toast(
+        'ok',
+        lista.length === 1 ? 'Se ha eliminado la contraseña revocada.' : 'Se han eliminado las contraseñas revocadas.',
+      ),
+    onError: (err) => toast('error', mensajeDe(err, 'No se han podido eliminar las contraseñas.')),
+    // También tras un fallo: las anteriores a él ya no están.
+    onSettled: async () => {
+      setAEliminar(null);
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
@@ -87,9 +106,9 @@ export function ContrasenasAplicacion({
   // Las invalidadas siguen sin revocar, pero ya no abren nada: no son activas.
   const activas = items.filter((i) => !i.revokedAt && !i.invalidatedAt).length;
   const invalidadas = items.filter((i) => !i.revokedAt && i.invalidatedAt).length;
-  // Las revocadas no caducan nunca de la lista: se pliegan para que las
-  // activas, que son las que importan, no queden enterradas.
-  const revocadas = items.filter((i) => i.revokedAt).length;
+  // Las revocadas se pliegan para que las activas, que son las que importan,
+  // no queden enterradas; se quitan de la lista a mano.
+  const revocadas = items.filter((i) => i.revokedAt);
   const visibles = verRevocadas ? items : items.filter((i) => !i.revokedAt);
 
   return (
@@ -208,7 +227,12 @@ export function ContrasenasAplicacion({
                   )}
                 </div>
                 {item.revokedAt ? (
-                  <MarcaFondo veredicto="sin-dato">Revocada</MarcaFondo>
+                  <div className="flex items-center gap-2">
+                    <MarcaFondo veredicto="sin-dato">Revocada</MarcaFondo>
+                    <Button variant="peligro" className="px-2" onClick={() => setAEliminar([item])}>
+                      Eliminar
+                    </Button>
+                  </div>
                 ) : aRevocar === item.id ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm text-tinta-2">
@@ -239,14 +263,29 @@ export function ContrasenasAplicacion({
             ))}
           </ul>
         )}
-        {revocadas > 0 && (
-          <div className="border-t border-regla px-3 py-2">
-            <Button variant="plano" className="px-2" aria-expanded={verRevocadas} onClick={() => setVerRevocadas((v) => !v)}>
-              {verRevocadas ? 'Ocultar las revocadas' : `Mostrar las revocadas (${revocadas})`}
-            </Button>
-          </div>
+        {revocadas.length > 0 && (
+          <PieRevocadas
+            genero="f"
+            total={revocadas.length}
+            abierto={verRevocadas}
+            onAlternar={() => setVerRevocadas((v) => !v)}
+            onEliminarTodas={() => setAEliminar(revocadas)}
+          />
         )}
       </div>
+
+      <DialogoEliminarRevocadas
+        elementos={aEliminar}
+        titulo={(n) => (n === 1 ? 'Eliminar contraseña revocada' : 'Eliminar contraseñas revocadas')}
+        texto={(n) =>
+          n === 1
+            ? 'La contraseña ya no funciona y desaparecerá de la lista.'
+            : `Las ${n} contraseñas ya no funcionan y desaparecerán de la lista.`
+        }
+        ocupado={eliminar.isPending}
+        onCancelar={() => setAEliminar(null)}
+        onEliminar={(lista) => eliminar.mutate(lista)}
+      />
     </div>
   );
 }

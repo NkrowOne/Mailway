@@ -402,7 +402,7 @@ function datosConexion(titular: Titular): {
  * le atribuiría a quien no la hizo. Se anota con el cliente del buzón para
  * que el cliente la vea en su actividad.
  */
-function auditTitular(
+export function auditTitular(
   req: FastifyRequest,
   clientId: string,
   action: string,
@@ -902,7 +902,7 @@ function crearSesionBuzon(req: FastifyRequest, reply: FastifyReply, mailboxId: s
   });
 }
 
-function sesionBuzon(req: FastifyRequest): { titular: Titular; tokenHash: string } {
+export function sesionBuzon(req: FastifyRequest): { titular: Titular; tokenHash: string } {
   const token = req.cookies?.[COOKIE_BUZON];
   if (!token) throw unauthorized('Accede a «Mi buzón» para continuar.', 'portal_unauthorized');
   const tokenHash = hashToken(token);
