@@ -328,6 +328,12 @@ comprobar "origen sin las credenciales" igual "$(campo .git.origen)" "https://gi
 comprobar "modo junto a Skyway" igual "$(campo .instalacion)" skyway
 comprobar "deploy/.env, solo nombrado" igual "$(campo .env)" "$ENV"
 comprobar "y como único fichero" igual "$(campo '.ficheros | join(" ")')" "$ENV"
+mkdir -p "$RAIZ/deploy/.registros-motor"
+: >"$RAIZ/deploy/.registros-motor/mailway-motor-20261222-233500.log.gz"
+ejecutar inventario
+comprobar "con el registro anterior del motor, también él" igual "$(campo '.ficheros | join(" ")')" "$ENV $RAIZ/deploy/.registros-motor/mailway-motor-20261222-233500.log.gz"
+rm -rf "$RAIZ/deploy/.registros-motor"
+ejecutar inventario
 comprobar "motor: la 0.15" igual "$(campo .motor.serie)" 0.15
 comprobar "con la imagen exacta de su compose" igual "$(campo .motor.imagen)" "$IMAGEN_015"
 comprobar "y su contenedor" igual "$(campo .motor.contenedor)" mailway-mail

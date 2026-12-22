@@ -1531,8 +1531,14 @@ El registro en fichero que traen algunos motores (`x:Tracer` de tipo `Log`), que
 no caduca, se apaga cuando el motor ya escribe por la salida estándar. Ese
 registro del contenedor lleva la hora, la IP, el buzón, el remitente, los
 destinatarios y el tamaño de cada mensaje, nunca el asunto ni el texto. Docker lo
-acota (cinco ficheros de 20 MB; tres de 10 MB en los demás servicios) y Skyway lo
-recorta a los 90 días cuando su administrador activa ese recorte.
+acota: cinco ficheros de 20 MB, y tres de 10 MB en los demás servicios. El límite de
+90 días de los registros de Skyway no alcanza a los contenedores de Mailway.
+
+Lo anterior al almacén de tráfico (versión 1.16) solo está en ese registro, y Docker
+lo elimina al volver a crear el contenedor. Por eso, la primera actualización que
+lo haría lo guarda antes, una sola vez, en `deploy/.registros-motor/` (carpeta `700` y
+fichero `600`, de root), y no sigue si no puede. Se elimina a los 12 meses, con la
+primera actualización posterior, y entra en las copias externas cifradas.
 
 ### Borrado real
 

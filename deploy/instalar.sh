@@ -2498,8 +2498,35 @@ estado_bulwark() {
 
 # ------------------------------------------------------------ contenedores --
 
+# Una sola vez, antes de volver a crear el motor: conserva 12 meses el registro
+# de su contenedor, que Docker elimina con él. El almacén de tráfico del panel
+# (Ley 25/2007) existe desde la 1.16; de lo anterior no hay otra copia. La
+# carpeta es la constancia de que ya se ha hecho: una instalación nueva la crea
+# vacía. Si no se puede guardar, no se sigue: aún no se ha tocado el motor.
+CARPETA_REGISTROS_MOTOR="$DEPLOY_DIR/.registros-motor"
+conservar_registro_motor() {
+  local carpeta=$CARPETA_REGISTROS_MOTOR nueva="$CARPETA_REGISTROS_MOTOR.parcial"
+  if [ -d "$carpeta" ]; then
+    # Vencido el plazo, se elimina.
+    find "$carpeta" -maxdepth 1 -type f -name 'mailway-motor-*.log.gz' -mtime +365 -delete
+    return 0
+  fi
+  rm -rf "$nueva"
+  (umask 077 && mkdir "$nueva") || fallo "No se ha podido crear $nueva."
+  if docker inspect --type container mailway-mail >/dev/null 2>&1; then
+    # En un subshell con pipefail: un registro a medias no cuenta como guardado.
+    if ! (set -o pipefail; umask 077; docker logs mailway-mail 2>&1 | gzip -c >"$nueva/mailway-motor-$(date -u +%Y%m%d-%H%M%S).log.gz"); then
+      rm -rf "$nueva"
+      fallo "No se ha podido guardar el registro del motor (¿espacio en disco?). No se ha cambiado nada en el motor: libera espacio y repite la actualización."
+    fi
+    ok "Registro anterior del motor guardado en $carpeta (12 meses; solo lo lee root)."
+  fi
+  mv "$nueva" "$carpeta"
+}
+
 levantar_servicios() {
   titulo "Motor de correo y webmail"
+  conservar_registro_motor
   retirar_contenedores_anteriores
   local perfiles=()
   if [ "$CON_SKYWAY" = 0 ] && [ "$USAR_PROXY_PROPIO" = 1 ]; then perfiles+=(--profile proxy); fi
