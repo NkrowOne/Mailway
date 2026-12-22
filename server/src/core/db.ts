@@ -1144,6 +1144,36 @@ const migrations: Migracion[] = [
       );
     `,
   },
+  {
+    // Traslado del correo de otro proveedor, pedido por el titular en «Mi
+    // buzón» (modules/traslado.ts). servidor, usuario y clave_cifrada se
+    // vacían al cerrarlo; el índice parcial deja uno abierto por buzón.
+    id: '035-traslados-de-correo',
+    sql: `
+      CREATE TABLE traslados_correo (
+        id TEXT PRIMARY KEY,
+        mailbox_id TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+        estado TEXT NOT NULL CHECK (estado IN
+          ('pendiente', 'en_curso', 'copiado', 'fallo', 'terminado', 'cancelado', 'caducado')),
+        servidor TEXT,
+        usuario TEXT,
+        clave_cifrada TEXT,
+        mensajes_origen INTEGER,
+        mensajes_copiados INTEGER NOT NULL DEFAULT 0,
+        mensajes_sin_copiar INTEGER NOT NULL DEFAULT 0,
+        pasadas INTEGER NOT NULL DEFAULT 0,
+        fallo TEXT,
+        creado_at INTEGER NOT NULL,
+        ultima_pasada_at INTEGER,
+        cerrado_at INTEGER,
+        CHECK (estado IN ('pendiente', 'en_curso', 'copiado', 'fallo')
+               OR (servidor IS NULL AND usuario IS NULL AND clave_cifrada IS NULL AND cerrado_at IS NOT NULL))
+      );
+      CREATE UNIQUE INDEX idx_traslados_abierto ON traslados_correo(mailbox_id)
+        WHERE estado IN ('pendiente', 'en_curso', 'copiado', 'fallo');
+      CREATE INDEX idx_traslados_mailbox_id ON traslados_correo(mailbox_id, creado_at);
+    `,
+  },
 ];
 
 /**

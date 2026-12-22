@@ -13,6 +13,7 @@ import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { dominiosExentos, loginParaMotor } from './direcciones';
 import { MAX_TOPE_ENVIO } from '../engine/limiteenvio';
 import { ENVIOS_POR_BUZON_POR_DEFECTO, programarLimiteEnvio } from './limiteenvio';
+import { cancelarTrasladosSuspendidos } from './traslado';
 
 /* --------------------------------- Planes -------------------------------- */
 
@@ -713,6 +714,9 @@ export function registerClientRoutes(app: FastifyInstance): void {
     // buzones que hubieran fallado la primera vez.
     let suspension: SuspensionResult | undefined;
     if (body.suspended !== undefined) {
+      // Antes de hablar con el motor: que este falle no conserva las
+      // contraseñas del proveedor anterior de sus buzones.
+      if (body.suspended) cancelarTrasladosSuspendidos();
       suspension = await applyClientSuspension(id, body.suspended);
       if (body.suspended !== current.suspended) {
         audit(req, body.suspended ? 'client.suspended' : 'client.resumed', {

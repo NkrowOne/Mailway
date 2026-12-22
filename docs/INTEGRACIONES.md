@@ -1614,10 +1614,20 @@ aplicación.
 | `POST /api/portal/password` | `{ current, next (≥ 10), cerrarLlaves? (false por defecto) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. Con `cerrarLlaves: true` elimina también las llaves de acceso del titular (la casilla «Eliminar también mis llaves de acceso»). `reopenWebmail: true` si el buzón usa Bulwark: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
 | `GET /api/portal/mobileconfig` | Perfil de Apple sin contraseña. |
 | `GET\|POST /api/portal/app-passwords`, `DELETE /api/portal/app-passwords/:appId` | Contraseñas de aplicación del buzón (`POST` con `{ name }` → `{ appPassword, password, snippets }`, con las variables listas para copiar de la sección 2.6). Máximo 25 activas por buzón: `409 app_password_limit`, igual que en el panel. |
+| `GET /api/portal/traslado` | `{ traslado }`: el último traslado del correo de otro proveedor o `null`. `{ id, status, server, username, sourceMessages, copiedMessages, failedMessages, passes, failure, requestedAt, lastPassAt, closedAt, expiresAt }`. Nunca la contraseña. `status`: `pendiente`, `en_curso`, `copiado`, `fallo`, `terminado`, `cancelado` o `caducado`. |
+| `POST /api/portal/traslado` | `{ servidor, usuario, clave }` → `{ traslado }`. Sustituye al anterior si había fallado. |
+| `POST /api/portal/traslado/repetir\|terminar\|cancelar` | Otra copia con los mismos datos, terminar (tras una copia completa) o cancelar → `{ traslado }`. Terminar y cancelar eliminan la contraseña. |
 
 - La contraseña se comprueba **en local** contra el hash del motor, nunca
   pidiéndole al motor que autentique (sus fallos bloquearían la IP del proxy
   para todos).
+- Traslado (`docs/SEGURIDAD.md`, sección 12 ter): `me.traslado` indica si se
+  ofrece. Errores: `404 traslado_no_disponible`, `404 traslado_no_encontrado`,
+  `400 traslado_servidor_no_valido`, `400 traslado_proveedor_no_admitido`,
+  `409 traslado_en_curso`, `409 traslado_sin_copiar`, `429 traslado_limite`,
+  `502 traslado_dns`. El panel y un token de gestión leen
+  `GET /api/mailboxes/:id/traslado` → `{ traslado }` solo con el estado, las
+  cifras y las fechas.
 - Límite: 5 fallos por buzón y 20 por IP cada 15 minutos (`429 rate_limited`).
 - Mismo `401 bad_credentials` y mismo mensaje («La dirección de correo o la
   contraseña no son correctas.») para una dirección inexistente que para una

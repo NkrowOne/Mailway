@@ -67,7 +67,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     (nombre visible y foto del buzón), `portal` (enlaces de configuración y
     su reinicio, «Mi buzón», «Actualizar mis dispositivos», rutas
     `/api/webmail/*` de Roundcube), `remitente` (cuenta oculta
-    `configuration@<dominio>`, reservada) y
+    `configuration@<dominio>`, reservada),
+    `traslado` y `trasladorutas` (traer el correo de otro proveedor desde «Mi
+    buzón»: datos, plazos y reglas; al panel solo salen el estado y las
+    cifras) y
     `envioconfiguracion` (correo «Configura tu correo» con el enlace de cada
     titular y marca de buzón configurado),
     `connection` (datos de conexión y generadores de autoconfiguración),

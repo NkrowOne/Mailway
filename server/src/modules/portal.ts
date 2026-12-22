@@ -57,6 +57,7 @@ import {
   nombreSchema,
 } from './perfil';
 import { motorCorreoWebEnServicio } from './webmailmotor';
+import { trasladoDisponible } from './traslado';
 import { tokenWebmailValido } from './webmailtoken';
 import {
   ESTADO_RE,
@@ -1654,6 +1655,8 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       // Su webmail es Bulwark: tras cambiar la
       // contraseña hay que cerrarlo y volver a entrar (ver la ruta siguiente).
       newWebmail: usaCorreoWebNuevo(titular),
+      // Hay contenedor de traslado: se ofrece traer el correo de otro proveedor.
+      traslado: trasladoDisponible(),
     };
   });
 

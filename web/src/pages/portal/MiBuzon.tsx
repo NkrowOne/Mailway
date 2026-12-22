@@ -31,6 +31,7 @@ import { DialogoEliminarRevocadas, PieRevocadas } from '../../components/Revocad
 import { VariablesIntegracion } from '../../components/VariablesIntegracion';
 import { AvatarBuzon } from '../../components/FotoBuzon';
 import { HojaPerfil } from './Perfil';
+import { HojaTraslado } from './TrasladoCorreo';
 import { AnclaLlavesAcceso, EntrarConLlave, HojaLlavesAcceso } from '../../components/LlavesAcceso';
 import { AvisoLlaveAcceso } from '../../components/AvisoLlaveAcceso';
 import { claveLlaves, entrarConLlave, leerOrigen, type ListaLlaves } from '../../lib/llaves';
@@ -209,6 +210,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
     }
     queryClient.removeQueries({ queryKey: ['portal-app-passwords'] });
     queryClient.removeQueries({ queryKey: ['llaves'] });
+    queryClient.removeQueries({ queryKey: ['portal-traslado'] });
     await queryClient.resetQueries({ queryKey: ['portal-me'] });
     setSaliendo(false);
   }
@@ -267,6 +269,8 @@ function InicioBuzon({ me }: { me: PortalMe }) {
       />
 
       <HojaEspacio me={me} />
+
+      {me.traslado === true && <HojaTraslado />}
 
       {/* Destino del aviso de contraseñas que han dejado de funcionar. */}
       <div id="contrasenas-aplicacion" className="scroll-mt-4">

@@ -114,6 +114,13 @@ export const config = {
    * ruta está desactivada.
    */
   webmailToken: process.env.MAILWAY_WEBMAIL_TOKEN?.trim() || '',
+  /**
+   * Secreto compartido con el contenedor que copia el correo de otro
+   * proveedor (`mailway-traslado`). Sin él, el traslado no se ofrece en «Mi
+   * buzón» y sus rutas responden 404. Se lee al usarlo para que las pruebas
+   * puedan cambiarlo.
+   */
+  trasladoToken: process.env.MAILWAY_TRASLADO_TOKEN?.trim() || '',
   /** Token fijo para el proveedor HTTP de Traefik (si no, se genera y se guarda). */
   traefikTokenOverride: process.env.MAILWAY_TRAEFIK_TOKEN?.trim() || '',
   mailHostnameDefault: process.env.MAILWAY_MAIL_HOSTNAME || '',
