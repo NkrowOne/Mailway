@@ -236,6 +236,13 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   const pieDestacado = Boolean(contenido.pieDestacado && contenido.pie[0]?.trim());
   const notasLlenas = (contenido.notas ?? []).map((n) => n.trim()).filter(Boolean);
 
+  // Firma el equipo, nunca una persona. Solo con la marca de Nubimio: una marca
+  // blanca se identifica en su pie («Enviado por…») y no lleva despedida.
+  const firma = esNubimio ? ['Un saludo,', 'El equipo de Nubimio'] : [];
+  const firmaHtml = firma.length
+    ? `<p class="txt" style="margin:24px 0 0;font-size:16px;line-height:1.6;color:#131928;">${firma.map(e).join('<br>')}</p>`
+    : '';
+
   // Un JPEG ya es opaco: se lee sobre cualquier fondo y va suelto, como un PNG que no se pueda leer.
   const etiquetaTipo = contenido.etiqueta.replace(/\s+/g, ' ').trim();
   const piezas = marca.logo?.tipo === 'image/png' ? piezasCorreo(marca.logo.datos, tamanoLogo(marca.logo).ancho, marca.nombre, etiquetaTipo) : null;
@@ -311,7 +318,7 @@ ${etiqueta}<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;font-weigh
 ${parrafos}
 ${resumen}
 ${boton}
-${enlaceEnTexto}${notas}
+${enlaceEnTexto}${notas}${firmaHtml}
 </td></tr>
 ${filaPie}
 </table></td></tr></table></body></html>
@@ -322,6 +329,7 @@ ${filaPie}
   if (resumenLleno.length) bloques.push(resumenLleno.map((f) => `${f.etiqueta}: ${f.valor}`).join('\n'));
   if (url && contenido.boton) bloques.push(`${contenido.boton.texto}:\n${url}`);
   bloques.push(...notasLlenas);
+  if (firma.length) bloques.push(firma.join('\n'));
   bloques.push(...lineasPie);
   const text = `${bloques.filter((b) => b.trim()).join('\n\n')}\n`;
 
