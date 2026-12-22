@@ -296,7 +296,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Driver de Stalwart 0.16 (JMAP)
         run: |
@@ -550,7 +550,7 @@ jobs:
           node-version: 22
           cache: npm
       - if: steps.cambios.outputs.ensayar == '1'
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Ensayo con las imágenes de los compose
         if: steps.cambios.outputs.ensayar == '1'
         run: |
