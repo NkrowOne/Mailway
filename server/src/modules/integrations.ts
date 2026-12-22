@@ -16,6 +16,7 @@ import { listDomains } from './domains';
 import { listMailboxes } from './mailboxes';
 import { getInstanceSettings } from './settings';
 import { caducidadDelToken } from './tokens';
+import { trasladoDisponible } from './traslado';
 import { getTraefikToken, webmailAutomaticoCliente, webmailAutomaticoGlobal, webmailsDelCliente } from './whitelabel';
 
 /**
@@ -381,6 +382,9 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // `borradoReal` dice cuándo dejó de estar en los ficheros lo
         // eliminado: Skyway no envía un certificado de supresión sin él.
         borradoReal: true,
+        // Hay contenedor de traslado y GET /api/mailboxes/:id/traslado da sus
+        // cifras: Skyway solo las pide si lo ve en `true`.
+        traslado: trasladoDisponible(),
       },
       borradoReal: user.role === 'admin' ? borradoReal() : null,
       // Caducidad del token con el que se pregunta (null: sin caducidad o con

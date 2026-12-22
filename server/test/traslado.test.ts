@@ -132,6 +132,13 @@ test('la administración y el cliente ven solo el estado y las cifras', async (t
   assert.ok(ajeno.statusCode === 403 || ajeno.statusCode === 404);
 });
 
+test('se declara a quien integra mientras hay contenedor', async () => {
+  const info = (await ctx.app.inject({ method: 'GET', url: '/api/integrations/info', headers: { cookie: ctx.adminCookie } })).json() as {
+    features: { traslado: boolean };
+  };
+  assert.equal(info.features.traslado, true);
+});
+
 test('solo la sesión del titular puede pedirlo', async (t) => {
   dns(t);
   const payload = { servidor: ORIGEN, usuario: 'ana', clave: 'x' };
