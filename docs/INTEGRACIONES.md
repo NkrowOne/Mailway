@@ -140,7 +140,7 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 |---|---|---|
 | `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso, cuentaNubimio, cuentaNubimioObligatoria, inlineImages, borradoReal, traslado }, tokenExpiresAt, traefik, borradoReal }`. `borradoReal`, solo para la administración (`null` en otro caso), dice si lo eliminado sigue en los ficheros del servicio: `{ correo: { pendiente, inicioAt, terminadoAt, motoresAnteriores }, webmail: { pendiente, limpioAt }, bases: { limpiasAt } }`, en milisegundos o `null`. Un buzón eliminado en el momento T ya no está en ellos cuando `correo.inicioAt`, `webmail.limpioAt` y `bases.limpiasAt` son posteriores a T y `correo.motoresAnteriores` es 0; sin alguno de esos datos, no se puede dar por hecho (SEGURIDAD.md, «Borrado real»). `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. `features.cuentaNubimio` (siempre `true` desde la 1.11) indica que admite la cuenta Nubimio (debajo): Skyway solo se da a conocer como cuenta y pide accesos de administración a un Mailway que lo declare. `features.cuentaNubimioObligatoria` (desde la 1.12) es `true` mientras la cuenta esté conectada y se exija a los clientes: quien administra un cliente vinculado solo accede con ella, y los enlaces de bienvenida, los restablecimientos y las contraseñas de sus usuarios responden `nubimio_account_required` (debajo); que la clave exista indica que este Mailway admite la regla. `features.inlineImages` (siempre `true` desde la 1.13) indica que los adjuntos de `POST /v1/send` admiten `contentId`: imágenes PNG, JPEG o GIF incrustadas en el HTML con `<img src="cid:…">` (`docs/API.md`, sección 1.3); Skyway solo incrusta el logotipo de sus correos en un Mailway que lo declare. `features.traslado` indica si el servidor tiene el traslado del correo de otro proveedor (sección 6.2): con `false`, `GET /api/mailboxes/:id/traslado` solo devuelve los que ya hubiera; que la clave exista indica que este Mailway admite la ruta. |
 | `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
-| `GET /api/integrations/propiedad?domain=` | administración | `{ domain, record: { type, name, content }, verified }`: la prueba de propiedad de un dominio que todavía no está dado de alta, sin crearlo. `record` es el mismo TXT que tendrá después; `verified` es `true` (el TXT o un MX hacia este servidor ya están), `false` o `null` (el DNS no ha contestado). `400 domain_public_provider` si es un servicio de correo público (gmail.com…), que tampoco se puede dar de alta. Mailway lo declara con `features.propiedadPrevia: true`: Skyway no crea el dominio propio de un cliente hasta que la supera, porque un dominio dado de alta es local para el motor aunque nadie haya demostrado que es suyo. |
+| `GET /api/integrations/propiedad?domain=&clientId=` | administración | `{ domain, record: { type, name, content }, verified }`: la prueba de propiedad de un dominio que todavía no está dado de alta, sin crearlo. `record` es el mismo TXT que tendrá después. Con `clientId`, el TXT solo vale para ese cliente (`features.propiedadPorCliente: true`) y el alta se pide con `propiedadPorCliente: true`: así, el que dejó publicado un cliente que se fue no sirve a otro. Sin él, es el del dominio, como antes; `verified` es `true` (el TXT o un MX hacia este servidor ya están), `false` o `null` (el DNS no ha contestado). `400 domain_public_provider` si es un servicio de correo público (gmail.com…), que tampoco se puede dar de alta. Mailway lo declara con `features.propiedadPrevia: true`: Skyway no crea el dominio propio de un cliente hasta que la supera, porque un dominio dado de alta es local para el motor aunque nadie haya demostrado que es suyo. |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
 | `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. Si la cuenta Nubimio es obligatoria (debajo), al vincularlo se cierran las sesiones que sus usuarios tuvieran abiertas con contraseña o llave. |
 | `DELETE /api/integrations/clients/:id/link` | administración | Quita la referencia (no borra nada más) → `{ client }`. Con `?externalRef=<referencia>` solo la quita si sigue siendo esa (ver debajo); sin el parámetro, siempre. |
@@ -369,8 +369,9 @@ peticiones por minuto e IP):
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/domains?clientId=` | `{ domains: DomainRecord[] }`. |
-| `POST /api/domains` | `{ domain, clientId?, autoDns?, confirmWww? }` → `{ domain, cloudflare, cloudflareReason? }`. Admite dominios con acentos o «ñ» (se guardan en *punycode*) y la URL completa de la web (se quitan el esquema y la ruta). Un dominio que empieza por `www.` responde `409 domain_www` («¿Querías decir empresa.com?») salvo con `confirmWww: true`: quien pega la URL de la web casi siempre quiere el correo sin `www.`, pero el correo en un subdominio es legítimo. El alta **crea el dominio en el motor** con sus claves DKIM (con Stalwart 0.16, los registros que hay que publicar solo existen así); sus buzones y alias exigen la propiedad comprobada (véase «Propiedad del dominio»). Con `autoDns: true` aplica el DNS en Cloudflare (sección 4; con `?soloCliente=1`, solo con las cuentas del cliente, sección 4.3). Dominio ya dado de alta, incluso por otra petición simultánea: `409 domain_exists`. Dominio cuyo DNS escribió la administración con una cuenta de la instancia para otro cliente, o que otro cliente dio de baja en un cambio de dominio: `409 domain_reserved` (secciones 4.3 y 10.5), salvo que lo dé de alta la administración sin `soloCliente`. |
+| `POST /api/domains` | `{ domain, clientId?, autoDns?, confirmWww?, propiedadPorCliente? }` → `{ domain, cloudflare, cloudflareReason? }`. Admite dominios con acentos o «ñ» (se guardan en *punycode*) y la URL completa de la web (se quitan el esquema y la ruta). Un dominio que empieza por `www.` responde `409 domain_www` («¿Querías decir empresa.com?») salvo con `confirmWww: true`: quien pega la URL de la web casi siempre quiere el correo sin `www.`, pero el correo en un subdominio es legítimo. El alta **crea el dominio en el motor** con sus claves DKIM (con Stalwart 0.16, los registros que hay que publicar solo existen así); sus buzones y alias exigen la propiedad comprobada (véase «Propiedad del dominio»). Salvo a la administración sin `soloCliente`, la propiedad se exige **antes del alta** (desde #244): si falta, `409 domain_ownership_required` y no se crea nada; si el DNS no contesta, `409 domain_ownership_unchecked`. `propiedadPorCliente: true` (solo lo tiene en cuenta la administración; en los demás siempre es así) da al dominio el TXT propio del cliente. Con `autoDns: true` aplica el DNS en Cloudflare (sección 4; con `?soloCliente=1`, solo con las cuentas del cliente, sección 4.3). Dominio ya dado de alta, incluso por otra petición simultánea: `409 domain_exists`. Dominio cuyo DNS escribió la administración con una cuenta de la instancia para otro cliente, o que otro cliente dio de baja en un cambio de dominio: `409 domain_reserved` (secciones 4.3 y 10.5), salvo que lo dé de alta la administración sin `soloCliente`. |
 | `GET /api/domains/:id` | `{ domain }`. |
+| `GET /api/domains/propiedad?domain=&clientId=&autoDns=1&confirmWww=1` | Antes del alta: si hay que demostrar que el dominio es del cliente y con qué TXT → `{ domain, domainUnicode, necesaria, record: { type, name, content } }`. No crea nada ni consulta el DNS público. Con `autoDns=1`, `necesaria` es `false` si el alta puede escribir el TXT en una zona activa de la cuenta de Cloudflare del cliente. Responde los mismos errores que el alta (`domain_exists`, `domain_www`, `plan_limit_reached`…). |
 | `GET /api/domains/:id/dns` | `{ records: [{ type, name, content, required, category }], mxInternos }`, sin punto final, sin SRV de puertos que no se publican, sin registros de la web del dominio raíz ni de `www` (A, AAAA, CNAME, HTTPS y SVCB) y sin el CNAME `mail.<dominio>` que propone el motor (véase «SPF, DMARC y mail.<dominio> propuestos»). `category` es `obligatorio`, `autoconfiguracion`, `verificacion` (el TXT de propiedad, con `required: false`) o `endurecimiento` (MTA-STS y TLS-RPT). `mxInternos` lista los destinos MX que propone el motor y son nombres internos (ver «MX interno»); si no está vacío, no publiques la tabla. |
 | `GET /api/domains/:id/zonefile?nivel=obligatorios\|recomendados\|completo` | Fichero de zona BIND para importar (`recomendados` por defecto). Incluye el TXT de verificación salvo en `obligatorios`. Nunca incluye registros de la web del dominio raíz ni de `www`, ni el CNAME `mail.<dominio>`: si el motor propusiera alguno, la cabecera del fichero lo dice. Con un MX interno: `409 mx_hostname_internal`. |
 | `GET /api/domains/:id/conflicto` | ¿El dominio ya recibe correo en otro proveedor? → `{ hayOtroProveedor, mxActuales, spfActual, dmarcPolitica, aviso, mxInternos, avisoServidor, politicaMtaSts, avisoMtaSts }`. Los MX publicados se comparan con el nombre del servidor de Ajustes y con los destinos MX que genera el motor; si el motor no responde, solo con el de Ajustes. `dmarcPolitica` es `null` si hay varios DMARC. `avisoServidor` explica `mxInternos` (null si está vacío). `politicaMtaSts` es el TXT `_mta-sts.<dominio>` (`v=STSv1`) si el dominio publica una política MTA-STS; con otro proveedor, `avisoMtaSts` (y el final de `aviso`) explica qué hacer antes de cambiar el MX: añadir el MX nuevo a la política (o pasar a `mode: none`), cambiar su `id` y esperar su `max_age`; si no, los remitentes que la tengan en caché no entregan en el MX nuevo. Mailway no descarga el fichero de la política. |
@@ -505,7 +506,7 @@ o contar con que esa parte del correo llegue al buzón de aquí.
 
 **Trasladar el correo desde otro proveedor**, en orden:
 
-1. Da de alta el dominio y prueba la propiedad con el TXT `_mailway.<dominio>`
+1. Prueba la propiedad con el TXT `_mailway.<dominio>` y da de alta el dominio
    (el MX sigue donde está). El correo, también el que se envíe desde aquí,
    sigue llegando al proveedor actual.
 2. Crea los buzones y alias. Si el dominio ya tiene SPF, complétalo con el
@@ -538,15 +539,29 @@ recomendados») y volviendo a medir.
 que quedó comprobada; `null` si está pendiente) y `ownershipRecord` (el TXT que
 la prueba). Nadie (ni la administración ni un token) puede crear buzones ni
 alias en un dominio cuya propiedad no se ha comprobado:
-`409 domain_ownership_pending`. La propiedad queda comprobada, y no se vuelve a
-perder, cuando al medir el DNS (con `POST /api/domains/:id/verify` o por el
+`409 domain_ownership_pending`.
+
+Un cliente (y un token de administración con `soloCliente=1`) la demuestra
+**antes de dar de alta el dominio**, porque para el motor todo dominio que
+existe es local, aunque nadie haya probado que es suyo. Sirven el TXT de
+`GET /api/domains/propiedad`, una zona activa en su propia cuenta de Cloudflare
+(con `autoDns: true`, el alta escribe el TXT) o colgar de un dominio suyo ya
+comprobado. No sirve el MX, que pudo dejarlo apuntando aquí un cliente
+anterior, ni una zona de una cuenta de la instancia. El TXT se busca primero en
+los servidores DNS del propio dominio, para no esperar a que caduque un «no
+existe» anterior. En la demostración no se exige.
+
+Cuando da de alta la administración, el dominio nace con la propiedad
+pendiente. Queda comprobada, y no se vuelve a perder, cuando al medir el DNS (con `POST /api/domains/:id/verify` o por el
 vigilante):
 
 - algún MX del dominio, de cualquier prioridad, apunta al servidor de correo de
   la instancia, o
 - existe el TXT `_mailway.<dominio>` con el valor
   `mailway-verificacion=<token>` (`ownershipRecord`; el token es estable y
-  propio de cada dominio y de cada instancia).
+  propio de cada dominio, cliente e instancia). Los dominios que ya estaban
+  comprobados antes de #244, y los que da de alta la administración sin
+  `propiedadPorCliente`, tienen el del dominio, sin el cliente.
 
 Una consulta DNS que falla no cuenta como «no»: la propiedad sigue pendiente
 hasta la siguiente medición. El TXT permite preparar los buzones antes de mover
@@ -667,6 +682,8 @@ Errores frecuentes de altas:
 | `400 plan_limit_reached` | Se superaría el máximo de dominios, buzones o alias del plan |
 | `400 client_suspended` | El cliente está suspendido: no se crean recursos |
 | `409 domain_ownership_pending` | La propiedad del dominio no está comprobada (buzones, altas masivas y alias; sección 2.4) |
+| `409 domain_ownership_required` | Falta el TXT que demuestra que el dominio es del cliente, y el dominio no se da de alta. El mensaje lleva el nombre y el valor del registro (sección 2.4) |
+| `409 domain_ownership_unchecked` | El DNS del dominio no ha contestado: no se sabe si el TXT está. Tampoco se da de alta |
 | `409 domain_www` | El dominio que se da de alta empieza por `www.`: repetir con el dominio sin `www.` o con `confirmWww: true` (sección 2.4) |
 | `400 invalid_local_part` | Nombre no válido (solo `a-z`, `0-9`, `.`, `-`, `_`; sin símbolo al principio o al final ni `..`) |
 | `400 reserved_address` | `configuration@` está reservada: desde ella se envían los correos de configuración (buzones, altas masivas, también en la revisión con `dryRun`, y alias) |
@@ -2560,8 +2577,10 @@ reserve tiene que volver a leerla en cada `GET` o `check`.
 `PlanCambioDominio`: `{ desde: { domainId, domain }, hacia: { domain, existe,
 domainId }, buzones: [{ id, de, a, usadoPorApps, appsManuales }], alias: [{ id,
 de, a }], formularios: [{ id, name, origenesNuevos }], webmail: { viejo, nuevo
-}, avisos, bloqueos }`. Con `bloqueos` no vacío, la creación responde con el código del
-primero. En cada buzón, `usadoPorApps` son los nombres de sus contraseñas de
+}, avisos, bloqueos, propiedad }`. Con `bloqueos` no vacío, la creación responde con el código del
+primero. `propiedad` es el TXT (`{ type, name, content }`) que falta para
+demostrar que dominio2.es es del cliente (bloqueos `domain_ownership_required` o
+`domain_ownership_unchecked`), o `null`. En cada buzón, `usadoPorApps` son los nombres de sus contraseñas de
 aplicación activas `skyway:*` y `appsManuales`, los de las demás activas
 (creadas a mano en el panel, en «Mi buzón» o por un programa con un token),
 por fecha de creación; las revocadas no aparecen, y en `appsManuales`
@@ -2666,7 +2685,8 @@ otro cliente recibe `409 domain_reserved`.
 | `403 token_required` | `origen: "skyway"` sin el token de gestión de la administración |
 
 También se reutilizan `domain_exists`, `domain_reserved`, `domain_www`,
-`plan_limit_reached`, `ownership_required`, `client_suspended`,
+`plan_limit_reached`, `ownership_required`, `domain_ownership_required`,
+`domain_ownership_unchecked`, `client_suspended`,
 `mailbox_exists`, `cloudflare_unavailable`, `cloudflare_error` (Cloudflare no
 acepta el MX en `POST …/mx`) y los `engine_*` (con `503 engine_unreachable` si
 el motor no responde); en las acciones (pasar, volver, cancelar y dar de baja),

@@ -56,7 +56,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     quien administra un cliente vinculado: `exigeCuentaNubimio`, que
     consultan todas las vías de acceso locales; sin dependencias de otros
     módulos), `domains`
-    (DNS y propiedad), `zonefile`, `deliverability`, `cloudflare`,
+    (DNS y propiedad), `propiedadprevia` (un cliente demuestra que el dominio
+    es suyo antes del alta: su TXT, que no vale para otro cliente, o su
+    Cloudflare; nunca el MX), `zonefile`, `deliverability`, `cloudflare`,
     `mailboxes` (buzones, altas masivas, alias), `direcciones` (usuario del
     motor de cada buzón, cambios abiertos y su conciliador),
     `domainmigrations` (cambio de dominio: plan, preparar, pasar, volver,
@@ -369,7 +371,10 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
 
 - Un token de gestión de administración (el que usa Skyway) lo puede todo:
   ninguna comprobación de pertenencia puede depender solo del rol.
-- La propiedad del dominio se exige a todos, también a la administración.
+- La propiedad del dominio se exige a todos, también a la administración. A un
+  cliente, antes de crear el dominio: toda vía nueva de alta pasa por
+  `pruebaPrevia` (`propiedadprevia.ts`), porque un dominio que existe en el
+  motor ya desvía el correo que le envían los demás.
 - Cuenta Nubimio (`cuentanubimio.ts`): el acceso de la administración solo
   lo pide un token de gestión (nunca una cookie), solo para un administrador
   que ya exista (nunca se crea) y abre una sesión delegada, que no puede más

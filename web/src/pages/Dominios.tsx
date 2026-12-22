@@ -15,11 +15,12 @@ import {
   type EstadoAltaDominio,
   type RespuestaAltaDominio,
 } from '../lib/cloudflare';
-import { sugerenciaSinWww } from '../lib/dominios';
+import { mensajeFaltaPropiedad, pedirPruebaPrevia, sugerenciaSinWww, type PruebaPrevia } from '../lib/dominios';
 import { dominiosQueCuentan, etiquetaMigracion } from '../lib/cambioDominio';
 import { formatDate, plural } from '../lib/format';
 import { useAltaDesdeEnlace, useClientes, useUsuario } from '../components/gestion/consultas';
 import { BandaAviso } from '../components/cloudflare/comun';
+import { PruebaAntesDelAlta } from '../components/dominio/PruebaAntesDelAlta';
 import { CabeceraVista, rutaCliente } from '../components/gestion/comun';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
@@ -54,6 +55,9 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
   const [error, setError] = useState('');
   // El servidor pregunta antes de dar de alta www.<dominio> (domain_www).
   const [avisoWww, setAvisoWww] = useState<{ mensaje: string; sugerido: string | null } | null>(null);
+  // El TXT que hay que añadir antes del alta (a la administración no se le pide).
+  const [prueba, setPrueba] = useState<PruebaPrevia | null>(null);
+  const [confirmado, setConfirmado] = useState(false);
 
   const domains = useQuery({
     queryKey: ['domains'],
@@ -102,14 +106,28 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
   const limiteElegido = elegido ? usadosEnPlan(elegido) >= elegido.plan.maxDomains : false;
 
   const create = useMutation({
-    mutationFn: (confirmWww: boolean) =>
-      api.post<RespuestaAltaDominio>('/api/domains', {
+    mutationFn: async (confirmWww: boolean): Promise<RespuestaAltaDominio | { prueba: PruebaPrevia }> => {
+      const pedido = hayCloudflare && autoDns;
+      if (!isAdmin && !prueba) {
+        const previa = await pedirPruebaPrevia(domainName, { autoDns: pedido, confirmWww });
+        if (previa.necesaria) {
+          setConfirmado(confirmWww);
+          return { prueba: previa };
+        }
+      }
+      return api.post<RespuestaAltaDominio>('/api/domains', {
         domain: domainName,
         clientId: isAdmin ? clientId : undefined,
-        ...(hayCloudflare && autoDns ? { autoDns: true } : {}),
+        ...(pedido ? { autoDns: true } : {}),
         ...(confirmWww ? { confirmWww: true } : {}),
-      }),
+      });
+    },
     onSuccess: async (data) => {
+      if ('prueba' in data) {
+        setAvisoWww(null);
+        setPrueba(data.prueba);
+        return;
+      }
       await invalidarTrasAltaOBaja(queryClient, data.domain.clientId);
       setOpen(false);
       const pedido = hayCloudflare && autoDns;
@@ -127,7 +145,10 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
         setAvisoWww({ mensaje: err.message, sugerido: sugerenciaSinWww(domainName) });
         return;
       }
-      setError(err instanceof ApiError ? err.message : 'No se ha podido dar de alta el dominio. Vuelve a intentarlo.');
+      setError(
+        mensajeFaltaPropiedad(err) ??
+          (err instanceof ApiError ? err.message : 'No se ha podido dar de alta el dominio. Vuelve a intentarlo.'),
+      );
     },
   });
 
@@ -138,6 +159,8 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
     setAutoDns(true);
     setError('');
     setAvisoWww(null);
+    setPrueba(null);
+    setConfirmado(false);
     create.reset();
     setOpen(true);
   }
@@ -146,7 +169,13 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
     e.preventDefault();
     setError('');
     setAvisoWww(null);
-    create.mutate(false);
+    create.mutate(prueba ? confirmado : false);
+  }
+
+  function cambiarDominio() {
+    setPrueba(null);
+    setConfirmado(false);
+    setError('');
   }
 
   // «Añadir dominio» del resumen: con el plan lleno o la cuenta suspendida el
@@ -321,7 +350,21 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
         </Hoja>
       )}
 
-      <Dialogo open={open} onClose={() => setOpen(false)} title="Añadir dominio">
+      <Dialogo open={open} onClose={() => setOpen(false)} title={prueba ? 'Comprobación del dominio' : 'Añadir dominio'}>
+        {prueba ? (
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <PruebaAntesDelAlta dominio={prueba.domainUnicode} registro={prueba.record} />
+            {error && <AvisoError>{error}</AvisoError>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="plano" onClick={cambiarDominio}>
+                Cambiar el dominio
+              </Button>
+              <Button type="submit" variant="principal" busy={create.isPending}>
+                Comprobar y dar de alta
+              </Button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={submit} className="flex flex-col gap-4">
           {verCliente && (
             <Select
@@ -417,10 +460,11 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
               Cancelar
             </Button>
             <Button type="submit" variant="principal" busy={create.isPending} disabled={limiteElegido}>
-              {hayCloudflare && autoDns ? 'Dar de alta y configurar' : 'Dar de alta'}
+              {hayCloudflare && autoDns ? 'Dar de alta y configurar' : isAdmin ? 'Dar de alta' : 'Continuar'}
             </Button>
           </div>
         </form>
+        )}
       </Dialogo>
     </>
   );

@@ -1,6 +1,7 @@
 import { domainToASCII, domainToUnicode } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { config } from '../config';
 import { db, now } from '../core/db';
 import { clientLockKey, withLock } from '../core/locks';
 import { randomId } from '../core/crypto';
@@ -12,10 +13,11 @@ import { resolveAlert } from './alerts';
 import { anotarBuzonEnWebmail } from './borradowebmail';
 import { audit } from './audit';
 import { refreshAutoconfigForDomain } from './autoconfig';
-import { requireAuth, requireClientAccess, type AuthedUser } from './auth';
+import { esIntegracionDeAdministracion, requireAuth, requireClientAccess, type AuthedUser } from './auth';
 import { assertWithinLimit } from './clients';
 import { aplicarDnsDominio, moverReservaDominio, permiteInstancia, pideSoloCliente, reservaDeDominio } from './cloudflare';
 import { checkDomainDns, type DomainDnsReport } from './deliverability';
+import { errorDePruebaPrevia, pruebaPrevia } from './propiedadprevia';
 import { borrarRemitenteConfiguracion } from './remitente';
 import { forgetTransport } from './transactional';
 import {
@@ -31,7 +33,7 @@ import {
   registrosDelDominio,
   type NivelZona,
 } from './zonefile';
-import { lookupA, lookupAaaa, lookupMx, lookupTxt, type MxRecord } from '../core/dns';
+import { lookupA, lookupAaaa, lookupMx, lookupTxt, lookupTxtRecien, type MxRecord } from '../core/dns';
 import { canonicalIpv6 } from '../core/hostnames';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { programarLimiteEnvio } from './limiteenvio';
@@ -121,6 +123,8 @@ interface DomainRow {
   cloudflare_zone_id: string | null;
   dns_applied_at: number | null;
   owner_verified_at: number | null;
+  /** Cliente del que es el valor del TXT de verificación; NULL = el valor anterior, sin cliente. */
+  propiedad_ref: string | null;
   recepcion_externa: number;
 }
 
@@ -148,7 +152,7 @@ function toDomain(row: DomainRow): DomainRecord {
         : null,
     dnsAppliedAt: row.dns_applied_at ?? null,
     ownershipVerifiedAt: row.owner_verified_at ?? null,
-    ownershipRecord: ownershipRecord(row.domain),
+    ownershipRecord: ownershipRecord(row.domain, row.propiedad_ref),
     recepcionExterna: row.recepcion_externa === 1,
     migracion: migracionDe(row.id),
   };
@@ -160,8 +164,8 @@ function toDomain(row: DomainRow): DomainRecord {
  * Registro TXT que demuestra la propiedad sin tocar el MX (útil para
  * preparar los buzones antes de migrar el correo de otro proveedor).
  */
-export function ownershipRecord(domain: string): OwnershipRecord {
-  const r = registroPropiedad(domain);
+export function ownershipRecord(domain: string, ref: string | null = null): OwnershipRecord {
+  const r = registroPropiedad(domain, ref);
   return { type: 'TXT', name: r.name, content: r.content };
 }
 
@@ -346,7 +350,7 @@ async function comprobarPropiedad(
   records: EngineDnsRecord[],
   mx: MxRecord[] | null,
 ): Promise<boolean | null> {
-  const txt = await lookupTxt(domain.ownershipRecord.name);
+  const txt = await lookupTxtRecien(domain.ownershipRecord.name, domain.domain);
   return evaluarPropiedad({
     mx,
     txt,
@@ -369,11 +373,17 @@ export function assertNoEsProveedor(domain: string): void {
  * integra (Skyway) la pide antes de crearlo: así un dominio escrito por error
  * nunca llega al motor. Es el mismo TXT que tendrá después, o un MX que ya
  * apunte a este servidor. `verified: null` = el DNS no ha contestado.
+ *
+ * Con `clientId`, el TXT es el de ese cliente y es lo único que vale: el MX o
+ * el TXT que dejó publicados quien se fue no demuestran nada para otro.
  */
-export async function propiedadSinAlta(domain: string): Promise<{ domain: string; record: OwnershipRecord; verified: boolean | null }> {
+export async function propiedadSinAlta(
+  domain: string,
+  clientId: string | null = null,
+): Promise<{ domain: string; record: OwnershipRecord; verified: boolean | null }> {
   assertNoEsProveedor(domain);
-  const record = ownershipRecord(domain);
-  const [mx, txt] = await Promise.all([lookupMx(domain), lookupTxt(record.name)]);
+  const record = ownershipRecord(domain, clientId);
+  const [mx, txt] = await Promise.all([clientId ? [] : lookupMx(domain), lookupTxtRecien(record.name, domain)]);
   return { domain, record, verified: evaluarPropiedad({ mx, txt, hosts: hostsDelServidor(domain, []), esperado: record.content }) };
 }
 
@@ -544,6 +554,28 @@ export function assertDominioNoReservado(domain: string, clientId: string, comoA
   }
 }
 
+/** Lo que impide un alta sin mirar el DNS: el servicio de correo público, el plan, que ya exista y las reservas. */
+export function assertAltaPosible(input: {
+  clientId: string;
+  domain: string;
+  comoAdministrador: boolean;
+  esAdministrador: boolean;
+}): void {
+  const { clientId, domain } = input;
+  // A todos, también a la administración: el motor pasaría a tratarlo como local.
+  assertNoEsProveedor(domain);
+  assertWithinLimit(clientId, 'domains', 1, input.esAdministrador);
+  const existing = db.prepare('SELECT 1 FROM domains WHERE domain = ?').get(domain);
+  if (existing) throw conflict('Ese dominio ya está dado de alta en esta instancia.', 'domain_exists');
+  // Si el administrador escribió el DNS de este dominio con una cuenta de
+  // Cloudflare de la instancia, sus registros (MX, TXT de verificación)
+  // siguen en la zona del operador aunque el dominio se haya borrado, y
+  // probarían la propiedad al instante: solo ese cliente o el
+  // administrador (no en nombre de un cliente) pueden volver a darlo de alta.
+  // Lo mismo con un dominio que otro cliente dio de baja en un cambio de dominio.
+  assertDominioNoReservado(domain, clientId, input.comoAdministrador);
+}
+
 /**
  * Alta de un dominio de correo con todas sus comprobaciones (plan, existencia
  * y reservas), su DKIM y la reserva de Cloudflare. Quien la llama ya tiene el
@@ -558,22 +590,22 @@ export async function altaDeDominioSinCerrojo(input: {
   comoAdministrador: boolean;
   /** Quien pide es administrador (solo cambia el texto del límite del plan). */
   esAdministrador: boolean;
+  /**
+   * El cliente ha demostrado que es suyo (`pruebaPrevia`, antes de tomar el
+   * cerrojo porque pregunta al DNS). Sin ello solo da de alta la administración.
+   */
+  propiedadComprobada: boolean;
+  /** Cliente del TXT de verificación; null = el valor sin cliente que ya pidió una integración. */
+  refPropiedad: string | null;
   /** Fallo del DKIM, que no impide el alta (se puede regenerar desde la ficha). */
   avisar?: (err: unknown) => void;
 }): Promise<string> {
   const { clientId, domain } = input;
-  // A todos, también a la administración: el motor pasaría a tratarlo como local.
-  assertNoEsProveedor(domain);
-  assertWithinLimit(clientId, 'domains', 1, input.esAdministrador);
-  const existing = db.prepare('SELECT 1 FROM domains WHERE domain = ?').get(domain);
-  if (existing) throw conflict('Ese dominio ya está dado de alta en esta instancia.', 'domain_exists');
-  // Si el administrador escribió el DNS de este dominio con una cuenta de
-  // Cloudflare de la instancia, sus registros (MX, TXT de verificación)
-  // siguen en la zona del operador aunque el dominio se haya borrado, y
-  // probarían la propiedad al instante: solo ese cliente o el
-  // administrador (no en nombre de un cliente) pueden volver a darlo de alta.
-  // Lo mismo con un dominio que otro cliente dio de baja en un cambio de dominio.
-  assertDominioNoReservado(domain, clientId, input.comoAdministrador);
+  assertAltaPosible(input);
+  // Falla cerrado: un camino nuevo que olvide la prueba no crea nada.
+  if (!input.comoAdministrador && !input.propiedadComprobada && config.propiedadAntesDelAlta) {
+    throw conflict('Antes de dar de alta el dominio es necesario comprobar que es tuyo.', 'domain_ownership_required');
+  }
   const reserva = reservaDeDominio(domain);
 
   // El dominio se crea en el motor al darlo de alta, como en la 1.4: con
@@ -596,9 +628,9 @@ export async function altaDeDominioSinCerrojo(input: {
   const nuevoId = randomId('dom');
   try {
     db.prepare(
-      `INSERT INTO domains (id, client_id, domain, dkim_selector, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(nuevoId, clientId, domain, 'mail', now());
+      `INSERT INTO domains (id, client_id, domain, dkim_selector, propiedad_ref, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(nuevoId, clientId, domain, 'mail', input.refPropiedad, now());
   } catch (err) {
     // Si el dominio ya existe en la base (otra alta lo guardó entre la
     // comprobación y el INSERT), el dominio del motor es el de esa alta:
@@ -613,6 +645,7 @@ export async function altaDeDominioSinCerrojo(input: {
   }
   // El administrador decide a quién sirven esos registros: la reserva pasa al cliente nuevo.
   if (reserva && reserva.client_id !== clientId) moverReservaDominio(domain, clientId);
+  if (input.propiedadComprobada) marcarPropiedadComprobada(nuevoId);
   // Sus buzones reciben en el motor el tope de envío del plan del cliente.
   programarLimiteEnvio();
   return nuevoId;
@@ -623,6 +656,31 @@ interface ResultadoAutoDns {
   applied: { action: string; type: string; name: string }[];
   errors: { type: string; name: string; error: string }[];
   skipped: { type: string; name: string; reason: string }[];
+}
+
+/** El cliente para el que se da de alta, con el acceso de quien lo pide ya comprobado. */
+function clienteDelAlta(req: Parameters<typeof requireAuth>[0], user: AuthedUser, pedido: string | undefined): string {
+  const clientId = user.role === 'admin' ? pedido || '' : user.clientId!;
+  if (!clientId) throw badRequest('Indica a qué cliente pertenece el dominio.');
+  requireClientAccess(req, clientId);
+  return clientId;
+}
+
+/** Lo escrito, normalizado. 409 domain_www si empieza por «www.» y no se ha confirmado. */
+function dominioDelAlta(texto: string, confirmWww: boolean): string {
+  const domain = normalizeDomain(texto);
+  // No se quita en silencio: el correo en un subdominio es legítimo. Se
+  // pregunta antes de gastar la plaza del plan y de crear el DNS bajo www.
+  const sugerido = sinWwwSugerido(domain);
+  if (sugerido && !confirmWww) {
+    const visible = domainToUnicode(domain) || domain;
+    const sugeridoVisible = domainToUnicode(sugerido) || sugerido;
+    throw conflict(
+      `«${visible}» empieza por «www.», que suele ser el nombre de la web. ¿Querías decir ${sugeridoVisible}? Con ${visible}, las direcciones serían como nombre@${visible} y todos sus registros DNS quedarían bajo www. Si es correcto, confirma el dominio.`,
+      'domain_www',
+    );
+  }
+  return domain;
 }
 
 export function registerDomainRoutes(app: FastifyInstance): void {
@@ -648,34 +706,39 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         confirmWww: z
           .boolean({ invalid_type_error: 'El campo «confirmWww» debe ser verdadero o falso.' })
           .optional(),
+        /** Integración: el TXT que ya ha enseñado es el de este cliente (propiedad con `clientId`). */
+        propiedadPorCliente: z
+          .boolean({ invalid_type_error: 'El campo «propiedadPorCliente» debe ser verdadero o falso.' })
+          .optional(),
       })
       .parse(req.body);
 
-    const clientId = user.role === 'admin' ? body.clientId || '' : user.clientId!;
-    if (!clientId) throw badRequest('Indica a qué cliente pertenece el dominio.');
-    requireClientAccess(req, clientId);
-    const domain = normalizeDomain(body.domain);
-    // No se quita en silencio: el correo en un subdominio es legítimo. Se
-    // pregunta antes de gastar la plaza del plan y de crear el DNS bajo www.
-    const sugerido = sinWwwSugerido(domain);
-    if (sugerido && !body.confirmWww) {
-      const visible = domainToUnicode(domain) || domain;
-      const sugeridoVisible = domainToUnicode(sugerido) || sugerido;
-      throw conflict(
-        `«${visible}» empieza por «www.», que suele ser el nombre de la web. ¿Querías decir ${sugeridoVisible}? Con ${visible}, las direcciones serían como nombre@${visible} y todos sus registros DNS quedarían bajo www. Si es correcto, confirma el dominio.`,
-        'domain_www',
-      );
-    }
+    const clientId = clienteDelAlta(req, user, body.clientId);
+    const domain = dominioDelAlta(body.domain, body.confirmWww === true);
+    const alta = {
+      clientId,
+      domain,
+      comoAdministrador: user.role === 'admin' && !pideSoloCliente(req.query),
+      esAdministrador: user.role === 'admin',
+    };
+    // Fuera del cerrojo: pregunta al DNS (y a Cloudflare), y las altas de los
+    // demás no tienen que esperar. Antes, lo que se sabe sin salir de aquí.
+    assertAltaPosible(alta);
+    const prueba = await pruebaPrevia({ ...alta, escribir: body.autoDns === true });
+    const falta = errorDePruebaPrevia(domain, prueba);
+    if (falta) throw falta;
     // Todas las altas de dominio van en fila: entre comprobar que el dominio
     // no existe y guardarlo hay llamadas al motor, y dos altas simultáneas
     // del mismo dominio (de clientes distintos) acabarían con una borrando
     // en el motor el dominio que la otra acababa de crear.
     const id = await withLock('altas:dominios', () =>
       altaDeDominioSinCerrojo({
-        clientId,
-        domain,
-        comoAdministrador: user.role === 'admin' && !pideSoloCliente(req.query),
-        esAdministrador: user.role === 'admin',
+        ...alta,
+        propiedadComprobada: prueba.estado === 'comprobada',
+        // Skyway pudo enseñar ya el TXT sin cliente (GET /api/integrations/propiedad
+        // sin `clientId`): ese dominio lo conserva.
+        refPropiedad:
+          esIntegracionDeAdministracion(req) && alta.comoAdministrador && !body.propiedadPorCliente ? null : clientId,
         avisar: (err) => req.log.warn({ err, domain }, 'No se ha podido generar el DKIM al crear el dominio'),
       }),
     );
@@ -749,6 +812,40 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     };
   });
 
+  /**
+   * Antes del alta: si hay que demostrar que el dominio es de este cliente y
+   * con qué TXT. No crea nada ni consulta el DNS público, para que nadie
+   * recuerde un «no existe» de un registro que aún no se ha podido añadir. Con
+   * `autoDns=1`, no hace falta si el alta puede crearlo en su Cloudflare.
+   */
+  app.get('/api/domains/propiedad', async (req) => {
+    const user = requireAuth(req);
+    const q = z
+      .object({
+        domain: z.string({ required_error: 'Introduce el dominio.' }).min(3, 'Introduce el dominio.').max(300),
+        clientId: z.string().max(64).optional(),
+        autoDns: z.string().max(5).optional(),
+        confirmWww: z.string().max(5).optional(),
+      })
+      .parse(req.query ?? {});
+    const clientId = clienteDelAlta(req, user, q.clientId);
+    const domain = dominioDelAlta(q.domain, q.confirmWww === '1');
+    const alta = {
+      clientId,
+      domain,
+      comoAdministrador: user.role === 'admin' && !pideSoloCliente(req.query),
+      esAdministrador: user.role === 'admin',
+    };
+    assertAltaPosible(alta);
+    const prueba = await pruebaPrevia({ ...alta, escribir: false, sinDns: true });
+    return {
+      domain,
+      domainUnicode: domainToUnicode(domain) || domain,
+      necesaria: 'registro' in prueba && !(prueba.estado === 'se_puede' && q.autoDns === '1'),
+      record: ownershipRecord(domain, clientId),
+    };
+  });
+
   app.get('/api/domains/:id', async (req) => {
     const { id } = req.params as { id: string };
     const { domain } = requireDomainAccess(req, id);
@@ -768,7 +865,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     const { domain } = requireDomainAccess(req, id);
     const engine = getEngine();
     const delMotor = await engine.getDnsRecords(domain.domain);
-    const records = registrosDelDominio(domain.domain, delMotor).map(
+    const records = registrosDelDominio(domain.domain, delMotor, domain.ownershipRecord).map(
       (r) => ({ ...r, required: esObligatorio(r), category: categoriaDe(r) }),
     );
     // Una integración que muestre la tabla debe poder avisar igual que la
@@ -823,7 +920,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     const engine = getEngine();
     const records = await engine.getDnsRecords(domain.domain);
     exigirMxPublico(domain.domain, records);
-    const zona = generarZona({ domain: domain.domain, records, nivel: elegido });
+    const zona = generarZona({ domain: domain.domain, records, propiedad: domain.ownershipRecord, nivel: elegido });
 
     audit(req, 'domain.zonefile_downloaded', { id, domain: domain.domain, nivel: elegido }, domain.clientId);
     reply
