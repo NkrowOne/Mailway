@@ -70,7 +70,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     `configuration@<dominio>`, reservada),
     `traslado` y `trasladorutas` (traer el correo de otro proveedor desde «Mi
     buzón»: datos, plazos y reglas; al panel solo salen el estado y las
-    cifras) y
+    cifras), `trasladocopia` (rutas internas del contenedor que hace la copia:
+    turno, progreso y resultado; toda actualización exige el turno vigente) y
     `envioconfiguracion` (correo «Configura tu correo» con el enlace de cada
     titular y marca de buzón configurado),
     `connection` (datos de conexión y generadores de autoconfiguración),
@@ -141,7 +142,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `reiniciar`, que para y arranca la pila de correo y la comprueba,
   `auto-update on|off|status`, su temporizador de systemd, y
   `bulwark on|off|status`, Bulwark, activo por defecto con
-  Stalwart 0.16 y 1.x, y `bulwark roundcube on|off`, Roundcube dentro de su webmail, y `copias`, que pasa a
+  Stalwart 0.16 y 1.x, y `bulwark roundcube on|off`, Roundcube dentro de su webmail,
+  `traslado on|off|status`, desactivado de serie, y `copias`, que pasa a
   `skyway copias`), `copias.sh` (la parte de Mailway de las copias externas
   de Skyway: `inventario` de lo que hay que copiar y cómo, `parar`,
   `arrancar`, `reaplicar`, `mantenimiento on|off`, que avisa al panel
@@ -158,7 +160,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   migración (`motor/migracion.py`), Bulwark y su pasarela (`bulwark/`, ver su
   README; la pasarela lleva en njs la comprobación de acceso y la bienvenida,
   `bulwark/nginx/mailway.js` y `bulwark/nginx/bienvenida/`, y sirve Roundcube
-  en `/roundcube/`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
+  en `/roundcube/`), el traslado del correo de otro proveedor (`traslado/`, ver su
+  README: quien copia no tiene red ni registra lo que escribe imapsync; se
+  prueba con `prueba-traslado.py`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
   también con `--bulwark`, `--motor` y `--migracion-1`; `prueba-pasarela.sh`, `prueba-motor016.sh`,
   `prueba-panel-motor.js`; `prueba-cambio-dominio.py`, el cambio de dominio
   con un Stalwart 0.15 real), `.env.example`, configuración de

@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AccionRegistro } from '../core/acciones';
 import { lookupA, lookupAaaa } from '../core/dns';
-import { notFound } from '../core/errors';
+import { notFound, tooMany } from '../core/errors';
 import { resolverServidorImap } from '../core/servidorimap';
-import { auditTitular, buzonDelPanel, sesionBuzon } from './portal';
+import { auditTitular, buzonDelPanel, crearLimitador, sesionBuzon } from './portal';
 import { getInstanceSettings } from './settings';
 import {
   cancelarTraslado,
@@ -61,7 +61,14 @@ export async function direccionesPropias(): Promise<string[]> {
   return [publicIp, ...(v4 ?? []), ...(v6 ?? [])].filter(Boolean);
 }
 
+/** Peticiones que puede hacer un buzón en 24 horas, también las que se rechazan por su servidor. */
+export const MAX_INTENTOS_AL_DIA = 30;
+
 export function registerTrasladoRoutes(app: FastifyInstance): void {
+  // MAX_AL_DIA cuenta los traslados guardados. Sin este tope, los nombres que
+  // se rechazan se podrían probar sin límite y cada uno es una consulta de DNS.
+  const intentos = crearLimitador(MAX_INTENTOS_AL_DIA, 24 * 3_600_000);
+
   app.get('/api/portal/traslado', async (req, reply) => {
     const { titular } = sesionBuzon(req);
     exigirDisponible();
@@ -73,6 +80,9 @@ export function registerTrasladoRoutes(app: FastifyInstance): void {
     const { titular } = sesionBuzon(req);
     exigirDisponible();
     const body = trasladoSchema.parse(req.body ?? {});
+    if (!intentos(titular.id)) {
+      throw tooMany('Se han solicitado demasiados traslados hoy. Vuelve a intentarlo mañana.', 'traslado_limite');
+    }
     const { host } = await resolverServidorImap(body.servidor, await direccionesPropias());
     const traslado = crearTraslado(titular.id, { servidor: host, usuario: body.usuario, clave: body.clave });
     // Sin el servidor ni el usuario: la actividad la ve quien administra el correo.

@@ -94,7 +94,22 @@ contraseña para:
 - ver tus datos de conexión y el espacio que ocupa tu correo;
 - descargar el perfil para iPhone, iPad o Mac;
 - **cambiar tu contraseña** (al menos 10 caracteres, distinta de la actual);
-- crear y revocar **contraseñas de aplicación**.
+- crear y revocar **contraseñas de aplicación**;
+- **traer el correo** de tu proveedor anterior, si tu servicio lo ofrece.
+
+### Traer el correo de tu proveedor anterior
+
+1. En la cuenta de tu proveedor anterior, crea una **contraseña de aplicación**
+   solo para el traslado.
+2. En «Mi buzón», escribe el servidor, tu usuario y esa contraseña, y solicita la
+   copia. Puedes cerrar la página y usar tu correo con normalidad.
+3. Cuando acabe, comprueba tu correo. Si después ha llegado algo al servicio
+   anterior, repite la copia: solo se copian los mensajes que faltan.
+4. Termina el traslado y **elimina la contraseña de aplicación** en tu
+   proveedor anterior.
+
+En el servicio anterior no se borra ni se cambia nada. Las cuentas de Google y
+de Microsoft no se admiten por ahora.
 
 ### Contraseñas de aplicación
 

@@ -715,7 +715,8 @@ client_domains     dominios de marca blanca (webmail | panel) y su estado
 webmail_marca      marca de Bulwark de cada cliente (textos y enlaces)
 webmail_marca_imagenes  sus logotipos e iconos (PNG, JPEG o WebP; sha256 y dimensiones)
 traslados_correo   traslado del correo de otro proveedor: estado y cifras; servidor, usuario y
-                   contraseña cifrada solo mientras está abierto (uno por buzón)
+                   contraseña cifrada solo mientras está abierto (uno por buzón); turno y
+                   última señal de la copia en curso
 credenciales_buzon copia cifrada del hash $6$ de la contraseña principal de cada buzón
 alerts             incidencias del vigilante (una abierta por dedupe_key, índice parcial)
 audit_log          quién hizo qué, cuándo, desde qué IP y con qué token (el cliente no ve

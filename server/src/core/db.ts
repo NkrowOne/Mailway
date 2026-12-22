@@ -1174,6 +1174,17 @@ const migrations: Migracion[] = [
       CREATE INDEX idx_traslados_mailbox_id ON traslados_correo(mailbox_id, creado_at);
     `,
   },
+  {
+    // Turno del contenedor que copia (modules/trasladocopia.ts): quién tiene
+    // el traslado, cuándo dio señal por última vez y cuántas veces seguidas se
+    // ha quedado a medias.
+    id: '036-turnos-de-traslado',
+    sql: `
+      ALTER TABLE traslados_correo ADD COLUMN turno TEXT;
+      ALTER TABLE traslados_correo ADD COLUMN latido_at INTEGER;
+      ALTER TABLE traslados_correo ADD COLUMN interrupciones INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 /**

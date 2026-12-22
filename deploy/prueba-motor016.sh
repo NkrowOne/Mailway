@@ -1996,6 +1996,38 @@ comprobar "el motor sigue en la 1.x" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_
 comprobar "deploy/.env exactamente como estaba" env_intacto
 comprobar "y el registro de la orden lo tiene" contiene "$(de_la_orden revertir-motor registro.log)" "el servidor sigue con Stalwart 1.x"
 
+# -------------------------------------------------------------- traslado --
+
+# Como guardar_bloque, con el bloque del traslado.
+aplicar_traslado() {
+  preparar_traslado
+  escribir_env_traslado >"$TMP/bloque"
+  grep -v '^MAILWAY_TRASLADO' "$ENV_FILE" >"$ENV_FILE.n"
+  cat "$TMP/bloque" >>"$ENV_FILE.n"
+  mv "$ENV_FILE.n" "$ENV_FILE"
+}
+
+echo "# Traslado del correo de otro proveedor: desactivado de serie; activarlo genera su secreto una vez"
+reiniciar_estado "stalwartlabs/stalwart:v0.16.25" mailway-stalwart-data
+escribir_env_prueba "MAILWAY_MOTOR='stalwart-0.16'"
+ejecutar aplicar_traslado
+comprobar "sin elegir, no se activa" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" ""
+MOTOR=stalwart-0.16 ejecutar compose config -q
+comprobar "Compose no recibe el perfil" no_contiene "$REGISTRO" "--profile traslado"
+ejecutar cambiar_traslado activar
+comprobar "MAILWAY_TRASLADO=1 en deploy/.env" igual "$(valor_env MAILWAY_TRASLADO)" 1
+ejecutar aplicar_traslado
+SECRETO_TRASLADO=$(valor_env MAILWAY_TRASLADO_TOKEN)
+comprobar "con su secreto" coincide "$SECRETO_TRASLADO" '^[0-9a-f]{48}$'
+comprobar "que no se muestra" no_contiene "$SALIDA" "$SECRETO_TRASLADO"
+ejecutar aplicar_traslado
+comprobar "una segunda vez: el mismo" igual "$(valor_env MAILWAY_TRASLADO_TOKEN)" "$SECRETO_TRASLADO"
+MOTOR=stalwart-0.16 ejecutar compose config -q
+comprobar "Compose recibe el perfil «traslado»" contiene "$REGISTRO" "--profile traslado config -q"
+ejecutar cambiar_traslado desactivar
+ejecutar aplicar_traslado
+comprobar "desactivado: sin el secreto en deploy/.env" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" ""
+
 # --------------------------------------------------------------- Bulwark --
 
 # Prepara Bulwark como el instalador con el motor $1 y deja en $TMP/bloque el
