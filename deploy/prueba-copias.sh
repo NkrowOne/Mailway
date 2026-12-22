@@ -625,7 +625,7 @@ ejecutar PRUEBA_DOCKER=1 \
   "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-mail-gw=mailway-mail-gw mailway-dns=mailway-dns mailway-webmail=mailway-webmail mailway-certs-dumper=certs-dumper" \
   "PRUEBA_OTROS_CONTENEDORES=skyway-mailway-panel" \
   "PRUEBA_VOLUMENES=mailway-stalwart1-etc-20261201-030000 mailway-stalwart1-data-20261201-030000 mailway-webmail-db mailway-mail-certs mailway-stalwart1-etc-20261120-020000 mailway-stalwart1-data-20261120-020000 mailway-stalwart-data-20261125-010000" \
-  "PRUEBA_OTROS_VOLUMENES=skyway_traefik-letsencrypt mailway-stalwart-migrate-20261120-020000 mailway-stalwart-rollback-20261125-010000" inventario
+  "PRUEBA_OTROS_VOLUMENES=skyway_traefik-letsencrypt mailway-stalwart-migrate-20261120-020000 mailway-stalwart-rollback-20261125-010000 deploy_mailway-webmail-config" inventario
 comprobar_inventario
 guardar_inventario
 comprobar "el motor" igual "$(vol mailway-stalwart1-data-20261201-030000)" "motor-datos parar [mailway-mail]"
@@ -637,6 +637,7 @@ comprobar "uno de la 0.16 que se dejó, también" igual "$(vol mailway-stalwart-
 comprobar "el estado de un intento no se copia" incluye "$(ign mailway-stalwart-migrate-20261120-020000)" "no guarda correo"
 comprobar "diciendo cómo borrarlo" incluye "$(ign mailway-stalwart-migrate-20261120-020000)" "docker volume rm mailway-stalwart-migrate-20261120-020000"
 comprobar "ni el de una vuelta a la 0.16" incluye "$(ign mailway-stalwart-rollback-20261125-010000)" "no guarda correo"
+comprobar "la configuración de Roundcube de las primeras versiones se ignora" incluye "$(ign deploy_mailway-webmail-config)" "docker volume rm deploy_mailway-webmail-config"
 comprobar "ni otros volúmenes de fuera del proyecto" igual "$(campo '[.volumenes[], .ignorados[]] | map(select(.nombre == "skyway_traefik-letsencrypt")) | .[0].motivo')" "Lo copia Skyway: son los certificados de su Traefik."
 comprobar "los contenedores que existen, en el orden de la pila" igual "$(campo '.contenedores | join(" ")')" \
   "mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper"

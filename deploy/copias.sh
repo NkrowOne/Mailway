@@ -733,6 +733,10 @@ regla_volumen() {
 #     stalwart-migrate que ya no nombra deploy/.env (los de una migración o una
 #     vuelta que terminó o que volvió atrás: no guardan correo y sin los
 #     volúmenes de su serie no sirven para nada, se ignoran);
+#   - con Docker, el de la configuración de Roundcube de las primeras
+#     versiones (mailway-webmail-config, con el prefijo del proyecto de
+#     entonces, p. ej. deploy_): ya no lo monta nadie (la configuración sale de
+#     deploy/roundcube/mailway.php) y se ignora;
 #   - con Docker, cualquier otro del proyecto, que se copia en caliente por si
 #     guarda datos.
 volumenes_fuera_de_compose() {
@@ -748,7 +752,9 @@ volumenes_fuera_de_compose() {
   [ "$CON_DOCKER" = 1 ] || return 0
   while IFS='|' read -r v proyecto; do
     if [ -z "$v" ] || ! nombre_docker_valido "$v" || ya_clasificado "$v"; then continue; fi
-    if [[ $v =~ $re_estado ]]; then
+    if [[ $v =~ ^([a-z0-9][a-z0-9_.-]*_)?mailway-webmail-config$ ]]; then
+      ignorar "$v" "Configuración de Roundcube de las primeras versiones de Mailway: ya no la usa nadie (la configuración sale de deploy/roundcube/mailway.php). Cuando ya no haga falta: docker volume rm $v"
+    elif [[ $v =~ $re_estado ]]; then
       ignorar "$v" "Estado de stalwart-migrate de una migración o una vuelta atrás del motor que ya no está en uso (${BASH_REMATCH[2]}): no guarda correo y ya no sirve para volver atrás. Cuando ya no haga falta: docker volume rm $v"
     elif [ "$proyecto" != "$PROYECTO" ]; then
       continue
