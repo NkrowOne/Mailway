@@ -27,7 +27,6 @@ import {
   nombreFichero,
   registroPropiedad,
   registrosDelDominio,
-  tokenPropiedad,
   type NivelZona,
 } from './zonefile';
 import { lookupA, lookupAaaa, lookupMx, lookupTxt, type MxRecord } from '../core/dns';
@@ -154,16 +153,6 @@ function toDomain(row: DomainRow): DomainRecord {
 }
 
 /* -------------------------- Propiedad del dominio ------------------------- */
-
-/**
- * Token de verificación de propiedad de un dominio. Derivado del secreto de
- * la instancia: es estable (no hay que guardarlo) e imposible de adivinar.
- * Vive en zonefile.ts porque el TXT forma parte de la selección común de
- * registros (tabla, fichero de zona y Cloudflare).
- */
-export function ownershipToken(domain: string): string {
-  return tokenPropiedad(domain);
-}
 
 /**
  * Registro TXT que demuestra la propiedad sin tocar el MX (útil para

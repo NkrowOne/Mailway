@@ -760,10 +760,3 @@ export function startWatchdog(log: { warn: (msg: string) => void }): void {
   // No mantiene vivo el proceso si es lo único que queda.
   timer.unref?.();
 }
-
-export function stopWatchdog(): void {
-  if (timer) {
-    clearInterval(timer);
-    timer = null;
-  }
-}
