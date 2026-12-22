@@ -13,7 +13,7 @@ import { cifrarContrasena } from './credenciales';
  * a los titulares su enlace de configuración. Sale del propio dominio del
  * cliente (y no de una dirección de la instancia) para que el correo pase SPF,
  * DKIM y DMARC con los registros que el cliente ya tiene y para que el titular
- * reconozca de quién viene; el nombre visible es siempre «Configure su correo»
+ * reconozca de quién viene; el nombre visible es siempre «Configura tu correo»
  * (de usted, como todos los correos a los clientes y a sus personas).
  *
  * No es un buzón del cliente: no está en `mailboxes`, así que no aparece en
@@ -25,7 +25,7 @@ import { cifrarContrasena } from './credenciales';
 export const REMITENTE_CONFIGURACION = 'configuration';
 
 /** Nombre visible de los correos de configuración. */
-export const NOMBRE_REMITENTE_CONFIGURACION = 'Configure su correo';
+export const NOMBRE_REMITENTE_CONFIGURACION = 'Configura tu correo';
 
 export const MENSAJE_DIRECCION_RESERVADA =
   'configuration@ está reservada: desde ella se envían las configuraciones de correo.';

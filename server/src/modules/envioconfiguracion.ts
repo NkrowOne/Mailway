@@ -40,7 +40,7 @@ import { describeSmtpError, getTransport } from './transactional';
  * titular (configured_at) y puede enviar a cada uno, a la dirección que elija
  * (su correo personal, el de otro trabajo…), un correo con su enlace de
  * configuración. Sale de configuration@<dominio del buzón> con el nombre
- * «Configure su correo» (ver remitente.ts) y no menciona la plataforma: el
+ * «Configura tu correo» (ver remitente.ts) y no menciona la plataforma: el
  * correo es del cliente, con su nombre.
  *
  * La respuesta nunca lleva la URL ni el token del enlace, y el registro de
@@ -234,12 +234,12 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
   // Reply-To, no en el cuerpo.
   const firma = cliente ? conPunto(`Enviado por ${cliente}`) : '';
   const instrucciones = datos.hasPassword
-    ? 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
-    : 'Para usarlo en el móvil o en el ordenador, abra el enlace de configuración y siga los pasos indicados para su dispositivo; necesitará la contraseña de su buzón.';
+    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
+    : 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo; necesitarás la contraseña de tu buzón.';
   const caduca = fechaLargaConfiguracion(datos.expiresAt);
   // La fecha de caducidad va en el resumen.
   const nota = datos.hasPassword
-    ? 'El enlace es personal. Incluye su contraseña: no debe reenviarlo.'
+    ? 'El enlace es personal. Incluye tu contraseña: no debes reenviarlo.'
     : 'El enlace es personal.';
   const marca = enUnaLinea(datos.brandName ?? '');
   const ofrecido =
@@ -247,10 +247,10 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
 
   const correo = componerCorreoMarca(
     {
-      preencabezado: `Su buzón ${datos.email} ya está disponible. Puede configurarlo en el móvil o en el ordenador en unos minutos.`,
+      preencabezado: `Tu buzón ${datos.email} ya está disponible. Puedes configurarlo en el móvil o en el ordenador en unos minutos.`,
       etiqueta: 'Configuración',
-      titulo: 'Configure su correo',
-      parrafos: [saludo, ['Su buzón de correo ', { negrita: datos.email }, ' ya está disponible.'], instrucciones],
+      titulo: 'Configura tu correo',
+      parrafos: [saludo, ['Tu buzón de correo ', { negrita: datos.email }, ' ya está disponible.'], instrucciones],
       resumen: [
         { etiqueta: 'Buzón', valor: datos.email },
         { etiqueta: 'Contraseña', valor: datos.hasPassword ? 'Incluida en el enlace' : 'No incluida' },

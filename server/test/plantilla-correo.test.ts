@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { db } from '../src/core/db';
 import { setInstanceSettings } from '../src/modules/settings';
 import {
-  CID_LOGO,
   componerCorreoMarca,
   htmlConLogoEnLinea,
   logoPorDefecto,
@@ -15,12 +14,13 @@ import {
   urlSegura,
   type ContenidoCorreo,
 } from '../src/modules/plantillacorreo';
+import { CID_LOGO } from '../src/core/bandacorreo';
 
 const base: ContenidoCorreo = {
-  preencabezado: 'Su buzón ana@acme.test ya está disponible.',
+  preencabezado: 'Tu buzón ana@acme.test ya está disponible.',
   etiqueta: 'Configuración',
-  titulo: 'Configure su correo',
-  parrafos: ['Buenos días, Ana:', ['Su buzón ', { negrita: 'ana@acme.test' }, ' ya está disponible.']],
+  titulo: 'Configura tu correo',
+  parrafos: ['Hola, Ana:', ['Tu buzón ', { negrita: 'ana@acme.test' }, ' ya está disponible.']],
   resumen: [{ etiqueta: 'Buzón', valor: 'ana@acme.test' }],
   boton: { texto: 'Configurar mi correo', url: 'https://panel.acme.test/conectar/abc' },
   enlaceEnTexto: true,
@@ -37,12 +37,12 @@ test('plantilla: estructura, móvil y modo oscuro como la referencia de Diseño'
   assert.ok(c.html.includes('@media (max-width:620px)'));
   assert.ok(c.html.includes('@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important}'));
   assert.ok(c.html.includes('.btn td{background:#ffffff!important} .btn a{color:#131928!important}'));
-  // Preencabezado oculto, cabecera en tinta y la etiqueta en versalitas sobre el título.
-  assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Su buzón ana@acme.test ya está disponible.</div>'));
-  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;padding:0;"><img '));
-  assert.ok(c.html.includes('text-transform:uppercase;color:#4b5264;">Configuración</p><h1 '));
+  // Preencabezado oculto y cabecera en tinta con el tipo de correo a la derecha.
+  assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Tu buzón ana@acme.test ya está disponible.</div>'));
+  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;padding:0;"><table '));
+  assert.ok(c.html.includes('alt="Configuración"'));
   assert.ok(c.html.includes('<h1 style="margin:0 0 18px;font-size:26px;'));
-  assert.ok(c.html.includes('Su buzón <strong>ana@acme.test</strong> ya está disponible.'));
+  assert.ok(c.html.includes('Tu buzón <strong>ana@acme.test</strong> ya está disponible.'));
   // Resumen en caja gris y botón de pastilla hecho con una tabla.
   assert.ok(c.html.includes('class="res" style="margin:8px 0 4px;background:#f6f7fa;border-radius:14px;"'));
   assert.ok(c.html.includes('font-variant-numeric:tabular-nums;'));
@@ -58,8 +58,8 @@ test('plantilla: el logotipo va incrustado por cid, dentro de la cabecera', () =
   assert.equal(logo.ancho, 264);
   assert.equal(logo.alto, 56);
   const c = componerCorreoMarca(base, nubimio);
-  assert.ok(c.html.includes(`<img src="cid:${CID_LOGO}" width="600" alt="Nubimio"`));
-  assert.equal(c.attachments.length, 1);
+  assert.ok(c.html.includes(`<img src="cid:${CID_LOGO}" width="132" height="80" alt="Nubimio"`));
+  assert.ok(c.attachments.every((a) => a.contentType === 'image/png' && c.html.includes(`cid:${a.cid}`)));
   assert.deepEqual(
     { ...c.attachments[0], content: undefined },
     { filename: 'logo.png', content: undefined, contentType: 'image/png', cid: CID_LOGO, contentDisposition: 'inline' },
@@ -152,8 +152,8 @@ test('plantilla: versión de texto plano', () => {
   assert.equal(
     c.text,
     [
-      'Buenos días, Ana:',
-      'Su buzón ana@acme.test ya está disponible.',
+      'Hola, Ana:',
+      'Tu buzón ana@acme.test ya está disponible.',
       'Buzón: ana@acme.test',
       'Configurar mi correo:\nhttps://panel.acme.test/conectar/abc',
       'El enlace es personal.',
@@ -167,10 +167,10 @@ test('plantilla: versión de texto plano', () => {
 });
 
 test('plantilla: saludo y fechas en un solo formato', () => {
-  assert.equal(saludoCorreo('Ana Pérez'), 'Buenos días, Ana:');
-  assert.equal(saludoCorreo(' \n Ana\nPérez '), 'Buenos días, Ana:');
-  assert.equal(saludoCorreo(''), 'Buenos días:');
-  assert.equal(saludoCorreo(), 'Buenos días:');
+  assert.equal(saludoCorreo('Ana Pérez'), 'Hola, Ana:');
+  assert.equal(saludoCorreo(' \n Ana\nPérez '), 'Hola, Ana:');
+  assert.equal(saludoCorreo(''), 'Hola:');
+  assert.equal(saludoCorreo(), 'Hola:');
   // En hora de España: las 23:30 UTC del 31 de diciembre ya son 1 de enero.
   assert.equal(fechaCorreo(Date.UTC(2026, 11, 31, 10)), '31 de diciembre de 2026');
   assert.equal(fechaCorreo(Date.UTC(2026, 11, 31, 23, 30)), '1 de enero de 2027');

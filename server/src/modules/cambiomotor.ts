@@ -728,23 +728,23 @@ export interface DatosAvisoInvalidadas {
 
 /**
  * Correo al titular cuyas contraseñas de aplicación dejaron de funcionar. Sale
- * del propio dominio (configuration@, «Configure su correo»), como el correo de
+ * del propio dominio (configuration@, «Configura tu correo»), como el correo de
  * configuración: el titular lo reconoce y no menciona la plataforma.
  */
 export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subject: string } & CorreoCompuesto {
   const correo = componerCorreoMarca(
     {
-      preencabezado: `Las contraseñas de aplicación de ${datos.email} han dejado de funcionar. Su contraseña principal no ha cambiado.`,
+      preencabezado: `Las contraseñas de aplicación de ${datos.email} han dejado de funcionar. Tu contraseña principal no ha cambiado.`,
       etiqueta: 'Aviso',
-      titulo: 'Sus contraseñas de aplicación han dejado de funcionar',
+      titulo: 'Tus contraseñas de aplicación han dejado de funcionar',
       parrafos: [
         saludoCorreo(),
         [
-          `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de su buzón `,
+          `El servidor de correo de ${datos.domain} se ha actualizado y las contraseñas de aplicación de tu buzón `,
           { negrita: datos.email },
           ' han dejado de funcionar.',
         ],
-        'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configure en ellos una contraseña nueva. Su contraseña principal no ha cambiado.',
+        'Los dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que configures en ellos una contraseña nueva. Tu contraseña principal no ha cambiado.',
         'Contraseñas afectadas, con su fecha de creación:',
       ],
       resumen: datos.contrasenas.map((c) => ({
@@ -754,14 +754,14 @@ export function componerAvisoInvalidadas(datos: DatosAvisoInvalidadas): { subjec
       boton: datos.urlMiBuzon ? { texto: 'Abrir «Mi buzón»', url: datos.urlMiBuzon } : undefined,
       notas: [
         datos.urlMiBuzon
-          ? 'Cree una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúzcala en el dispositivo en lugar de la anterior.'
-          : 'Cree una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítela a la persona que administra su correo) e introdúzcala en el dispositivo en lugar de la anterior.',
+          ? 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» e introdúcela en el dispositivo en lugar de la anterior.'
+          : 'Crea una contraseña de aplicación nueva para cada uno en «Mi buzón» (o solicítala a la persona que administra tu correo) e introdúcela en el dispositivo en lugar de la anterior.',
       ],
       pie: [`Aviso automático para el titular de ${datos.email}.`],
     },
     datos.marca ?? resolverMarcaCorreo('', null),
   );
-  return { subject: `Sus contraseñas de aplicación han dejado de funcionar (${datos.email})`, ...correo };
+  return { subject: `Tus contraseñas de aplicación han dejado de funcionar (${datos.email})`, ...correo };
 }
 
 /**

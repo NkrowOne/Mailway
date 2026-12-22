@@ -341,7 +341,7 @@ type EstadoEnvio = { fase: 'listo' } | { fase: 'enviando' } | { fase: 'enviado';
 
 /**
  * Envío por correo de la configuración a una o varias personas. Cada una
- * recibe solo su enlace, desde «Configure su correo» <configuration@dominio>,
+ * recibe solo su enlace, desde «Configura tu correo» <configuration@dominio>,
  * en un correo que ya use (su buzón nuevo aún no está en ningún dispositivo).
  */
 export function EnviarConfiguracion({
@@ -458,7 +458,7 @@ export function EnviarConfiguracion({
     >
       <div className="flex flex-col gap-4">
         <p className="max-w-[68ch] text-base text-tinta-2">
-          Cada persona recibe un correo de <span className="font-medium text-tinta">«Configure su correo»</span>{' '}
+          Cada persona recibe un correo de <span className="font-medium text-tinta">«Configura tu correo»</span>{' '}
           <span className="valor text-sm text-tinta [overflow-wrap:anywhere]">&lt;{remitente}&gt;</span> con su enlace personal. Envíalo
           a un correo que ya use, como el personal: su buzón nuevo aún no está en ningún dispositivo.
         </p>
