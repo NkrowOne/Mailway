@@ -116,7 +116,7 @@ export function PanelTools({ user }: { user: User }) {
             </AvisoError>
           ) : results.length === 0 ? (
             <Vacio icono={SearchX} title="Sin resultados">
-              {query ? 'Revisa lo que has escrito o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
+              {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
             </Vacio>
           ) : (
             <ul>

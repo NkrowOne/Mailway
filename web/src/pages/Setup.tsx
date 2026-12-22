@@ -757,7 +757,7 @@ function Comprobacion({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-base text-tinta-2">
-        Estado de la instalación tal y como lo verán los clientes. Lo pendiente se puede resolver
+        Estado de la instalación tal y como lo verán los clientes. Los puntos pendientes se pueden resolver
         después desde el panel.
       </p>
 
@@ -781,7 +781,7 @@ function Comprobacion({
 
       {motor.data && motor.data.restartRequired.length > 0 && (
         <BandaAviso>
-          <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar lo que tiene guardado:{' '}
+          <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar los ajustes guardados:{' '}
           {motor.data.restartRequired.join('; ')}. Reinicia su contenedor (por ejemplo,{' '}
           <code className="codigo text-sm">docker restart mailway-mail</code>) y pulsa «Comprobar de nuevo».
         </BandaAviso>

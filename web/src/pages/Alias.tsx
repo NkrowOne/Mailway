@@ -618,10 +618,10 @@ function FormularioAlias({
             <span className="valor [overflow-wrap:anywhere]">
               {[...new Set(destinosConRecepcionExterna.map((c) => c.split('@')[1]))].join(', ')}
             </span>{' '}
-            se recibe ahora en otro proveedor. Lo que llegue de Internet a este alias se entregará en{' '}
+            se recibe ahora en otro proveedor. El correo que llegue de Internet a este alias se entregará en{' '}
             {destinosConRecepcionExterna.length === 1 ? 'el buzón' : 'los buzones'} de aquí (
             <span className="valor [overflow-wrap:anywhere]">{destinosConRecepcionExterna.join(', ')}</span>), no en ese
-            proveedor, hasta que se cambie el registro MX. Lo que se envíe al alias desde este servidor sí
+            proveedor, hasta que se cambie el registro MX. El correo enviado al alias desde este servidor sí
             llega al proveedor actual.
           </BandaAviso>
         )}

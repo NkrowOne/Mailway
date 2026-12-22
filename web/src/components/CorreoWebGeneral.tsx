@@ -70,9 +70,9 @@ function ConOrdenes({ texto }: { texto: string }) {
 
 function textoUso(conBulwark: number, total: number): string {
   if (total === 0) return 'Todavía no hay clientes.';
-  if (conBulwark === 0) return 'Ningún cliente lo usa todavía.';
-  if (conBulwark === total) return total === 1 ? 'Lo usa el único cliente.' : `Lo usan los ${total} clientes.`;
-  return `Lo ${conBulwark === 1 ? 'usa' : 'usan'} ${conBulwark} de ${total} clientes.`;
+  if (conBulwark === 0) return 'Ningún cliente usa Bulwark todavía.';
+  if (conBulwark === total) return total === 1 ? 'El único cliente usa Bulwark.' : `Los ${total} clientes usan Bulwark.`;
+  return `${conBulwark} de ${total} clientes ${conBulwark === 1 ? 'usa' : 'usan'} Bulwark.`;
 }
 
 export function HojaCorreoWebGeneral() {
@@ -165,7 +165,7 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
       <p className="max-w-[75ch] text-base text-tinta-2">
         El correo web de los webmail propios de los clientes, a elegir entre Bulwark (calendario y contactos,
         aplicación instalable y la marca de cada cliente) y Roundcube. Cada cliente
-        se cambia en la tarjeta «Correo web» de su «Marca blanca»; aquí se elige lo que se aplica a todos.
+        se cambia en la tarjeta «Correo web» de su «Marca blanca»; aquí se elige la opción general para todos.
       </p>
       <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Marca veredicto={veredicto}>{etiqueta}</Marca>

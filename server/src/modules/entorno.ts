@@ -229,7 +229,7 @@ function motivoConservado(d: Discrepancia): string {
 /** Lo que usa el valor del instalador cuando el panel conserva otro (nombre del servidor o IP). */
 function consecuencia(d: Discrepancia): string {
   return d.campo === 'mailHostname'
-    ? `lo que configura el instalador (las rutas de Traefik, el certificado de IMAP y SMTP y deploy/.env) usa ${d.entorno}`
+    ? `la configuración del instalador (las rutas de Traefik, el certificado de IMAP y SMTP y deploy/.env) usa ${d.entorno}`
     : `deploy/.env y los registros A que crea el instalador usan ${d.entorno}`;
 }
 
@@ -269,7 +269,7 @@ function evaluarAvisosDeEntorno(discrepancias: Discrepancia[]): void {
       remedy:
         `Si el correcto es ${d.entorno}, cámbialo en Ajustes → Identidad del servidor${
           d.campo === 'mailHostname' ? ' y pulsa «Aplicar ajustes recomendados» en Ajustes → Servidor de correo' : ''
-        }. Si es ${d.guardado}, vuelve a ejecutar el instalador con ese valor (sección 8.4 de docs/DESPLIEGUE-SKYWAY.md) para que también lo use todo lo demás.`,
+        }. Si es ${d.guardado}, vuelve a ejecutar el instalador con ese valor (sección 8.4 de docs/DESPLIEGUE-SKYWAY.md) para aplicar el mismo valor en el resto de la configuración.`,
     });
   }
   const abiertas = db

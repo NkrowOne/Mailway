@@ -221,7 +221,7 @@ export function BloqueRecepcionExterna({ dominio, mx }: { dominio: string; mx: s
         <p className="max-w-[75ch] text-base text-tinta-2">
           El registro MX de <span className="valor [overflow-wrap:anywhere]">{dominio}</span> apunta a{' '}
           {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}, así
-          que su correo se recibe allí. Mientras sea así, lo que se envíe desde este servidor a
+          que su correo se recibe allí. Mientras sea así, el correo enviado desde este servidor a
           direcciones de este dominio (otros buzones de este servidor, la web, la API de envío o los
           formularios) también se entrega en ese proveedor, igual que el correo que llega de
           Internet, y los buzones y alias creados aquí no lo reciben. Las respuestas a los mensajes

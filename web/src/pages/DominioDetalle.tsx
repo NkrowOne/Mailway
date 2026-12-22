@@ -580,14 +580,14 @@ function FichaDominio({ id }: { id: string }) {
 const NIVELES = [
   {
     id: 'obligatorios' as const,
-    titulo: 'Solo lo obligatorio',
-    descripcion: 'MX, SPF, DKIM y DMARC: lo mínimo para enviar y recibir.',
+    titulo: 'Solo los registros obligatorios',
+    descripcion: 'MX, SPF, DKIM y DMARC: el mínimo para enviar y recibir.',
   },
   {
     id: 'recomendados' as const,
     titulo: 'Recomendado',
     descripcion:
-      'Lo anterior más la autoconfiguración (el móvil y Thunderbird configuran la cuenta automáticamente) y el registro de verificación de la propiedad.',
+      'Los registros obligatorios más la autoconfiguración (el móvil y Thunderbird configuran la cuenta automáticamente) y el registro de verificación de la propiedad.',
   },
   {
     id: 'completo' as const,

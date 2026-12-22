@@ -148,7 +148,7 @@ export function HojaServidorCorreo() {
       {data.restartRequired.length > 0 && (
         <div className="px-4 pt-4">
           <BandaAviso>
-            <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar lo que tiene guardado:{' '}
+            <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar los ajustes guardados:{' '}
             {data.restartRequired.join('; ')}. Reinicia su contenedor (por ejemplo,{' '}
             <code className="codigo text-sm">docker restart mailway-mail</code>) y pulsa «Comprobar de nuevo».
           </BandaAviso>
@@ -667,7 +667,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
         </div>
         <p className="max-w-[75ch] px-4 pt-3 text-sm text-tinta-2">
           El correo no deseado va a la carpeta «Junk Mail» de cada buzón («Spam» en Roundcube) y se elimina a los 30
-          días. El filtro aprende de lo que cada titular mueve a esa carpeta o retira de ella desde cualquier programa
+          días. El filtro aprende de los mensajes que cada titular mueve a esa carpeta o retira de ella desde cualquier programa
           de correo; en Roundcube, con «Marcar como spam» y «No es spam».
         </p>
       </>

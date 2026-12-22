@@ -161,7 +161,7 @@ export function RevisionCambios({
       {porRegistro && summary.conflict > 0 && (
         <div className="rounded-lg border border-[rgb(var(--fuera)/0.35)] bg-fuera-fondo px-3 py-2.5">
           <p className="max-w-[75ch] text-sm text-tinta">
-            Marca en cada conflicto si se reemplaza. Lo que se reemplace se eliminará o sustituirá en
+            Marca en cada conflicto si se reemplaza. Los registros reemplazados se eliminarán o sustituirán en
             Cloudflare y Mailway guardará una copia para poder deshacerlo. Si el dominio recibe hoy
             correo en otro proveedor, dejará de recibirlo allí en cuanto se cambie el MX: hazlo solo
             al trasladar el correo a este servidor. Los SPF duplicados y los registros bloqueados por
@@ -173,7 +173,7 @@ export function RevisionCambios({
                 Hacer el cambio de proveedor
               </Button>
               <span className="text-sm text-tinta-2">
-                Marca solo el MX y lo que debe crearse con él; el resto se conserva.
+                Marca solo el MX y los registros que deben crearse con él; el resto se conserva.
               </span>
             </div>
           )}

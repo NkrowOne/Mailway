@@ -577,7 +577,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const inUse = clientCountOfPlan(id);
     if (inUse > 0) {
       throw conflict(
-        `No es posible eliminar el plan «${plan.name}»: lo ${inUse === 1 ? 'usa 1 cliente' : `usan ${inUse} clientes`}. Asígnales otro plan antes de eliminarlo.`,
+        `No es posible eliminar el plan «${plan.name}»: ${inUse === 1 ? '1 cliente usa este plan' : `${inUse} clientes usan este plan`}. Asígnales otro plan antes de eliminarlo.`,
         'plan_in_use',
       );
     }

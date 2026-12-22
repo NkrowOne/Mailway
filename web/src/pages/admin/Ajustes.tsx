@@ -245,7 +245,7 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
           placeholder="mail.tuempresa.com"
           help={
             nombreCambia
-              ? 'Al guardar se muestra lo que cambia: el MX de los dominios, el registro A y el PTR del nombre nuevo, el certificado y la orden del instalador.'
+              ? 'Al guardar se muestran los cambios: el MX de los dominios, el registro A y el PTR del nombre nuevo, el certificado y la orden del instalador.'
               : 'Figura en los datos de conexión de los buzones y en los registros DNS de los dominios.'
           }
         />

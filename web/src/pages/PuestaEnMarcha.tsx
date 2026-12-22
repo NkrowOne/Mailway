@@ -62,7 +62,7 @@ export default function PuestaEnMarcha() {
               </Link>
             }
           >
-            Abre la ficha del cliente y su pestaña «Puesta en marcha». Allí se muestra lo mismo que ve el cliente y se
+            Abre la ficha del cliente y su pestaña «Puesta en marcha». Allí se muestra la misma pantalla que ve el cliente y se
             le puede enviar el enlace o completarla en su nombre.
           </Vacio>
         </Hoja>
@@ -330,7 +330,7 @@ function Asistente({
       ) : (
         <Membrete
           title="Puesta en marcha"
-          meta={`Todo lo necesario para que ${panel.client.name} tenga su correo funcionando, paso a paso.`}
+          meta={`Pasos para activar el correo de ${panel.client.name}.`}
           actions={acciones}
         />
       )}

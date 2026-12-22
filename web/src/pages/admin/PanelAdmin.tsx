@@ -409,10 +409,9 @@ export default function PanelAdmin() {
 function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
   const usan =
     b.clientes === 0
-      ? 'Ningún cliente lo usa todavía.'
+      ? 'Ningún cliente usa Bulwark todavía.'
       : b.clientes === 1
-        ? 'Lo usa 1 cliente.'
-        : `Lo usan ${b.clientes} clientes.`;
+        ? '1 cliente usa Bulwark.' : `${b.clientes} clientes usan Bulwark.`;
   if (!b.disponible) {
     return {
       concepto: 'Bulwark',

@@ -358,8 +358,8 @@ const displayNameSchema = z
 const createSchema = z.object({
   domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
   localPart: z
-    .string({ required_error: 'Indica el nombre del buzón (lo que va antes de la @).' })
-    .min(1, 'Indica el nombre del buzón (lo que va antes de la @).'),
+    .string({ required_error: 'Indica el nombre del buzón (la parte anterior a la @).' })
+    .min(1, 'Indica el nombre del buzón (la parte anterior a la @).'),
   displayName: displayNameSchema.optional().default(''),
   password: passwordSchema.optional(),
   quotaMb: quotaSchema.optional(),

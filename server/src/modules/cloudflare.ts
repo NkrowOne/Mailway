@@ -929,7 +929,7 @@ function planificarUno(d: Deseado, aqui: CfRegistro[], ctx: ContextoPlan): Cambi
         if (!propio.proxied) return conservar('Ya existe con el valor correcto.', [propio]);
         if (d.proxyTolerado) {
           return conservar(
-            'Ya existe; el proxy de Cloudflare está activo, lo que es compatible con el acceso web.',
+            'Ya existe; el proxy de Cloudflare está activo y es compatible con el acceso web.',
             [propio],
           );
         }

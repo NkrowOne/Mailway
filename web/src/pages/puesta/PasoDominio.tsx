@@ -95,7 +95,7 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
   return (
     <>
       <CabeceraPaso ref={tituloRef} titulo="Indica el dominio de tu empresa">
-        Es lo que va detrás de la @ en las direcciones de correo de tu empresa. Con él se crean los
+        Es la parte que va detrás de la @ en las direcciones de correo de tu empresa. Con él se crean los
         buzones de todo el equipo.
       </CabeceraPaso>
 
@@ -315,7 +315,7 @@ function DnsDominio({
           estado={pendientePropiedad ? 'Pendiente' : 'Comprobado'}
           nota={
             pendientePropiedad
-              ? 'Es lo primero: sin esta comprobación no se pueden crear buzones.'
+              ? 'Es el primer paso: sin esta comprobación no se pueden crear buzones.'
               : 'Ya puedes crear los buzones de tu equipo.'
           }
         />

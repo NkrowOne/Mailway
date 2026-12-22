@@ -153,7 +153,7 @@ export default function Planes() {
             <div className="flex flex-col gap-4">
               <BandaAviso>
                 No es posible eliminar el plan «{toDelete.name}»:{' '}
-                {toDelete.clientCount === 1 ? 'lo usa 1 cliente' : `lo usan ${toDelete.clientCount} clientes`}.
+                {toDelete.clientCount === 1 ? '1 cliente usa este plan' : `${toDelete.clientCount} clientes usan este plan`}.
                 Asígnales otro plan desde su ficha en «Clientes» y vuelve a intentarlo.
               </BandaAviso>
               <ul className="overflow-hidden rounded-lg border border-regla">
@@ -176,7 +176,7 @@ export default function Planes() {
           ) : (
             <div className="flex flex-col gap-4">
               <p className="text-base text-tinta-2">
-                Se eliminará el plan «{toDelete.name}». Ningún cliente lo usa.
+                Se eliminará el plan «{toDelete.name}». Ningún cliente usa este plan.
               </p>
               <Botonera>
                 <Button variant="plano" onClick={() => setToDelete(null)}>
@@ -435,8 +435,8 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
         {excedidos.length > 0 && (
           <BandaAviso>
             {excedidos.length === 1
-              ? `1 cliente supera los nuevos límites (${excedidos[0]!.name}). Conservará lo que ya tiene, pero no podrá crear más dominios, buzones o alias hasta estar por debajo del límite.`
-              : `${excedidos.length} clientes superan los nuevos límites (${excedidos.map((c) => c.name).join(', ')}). Conservarán lo que ya tienen, pero no podrán crear más dominios, buzones o alias hasta estar por debajo del límite.`}
+              ? `1 cliente supera los nuevos límites (${excedidos[0]!.name}). Conservará sus dominios, buzones y alias, pero no podrá crear más hasta estar por debajo del límite.`
+              : `${excedidos.length} clientes superan los nuevos límites (${excedidos.map((c) => c.name).join(', ')}). Conservarán sus dominios, buzones y alias, pero no podrán crear más hasta estar por debajo del límite.`}
           </BandaAviso>
         )}
         {plan && (plan.clientCount ?? 0) > 0 && (

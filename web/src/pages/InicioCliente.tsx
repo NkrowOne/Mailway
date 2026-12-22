@@ -195,7 +195,7 @@ export default function InicioCliente() {
               <p className="max-w-[68ch] text-base text-tinta-2">
                 {hechos === 0
                   ? 'Dominio, buzones del equipo y dispositivos, paso a paso. El progreso se guarda y puedes continuar más tarde.'
-                  : `Siguiente paso: ${siguiente.label.charAt(0).toLowerCase()}${siguiente.label.slice(1)}. La puesta en marcha continúa donde lo dejaste.`}
+                  : `Siguiente paso: ${siguiente.label.charAt(0).toLowerCase()}${siguiente.label.slice(1)}. La puesta en marcha continúa en el último paso guardado.`}
               </p>
             </div>
             <Link to="/puesta-en-marcha" className={estiloBoton('principal', 'w-full sm:w-auto')}>
