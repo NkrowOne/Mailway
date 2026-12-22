@@ -8,6 +8,7 @@ import compress from '@fastify/compress';
 import { ZodError } from 'zod';
 import { config } from './config';
 import { HttpError, badRequest, isUniqueViolation } from './core/errors';
+import { cabecerasSeguridad } from './core/cabeceras';
 import { superaTopeElementos } from './core/elementos';
 import { sessionHook } from './modules/auth';
 import { registerAuthRoutes } from './modules/auth';
@@ -166,6 +167,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     encodings: ['br', 'gzip'],
     brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
   });
+  // En la raíz y antes de las rutas: alcanza también a la web, a los errores y a los 404.
+  app.addHook('onSend', cabecerasSeguridad);
   app.addHook('onRequest', ignorarTipoSinCuerpo);
   app.addHook('onRequest', csrfGuard);
   app.addHook('onRequest', sessionHook);

@@ -621,6 +621,17 @@ abierta, como desde la tarjeta «Llaves de acceso».
   `400 demasiados_elementos` antes de llegar a la ruta, así que tampoco gasta
   cupo de envío.
 
+### Cabeceras de seguridad
+
+`core/cabeceras.ts` las pone en todas las respuestas del panel, salvo donde la
+ruta ya trae la suya: CSP de origen propio, `frame-ancestors 'none'` y
+`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` y, sobre
+HTTPS, HSTS de seis meses sin `includeSubDomains` (el panel también se sirve en
+dominios de clientes). El motivo principal son los marcos: una web de otro
+subdominio de la casa cuenta como el mismo sitio para la cookie `SameSite=Lax`.
+Las fotos, las imágenes de marca y la página de resultado de los formularios
+conservan su propia política.
+
 ## 6. Secretos
 
 - **Clave maestra** (`MAILWAY_SECRET` o `/data/.secret`): firma sesiones, cifra
