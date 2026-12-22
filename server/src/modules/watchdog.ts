@@ -2,6 +2,7 @@ import { config } from '../config';
 import { db, now } from '../core/db';
 import { purgarPlazosSiToca } from './plazos';
 import { vigilarTrafico } from './trafico';
+import { revisarTraslados } from './traslado';
 import { checkDnsbl } from '../core/dns';
 import { comprobarPuerto25, type ResultadoPuerto25 } from '../core/puerto25';
 import { engineConfigured, getEngine } from '../engine';
@@ -745,6 +746,9 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
       db.prepare('DELETE FROM alerts WHERE resolved_at IS NOT NULL AND resolved_at < ?').run(
         now() - 30 * DAY,
       );
+    }, log);
+    await paso('traslados de correo', async () => {
+      revisarTraslados();
     }, log);
     // Plazos de conservación (actividad y datos de tráfico, 12 meses): una vez al día.
     await paso('plazos de conservación', async () => {

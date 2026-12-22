@@ -643,7 +643,8 @@ conservan su propia política.
   del motor, tokens de Cloudflare, credencial SMTP de cada clave de API y de
   cada formulario, secreto de Turnstile de un formulario, contraseña opcional
   de un enlace de configuración, contraseña de la cuenta remitente
-  `configuration@` de cada dominio.
+  `configuration@` de cada dominio, contraseña del proveedor anterior de un
+  traslado de correo abierto (sección 12 ter).
 - **Copia del hash `$6$`** (sha512-crypt) de la contraseña principal de cada
   buzón (`credenciales_buzon`), cifrada además con la clave maestra: una copia
   de la base de datos sin esa clave no sirve para atacar los hashes sin
@@ -1527,6 +1528,37 @@ limpio. La Actividad sí conserva su dirección, con el plazo de la Actividad.
 
 La copia de Skyway tiene que pedirlo: `copias.sh almacen` no se ejecuta por su
 cuenta ni con las actualizaciones.
+
+## 12 ter. Traslado del correo anterior
+
+El titular puede traer a su buzón el correo de otro proveedor, desde «Mi
+buzón». Solo se ofrece con `MAILWAY_TRASLADO_TOKEN` (32 caracteres como
+mínimo), el secreto del contenedor que hace la copia; sin él, las rutas
+responden `404 traslado_no_disponible`. **Hoy solo existen los datos, las
+reglas y la página: ningún proceso se conecta todavía a otro servidor.**
+
+- **La contraseña del proveedor anterior la escribe el titular**, con su
+  sesión. Ni la administración ni un token de gestión pueden pedir, cambiar o
+  repetir un traslado. Se guarda cifrada (sección 6), ninguna ruta la devuelve
+  y no se registra.
+- **Se elimina con el servidor y el usuario** al terminar, al cancelar, al
+  suspender el buzón o su cliente, al eliminar el buzón y al vencer el plazo: 7
+  días desde la última copia o 30 desde la entrega, lo que llegue antes. El
+  plazo se comprueba en cada vuelta del vigilante y antes de cada lectura o
+  cambio. Un `CHECK` de la tabla impide conservar esos datos en un traslado
+  cerrado.
+- **Servidor de origen** (`core/servidorimap.ts`): solo un nombre público, sin
+  IP ni puerto. Se resuelve con los resolutores públicos, y basta una
+  dirección privada, de Docker, reservada o del propio servidor entre las
+  suyas para rechazarlo. La respuesta es la misma que para un nombre que no
+  existe, para que no sirva para explorar la red interna. La conexión tiene
+  que ir a la dirección comprobada, no al nombre.
+- Google y Microsoft no se admiten hasta tener su acceso propio.
+- **Al panel y a la API de gestión solo salen el estado y las cifras**: nunca
+  el servidor, el usuario, asuntos, remitentes ni nombres de carpetas. Los
+  fallos son una lista cerrada: el texto que devuelve el otro servidor no se
+  guarda, porque puede repetir la contraseña recibida.
+- Un traslado abierto por buzón y 10 peticiones al día.
 
 ## 13. Recomendaciones operativas
 

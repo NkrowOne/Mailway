@@ -32,6 +32,7 @@ import { programarIdentidadBuzon } from './identidades';
 import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { alCambiarContrasenaBuzon, enlaceConContrasena, olvidarBuzonConfigurado } from './portal';
+import { cancelarTrasladosSuspendidos } from './traslado';
 import { MENSAJE_DIRECCION_RESERVADA, assertDireccionNoReservada, esDireccionReservada } from './remitente';
 
 export interface Mailbox {
@@ -826,6 +827,8 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
            WHERE id = ?`,
         ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
       });
+      // La contraseña del proveedor anterior no se conserva en un buzón suspendido.
+      if (patch.suspended) cancelarTrasladosSuspendidos();
       // El remitente de Bulwark (identidad JMAP) sigue al nombre visible.
       if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
 

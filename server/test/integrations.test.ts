@@ -94,6 +94,8 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   assert.equal(info.features.cuentaNubimioObligatoria, false);
   // Imágenes en línea en /v1/send (`contentId` en los adjuntos).
   assert.equal(info.features.inlineImages, true);
+  // El traslado del correo anterior solo se declara con su contenedor.
+  assert.equal(info.features.traslado, false);
   assert.equal(info.traefik.configPath, '/api/traefik/config');
   assert.ok(info.traefik.token.length > 10);
 
