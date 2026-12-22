@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { History } from 'lucide-react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, ApiError, type Client, type User } from '../lib/api';
-import { formatDate, plural } from '../lib/format';
+import { formatDate } from '../lib/format';
 import {
   autorAnotacion,
   detalleAnotacion,
@@ -11,8 +10,8 @@ import {
   type PaginaActividad,
 } from '../lib/tokens';
 import { Button } from '../ui/Button';
-import { Select } from '../ui/Field';
 import { AvisoError, Hoja, Cargando, Vacio } from '../ui/kit';
+import { Direccion, SelectorFiltro, useParametro } from '../ui/listas';
 import { CabeceraVista } from '../components/gestion/comun';
 
 /** Anotaciones por página: suficiente para una jornada sin cargar el registro entero. */
@@ -36,7 +35,7 @@ export default function Actividad({ clienteFijo }: { clienteFijo?: string } = {}
     queryFn: () => api.get<{ user: User | null }>('/api/auth/me'),
   });
   const isAdmin = me.data?.user?.role === 'admin';
-  const [clienteFiltro, setClienteFiltro] = useState('');
+  const [clienteFiltro, setClienteFiltro] = useParametro('cliente');
   const elegible = isAdmin && !clienteFijo;
 
   const clientes = useQuery({
@@ -63,58 +62,27 @@ export default function Actividad({ clienteFijo }: { clienteFijo?: string } = {}
   // Si falla una página posterior, lo ya leído se conserva y el error va junto a «Cargar más».
   const errorInicial = registro.isError && anotaciones.length === 0;
   const verCliente = isAdmin && !filtro;
-  const cargadas =
-    registro.isSuccess && anotaciones.length > 0
-      ? plural(anotaciones.length, 'anotación cargada', 'anotaciones cargadas')
-      : null;
 
   return (
     <>
-      <CabeceraVista
-        title="Actividad"
-        enPestana={Boolean(clienteFijo)}
-        meta={
-          clienteFijo ? (
-            <>
-              Acciones sobre este cliente, con su autor y su fecha.
-              {cargadas && <span className="block text-sm text-tinta-3">{cargadas}</span>}
-            </>
-          ) : (
-            <>
-              <p>
-                Cada acción queda registrada con su autor, su fecha y, si la hizo una integración, el
-                token que usó.
-              </p>
-              {cargadas && <p className="mt-1 text-sm text-tinta-3">{cargadas}</p>}
-            </>
-          )
-        }
-      />
+      <CabeceraVista title="Actividad" enPestana={Boolean(clienteFijo)} />
 
-      {/* El filtro va en la cabecera de la hoja que filtra, no suelto sobre la mesa. */}
-      <Hoja
-        title="Registro"
-        actions={
-          elegible ? (
-            <div className="w-full min-w-[14rem] sm:w-72">
-              <Select
-                label="Cliente"
-                value={clienteFiltro}
-                onChange={(e) => setClienteFiltro(e.target.value)}
-                disabled={clientes.isPending}
-              >
-                <option value="">Todos los clientes y la instancia</option>
-                {(clientes.data?.clients ?? []).map((cliente) => (
-                  <option key={cliente.id} value={cliente.id}>
-                    {cliente.name}
-                  </option>
-                ))}
-              </Select>
+      <Hoja flush>
+        {elegible && (
+          <div className="regla-fila px-4 py-3">
+            <div className="sm:max-w-xs">
+              <SelectorFiltro
+                etiqueta="Cliente"
+                todos="Todos los clientes"
+                valor={clienteFiltro}
+                opciones={(clientes.data?.clients ?? [])
+                  .map((c) => ({ valor: c.id, texto: c.name }))
+                  .sort((a, b) => a.texto.localeCompare(b.texto, 'es'))}
+                onChange={setClienteFiltro}
+              />
             </div>
-          ) : undefined
-        }
-        flush
-      >
+          </div>
+        )}
         {registro.isPending ? (
           <Cargando label="Cargando la actividad…" />
         ) : errorInicial ? (
@@ -132,10 +100,9 @@ export default function Actividad({ clienteFijo }: { clienteFijo?: string } = {}
           </Vacio>
         ) : (
           <>
-            {/* Cabecera de columnas: la fecha y el detalle van en cifras. */}
-            <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 sm:flex">
+            <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
               <span className="rotulo w-32 shrink-0">Fecha</span>
-              <span className="rotulo min-w-0 grow basis-40">Acción</span>
+              <span className="rotulo min-w-0 grow basis-0">Acción</span>
               <span className="rotulo shrink-0 basis-44">Autor</span>
               {verCliente && <span className="rotulo shrink-0 basis-36">Cliente</span>}
             </div>
@@ -180,38 +147,36 @@ function FilaActividad({
   const detalle = detalleAnotacion(anotacion.detail).join(' · ');
   const token = tokenDeAnotacion(anotacion.detail);
   const autor = autorAnotacion(anotacion);
+  const cliente = anotacion.clientName ?? 'Instancia';
+  const nombreAutor = autor.correo ? <Direccion>{autor.correo}</Direccion> : autor.texto;
   return (
     <li
-      className="regla-fila flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 py-2
-        transition-colors duration-100 last:border-b-0 hover:bg-hoja-2"
+      className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5
+        transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:gap-x-4"
     >
-      <span className="valor w-32 shrink-0 text-sm text-tinta-3">{formatDate(anotacion.createdAt)}</span>
+      <span className="valor shrink-0 text-sm text-tinta-3 max-xl:order-2 xl:w-32">{formatDate(anotacion.createdAt)}</span>
       {/* La acción identifica la anotación: nunca truncada. */}
-      <div className="min-w-0 grow basis-40">
-        <p className="break-words text-base text-tinta">{anotacion.label ?? anotacion.action}</p>
-        {/* Corte solo donde hace falta: «break-all» partía «talleres-rui/z.es». */}
+      <p className="min-w-0 text-base text-tinta [overflow-wrap:anywhere] max-xl:order-1 xl:hidden">
+        {anotacion.label ?? anotacion.action}
+      </p>
+      <div className="min-w-0 max-xl:order-3 max-xl:col-span-2 xl:grow xl:basis-0">
+        <p className="hidden text-base text-tinta [overflow-wrap:anywhere] xl:block">{anotacion.label ?? anotacion.action}</p>
         {detalle && <p className="valor text-sm text-tinta-3 [overflow-wrap:anywhere]">{detalle}</p>}
+        <p className="text-sm text-tinta-2 [overflow-wrap:anywhere] xl:hidden">
+          {nombreAutor}
+          {verCliente && ` · ${cliente}`}
+        </p>
         {token && (
-          <p className="text-sm text-tinta-2">
+          <p className="text-sm text-tinta-2 [overflow-wrap:anywhere]">
             mediante el token <span className="valor">«{token}»</span>
           </p>
         )}
       </div>
-      <span className="min-w-0 basis-full text-sm text-tinta-2 [overflow-wrap:anywhere] sm:shrink-0 sm:basis-44">
-        <span className="rotulo mr-1.5 sm:hidden">Autor</span>
-        {autor.correo ? (
-          <span className="valor [overflow-wrap:anywhere]" title={autor.titular ?? undefined}>
-            {autor.correo}
-          </span>
-        ) : (
-          <span className={autor.texto === 'Sistema' ? 'text-tinta-3' : undefined}>{autor.texto}</span>
-        )}
+      <span className="hidden min-w-0 shrink-0 basis-44 text-sm text-tinta-2 xl:block" title={autor.titular ?? undefined}>
+        {nombreAutor}
       </span>
       {verCliente && (
-        <span className="min-w-0 basis-full break-words text-sm text-tinta-2 sm:shrink-0 sm:basis-36">
-          <span className="rotulo mr-1.5 sm:hidden">Cliente</span>
-          {anotacion.clientName ?? <span className="text-tinta-3">Instancia</span>}
-        </span>
+        <span className="hidden min-w-0 shrink-0 basis-36 text-sm text-tinta-2 [overflow-wrap:anywhere] xl:block">{cliente}</span>
       )}
     </li>
   );

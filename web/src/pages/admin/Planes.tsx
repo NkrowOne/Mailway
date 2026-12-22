@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Pencil, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, type Client, type Plan } from '../../lib/api';
@@ -50,17 +50,7 @@ export default function Planes() {
     <>
       <Membrete
         title="Planes"
-        meta={
-          <>
-            <p>
-              Límites que se asignan a cada cliente. Un cambio en un plan se aplica a todos los clientes que lo
-              usan.
-            </p>
-            {plans.isSuccess && list.length > 0 && (
-              <p className="mt-1 text-sm text-tinta-3">{plural(list.length, 'plan', 'planes')}</p>
-            )}
-          </>
-        }
+        meta={list.length > 0 && plural(list.length, 'plan', 'planes')}
         actions={
           <Button variant="principal" onClick={() => setEditor({ modo: 'crear' })}>
             Crear plan
@@ -103,38 +93,58 @@ export default function Planes() {
             <span className="rotulo w-16 shrink-0 text-right">Clientes</span>
             <span className="rotulo w-40 shrink-0 text-right">Acciones</span>
           </div>
-          {list.map((plan) => (
-            <div
-              key={plan.id}
-              className="regla-fila flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors duration-100
-                last:border-b-0 hover:bg-hoja-2"
-            >
-              <div className="min-w-0 grow basis-full xl:basis-0">
-                <p className="break-words text-md font-medium text-tinta">{plan.name}</p>
-                {plan.notes && <p className="break-words text-sm text-tinta-3">{plan.notes}</p>}
+          {list.map((plan) => {
+            const alDia = plan.apiDailyLimit === 0 ? 'Sin límite' : plan.apiDailyLimit.toLocaleString('es-ES');
+            const buzonAlDia = plan.smtpDailyLimit.toLocaleString('es-ES');
+            return (
+              <div
+                key={plan.id}
+                className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
+                  transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:gap-x-4"
+              >
+                <div className="min-w-0 xl:grow xl:basis-0">
+                  <p className="flex flex-wrap items-baseline gap-x-2 text-md font-medium text-tinta [overflow-wrap:anywhere]">
+                    {plan.name}
+                    <span className="text-sm font-normal text-tinta-3 xl:hidden">
+                      {plural(plan.clientCount ?? 0, 'cliente', 'clientes')}
+                    </span>
+                  </p>
+                  {plan.notes && <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">{plan.notes}</p>}
+                </div>
+                <div className="flex justify-end gap-1 xl:order-last xl:w-40">
+                  <Button variant="perfil" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setEditor({ modo: 'editar', plan })}>
+                    <Pencil className="h-4 w-4 xl:hidden" aria-hidden />
+                    <span className="max-xl:sr-only">
+                      Editar<span className="sr-only"> el plan {plan.name}</span>
+                    </span>
+                  </Button>
+                  <Button variant="peligro" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setToDelete(plan)}>
+                    <Trash2 className="h-4 w-4 xl:hidden" aria-hidden />
+                    <span className="max-xl:sr-only">
+                      Eliminar<span className="sr-only"> el plan {plan.name}</span>
+                    </span>
+                  </Button>
+                </div>
+                <div className="col-span-2 text-sm text-tinta-2 xl:hidden">
+                  <p>
+                    {plural(plan.maxDomains, 'dominio', 'dominios')} · {plural(plan.maxMailboxes, 'buzón', 'buzones')} ·{' '}
+                    {plan.maxAliases} alias · <span className="whitespace-nowrap">{formatQuota(plan.mailboxQuotaMb)} por buzón</span>
+                  </p>
+                  <p className="text-tinta-3">
+                    Envíos al día: {buzonAlDia} por buzón y {alDia.toLowerCase()} por API ({plan.apiPerMinuteLimit} por minuto)
+                  </p>
+                </div>
+                <Celda ancho="w-16" valor={plan.maxDomains} />
+                <Celda ancho="w-16" valor={plan.maxMailboxes} />
+                <Celda ancho="w-14" valor={plan.maxAliases} />
+                <Celda ancho="w-20" valor={formatQuota(plan.mailboxQuotaMb)} />
+                <Celda ancho="w-24" valor={alDia} />
+                <Celda ancho="w-16" valor={plan.apiPerMinuteLimit} />
+                <Celda ancho="w-20" valor={buzonAlDia} />
+                <Celda ancho="w-16" valor={plan.clientCount ?? '—'} />
               </div>
-              <Celda rotulo="Dominios" ancho="xl:w-16" valor={plan.maxDomains} />
-              <Celda rotulo="Buzones" ancho="xl:w-16" valor={plan.maxMailboxes} />
-              <Celda rotulo="Alias" ancho="xl:w-14" valor={plan.maxAliases} />
-              <Celda rotulo="Cuota" ancho="xl:w-20" valor={formatQuota(plan.mailboxQuotaMb)} />
-              <Celda
-                rotulo="API/día"
-                ancho="xl:w-24"
-                valor={plan.apiDailyLimit === 0 ? 'Sin límite' : plan.apiDailyLimit.toLocaleString('es-ES')}
-              />
-              <Celda rotulo="API/min" ancho="xl:w-16" valor={plan.apiPerMinuteLimit} />
-              <Celda rotulo="Buzón/día" ancho="xl:w-20" valor={plan.smtpDailyLimit.toLocaleString('es-ES')} />
-              <Celda rotulo="Clientes" ancho="xl:w-16" valor={plan.clientCount ?? '—'} />
-              <div className="flex w-full justify-end gap-1 xl:w-40">
-                <Button variant="perfil" className="px-2" onClick={() => setEditor({ modo: 'editar', plan })}>
-                  Editar
-                </Button>
-                <Button variant="peligro" className="px-2" onClick={() => setToDelete(plan)}>
-                  Eliminar
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </Hoja>
       )}
 
@@ -193,13 +203,9 @@ export default function Planes() {
   );
 }
 
-function Celda({ rotulo, ancho, valor }: { rotulo: string; ancho: string; valor: string | number }) {
-  return (
-    <div className={`flex shrink-0 items-baseline gap-1.5 ${ancho} xl:justify-end`}>
-      <span className="rotulo xl:hidden">{rotulo}</span>
-      <span className="valor text-sm text-tinta">{valor}</span>
-    </div>
-  );
+/** Un límite en su columna; por debajo de 1280 px van todos seguidos en una línea. */
+function Celda({ ancho, valor }: { ancho: string; valor: string | number }) {
+  return <span className={`valor hidden shrink-0 text-right text-sm text-tinta xl:block ${ancho}`}>{valor}</span>;
 }
 
 /* ----------------------------- Crear / editar ----------------------------- */
