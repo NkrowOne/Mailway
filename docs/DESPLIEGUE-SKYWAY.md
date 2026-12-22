@@ -1979,14 +1979,16 @@ En el panel (`https://panel.miempresa.com`):
    el que el cliente entrará en su panel (la contraseña generada se muestra
    una sola vez). Los planes se editan en **Planes**.
 2. El cliente (o tú en su nombre) sigue la lista de puesta en marcha:
-   - **Dominios → Añadir dominio**. Si una cuenta de Cloudflare conectada
+   - **Dominios → Añadir dominio**. Si lo hace el cliente, el panel le pide
+     antes un registro TXT en el DNS del dominio, que demuestra que es suyo
+     (no hace falta si su cuenta de Cloudflare contiene la zona). Si una cuenta de Cloudflare conectada
      contiene la zona, la casilla «Configurar el DNS automáticamente en
      Cloudflare» lo deja listo en un paso. Si no, el asistente muestra los
      registros exactos (MX, SPF, DKIM, DMARC, verificación y recomendados)
      con botón de copiar, un fichero de zona para importar y **Medir el DNS ahora**.
    - **Propiedad del dominio**: hasta comprobarla no se pueden crear buzones
-     ni alias. Se comprueba sola cuando el MX apunta a este servidor o cuando
-     existe el TXT `_mailway.<dominio>` que indica la ficha del dominio (útil
+     ni alias. Si lo ha dado de alta la administración, se comprueba
+     automáticamente cuando el MX apunta a este servidor o cuando existe el TXT `_mailway.<dominio>` que indica la ficha del dominio (útil
      para preparar los buzones antes de mover el correo desde otro proveedor).
    - **Buzones → Crear buzón** (o **Alta masiva** para una lista). La
      contraseña se muestra una vez; **Conectar dispositivos** genera el enlace

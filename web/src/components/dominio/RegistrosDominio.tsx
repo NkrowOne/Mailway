@@ -54,6 +54,22 @@ export function esEndurecimiento(check: DnsCheck): boolean {
 /** Los valores largos (claves DKIM) se parten; en móvil nunca se desplaza en horizontal. */
 const partible = 'block break-all';
 
+/** El TXT de verificación, para copiarlo en el DNS del dominio. */
+export function MuestraPropiedad({ registro }: { registro: RegistroPropiedad }) {
+  return (
+    <Muestra rotulo="Registro TXT de verificación" copiar={registro.content}>
+      <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
+        <dt className="rotulo sm:pt-px">Tipo</dt>
+        <dd className="codigo min-w-0 text-sm text-tinta">{registro.type}</dd>
+        <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Nombre</dt>
+        <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.name}</dd>
+        <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Valor</dt>
+        <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.content}</dd>
+      </dl>
+    </Muestra>
+  );
+}
+
 /**
  * Propiedad pendiente: el TXT que la prueba sin tocar el MX. Sirve para
  * preparar los buzones antes de trasladar el correo desde otro proveedor.
@@ -115,16 +131,7 @@ export function BloquePropiedad({
             </p>
           )}
         </div>
-        <Muestra rotulo="Registro TXT de verificación" copiar={registro.content}>
-          <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <dt className="rotulo sm:pt-px">Tipo</dt>
-            <dd className="codigo min-w-0 text-sm text-tinta">{registro.type}</dd>
-            <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Nombre</dt>
-            <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.name}</dd>
-            <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Valor</dt>
-            <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.content}</dd>
-          </dl>
-        </Muestra>
+        <MuestraPropiedad registro={registro} />
         {pie ?? (
           <p className="max-w-[75ch] text-sm text-tinta-3">
             Si el DNS del dominio está en Cloudflare, «Revisar cambios» en la configuración automática

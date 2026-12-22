@@ -269,7 +269,11 @@ class CloudflareFalso {
         return this.paginar(lista, url.searchParams);
       }
       if (sub === 'batch' && method === 'POST') return this.lote(zoneId, body);
-      if (!sub && method === 'POST') return this.lote(zoneId, { posts: [body] });
+      if (!sub && method === 'POST') {
+        const res = this.lote(zoneId, { posts: [body] });
+        // Un registro suelto se devuelve tal cual, no dentro de un lote.
+        return res.ok ? this.ok(((await res.json()) as { result: { posts: RegistroFalso[] } }).result.posts[0]) : res;
+      }
       if (sub && method === 'DELETE') return this.lote(zoneId, { deletes: [{ id: sub }] });
       if (sub && method === 'PATCH') return this.lote(zoneId, { patches: [{ ...body, id: sub }] });
       if (sub && method === 'PUT') return this.lote(zoneId, { puts: [{ ...body, id: sub }] });
@@ -3124,4 +3128,68 @@ test('interruptor general: lo cambia la administración, manda sobre la variable
     payload: { activo: false },
   });
   assert.equal((off.json() as { webmailAutomatico: boolean }).webmailAutomatico, false);
+});
+
+/* ----------------- Propiedad antes del alta (propiedadprevia.ts) ---------------- */
+
+test('una zona activa en el Cloudflare del cliente demuestra el dominio antes del alta; ni una pendiente, ni leerla, ni la del operador', async (t) => {
+  config.propiedadAntesDelAlta = true;
+  t.after(() => {
+    config.propiedadAntesDelAlta = false;
+  });
+  const { userCookie, planId } = await createClient(ctx, { withUser: true });
+  const limite = db.prepare('SELECT max_domains AS m FROM plans WHERE id = ?').get(planId) as { m: number };
+  db.prepare('UPDATE plans SET max_domains = 5 WHERE id = ?').run(planId);
+  t.after(() => db.prepare('UPDATE plans SET max_domains = ? WHERE id = ?').run(limite.m, planId));
+
+  const activa = cf.zona('previa-activa.es');
+  const pendiente = cf.zona('previa-pendiente.es', 'acc1', 'pending');
+  const operador = cf.zona('previa-operador.es', 'acc2');
+  const lectura = cf.zona('previa-lectura.es', 'acc3');
+  const TOKEN_OPERADOR = 'cfut_operadorprevia0123456789abcdefghijkl';
+  const TOKEN_LECTURA = 'cfut_lecturaprevia0123456789abcdefghijklm';
+  cf.token(TOKEN_USUARIO, { zoneIds: [activa.id, pendiente.id] });
+  cf.token(TOKEN_OPERADOR, { zoneIds: [operador.id] });
+  cf.token(TOKEN_LECTURA, { zoneIds: [lectura.id] });
+  assert.equal((await conectar(userCookie!, TOKEN_USUARIO)).statusCode, 200);
+  assert.equal((await conectar(userCookie!, TOKEN_LECTURA)).statusCode, 200);
+  assert.equal((await conectar(ctx.adminCookie, TOKEN_OPERADOR)).statusCode, 200);
+  // El token de solo lectura ve la zona, pero Cloudflare no le deja escribir.
+  globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) =>
+    (init.method ?? 'GET') !== 'GET' && String(input).includes(lectura.id)
+      ? new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null }), { status: 403 })
+      : cf.fetch(input, init)) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = cf.fetch as typeof fetch;
+  });
+
+  const alta = (domain: string, autoDns: boolean) =>
+    ctx.app.inject({ method: 'POST', url: '/api/domains', headers: { cookie: userCookie! }, payload: { domain, autoDns } });
+  const necesaria = async (domain: string) =>
+    ((await ctx.app.inject({ method: 'GET', url: `/api/domains/propiedad?domain=${domain}&autoDns=1`, headers: { cookie: userCookie! } })).json() as { necesaria: boolean }).necesaria;
+  const existe = (domain: string) => Boolean(db.prepare('SELECT 1 FROM domains WHERE domain = ?').get(domain));
+
+  cf.llamadas = [];
+  for (const domain of ['previa-pendiente.es', 'previa-operador.es', 'previa-lectura.es']) {
+    const res = await alta(domain, true);
+    assert.equal(res.statusCode, 409, `${domain}: ${res.body}`);
+    assert.equal(existe(domain), false, domain);
+  }
+  assert.ok(cf.llamadas.every((l) => l.auth !== `Bearer ${TOKEN_OPERADOR}`), 'nunca con la cuenta del operador');
+  assert.equal(cf.registros.length, 0);
+
+  // Sin pedir el DNS automático no se escribe nada en su zona.
+  assert.equal(await necesaria('previa-pendiente.es'), true);
+  assert.equal(await necesaria('previa-activa.es'), false);
+  assert.equal((await alta('previa-activa.es', false)).statusCode, 409);
+  assert.equal(cf.registros.length, 0);
+
+  const res = await alta('previa-activa.es', true);
+  assert.equal(res.statusCode, 200, res.body);
+  const { domain } = res.json() as { domain: { ownershipVerifiedAt: number | null; ownershipRecord: { content: string } } };
+  assert.ok(domain.ownershipVerifiedAt);
+  const txt = cf.enZona(activa.id).filter((r) => r.name === '_mailway.previa-activa.es');
+  assert.equal(txt.length, 1, 'el DNS automático no lo repite');
+  assert.equal(normalizarTxt(txt[0]!.content), domain.ownershipRecord.content);
+  assert.equal(txt[0]!.comment, comentarioPropio());
 });

@@ -261,9 +261,10 @@ test('un dominio nuevo tiene la propiedad pendiente y expone su TXT de verificac
   assert.equal(domain.ownershipRecord.type, 'TXT');
   assert.equal(domain.ownershipRecord.name, '_mailway.propiedad-nueva.es');
   assert.match(domain.ownershipRecord.content, /^mailway-verificacion=[0-9a-f]{32}$/);
-  assert.deepEqual(domain.ownershipRecord, ownershipRecord('propiedad-nueva.es'));
-  // Estable y distinto por dominio: no se guarda, se deriva del secreto.
-  assert.notEqual(ownershipRecord('otro.es').content, domain.ownershipRecord.content);
+  assert.deepEqual(domain.ownershipRecord, ownershipRecord('propiedad-nueva.es', clientId));
+  // Estable y distinto por dominio y por cliente: no se guarda, se deriva del secreto.
+  assert.notEqual(ownershipRecord('otro.es', clientId).content, domain.ownershipRecord.content);
+  assert.notEqual(ownershipRecord('propiedad-nueva.es', 'cli_otro').content, domain.ownershipRecord.content);
 
   // Sin red no se puede probar nada: sigue pendiente tras medir.
   const medido = await refreshDomainDns(domain.id);
@@ -344,7 +345,7 @@ test('el TXT de verificación va en la tabla de registros y en el fichero de zon
   assert.equal(txt.type, 'TXT');
   assert.equal(txt.required, false);
   assert.equal(txt.category, 'verificacion');
-  assert.equal(txt.content, ownershipRecord(domain).content);
+  assert.equal(txt.content, ownershipRecord(domain, clientId).content);
 
   const recomendado = await ctx.app.inject({
     method: 'GET',
@@ -352,7 +353,7 @@ test('el TXT de verificación va en la tabla de registros y en el fichero de zon
     headers: { cookie: ctx.adminCookie },
   });
   assert.ok(
-    recomendado.body.includes(`_mailway.${domain}.\t3600\tIN\tTXT\t"${ownershipRecord(domain).content}"`),
+    recomendado.body.includes(`_mailway.${domain}.\t3600\tIN\tTXT\t"${ownershipRecord(domain, clientId).content}"`),
     recomendado.body,
   );
   const minimo = await ctx.app.inject({
