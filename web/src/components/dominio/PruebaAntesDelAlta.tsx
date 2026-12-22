@@ -14,14 +14,14 @@ export function PruebaAntesDelAlta({ dominio, registro }: { dominio: string; reg
     <div className="flex flex-col gap-3">
       <p className="max-w-[75ch] text-base text-tinta-2 [overflow-wrap:anywhere]">
         Antes de dar de alta <span className="valor font-medium text-tinta">{dominio}</span> es
-        necesario comprobar que es tuyo. Añade este registro en su DNS. No cambia el correo ni la web que ya
-        funcionan.
+        necesario comprobar que es tuyo. Añade este registro en su DNS. El correo y la web actuales seguirán
+        funcionando igual.
       </p>
       <MuestraPropiedad registro={registro} />
       <p className="max-w-[75ch] text-sm text-tinta-3">
-        El DNS se cambia en el panel del proveedor donde gestionas el dominio, en «DNS» o «Zona DNS». Si el
-        proveedor añade el dominio al nombre automáticamente, escribe solo {parte}. Puedes cerrar esta página: al
-        volver a escribir el dominio aparece el mismo registro.
+        Los registros se añaden en el panel del proveedor donde gestionas el dominio, en «DNS» o «Zona DNS». Si el
+        proveedor añade el dominio al nombre automáticamente, escribe solo {parte}. Puedes cerrar esta página:
+        cuando vuelvas a introducir el dominio, aparecerá el mismo registro.
       </p>
     </div>
   );

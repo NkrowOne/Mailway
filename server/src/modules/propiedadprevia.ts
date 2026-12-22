@@ -77,7 +77,7 @@ export function errorDePruebaPrevia(domain: string, prueba: PruebaPrevia): HttpE
     );
   }
   return conflict(
-    `Antes de dar de alta ${visible} es necesario comprobar que es tuyo. Añade en su DNS este ${registro}, y vuelve a intentarlo. No cambia el correo ni la web que ya funcionan. Si lo acabas de añadir, puede tardar unos minutos.`,
+    `Antes de dar de alta ${visible} es necesario comprobar que es tuyo. Añade en su DNS este ${registro}, y vuelve a intentarlo. El correo y la web actuales seguirán funcionando igual. Si acabas de añadirlo, puede tardar unos minutos.`,
     'domain_ownership_required',
   );
 }

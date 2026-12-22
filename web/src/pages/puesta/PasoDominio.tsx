@@ -110,7 +110,7 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
     return (
       <>
         <CabeceraPaso ref={tituloRef} titulo="Comprueba que el dominio es tuyo">
-          Se hace una sola vez, antes de crear los buzones.
+          Solo es necesario una vez, antes de crear los buzones.
         </CabeceraPaso>
         <Hoja>
           <form id={idFormulario} noValidate onSubmit={enviar} className="flex flex-col gap-4">
@@ -124,7 +124,7 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
               Comprobar y continuar
             </Button>
           }
-          atras="Cambiar el dominio"
+          atras="Usar otro dominio"
           onAtras={() => {
             setPrueba(null);
             setError('');

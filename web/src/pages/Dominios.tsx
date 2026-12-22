@@ -21,7 +21,7 @@ import { formatDate, plural } from '../lib/format';
 import { useAltaDesdeEnlace, useClientes, useUsuario } from '../components/gestion/consultas';
 import { BandaAviso } from '../components/cloudflare/comun';
 import { PruebaAntesDelAlta } from '../components/dominio/PruebaAntesDelAlta';
-import { CabeceraVista, rutaCliente } from '../components/gestion/comun';
+import { Botonera, CabeceraVista, rutaCliente } from '../components/gestion/comun';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
 import { AvisoError, Dialogo, Hoja, MarcaFondo, Cargando, Vacio, type Veredicto } from '../ui/kit';
@@ -46,6 +46,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
   const navigate = useNavigate();
   const toast = useToast();
   const idCasilla = useId();
+  const idPrueba = useId();
   const usuario = useUsuario();
   const { clientes } = useClientes(usuario);
   const [open, setOpen] = useState(false);
@@ -172,7 +173,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
     create.mutate(prueba ? confirmado : false);
   }
 
-  function cambiarDominio() {
+  function usarOtroDominio() {
     setPrueba(null);
     setConfirmado(false);
     setError('');
@@ -350,19 +351,28 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
         </Hoja>
       )}
 
-      <Dialogo open={open} onClose={() => setOpen(false)} title={prueba ? 'Comprobación del dominio' : 'Añadir dominio'}>
-        {prueba ? (
-          <form onSubmit={submit} className="flex flex-col gap-4">
-            <PruebaAntesDelAlta dominio={prueba.domainUnicode} registro={prueba.record} />
-            {error && <AvisoError>{error}</AvisoError>}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="plano" onClick={cambiarDominio}>
-                Cambiar el dominio
+      <Dialogo
+        open={open}
+        onClose={() => setOpen(false)}
+        title={prueba ? 'Comprobación del dominio' : 'Añadir dominio'}
+        pie={
+          // Con un dominio largo el registro llena el móvil: los botones, siempre a la vista.
+          prueba ? (
+            <Botonera>
+              <Button type="button" variant="plano" onClick={usarOtroDominio}>
+                Usar otro dominio
               </Button>
-              <Button type="submit" variant="principal" busy={create.isPending}>
+              <Button type="submit" form={idPrueba} variant="principal" busy={create.isPending}>
                 Comprobar y dar de alta
               </Button>
-            </div>
+            </Botonera>
+          ) : undefined
+        }
+      >
+        {prueba ? (
+          <form id={idPrueba} onSubmit={submit} className="flex flex-col gap-4">
+            <PruebaAntesDelAlta dominio={prueba.domainUnicode} registro={prueba.record} />
+            {error && <AvisoError>{error}</AvisoError>}
           </form>
         ) : (
         <form onSubmit={submit} className="flex flex-col gap-4">

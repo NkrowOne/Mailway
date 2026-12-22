@@ -50,7 +50,7 @@ export function mensajeFaltaPropiedad(err: unknown): string | null {
 
 export function textoFaltaPropiedad(code: string | undefined): string | null {
   if (code === 'domain_ownership_required') {
-    return 'Todavía no se encuentra el registro. Comprueba el nombre y el valor. Si lo acabas de añadir, puede tardar unos minutos; en algunos proveedores, varias horas.';
+    return 'Todavía no se encuentra el registro. Comprueba el nombre y el valor. Si acabas de añadirlo, puede tardar unos minutos o, en algunos proveedores, varias horas.';
   }
   if (code === 'domain_ownership_unchecked') {
     return 'No se ha podido consultar el DNS del dominio. Vuelve a intentarlo en unos minutos.';
