@@ -855,7 +855,10 @@ personal, el de otro trabajo…), un correo con su enlace de configuración.
 `GET /api/audit?clientId=&limit=&before=` → `{ entries, nextBefore }`.
 `limit` de 1 a 500 (100 por defecto); para la página siguiente, pasa
 `before=<nextBefore>`. Cada anotación es `{ id, userId, clientId, clientName,
-action, detail, ip, createdAt, actor: { name, email, role } | null }`.
+action, label, detail, ip, createdAt, actor: { name, email, role } | null }`.
+`label` es el nombre legible de la acción en español (`core/acciones.ts`, la
+única tabla); `null` si la anotó otra versión de Mailway, y no existe en las
+anteriores a este cambio: quien lo lea conserva una alternativa.
 
 Un usuario de cliente solo ve su cliente. De las acciones de la administración
 (también las hechas con un token) no ve el correo ni la **IP** de quien

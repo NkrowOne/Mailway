@@ -3,6 +3,7 @@ import { domainToUnicode } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { decryptSecret, encryptSecret, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../core/errors';
@@ -2078,7 +2079,7 @@ export async function conectarCuentaCloudflare(opts: {
   clientId: string | null;
   createdBy: string | null;
   siYaExiste: 'error' | 'devolver';
-  auditar: (accion: string, detalle: Record<string, unknown>) => void;
+  auditar: (accion: AccionRegistro, detalle: Record<string, unknown>) => void;
 }): Promise<ConexionCloudflare> {
   const { token, label: etiqueta } = conexionSchema.parse({ token: opts.token, label: opts.label });
   const clientId = opts.clientId;

@@ -13,6 +13,7 @@ let ctx: TestContext;
 interface Entry {
   id: number;
   action: string;
+  label: string | null;
   clientId: string | null;
   detail: Record<string, unknown>;
   actor: { name: string; email: string | null; role: string } | null;
@@ -173,4 +174,25 @@ test('audit() respeta el cliente afectado explícito y el deducido del detalle',
     .prepare(`SELECT client_id FROM audit_log WHERE action = 'prueba.cliente'`)
     .get() as { client_id: string };
   assert.equal(propia.client_id, cliente.clientId);
+});
+
+test('cada anotación lleva su nombre legible; una de otra versión, null', async () => {
+  const a = await createClient(ctx, { withUser: true });
+  await createDomain(ctx, a.clientId);
+  const antes = (await leer('/api/audit', { cookie: a.userCookie! })).entries;
+  assert.equal(antes.find((e) => e.action === 'domain.created')?.label, 'Dominio dado de alta');
+  assert.ok(antes.every((e) => e.label), 'todas las acciones propias tienen nombre');
+
+  // «constructor» existe en cualquier objeto: no puede pasar por un nombre.
+  for (const accion of ['mailbox.de_otra_version', 'constructor']) {
+    db.prepare("INSERT INTO audit_log (user_id, client_id, action, detail, ip, created_at) VALUES (NULL, ?, ?, '{}', '', ?)").run(
+      a.clientId,
+      accion,
+      Date.now(),
+    );
+  }
+  const despues = (await leer('/api/audit', { cookie: a.userCookie! })).entries;
+  for (const accion of ['mailbox.de_otra_version', 'constructor']) {
+    assert.equal(despues.find((e) => e.action === accion)?.label, null);
+  }
 });

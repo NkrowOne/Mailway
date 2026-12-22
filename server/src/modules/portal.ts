@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import {
   decryptSecret,
@@ -405,7 +406,7 @@ function datosConexion(titular: Titular): {
 export function auditTitular(
   req: FastifyRequest,
   clientId: string,
-  action: string,
+  action: AccionRegistro,
   detail: Record<string, unknown>,
 ): void {
   db.prepare(

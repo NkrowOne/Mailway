@@ -1,3 +1,4 @@
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { HttpError } from '../core/errors';
 import { getJsonSetting } from './settings';
@@ -116,10 +117,11 @@ export function anotarAccesoRechazado(
 ): void {
   db.prepare(
     `INSERT INTO audit_log (user_id, client_id, action, detail, ip, created_at)
-     VALUES (?, ?, 'auth.login_rechazado', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(
     usuario.id,
     usuario.clientId,
+    'auth.login_rechazado' satisfies AccionRegistro,
     JSON.stringify({ email: usuario.email, via, motivo: 'cuenta-nubimio' }),
     ip,
     now(),
