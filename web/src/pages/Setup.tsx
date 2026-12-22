@@ -603,7 +603,7 @@ function sugerir(status: SetupStatus): { mailHostname: string; panelUrl: string;
 
 /* --------------------------- Comprobación final --------------------------- */
 
-const PASO_CLOUDFLARE = '«Conexiones» → «Cloudflare»: conecta una cuenta para publicar el DNS de los dominios con un clic.';
+const PASO_CLOUDFLARE = '«Conexiones» → «Cloudflare»: conecta una cuenta para publicar automáticamente el DNS de los dominios.';
 
 /**
  * Con una cuenta de la instancia ya conectada (la que deja el instalador con

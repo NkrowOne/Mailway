@@ -243,8 +243,7 @@ export function BloqueCloudflare({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
             La administración configuró el DNS de este dominio con una cuenta de Cloudflare de la
-            instancia, que solo puede usar ella. Para revisarlo o cambiarlo desde aquí, conecta una
-            cuenta de Cloudflare propia que contenga la zona; si no, solicita los cambios a la
+            instancia, que solo puede usar ella. Para revisarlo o cambiarlo desde aquí, conecta una cuenta de Cloudflare propia que contenga la zona; en caso contrario, solicita los cambios a la
             administración.
           </p>
           <Link to="/conexiones" className={claseEnlacePerfil}>
@@ -267,8 +266,7 @@ export function BloqueCloudflare({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Si el DNS de este dominio está en Cloudflare, conecta la cuenta para crear todos estos
-            registros con un clic, sin copiarlos manualmente. Mailway muestra los cambios antes de
+            Si el DNS de este dominio está en Cloudflare, conecta la cuenta para crear todos estos registros automáticamente, sin copiarlos. Mailway muestra los cambios antes de
             aplicarlos y nunca activa el proxy de Cloudflare en los registros de correo.
           </p>
           <Link to="/conexiones" className={claseEnlacePerfil}>
@@ -319,7 +317,7 @@ export function BloqueCloudflare({
                 'Todos los registros de correo ya están en Cloudflare.'
               ) : (
                 <>
-                  Con un clic se{' '}
+                  Al aplicar los cambios, se{' '}
                   {resumen.create === 1 ? 'creará 1 registro' : `crearán ${resumen.create} registros`}
                   {resumen.update > 0 &&
                     (resumen.update === 1 ? ' y se actualizará 1' : ` y se actualizarán ${resumen.update}`)}

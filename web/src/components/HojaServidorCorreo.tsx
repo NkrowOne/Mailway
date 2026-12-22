@@ -649,8 +649,8 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           s.reportsHeld === true
             ? undefined
             : s.reportsHeld === null
-              ? 'Stalwart 0.15 no distingue un informe de un mensaje normal: los informes de DMARC y de TLS que otros servidores envían a postmaster@ llegan a quien lo recibe. Con Stalwart 0.16 o 1.x se quedan en el servidor de correo.'
-              : 'Los informes de DMARC y de TLS que otros servidores envían a postmaster@ se quedan en el servidor de correo y no llegan a ningún buzón.',
+              ? 'Stalwart 0.15 no distingue un informe de un mensaje normal: los informes de DMARC y de TLS que otros servidores envían a postmaster@ llegan a quien lo recibe. Con Stalwart 0.16 o 1.x se conservan en el servidor de correo.'
+              : 'Los informes de DMARC y de TLS que otros servidores envían a postmaster@ se conservan en el servidor de correo y no llegan a ningún buzón.',
       },
     ];
     contenido = (

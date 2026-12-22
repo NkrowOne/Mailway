@@ -200,7 +200,7 @@ function Formulario({
       {soloBuzones ? (
         <Hoja>
           <p className="text-base text-tinta-2">
-            Las dos son buzones de tu equipo y ya reciben su correo. No hay que hacer nada más en este paso.
+            Las dos son buzones de tu equipo y ya reciben su correo. Este paso está completo.
           </p>
         </Hoja>
       ) : (

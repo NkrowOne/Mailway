@@ -208,7 +208,7 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Correo web de los clientes nuevos
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          El que tendrá cada cliente que se dé de alta; los que ya existen conservan el suyo. Con Bulwark,
+          Correo web de cada cliente que se dé de alta. Los clientes actuales conservan el suyo. Con Bulwark,
           antes de crear el cliente se abre, si es necesario, el acceso al servidor de correo desde el
           navegador (CORS). Si el servidor de correo no está listo, el cliente empieza con Roundcube y queda un
           aviso en «Avisos».
@@ -444,8 +444,7 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
           Funciones para los usuarios
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Valen para todos los clientes que usan Bulwark: Bulwark tiene una sola política para todo el
-          servidor, no una por cliente.
+          Se aplican a todos los clientes que usan Bulwark, que tiene una sola política para todo el servidor.
         </p>
       </div>
       <div className="flex max-w-[75ch] flex-col gap-3">

@@ -146,11 +146,11 @@ export const IMAGENES: Record<HuecoImagen, { titulo: string; ayuda: string; fond
   },
   favicon: {
     titulo: 'Icono de la pestaña',
-    ayuda: 'El que muestra el navegador junto al título. Cuadrado, de 32 × 32 píxeles o más.',
+    ayuda: 'Aparece en el navegador, junto al título. Cuadrado, de 32 × 32 píxeles o más.',
   },
   icono: {
     titulo: 'Icono de la aplicación',
-    ayuda: 'Al instalar el correo web en el móvil o el ordenador. Cuadrado, de 512 × 512 píxeles. Sin él, se usa el de la pestaña.',
+    ayuda: 'Aparece al instalar el correo web en el móvil o el ordenador. Cuadrado, de 512 × 512 píxeles. Sin él, se usa el de la pestaña.',
   },
 };
 

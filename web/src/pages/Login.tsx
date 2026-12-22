@@ -378,8 +378,7 @@ export default function Login({
                     {avisoCuenta}
                     <BotonCuenta ref={botonCuenta} cuenta={cuenta} descritoPor={avisoCuenta ? idAviso : undefined} />
                     <p className="text-sm text-tinta-3">
-                      Una sola cuenta para tus servicios de <span translate="no">{cuenta.nombre}</span>: también abre
-                      este panel, con su contraseña o con su llave de acceso.
+                      Una sola cuenta para tus servicios de <span translate="no">{cuenta.nombre}</span>: también abre este panel, con la contraseña o la llave de acceso de esa cuenta.
                     </p>
                     {/* No es decorativo: dice que lo de debajo es otro acceso, el de este panel. */}
                     <p className="mt-3 flex items-center gap-3 text-sm text-tinta-3">

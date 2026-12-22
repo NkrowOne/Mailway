@@ -156,7 +156,7 @@ export function ContrasenasAplicacion({
             </div>
           )}
           <Button variant="perfil" className="self-start" onClick={() => setNueva(null)}>
-            Ya la he introducido
+            Cerrar
           </Button>
         </div>
       )}
