@@ -278,6 +278,22 @@ export function esSesionDelegada(req: FastifyRequest): boolean {
   return req.authVia?.kind === 'session' && req.authVia.origen === 'nubimio' && req.user?.role === 'admin';
 }
 
+/** Quién hace la petición: `GET /api/auth/me` y la página del panel (`core/sesioninicial.ts`). */
+export function estadoDeSesion(req: FastifyRequest) {
+  if (!req.user) return { user: null };
+  // `via` permite a una integración comprobar con qué token está hablando.
+  const via =
+    req.authVia?.kind === 'token'
+      ? { kind: 'token' as const, tokenId: req.authVia.tokenId, name: req.authVia.name }
+      : { kind: 'session' as const, origen: req.authVia?.kind === 'session' ? (req.authVia.origen ?? 'local') : 'local', delegada: esSesionDelegada(req) };
+  // La web oculta el cambio de contraseña de la cuenta que fija el entorno.
+  const passwordFromEnv = req.user.role === 'admin' && correoConContrasenaDelEntorno() === req.user.email;
+  // Y la contraseña y las llaves de acceso de quien accede solo con su
+  // cuenta Nubimio: aquí ya no le sirven.
+  const cuentaNubimioObligatoria = exigeCuentaNubimio(req.user);
+  return { user: { ...req.user, passwordFromEnv, cuentaNubimioObligatoria }, via };
+}
+
 /** Exige estar autenticado (sesión del panel o token de gestión). */
 export function requireAuth(req: FastifyRequest): AuthedUser {
   if (!req.user) {
@@ -521,20 +537,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     return { ok: true };
   });
 
-  app.get('/api/auth/me', async (req) => {
-    if (!req.user) return { user: null };
-    // `via` permite a una integración comprobar con qué token está hablando.
-    const via =
-      req.authVia?.kind === 'token'
-        ? { kind: 'token' as const, tokenId: req.authVia.tokenId, name: req.authVia.name }
-        : { kind: 'session' as const, origen: req.authVia?.kind === 'session' ? (req.authVia.origen ?? 'local') : 'local', delegada: esSesionDelegada(req) };
-    // La web oculta el cambio de contraseña de la cuenta que fija el entorno.
-    const passwordFromEnv = req.user.role === 'admin' && correoConContrasenaDelEntorno() === req.user.email;
-    // Y la contraseña y las llaves de acceso de quien accede solo con su
-    // cuenta Nubimio: aquí ya no le sirven.
-    const cuentaNubimioObligatoria = exigeCuentaNubimio(req.user);
-    return { user: { ...req.user, passwordFromEnv, cuentaNubimioObligatoria }, via };
-  });
+  app.get('/api/auth/me', async (req) => estadoDeSesion(req));
 
   app.post('/api/auth/password', async (req) => {
     // Con un token no: quien lo robara podría dejar fuera al titular.

@@ -69,6 +69,46 @@ export function esRutaBienvenida(pathname: string): boolean {
   );
 }
 
+/*
+  Descarga adelantada de la vista con la que se abre el panel. Sin ella, la
+  primera visita encadena los viajes: la aplicación, la sesión, el código del
+  marco y de la vista y, solo entonces, los datos. Pedir ese código a la vez
+  que la sesión ahorra un viaje entero; Vite reutiliza el mismo import para el
+  `lazy` de la ruta. La portada depende de quién accede, así que «/» adelanta
+  solo el marco. Una vista nueva se añade también aquí
+  (server/test/precargas.test.ts lo comprueba).
+*/
+const PRECARGAS: [RegExp, () => Promise<unknown>][] = [
+  [/^\/clientes$/, () => import('./pages/admin/Clientes')],
+  [/^\/clientes\//, () => import('./pages/admin/ClienteDetalle')],
+  [/^\/entregabilidad$/, () => import('./pages/admin/Entregabilidad')],
+  [/^\/avisos$/, () => import('./pages/admin/Avisos')],
+  [/^\/planes$/, () => import('./pages/admin/Planes')],
+  [/^\/ajustes$/, () => import('./pages/admin/Ajustes')],
+  [/^\/puesta-en-marcha$/, () => import('./pages/PuestaEnMarcha')],
+  [/^\/dominios$/, () => import('./pages/Dominios')],
+  [/^\/dominios\//, () => import('./pages/DominioDetalle')],
+  [/^\/buzones$/, () => import('./pages/Buzones')],
+  [/^\/alias$/, () => import('./pages/Alias')],
+  [/^\/marca-blanca$/, () => import('./pages/MarcaBlanca')],
+  [/^\/api-envio$/, () => import('./pages/ApiKeys')],
+  [/^\/formularios$/, () => import('./pages/Formularios')],
+  [/^\/actividad$/, () => import('./pages/Actividad')],
+  [/^\/cuenta$/, () => import('./pages/Cuenta')],
+  [/^\/conexiones$/, () => import('./pages/Conexiones')],
+];
+
+/** Solo adelanta la descarga: si falla, el `lazy` de la ruta la repite y muestra su error. */
+function precargarRuta(pathname: string) {
+  const ruta = pathname.replace(/(.)\/+$/, '$1');
+  const vista = PRECARGAS.find(([patron]) => patron.test(ruta));
+  // Fuera del panel (el portal, los enlaces, el acceso) no se baja nada de más.
+  if (!vista && ruta !== '/') return;
+  void import('./shell/AppShell').catch(() => undefined);
+  vista?.[1]().catch(() => undefined);
+}
+precargarRuta(window.location.pathname);
+
 /** Mientras llega el código de una vista, el indicador de carga del sistema. */
 function ConCarga({ pantalla = false, children }: { pantalla?: boolean; children: ReactNode }) {
   return (
