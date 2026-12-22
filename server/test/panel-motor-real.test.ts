@@ -967,7 +967,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     assert.equal((await aplicarLimiteEnvio())?.changed, false);
   });
 
-  test('correo «Configure su correo»: sale de la cuenta oculta configuration@ y llega por IMAP', { timeout: 120_000 }, async () => {
+  test('correo «Configura tu correo»: sale de la cuenta oculta configuration@ y llega por IMAP', { timeout: 120_000 }, async () => {
     // A otra dirección del titular (aquí, el buzón de beto), sin contraseña en
     // el enlace para no cambiar la de ana.
     const envio = esperarOk(
@@ -980,7 +980,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
       'la cuenta remitente existe en el motor',
     );
     const recibidos = await hasta(
-      () => correo.imapBuscar(beto.email, beto.password, `Configure su correo ${ana.email}`),
+      () => correo.imapBuscar(beto.email, beto.password, `Configura tu correo ${ana.email}`),
       (n) => n > 0,
       60_000,
     );

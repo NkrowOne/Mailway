@@ -101,13 +101,13 @@ export function urlSegura(url: string): string | null {
 /* ------------------------- Saludo y fechas -------------------------------- */
 
 /**
- * Saludo de todos los correos propios: «Buenos días, Ana:» o, sin nombre,
- * «Buenos días:». Del nombre solo la primera palabra y en una línea: lo
+ * Saludo de todos los correos propios: «Hola, Ana:» o, sin nombre,
+ * «Hola:». Del nombre solo la primera palabra y en una línea: lo
  * escribe la gente y puede traer saltos.
  */
 export function saludoCorreo(nombre?: string | null): string {
   const primero = (nombre ?? '').replace(/\s+/g, ' ').trim().split(' ')[0] ?? '';
-  return primero ? `Buenos días, ${primero}:` : 'Buenos días:';
+  return primero ? `Hola, ${primero}:` : 'Hola:';
 }
 
 const FORMATO_FECHA_CORREO = new Intl.DateTimeFormat('es-ES', {

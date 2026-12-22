@@ -814,7 +814,7 @@ controles táctiles de 44 px y un paso a la vez.
   su titular ya lo ha configurado (`configuredAt`: terminó el enlace, instaló
   el perfil de Apple, entró en «Mi buzón» o en el webmail, o se marcó a mano)
   y el cliente le envía su enlace por correo, a la dirección que elija, desde
-  `configuration@<dominio>` («Configure su correo»), una cuenta oculta del
+  `configuration@<dominio>` («Configura tu correo»), una cuenta oculta del
   motor por dominio. La dirección queda reservada; el envío reutiliza el
   enlace vigente, tiene límites por hora y no devuelve nunca la URL.
 - **Correos propios con la plantilla de marca** (`modules/plantillacorreo.ts`,
@@ -825,7 +825,7 @@ controles táctiles de 44 px y un paso a la vez.
   texto en marca blanca, siempre incrustado por `cid`; resumen con los datos,
   botón, modo oscuro y texto plano. `npm run capturas-correos -w server --
   <carpeta>` los pinta con datos de ejemplo para revisarlos sin enviar nada.
-  Desde la 1.13 tratan de usted a quien los recibe y nunca llevan el nombre
+  Desde la 1.13 tratan de tú a quien los recibe y nunca llevan el nombre
   de una persona: firma el cliente o la marca del servicio.
 - **Imágenes en línea en `/v1/send`** (1.13): un adjunto PNG, JPEG o GIF con
   `contentId` sale incrustado (`Content-Disposition: inline`) para usarlo con

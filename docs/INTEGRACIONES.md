@@ -812,7 +812,7 @@ envía a cada titular, a la dirección que elija quien gestiona (su correo
 personal, el de otro trabajo…), un correo con su enlace de configuración.
 
 - Sale de **`configuration@<dominio del buzón>`** con el nombre «Configure su
-  correo», el asunto `Configure su correo <buzón>` y, como `Reply-To`, el
+  correo», el asunto `Configura tu correo <buzón>` y, como `Reply-To`, el
   correo del usuario del panel que lo envía. El texto (en texto y HTML, de
   usted) saluda por el nombre visible, explica qué hacer, lleva un botón
   «Configurar mi correo» con la URL debajo, dice hasta cuándo vale el enlace

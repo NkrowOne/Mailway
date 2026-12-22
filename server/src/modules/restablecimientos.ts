@@ -170,13 +170,13 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
 
   const correo = componerCorreoMarca(
     {
-      preencabezado: 'Elija una contraseña nueva para su panel de correo. El enlace es de un solo uso.',
+      preencabezado: 'Elige una contraseña nueva para tu panel de correo. El enlace es de un solo uso.',
       etiqueta: 'Acceso al panel',
-      titulo: 'Restablecer su contraseña',
+      titulo: 'Restablecer tu contraseña',
       parrafos: [
         saludo,
         // El nombre del cliente va en el resumen: con «S.L.» al final de una frase sobraría un punto.
-        'Hemos recibido una solicitud para restablecer su contraseña del panel de correo. Para elegir una contraseña nueva, abra el enlace.',
+        'Hemos recibido una solicitud para restablecer tu contraseña del panel de correo. Para elegir una contraseña nueva, abre el enlace.',
       ],
       resumen: [
         { etiqueta: 'Usuario', valor: datos.email },
@@ -187,13 +187,13 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
       enlaceEnTexto: true,
       notas: [
         'El enlace es personal y de un solo uso.',
-        'Si no ha solicitado este cambio, ignore este mensaje: su contraseña actual seguirá funcionando.',
+        'Si no has solicitado este cambio, ignora este mensaje: tu contraseña actual seguirá funcionando.',
       ],
       pie: firma ? [firma] : [],
     },
     datos.marca ?? resolverMarcaCorreo(datos.brandName, null),
   );
-  return { subject: cliente ? `Restablecer su contraseña del panel de ${cliente}` : 'Restablecer su contraseña del panel', ...correo };
+  return { subject: cliente ? `Restablecer tu contraseña del panel de ${cliente}` : 'Restablecer tu contraseña del panel', ...correo };
 }
 
 /**
