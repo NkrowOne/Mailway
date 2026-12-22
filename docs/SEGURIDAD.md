@@ -1493,6 +1493,40 @@ El registro en fichero que traen algunos motores (`x:Tracer` de tipo `Log`), que
 no caduca, se apaga cuando el motor ya escribe por la salida estándar. Ese
 registro del contenedor lo acota Docker y Skyway lo recorta a los 90 días.
 
+### Borrado real
+
+Eliminar un buzón lo quita del servicio al momento, pero sus datos siguen un tiempo
+en los ficheros. Dejan de estar así:
+
+- **Motor (Stalwart 1.x).** Su almacén conserva los mensajes eliminados sin fecha de
+  caducidad. `deploy/copias.sh almacen` lo exporta y lo vuelve a crear con el motor
+  parado, dentro de la copia externa y como mucho una vez por semana. Dos
+  exportaciones iguales, byte a byte, demuestran que no se ha perdido nada, y el
+  motor tiene que arrancar antes, sin red, con otra copia del mismo almacén. El
+  anterior solo se elimina con el motor en marcha sobre el nuevo. Si no responde, se
+  conservan los dos y salta un aviso crítico: nunca se vuelve automáticamente, porque
+  el nuevo puede tener correo recibido después. `almacen volver`, a mano, recupera el
+  anterior y aparta el nuevo. Con un cambio sin cerrar o un almacén apartado no se
+  empieza otro. Con la 0.15 y la 0.16 no se hace.
+- **Correo web.** De Roundcube se quitan la fila del buzón, sus contactos, firmas,
+  preferencias, cachés y sesiones, y se compacta la base. De Bulwark, sus ajustes
+  cifrados y su archivo de cuentas. Bulwark nombra cada fichero con una huella del
+  usuario tal como se escribió al acceder: se prueban minúsculas, primera letra en
+  mayúscula y todo en mayúsculas; otra combinación quedaría, cifrada y sin nombre.
+- **Bases del panel.** Lo borrado se sobrescribe (`secure_delete`) y el registro de
+  escritura se vacía cada hora.
+- **Motores anteriores.** Los volúmenes que se conservan tras cambiar de versión
+  también guardan correo antiguo: se cuentan en `motoresAnteriores` y se retiran con
+  `sudo mailway retirar-motor-anterior`.
+- **Copias.** Lo eliminado sigue hasta 210 días en las copias externas cifradas.
+
+`GET /api/integrations/info` publica las fechas (`borradoReal`), sin nombres. El
+panel guarda los nombres de un buzón eliminado solo hasta que el correo web queda
+limpio. La Actividad sí conserva su dirección, con el plazo de la Actividad.
+
+La copia de Skyway tiene que pedirlo: `copias.sh almacen` no se ejecuta por su
+cuenta ni con las actualizaciones.
+
 ## 13. Recomendaciones operativas
 
 - Mantén cerrados en el cortafuegos todos los puertos salvo 22, 25, 80, 443,

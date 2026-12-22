@@ -36,6 +36,8 @@ const ACCIONES = {
   'engine.acme_configured': 'Emisión del certificado configurada',
   'engine.certificate_reloaded': 'Certificado del motor recargado',
   'traffic.delivered': 'Datos de tráfico entregados con autorización judicial',
+  'engine.store_rebuilt': 'Correo eliminado, borrado de los ficheros del motor',
+  'engine.store_rebuild_failed': 'Borrado del correo eliminado en los ficheros del motor, sin terminar',
   'engine.maintenance_on': 'Mantenimiento del motor activado',
   'engine.maintenance_off': 'Mantenimiento del motor desactivado',
   'engine.credentials_captured': 'Contraseñas copiadas del motor antes de migrarlo',

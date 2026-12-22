@@ -9,6 +9,8 @@ import { marcarCambiosInterrumpidos } from './modules/domainmigrations';
 import { revertirPropiedadSimulada } from './modules/demo';
 import { adoptarEntornoAlArrancar } from './modules/entorno';
 import { liberarIdempotenciaInterrumpida } from './modules/transactional';
+import { compactarBaseUnaVez } from './modules/borradoreal';
+import { anotarBorradosAnteriores } from './modules/borradowebmail';
 import { startWatchdog } from './modules/watchdog';
 import { programarLimiteEnvio } from './modules/limiteenvio';
 import { aplicarAvisoTrafico } from './modules/trafico';
@@ -51,6 +53,15 @@ async function main(): Promise<void> {
   const cortados = marcarCambiosInterrumpidos();
   if (cortados > 0) {
     app.log.warn(`${cortados} cambio(s) de dominio quedaron incompletos en el arranque anterior: se pueden reintentar desde su asistente.`);
+  }
+
+  // Antes de escuchar: compactar bloquea la base mientras dura.
+  const compactada = compactarBaseUnaVez();
+  if (compactada === 'hecha') {
+    anotarBorradosAnteriores();
+    app.log.info('Base de datos compactada: lo borrado hasta ahora ya no está en su fichero.');
+  } else if (compactada === 'fallo') {
+    app.log.warn('No se ha podido compactar la base de datos: se repite en el próximo arranque.');
   }
 
   await app.listen({ port: config.port, host: config.host });

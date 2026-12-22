@@ -8,6 +8,7 @@ import { apiDelMotor } from '../engine';
 import { ultimaSerieDelMotor } from '../engine/apiconocida';
 import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
+import { borradoReal } from './borradoreal';
 import { getClient, getClientUsage, getPlan } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
 import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
@@ -377,7 +378,11 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // JPEG o GIF en línea, para `<img src="cid:…">`): Skyway solo
         // incrusta el logotipo de sus correos si lo ve.
         inlineImages: true,
+        // `borradoReal` dice cuándo dejó de estar en los ficheros lo
+        // eliminado: Skyway no envía un certificado de supresión sin él.
+        borradoReal: true,
       },
+      borradoReal: user.role === 'admin' ? borradoReal() : null,
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.
       tokenExpiresAt: req.authVia?.kind === 'token' ? caducidadDelToken(req.authVia.tokenId) : null,

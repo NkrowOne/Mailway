@@ -7,6 +7,7 @@ import { comprobarPuerto25, type ResultadoPuerto25 } from '../core/puerto25';
 import { engineConfigured, getEngine } from '../engine';
 import type { QueueSummary } from '../engine/types';
 import { alertaAbierta, fireAlert, resolveAlert, resolveAlertsOfType } from './alerts';
+import { limpiarBases } from './borradoreal';
 import { conciliarUsuariosEnCambio } from './direcciones';
 import { vigilarCambiosDeDominio } from './domainmigrations';
 import { refreshAutoconfigHosts } from './autoconfig';
@@ -674,6 +675,11 @@ async function tickCambiosDeDominio(log?: (msg: string) => void): Promise<void> 
   if (conMarca) await conciliarUsuariosEnCambio();
 }
 
+/** Cada hora, para que lo borrado en el panel tampoco quede en su registro de escritura (modules/borradoreal.ts). */
+async function limpiarBasesSiToca(): Promise<void> {
+  if (due('borrado_real_bases', HOUR) && limpiarBases()) markRun('borrado_real_bases');
+}
+
 /* ------------------------------ Planificador ------------------------------ */
 
 let timer: NodeJS.Timeout | null = null;
@@ -745,6 +751,7 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
       purgarPlazosSiToca();
     }, log);
     await paso('datos de tráfico', () => vigilarTrafico(), log);
+    await paso('borrado real en las bases', limpiarBasesSiToca, log);
   } finally {
     running = false;
   }

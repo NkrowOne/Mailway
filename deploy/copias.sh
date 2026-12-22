@@ -16,6 +16,7 @@
 #   bash deploy/copias.sh arrancar                      # la vuelve a levantar tal cual
 #   bash deploy/copias.sh reaplicar [--ip IPv4]         # instalar.sh --actualizar sin preguntas
 #   bash deploy/copias.sh mantenimiento on|off          # avisa al panel de que el motor se para un momento
+#   bash deploy/copias.sh almacen preparar|rehacer|terminar|volver  # quita de los ficheros del motor el correo ya eliminado
 #
 # inventario lee deploy/.env (o el de --env) y los compose, sin red y sin
 # Docker; si Docker responde, añade lo que ve: los contenedores que existen
@@ -123,7 +124,7 @@ pide_reaplicar() {
   printf 'Error: %s\n' "$*" >&2
   exit 3
 }
-USO="Uso: bash deploy/copias.sh inventario [--env FICHERO] | parar | arrancar | reaplicar [--ip IPv4] | mantenimiento on|off"
+USO="Uso: bash deploy/copias.sh inventario [--env FICHERO] | parar | arrancar | reaplicar [--ip IPv4] | mantenimiento on|off | almacen preparar|rehacer|terminar|volver"
 mal_uso() {
   printf 'Error: %s\n%s\n' "$1" "$USO" >&2
   exit 2
@@ -147,6 +148,10 @@ Uso: bash deploy/copias.sh <orden>
   mantenimiento on|off        Pone (o quita) el panel en modo mantenimiento mientras la
                               copia para el motor: su vigilante no avisa de una caída.
                               Si ya lo estaba (un cambio de motor), no lo toca.
+  almacen preparar|rehacer|terminar|volver
+                              Rehace el almacén de Stalwart 1.x para que los buzones
+                              eliminados dejen de estar en sus ficheros: antes de copiar,
+                              con el motor parado y al arrancarlo. Solo si hace falta.
 
 Códigos de salida: 0 hecho; 1 no se ha podido (el motivo, en la salida de errores);
 2 uso incorrecto; 3 (arrancar) faltan contenedores o el del motor no corresponde a
@@ -814,8 +819,15 @@ git_json() {
   printf '{"commit":%s,"rama":%s,"origen":%s}' "$(json_o_null "$commit")" "$(json_o_null "$rama")" "$(json_o_null "$origen")"
 }
 
+# Aplica su regla a cada volumen: llena VOL_DATOS, VOL_CONFIG, VOL_RESTO e IGNORADOS.
+clasificar_volumenes() {
+  local i
+  for i in "${!CLAVES[@]}"; do regla_volumen "${CLAVES[i]}" "${NOMBRES[i]}" "${ORIGENES[i]}"; done
+  volumenes_fuera_de_compose
+}
+
 orden_inventario() {
-  local version imagen motor_contenedor panel_contenedor="" panel_volumen="" i
+  local version imagen motor_contenedor panel_contenedor="" panel_volumen=""
   local -a contenedores=() ficheros=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -831,8 +843,7 @@ orden_inventario() {
   done
   cargar_configuracion
 
-  for i in "${!CLAVES[@]}"; do regla_volumen "${CLAVES[i]}" "${NOMBRES[i]}" "${ORIGENES[i]}"; done
-  volumenes_fuera_de_compose
+  clasificar_volumenes
   mapfile -t contenedores < <(contenedores_pila)
   mapfile -t ficheros < <(ficheros_con_estado)
 
@@ -1064,6 +1075,179 @@ orden_mantenimiento() {
   info "Mantenimiento del motor activado (caduca solo a los $MINUTOS_MANTENIMIENTO minutos)."
 }
 
+# ---------------------------------------------------------------- almacen --
+
+# Borrado real del correo eliminado (server/src/modules/borradoreal.ts). Con
+# Stalwart 1.x, un buzón borrado sigue en los ficheros de RocksDB hasta que se
+# exporta el almacén y se vuelve a crear, con el motor parado. Lo pide Skyway en
+# la copia externa, que ya para el motor, en tres pasos:
+#
+#   preparar  con el motor en marcha, antes de copiar: quita del correo web los
+#             datos de los buzones eliminados; el panel dice si toca rehacer el
+#             almacén y limpia lo eliminado. Deja la marca
+#             deploy/.almacen-pendiente.
+#   rehacer   con el motor parado y sus dos volúmenes ya copiados: exporta,
+#             importa en una carpeta nueva del mismo volumen, exporta otra vez
+#             y compara las dos exportaciones byte a byte. Solo si son iguales
+#             cambia la ruta de config.json, en un único cambio de nombre: un
+#             corte en cualquier momento deja un almacén entero en uso.
+#   terminar  con el motor otra vez en marcha: si está sano, elimina el almacén
+#             anterior; si no, no toca ninguno de los dos y avisa al panel.
+#   volver    solo a mano: vuelve al almacén anterior y aparta el nuevo.
+#
+# Una carpeta y no un volumen nuevo: ni deploy/.env, ni los contenedores, ni las
+# reglas de las copias cambian. El almacén anterior no se modifica hasta el
+# final. Sin la marca, rehacer y terminar no hacen nada.
+MARCA_ALMACEN="$DEPLOY_DIR/.almacen-pendiente"
+MINUTOS_REHACER=30
+SEGUNDOS_ARRANQUE=${MAILWAY_ALMACEN_ESPERA:-180}
+
+panel_motor() {
+  local panel
+  if [ "$MODO" = autonoma ]; then panel=mailway-panel; else panel=$(contenedor_panel_skyway); fi
+  docker exec -u node "$panel" node server/dist/tools/motor.js "$@"
+}
+
+motor_en_marcha() { [ "$(docker inspect --type container -f '{{.State.Running}}' mailway-mail 2>/dev/null || true)" = true ]; }
+
+# deploy/motor/almacen.sh con la imagen, el usuario y los dos volúmenes del
+# motor, sin red.
+#   en_almacen <segundos> <orden> [argumentos…]
+en_almacen() {
+  local segundos=$1 imagen
+  shift
+  imagen=$(docker inspect --type container -f '{{.Config.Image}}' mailway-mail) || return 1
+  docker rm -f mailway-almacen >/dev/null 2>&1 || true
+  docker run --rm --name mailway-almacen --network none --entrypoint timeout \
+    -v "$(nombre_volumen mailway-stalwart1-etc):/etc/stalwart" -v "$(nombre_volumen mailway-stalwart1-data):/var/lib/stalwart" \
+    "$imagen" "$segundos" sh -c "$(cat "$DEPLOY_DIR/motor/almacen.sh")" almacen "$@"
+}
+
+# Volúmenes con datos de otra serie o de un intento de migración que siguen en
+# el servidor: también guardan correo antiguo.
+motores_anteriores() {
+  local objeto n=0
+  for objeto in ${VOL_RESTO[@]+"${VOL_RESTO[@]}"}; do
+    case "$objeto" in *'"rol":"motor-anterior"'* | *'"rol":"motor-intento"'*) n=$((n + 1)) ;; esac
+  done
+  printf '%s' "$n"
+}
+
+# Quita del correo web los contactos, firmas y preferencias de los buzones ya
+# eliminados, con Roundcube y Bulwark en marcha. Si alguno no puede, no se anota
+# nada y la copia siguiente lo repite.
+limpiar_webmail() {
+  local lista inicio
+  lista=$(panel_motor almacen webmail) || return 1
+  inicio=$(sed -n 's/.*"inicio":\([0-9]*\).*/\1/p' <<<"$lista")
+  [ -n "$inicio" ] || return 1
+  if [[ $lista != *'"borrados":[]'* ]]; then
+    if existe_volumen "$(nombre_volumen mailway-webmail-db)"; then
+      docker exec -i -u www-data mailway-webmail php /opt/mailway/borrar-usuarios.php <<<"$lista" >/dev/null || return 1
+    fi
+    if existe_volumen "$(nombre_volumen mailway-bulwark-ajustes)"; then
+      docker exec -i mailway-bulwark node -e "$(cat "$DEPLOY_DIR/bulwark/borrar-ajustes.js")" <<<"$lista" >/dev/null || return 1
+    fi
+  fi
+  panel_motor almacen webmail-limpio --inicio "$inicio" >/dev/null
+}
+
+resultado_almacen() {
+  panel_motor almacen resultado "$1" --inicio "$2" >/dev/null || aviso "El panel no ha anotado el resultado."
+}
+
+# cerrado | a-medias | cambiado (ver motor/almacen.sh). Si no se sabe, falla.
+estado_almacen() {
+  local estado
+  estado=$(en_almacen 60 estado) || return 1
+  case "$estado" in cerrado | a-medias | cambiado) printf '%s' "$estado" ;; *) return 1 ;; esac
+}
+
+orden_almacen() {
+  local paso=${1:-} salida inicio limite estado
+  [ $# -eq 1 ] || mal_uso "Indica «almacen preparar», «almacen rehacer», «almacen terminar» o «almacen volver»."
+  case "$paso" in
+    preparar | rehacer | terminar | volver) ;;
+    *) mal_uso "Indica «almacen preparar», «almacen rehacer», «almacen terminar» o «almacen volver»." ;;
+  esac
+  preparar_pila
+  [ "$MOTOR" = "$MOTOR_1" ] || { info "El motor no es Stalwart 1.x: no hay nada que hacer."; return 0; }
+  existe_contenedor mailway-mail || fallo "No existe el contenedor del motor (mailway-mail)."
+
+  if [ "$paso" = preparar ]; then
+    limpiar_webmail || aviso "No se han podido quitar del correo web los datos de los buzones eliminados: se repite en la próxima copia."
+    # Una copia anterior se cortó entre rehacer y terminar: primero se cierra.
+    if [ -f "$MARCA_ALMACEN" ]; then (orden_almacen terminar) || true; fi
+    [ ! -f "$MARCA_ALMACEN" ] || fallo "La reconstrucción anterior sigue sin cerrar: no se empieza otra."
+    clasificar_volumenes
+    salida=$(panel_motor almacen preparar --motores-anteriores "$(motores_anteriores)") ||
+      fallo "El panel no ha podido preparar el borrado completo del correo eliminado: $(sed -n 's/.*"error":"\([^"]*\)".*/\1/p' <<<"$salida")"
+    inicio=$(sed -n 's/.*"necesario":true.*"inicio":\([0-9]*\).*/\1/p' <<<"$salida")
+    [ -n "$inicio" ] || { info "No toca rehacer el almacén del motor."; return 0; }
+    # La marca promete que el cambio que venga es el suyo: con otro sin cerrar,
+    # «terminar» daría por hecho lo que no se ha rehecho.
+    estado=$(estado_almacen) || fallo "No se ha podido comprobar el almacén del motor."
+    [ "$estado" = cerrado ] || fallo "Hay un cambio de almacén sin cerrar y sin su marca: hay que revisarlo a mano."
+    printf '%s\n' "$inicio" >"$MARCA_ALMACEN"
+    info "Correo eliminado limpiado. El almacén del motor se rehace cuando esté parado."
+    return 0
+  fi
+
+  [ -f "$MARCA_ALMACEN" ] || { info "No hay ninguna reconstrucción pendiente."; return 0; }
+  inicio=$(head -n 1 "$MARCA_ALMACEN")
+  [[ $inicio =~ ^[0-9]{1,15}$ ]] || fallo "La marca de la reconstrucción ($MARCA_ALMACEN) no es válida: hay que revisarla a mano."
+
+  if [ "$paso" = rehacer ]; then
+    ! motor_en_marcha || fallo "El motor está en marcha: solo se rehace su almacén con él parado."
+    [ -z "$(motor_distinto)" ] || fallo "El contenedor del motor no corresponde a $ENV_FILE."
+    # Una actualización arrancaría el motor a mitad.
+    tomar_cerrojo || fallo "Hay una actualización de Mailway en marcha: se intenta en la próxima copia."
+    # La copia activó el mantenimiento para unos minutos: aquí puede tardar más.
+    panel_motor mantenimiento on --minutos $((MINUTOS_REHACER + 15)) >/dev/null 2>&1 || true
+    info "Rehaciendo el almacén del motor sin el correo eliminado…"
+    en_almacen $((MINUTOS_REHACER * 60)) rehacer "$(date -u +%Y%m%d%H%M%S)" ||
+      fallo "No se ha podido rehacer el almacén: el motor sigue con el que tenía, que no se ha modificado."
+    info "Almacén rehecho y comprobado."
+    return 0
+  fi
+
+  estado=$(estado_almacen) || fallo "No se ha podido comprobar el almacén del motor: se intenta en la próxima copia."
+
+  if [ "$paso" = volver ]; then
+    [ "$estado" = cambiado ] || fallo "No hay ningún cambio de almacén que deshacer."
+    docker stop -t 120 mailway-mail >/dev/null || fallo "No se ha podido parar el motor."
+    en_almacen 600 volver || fallo "No se ha podido volver al almacén anterior."
+    docker start mailway-mail >/dev/null || fallo "El motor no arranca: docker logs mailway-mail"
+    rm -f "$MARCA_ALMACEN"
+    resultado_almacen mal "$inicio"
+    aviso "El correo recibido después del cambio está en la carpeta «.apartado» del volumen del motor. Mientras exista, el almacén no se vuelve a rehacer."
+    return 0
+  fi
+
+  # terminar
+  if [ "$estado" != cambiado ]; then
+    # «a-medias»: se cortó antes de cambiar. Solo sobra la copia de config.json.
+    if [ "$estado" = a-medias ]; then en_almacen 60 confirmar || fallo "No se ha podido cerrar el intento cortado: se repite en la próxima copia."; fi
+    rm -f "$MARCA_ALMACEN"
+    resultado_almacen mal "$inicio"
+    fallo "El almacén del motor no se ha rehecho: se intenta en la próxima copia."
+  fi
+  limite=$((SECONDS + SEGUNDOS_ARRANQUE))
+  while ! docker exec mailway-mail curl -fsS -o /dev/null http://127.0.0.1:8080/healthz/ready 2>/dev/null; do
+    if [ "$SECONDS" -ge "$limite" ]; then
+      # Nunca se vuelve sin que lo decida una persona: el motor puede haber
+      # recibido correo en el almacén nuevo, y en el anterior no está.
+      resultado_almacen sin-cerrar "$inicio"
+      fallo "El motor no responde con el almacén nuevo. Los dos almacenes se conservan. Si el fallo es del almacén: sudo bash deploy/copias.sh almacen volver"
+    fi
+    sleep 2
+  done
+  en_almacen 600 confirmar || fallo "No se ha podido eliminar el almacén anterior: se intenta en la próxima copia."
+  rm -f "$MARCA_ALMACEN"
+  resultado_almacen bien "$inicio"
+  info "Correo eliminado, borrado también de los ficheros del motor."
+}
+
 # ------------------------------------------------------------------- main --
 
 main() {
@@ -1075,6 +1259,7 @@ main() {
     arrancar) orden_arrancar "$@" ;;
     reaplicar) orden_reaplicar "$@" ;;
     mantenimiento) orden_mantenimiento "$@" ;;
+    almacen) orden_almacen "$@" ;;
     ayuda | --ayuda | -h | --help) ayuda ;;
     '') mal_uso "Falta la orden." ;;
     *) mal_uso "Orden desconocida: $orden" ;;

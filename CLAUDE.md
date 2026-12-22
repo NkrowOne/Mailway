@@ -84,6 +84,11 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     frente a la de Ajustes: aviso y «Usar esta IP»), `entorno` (identidad del
     servidor que trae el entorno tras un cambio de dominio o de IP en el
     instalador) y `demo` (propiedad simulada solo con `MAILWAY_DEMO=1`).
+    Borrado real: `borradoreal` (qué se ha eliminado, cuándo dejó de estar en
+    los ficheros y las bases del panel; sin dependencias del motor),
+    `reconstruccion` (cuándo toca rehacer el almacén del motor y su
+    resultado) y `borradowebmail` (nombres de los buzones eliminados que aún
+    hay que quitar de Roundcube y Bulwark: se anotan antes de borrar la fila).
     Correo web (Roundcube y Bulwark): `webmailmotor` (si Bulwark está instalado y qué
     clientes lo usan; sin dependencias de otros módulos, lo importan Traefik
     y los ajustes del motor), `bulwark` (cliente de su API de
@@ -136,8 +141,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   Stalwart 0.16 y 1.x, y `bulwark roundcube on|off`, Roundcube dentro de su webmail, y `copias`, que pasa a
   `skyway copias`), `copias.sh` (la parte de Mailway de las copias externas
   de Skyway: `inventario` de lo que hay que copiar y cómo, `parar`,
-  `arrancar`, `reaplicar` y `mantenimiento on|off`, que avisa al panel
-  mientras la copia para el motor), pruebas de los
+  `arrancar`, `reaplicar`, `mantenimiento on|off`, que avisa al panel
+  mientras la copia para el motor, y `almacen preparar|rehacer|terminar|volver`, el
+  borrado real del correo eliminado, con `motor/almacen.sh` dentro de la
+  imagen del motor), pruebas de los
   scripts con dobles (`prueba-*.sh`), compose del motor y el
   webmail (`docker-compose.mail.yml`) y autónomo
   (`docker-compose.standalone.yml`), el motor de cada serie

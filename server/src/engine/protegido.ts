@@ -1,3 +1,4 @@
+import { anotarBorrado } from '../modules/borradoreal';
 import { exigirSinMantenimiento } from '../modules/mantenimiento';
 import { anotarApiDelMotor, anotarSerieDelMotor } from './apiconocida';
 import type {
@@ -102,7 +103,10 @@ export class MotorProtegido implements MailEngine {
   }
   async deleteDomain(domain: string): Promise<void> {
     exigirSinMantenimiento();
-    return this.motor.deleteDomain(domain);
+    // Antes y después: si el panel se corta a medias, el borrado queda anotado.
+    anotarBorrado();
+    await this.motor.deleteDomain(domain);
+    anotarBorrado();
   }
   async ensureDkim(domain: string, selector: string): Promise<void> {
     exigirSinMantenimiento();
@@ -122,7 +126,13 @@ export class MotorProtegido implements MailEngine {
   }
   async deleteMailbox(email: string): Promise<void> {
     exigirSinMantenimiento();
-    return this.motor.deleteMailbox(email);
+    anotarBorrado();
+    await this.motor.deleteMailbox(email);
+    anotarBorrado();
+  }
+  async purgeDeletedData(): Promise<void> {
+    exigirSinMantenimiento();
+    return this.motor.purgeDeletedData();
   }
   async upsertAlias(alias: string, destinations: string[], externalDestinations?: string[]): Promise<void> {
     exigirSinMantenimiento();

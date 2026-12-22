@@ -23,6 +23,18 @@
  *                               las contraseñas de aplicación que han muerto,
  *                               avisa a la administración y a los titulares.
  *
+ *   almacen preparar [--motores-anteriores N]
+ *                               antes de la copia externa: dice si toca rehacer
+ *                               el almacén del motor para que lo eliminado deje
+ *                               de estar en sus ficheros (`necesario`, `inicio`)
+ *                               y, si toca, limpia el correo eliminado.
+ *   almacen resultado bien|mal|sin-cerrar --inicio MS
+ *                               anota cómo ha terminado (deploy/copias.sh).
+ *   almacen webmail             buzones eliminados cuyos datos hay que quitar del
+ *                               correo web (`inicio`, `borrados`).
+ *   almacen webmail-limpio --inicio MS
+ *                               ya no queda nada de ellos en el correo web.
+ *
  * `capturar`, `provisionar` y `tras-migrar` trabajan con el motor sin el
  * guardián del mantenimiento: son la migración. `provisionar` y
  * `tras-migrar` también devuelven `api` y `serie`. De 0.16 a 1.x,
@@ -38,6 +50,8 @@
 import './usuario-del-panel';
 import { HttpError } from '../core/errors';
 import { auditSystem } from '../modules/audit';
+import { prepararReconstruccion, registrarReconstruccion } from '../modules/reconstruccion';
+import { pendientesWebmail, registrarWebmail } from '../modules/borradowebmail';
 import {
   capturarParaMigrar,
   estadoCambioMotor,
@@ -52,7 +66,7 @@ import {
 } from '../modules/mantenimiento';
 
 const USO =
-  'Uso: node server/dist/tools/motor.js estado | capturar | mantenimiento on [--minutos N] | mantenimiento off | provisionar | tras-migrar';
+  'Uso: node server/dist/tools/motor.js estado | capturar | mantenimiento on [--minutos N] | mantenimiento off | provisionar | tras-migrar | almacen preparar | almacen resultado bien|mal|sin-cerrar --inicio MS | almacen webmail | almacen webmail-limpio --inicio MS';
 
 /** Así aparecen estas acciones en la Actividad (junto a «Sistema»). */
 const ORIGEN = 'terminal';
@@ -89,6 +103,15 @@ export function leerMinutos(argv: readonly string[]): number {
     throw new ErrorDeUso(`Indica los minutos con un número entero entre 1 y ${MINUTOS_MAXIMOS}. ${USO}`);
   }
   return minutos;
+}
+
+/** `<opción> N`, con N entero y sin nada más. */
+function leerNumero(argv: readonly string[], opcion: string): number {
+  const [nombre, valor, ...sobran] = argv;
+  if (nombre !== opcion || valor === undefined || sobran.length > 0 || !/^\d{1,15}$/.test(valor)) {
+    throw new ErrorDeUso(`Indica ${opcion} con un número entero. ${USO}`);
+  }
+  return Number(valor);
 }
 
 function sinArgumentos(orden: string, resto: readonly string[]): void {
@@ -140,6 +163,27 @@ async function ejecutarOrden(argv: readonly string[], io: EntradaSalidaMotor): P
       const resultado = await trasMigrarMotor();
       for (const fallo of resultado.avisosFallidos) io.err(`Aviso: no se ha podido avisar por correo a ${fallo}`);
       return { ...resultado };
+    }
+    case 'almacen': {
+      const [paso, ...opciones] = resto;
+      if (paso === 'preparar') {
+        const anteriores = opciones.length === 0 ? 0 : leerNumero(opciones, '--motores-anteriores');
+        const resultado = await prepararReconstruccion(anteriores);
+        io.err(resultado.necesario ? 'Correo eliminado limpiado: toca rehacer el almacén del motor.' : resultado.motivo);
+        return { ...resultado };
+      }
+      if (paso === 'resultado' && (opciones[0] === 'bien' || opciones[0] === 'mal' || opciones[0] === 'sin-cerrar')) {
+        return { ok: true, ...registrarReconstruccion(opciones[0], leerNumero(opciones.slice(1), '--inicio')) };
+      }
+      if (paso === 'webmail') {
+        sinArgumentos('almacen webmail', opciones);
+        return { ok: true, ...pendientesWebmail() };
+      }
+      if (paso === 'webmail-limpio') {
+        registrarWebmail(leerNumero(opciones, '--inicio'));
+        return { ok: true };
+      }
+      throw new ErrorDeUso(`Indica «almacen preparar», «resultado», «webmail» o «webmail-limpio». ${USO}`);
     }
     default:
       throw new ErrorDeUso(USO);

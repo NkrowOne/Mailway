@@ -127,6 +127,9 @@ export interface TiemposDriver {
   /** Margen para la tarea DKIM que programó el alta del dominio antes de pedir otra. */
   esperaTareaEnCurso: number;
   intervaloDkim: number;
+  /** Espera máxima a que el motor limpie el correo eliminado (purgeDeletedData). */
+  esperaPurga: number;
+  intervaloPurga: number;
   /** Límite de la recarga de la configuración (ver recargar()). */
   esperaRecarga: number;
   /** Límite de cada petición al motor. */
@@ -139,6 +142,8 @@ const TIEMPOS: TiemposDriver = {
   esperaDkim: 6_000,
   esperaTareaEnCurso: 3_000,
   intervaloDkim: 300,
+  esperaPurga: 10 * 60_000,
+  intervaloPurga: 1_000,
   esperaRecarga: 90_000,
   limitePeticion: 15_000,
   esperaTrasLimite: 1_000,
@@ -1851,6 +1856,41 @@ export class Stalwart016Engine implements MailEngine {
       if ((comprobacion.list ?? []).length === 0) return;
     }
     throw errorDeObjeto(error, `la contraseña de aplicación del buzón ${email}`);
+  }
+
+  /**
+   * `purgeBlob` elimina el contenido de los mensajes que ya no son de ninguna
+   * cuenta y `purgeData`, lo caducado. El motor quita la tarea de su lista al
+   * completarla y la deja en `Retry` o `Failed` si falla (comprobado con 1.3.1:
+   * sin `purgeBlob`, `--export` conserva el correo de la cuenta borrada).
+   */
+  async purgeDeletedData(): Promise<void> {
+    if ((await this.serie(true)) !== '1') {
+      throw motorNoAdmite('El borrado completo del correo eliminado necesita Stalwart 1.x.');
+    }
+    const que = 'la limpieza del correo eliminado';
+    const limite = Date.now() + this.tiempos.esperaPurga;
+    // De una en una y en este orden: así la segunda ve lo que ha dejado la primera.
+    for (const maintenanceType of ['purgeData', 'purgeBlob']) {
+      const res = await this.uno<ResultadoSet>('x:Task/set', {
+        create: {
+          p: {
+            '@type': 'StoreMaintenance',
+            maintenanceType,
+            status: { '@type': 'Pending', due: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') },
+          },
+        },
+      });
+      const id = idCreado(res, 'p', que);
+      for (;;) {
+        const [tarea] = await this.lista<{ status?: { '@type'?: string } }>('Task', { ids: [id], properties: ['status'] });
+        if (!tarea) break;
+        const estado = tarea.status?.['@type'];
+        if (estado !== undefined && estado !== 'Pending') throw upstream(`El servidor de correo no ha completado ${que}.`, 'engine_error');
+        if (Date.now() >= limite) throw upstream(`El servidor de correo no ha terminado a tiempo ${que}.`, 'engine_error');
+        await new Promise((r) => setTimeout(r, this.tiempos.intervaloPurga));
+      }
+    }
   }
 
   async getQueueSummary(): Promise<QueueSummary> {

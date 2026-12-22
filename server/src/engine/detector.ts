@@ -309,6 +309,9 @@ export class MotorStalwart implements MailEngine {
   removeAppPassword(email: string, ref: string): Promise<void> {
     return this.llamar((d) => d.removeAppPassword(email, ref));
   }
+  purgeDeletedData(): Promise<void> {
+    return this.llamar((d) => d.purgeDeletedData());
+  }
   getQueueSummary(): Promise<QueueSummary> {
     return this.llamar((d) => d.getQueueSummary());
   }

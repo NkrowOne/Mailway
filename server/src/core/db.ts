@@ -6,6 +6,8 @@ export const db: Database.Database = new Database(config.dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.pragma('busy_timeout = 5000');
+// Lo borrado se sobrescribe: no queda en páginas libres (modules/borradoreal.ts).
+db.pragma('secure_delete = ON');
 
 /**
  * Migraciones incrementales: cada entrada se ejecuta una sola vez, en orden.
@@ -1129,6 +1131,17 @@ const migrations: Migracion[] = [
       CREATE INDEX IF NOT EXISTS idx_domain_migrations_from_domain_id ON domain_migrations(from_domain_id);
       CREATE INDEX IF NOT EXISTS idx_panel_password_resets_client_id ON panel_password_resets(client_id);
       CREATE INDEX IF NOT EXISTS idx_sso_accesos_client_id ON sso_accesos(client_id);
+    `,
+  },
+  {
+    // Buzones eliminados cuyos datos siguen en Roundcube o Bulwark
+    // (modules/borradowebmail.ts). Se vacía al eliminarlos.
+    id: '034-borrado-en-el-correo-web',
+    sql: `
+      CREATE TABLE webmail_borrados (
+        nombre TEXT PRIMARY KEY,
+        borrado_at INTEGER NOT NULL
+      );
     `,
   },
 ];
