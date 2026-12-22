@@ -99,6 +99,7 @@ test('la zona sale en formato BIND con nombres absolutos', () => {
   const zona = generarZona({
     domain: dominio,
     records: registros,
+    propiedad: registroPropiedad(dominio),
     nivel: 'obligatorios',
     generadoEn: '2026-08-12T00:00:00.000Z',
   });
@@ -120,22 +121,22 @@ test('el SPF propuesto autoriza al servidor por su nombre y el DMARC empieza en 
 });
 
 test('la cabecera avisa de la nube naranja, que es el fallo que rompe el correo', () => {
-  const zona = generarZona({ domain: dominio, records: registros, nivel: 'obligatorios' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: registros, nivel: 'obligatorios' });
   assert.match(zona, /GRIS \(DNS only\)/);
   assert.match(zona, /nube naranja el correo NO funciona/);
 });
 
 test('avisa del SPF duplicado, que es el otro fallo silencioso al importar', () => {
-  const zona = generarZona({ domain: dominio, records: registros, nivel: 'obligatorios' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: registros, nivel: 'obligatorios' });
   assert.match(zona, /Importar NO elimina los registros existentes/);
   assert.match(zona, /quedarán dos y ninguno será válido/);
 });
 
 test('solo avisa del fichero de política MTA-STS cuando el nivel lo incluye', () => {
-  const completo = generarZona({ domain: dominio, records: registros, nivel: 'completo' });
+  const completo = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: registros, nivel: 'completo' });
   assert.match(completo, /well-known\/mta-sts\.txt/);
 
-  const minimo = generarZona({ domain: dominio, records: registros, nivel: 'obligatorios' });
+  const minimo = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: registros, nivel: 'obligatorios' });
   assert.ok(
     !minimo.includes('well-known'),
     'sin MTA-STS en el fichero, ese aviso solo sería ruido',
@@ -143,7 +144,7 @@ test('solo avisa del fichero de política MTA-STS cuando el nivel lo incluye', (
 });
 
 test('todas las líneas de comentario empiezan por ; para que el importador las ignore', () => {
-  const zona = generarZona({ domain: dominio, records: registros, nivel: 'completo' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: registros, nivel: 'completo' });
   for (const linea of zona.split('\n')) {
     if (!linea.trim() || linea.startsWith('$')) continue;
     const esComentario = linea.startsWith(';');
@@ -249,7 +250,7 @@ test('la selección quita lo que Stalwart 0.16 propone y Mailway no enruta: PACC
   assert.ok(!sel.some((r) => r.type === 'CAA'), 'CAA limitaría el certificado de la web del cliente');
   // El resto sigue igual que con 0.15.
   assert.deepEqual(sel, seleccionarRegistros(dominio, delMotor));
-  const zona = generarZona({ domain: dominio, records: de016, nivel: 'completo' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: de016, nivel: 'completo' });
   assert.ok(!zona.includes('ua-auto-config') && !zona.includes('validation-persist') && !zona.includes('CAA'));
 });
 
@@ -263,7 +264,7 @@ test('la selección deja nombres y destinos sin punto final', () => {
 });
 
 test('el fichero de zona vuelve a poner el punto final a los destinos', () => {
-  const zona = generarZona({ domain: dominio, records: delMotor, nivel: 'completo' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: delMotor, nivel: 'completo' });
   assert.match(zona, /\tMX\t10 mail\.nkrow\.com\.$/m);
   assert.match(zona, /\tSRV\t0 1 993 mail\.nkrow\.com\.$/m);
   assert.match(zona, /^autoconfig\.panaderialaura\.com\.\t3600\tIN\tCNAME\tmail\.nkrow\.com\.$/m);
@@ -284,7 +285,7 @@ test('MTA-STS y TLS-RPT son endurecimiento, no autoconfiguración', () => {
 });
 
 test('el TXT de verificación de la propiedad va una sola vez y con lo recomendado', () => {
-  const todos = registrosDelDominio(dominio, delMotor);
+  const todos = registrosDelDominio(dominio, delMotor, registroPropiedad(dominio));
   const propios = todos.filter(esRegistroPropiedad);
   assert.equal(propios.length, 1);
   assert.equal(propios[0]!.name, `_mailway.${dominio}`);
@@ -293,8 +294,8 @@ test('el TXT de verificación de la propiedad va una sola vez y con lo recomenda
   assert.ok(filtrarPorNivel(todos, 'recomendados').some(esRegistroPropiedad));
   assert.ok(!filtrarPorNivel(todos, 'obligatorios').some(esRegistroPropiedad));
   // Si el motor lo devolviera (no lo hace), no se duplica.
-  assert.equal(registrosDelDominio(dominio, [...delMotor, registroPropiedad(dominio)]).filter(esRegistroPropiedad).length, 1);
-  const zona = generarZona({ domain: dominio, records: delMotor, nivel: 'recomendados' });
+  assert.equal(registrosDelDominio(dominio, [...delMotor, registroPropiedad(dominio)], registroPropiedad(dominio)).filter(esRegistroPropiedad).length, 1);
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: delMotor, nivel: 'recomendados' });
   assert.match(zona, /demuestra que el dominio es tuyo/);
 });
 
@@ -328,7 +329,7 @@ test('la selección nunca incluye A, AAAA, CNAME, HTTPS ni SVCB del dominio raí
 });
 
 test('el fichero de zona dice al principio qué registros de la web ha dejado fuera', () => {
-  const zona = generarZona({ domain: dominio, records: conWeb, nivel: 'completo', generadoEn: '2026-10-02T00:00:00Z' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: conWeb, nivel: 'completo', generadoEn: '2026-10-02T00:00:00Z' });
   const lineas = zona.split('\n');
   const aviso = lineas.findIndex((l) => l.includes('REGISTROS DE LA WEB EXCLUIDOS'));
   const importacion = lineas.findIndex((l) => l.includes('IMPORTACIÓN EN CLOUDFLARE'));
@@ -342,7 +343,7 @@ test('el fichero de zona dice al principio qué registros de la web ha dejado fu
   assert.ok(!cuerpo.some((l) => l.startsWith(`mail.${dominio}.\t`)), 'mail.<dominio> no se publica');
   assert.ok(zona.includes(`mail.${dominio} NO SE INCLUYE`), 'y la cabecera explica por qué');
 
-  const sinWeb = generarZona({ domain: dominio, records: registros, nivel: 'completo' });
+  const sinWeb = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: registros, nivel: 'completo' });
   assert.ok(!sinWeb.includes('REGISTROS DE LA WEB EXCLUIDOS'), 'sin nada excluido no hay aviso');
 });
 
@@ -354,7 +355,7 @@ test('el CNAME mail.<dominio> que propone el motor no se publica ni reemplaza el
   ];
   const sel = seleccionarRegistros(dominio, propuestos);
   assert.deepEqual(sel.map((r) => r.name).sort(), [`autoconfig.${dominio}`, dominio]);
-  const zona = generarZona({ domain: dominio, records: propuestos, nivel: 'recomendados' });
+  const zona = generarZona({ domain: dominio, propiedad: registroPropiedad(dominio), records: propuestos, nivel: 'recomendados' });
   assert.match(zona, /mantenlo así/);
 });
 

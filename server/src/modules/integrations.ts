@@ -382,6 +382,10 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // Prueba de propiedad antes del alta (GET /api/integrations/propiedad):
         // Skyway no crea el dominio de un cliente hasta que la supera.
         propiedadPrevia: true,
+        // Esa prueba, con `clientId`, da un TXT que solo vale para ese cliente
+        // (y POST /api/domains admite `propiedadPorCliente`): el que dejó
+        // publicado quien se fue no sirve a otro.
+        propiedadPorCliente: true,
         // `borradoReal` dice cuándo dejó de estar en los ficheros lo
         // eliminado: Skyway no envía un certificado de supresión sin él.
         borradoReal: true,
@@ -406,12 +410,17 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
    */
   /**
    * El TXT que demuestra la propiedad de un dominio que aún no está dado de alta
-   * y si ya está publicado. No crea nada.
+   * y si ya está publicado. No crea nada. Con `clientId`, el TXT es el de ese
+   * cliente, y el alta se pide con `propiedadPorCliente: true`.
    */
   app.get('/api/integrations/propiedad', async (req) => {
     requireAdmin(req);
-    const { domain } = z.object({ domain: z.string().min(3, 'Introduce el dominio.').max(253) }).parse(req.query ?? {});
-    return propiedadSinAlta(normalizeDomain(domain));
+    const { domain, clientId } = z
+      .object({ domain: z.string().min(3, 'Introduce el dominio.').max(253), clientId: z.string().max(64).optional() })
+      .parse(req.query ?? {});
+    // Un cliente que no existe daría un TXT que después no serviría.
+    if (clientId) getClient(clientId);
+    return propiedadSinAlta(normalizeDomain(domain), clientId || null);
   });
 
   app.post('/api/integrations/clients/ensure', async (req) => {

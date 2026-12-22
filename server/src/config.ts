@@ -184,6 +184,14 @@ export const config = {
    */
   webmailAutomatico: process.env.MAILWAY_WEBMAIL_AUTOMATICO !== '0',
 
+  /**
+   * Un cliente demuestra que el dominio es suyo antes de darlo de alta
+   * (modules/propiedadprevia.ts). Sin variable de entorno a propósito: en un
+   * servidor de correo real no se desactiva. En la demostración no hay DNS
+   * que comprobar y se simula después, desde la ficha (modules/demo.ts).
+   */
+  propiedadAntesDelAlta: process.env.MAILWAY_DEMO !== '1',
+
   /** Vigilante: cada cuántos segundos se comprueba la salud del sistema. */
   watchdogIntervalSeconds: Number(process.env.MAILWAY_WATCHDOG_INTERVAL || 60),
   /** Desactiva el vigilante (útil en desarrollo y en los tests). */
