@@ -521,7 +521,7 @@ ejecutar_mailway auto-update on
 comprobar "termina con 0" igual "$CODIGO" 0
 comprobar "servicio de un solo disparo" contiene "$SERVICIO" "Type=oneshot"
 comprobar "que ejecuta update --auto con la orden del PATH" contiene "$SERVICIO" "ExecStart=$TMP/enlace/mailway update --auto"
-comprobar "a las 03:00 por defecto" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 03:00:00"
+comprobar "a las 01:30 por defecto, dos horas antes de la copia externa" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 01:30:00"
 comprobar "con margen aleatorio" contiene "$TEMPORIZADOR" "RandomizedDelaySec=5min"
 comprobar "y persistente" contiene "$TEMPORIZADOR" "Persistent=true"
 comprobar "recarga systemd" contiene "$REGISTRO" "systemctl daemon-reload"
@@ -530,6 +530,8 @@ comprobar "deja la orden en el PATH" igual "$(readlink -f "$TMP/enlace/mailway")
 comprobar "dice la próxima ejecución" contiene "$SALIDA" "Próxima ejecución: Sat 2026-10-10 04:52:31 CEST"
 ejecutar_mailway auto-update on --hora 03:15
 comprobar "otra hora" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 03:15:00"
+ejecutar_mailway auto-update on
+comprobar "repetir «on» conserva la hora elegida" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 03:15:00"
 ejecutar_mailway auto-update on --hora 25:00
 comprobar "una hora imposible termina con 1" igual "$CODIGO" 1
 comprobar "sin tocar las unidades" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 03:15:00"
@@ -545,6 +547,56 @@ comprobar "y la próxima ejecución" contiene "$SALIDA" "Próxima ejecución: Sa
 comprobar "el último resultado" contiene "$SALIDA" "ha fallado y el servidor ha vuelto a la versión anterior · 1.3.0 → 1.3.1"
 comprobar "la versión que falló" contiene "$SALIDA" "Versión que ha fallado: ${V130:0:8} (1 de 2 intentos automáticos)"
 comprobar "y el registro" contiene "$REGISTRO" "journalctl -u mailway-auto-update -n 30 --no-pager"
+
+echo "# La hora antigua por defecto (03:00) pasa a la nueva; la elegida se conserva"
+nuevo_escenario
+ejecutar_mailway auto-update on
+sed -i -e 's/^OnCalendar=.*/OnCalendar=*-*-* 03:00:00/' -e '/^# Hora por defecto\.$/d' "$TEMPORIZADOR"
+ejecutar_mailway update --auto
+comprobar "termina con 0" igual "$CODIGO" 0
+comprobar "pasa a las 01:30" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 01:30:00"
+comprobar "recarga systemd" contiene "$REGISTRO" "systemctl daemon-reload"
+comprobar "y reinicia el temporizador" contiene "$REGISTRO" "systemctl restart mailway-auto-update.timer"
+comprobar "lo dice" contiene "$SALIDA" "pasa de las 03:00 a las 01:30"
+ejecutar_mailway update --auto
+comprobar "una sola vez" no_contiene "$REGISTRO" "systemctl"
+sed -i -e 's/^OnCalendar=.*/OnCalendar=*-*-* 03:00:00/' -e '/^# Hora por defecto\.$/d' "$TEMPORIZADOR"
+ejecutar_mailway auto-update on
+comprobar "repetir «on» también la cambia" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 01:30:00"
+ejecutar_mailway auto-update on --hora 03:00
+ejecutar_mailway update --auto
+comprobar "las 03:00 elegidas con --hora se conservan" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 03:00:00"
+ejecutar_mailway auto-update on
+comprobar "también al repetir «on»" contiene "$TEMPORIZADOR" "OnCalendar=*-*-* 03:00:00"
+
+if command -v flock >/dev/null 2>&1; then
+  echo "# Con una copia externa en curso: espera a que termine antes de tocar nada"
+  nuevo_escenario
+  publicar 1.3.1 >/dev/null
+  : >"$TMP/cerrojo-copias"
+  flock "$TMP/cerrojo-copias" "$(command -v python3)" -c 'import time; time.sleep(4)' &
+  COPIA=$!
+  until ! flock -n "$TMP/cerrojo-copias" true; do :; done
+  MAILWAY_CERROJO_COPIAS="$TMP/cerrojo-copias" ejecutar_mailway PRUEBA_SKYWAY=1 update --auto
+  comprobar "lo dice" contiene "$SALIDA" "Hay una copia externa en curso"
+  comprobar "termina con 0" igual "$CODIGO" 0
+  comprobar "y aplica cuando acaba, con su copia previa" despues_de "$REGISTRO" "skyway copias copia" "instalar --actualizar 1.3.1"
+  comprobar "el cerrojo queda libre" flock -n "$TMP/cerrojo-copias" true
+  wait "$COPIA"
+
+  echo "# La copia externa no termina a tiempo: no se aplica nada y se avisa"
+  nuevo_escenario
+  publicar 1.3.1 >/dev/null
+  sed -i 's/^ESPERA_COPIAS=.*/ESPERA_COPIAS=1/' "$ESC/servidor/deploy/mailway.sh"
+  exec 7>"$TMP/cerrojo-copias"
+  flock 7
+  MAILWAY_CERROJO_COPIAS="$TMP/cerrojo-copias" ejecutar_mailway update --auto 7>&-
+  exec 7>&-
+  comprobar "termina con 1" igual "$CODIGO" 1
+  comprobar "sigue en la versión anterior" igual "$(cabeza)" "$V130"
+  comprobar "no llama al instalador" no_contiene "$REGISTRO" "instalar "
+  comprobar "avisa en el panel" contiene "$REGISTRO" "actualizacion:detenida:copia-externa"
+fi
 
 echo "# auto-update off: retira el temporizador"
 ejecutar_mailway auto-update off

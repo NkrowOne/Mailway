@@ -1166,7 +1166,7 @@ abrir el 587 (sección 2.3, paso 10).
 Una vez por servidor:
 
 ```bash
-sudo mailway auto-update on               # cada día a las 03:00, con margen antes de la de Skyway (04:30)
+sudo mailway auto-update on               # cada día a las 01:30, con margen antes de la copia externa de Skyway (03:30)
 sudo mailway auto-update on --hora 02:15  # a otra hora
 sudo mailway auto-update status           # si está activa, próxima ejecución, último resultado y registro
 sudo mailway auto-update off              # la retira
@@ -1176,9 +1176,15 @@ Crea un temporizador de systemd (`mailway-auto-update.timer`, con hasta 5
 minutos de margen y que se pone al día si el servidor estaba apagado) que
 ejecuta `mailway update --auto`:
 
+La hora por defecto era las 03:00 hasta la 1.15.0. Un temporizador con esa
+hora pasa a las 01:30 en su siguiente ejecución, salvo que se eligiera con
+`--hora`: las horas elegidas se conservan, también al repetir `auto-update on`.
+
 1. Trae lo nuevo de GitHub. **Si no hay nada nuevo, termina sin tocar ningún
    contenedor**: nada se reinicia cada noche.
-2. Con una versión nueva, antes de tocar nada comprueba que el servidor está
+2. Con una versión nueva, si hay una copia externa o una restauración de
+   Skyway en curso, espera a que termine (una hora como máximo; después, avisa
+   y lo deja para la noche siguiente). Antes de tocar nada comprueba que el servidor está
    sano: `instalar.sh --comprobar` (contenedores, ajustes y certificado del
    motor, IMAP y SMTP con TLS desde el webmail, por la red interna exenta
    del bloqueo automático) más `/api/health` del panel y, junto a Skyway, su
@@ -1264,7 +1270,7 @@ configuración, no el panel.
 **Parches del sistema operativo.** Junto a Skyway, los gestiona `sudo skyway
 auto-update on --sistema`: solo actualizaciones de seguridad y, si un parche
 lo exige, un reinicio una hora después de la actualización de Skyway (05:30
-por defecto), cuando la de Mailway (03:00) ya ha terminado. En una
+por defecto), cuando la de Mailway (01:30) ya ha terminado. En una
 instalación autónoma, activa `unattended-upgrades` del sistema.
 
 ### 8.2 Migrar desde una versión 0.x
