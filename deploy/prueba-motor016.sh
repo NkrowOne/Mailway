@@ -203,6 +203,9 @@ case "$linea" in
     printf '%s\n' "$respuesta"
     [[ $respuesta == *'"ok":true'* ]]
     ;;
+  # Cuántos traslados hay abiertos: lo que diga $E/traslados (sin él, un panel
+  # que no lo sabe responder).
+  "exec -i -u node "*" node server/dist/tools/traslado.js") cat "$E/traslados" 2>/dev/null || exit 1 ;;
   # El resolutor del motor (--comprobar): el motor lo usa y Spamhaus le
   # responde con el código de prueba (con $E/spamhaus, lo que diga).
   "inspect --type container -f {{json .HostConfig.Dns}} mailway-mail")
@@ -794,6 +797,32 @@ comprobar "una sola petición" igual "$(grep -c '^jmap ' "$E/llamadas")" 1
 MIGRACIONES="$TMP/migracion"
 MAILWAY_MIGRACION_DIR=$MIGRACIONES
 SIN_CONFIRMAR=1
+echo "# Descargas del migrador: un corte momentáneo de la conexión no para la migración"
+# Falla las veces que diga $TMP/cortes, como curl con la conexión cortada a mitad.
+curl() {
+  local quedan
+  quedan=$(cat "$TMP/cortes")
+  printf 'curl\n' >>"$TMP/curl"
+  if [ "$quedan" -gt 0 ]; then
+    echo "$((quedan - 1))" >"$TMP/cortes"
+    printf 'a medias' >"$TMP/pieza.parcial"
+    return 35
+  fi
+  printf 'pieza' >"$TMP/pieza.parcial"
+}
+SUMA_PIEZA=$(printf 'pieza' | sha256sum | cut -d' ' -f1)
+: >"$TMP/curl"
+echo 3 >"$TMP/cortes"
+ejecutar descargar_verificado https://ejemplo.test/pieza "$SUMA_PIEZA" "$TMP/pieza"
+comprobar "con tres cortes, la descarga termina" igual "$CODIGO:$(cat "$TMP/pieza"):$(wc -l <"$TMP/curl")" "0:pieza:4"
+rm -f "$TMP/pieza"
+echo 9 >"$TMP/cortes"
+ejecutar descargar_verificado https://ejemplo.test/pieza "$SUMA_PIEZA" "$TMP/pieza"
+comprobar "sin conexión, se detiene tras cuatro intentos" igual "$CODIGO:$(cat "$TMP/cortes")" "1:5"
+comprobar "y dice la causa" contiene "$SALIDA" "No se ha podido descargar https://ejemplo.test/pieza"
+comprobar "sin dejar nada a medias" igual "$(find "$TMP" -maxdepth 1 -name 'pieza*')" ""
+unset -f curl
+
 # Sin descargas: los ficheros del script oficial y sus ruedas, vacíos.
 descargar_verificado() { printf 'descarga %s\n' "$1" >>"$REGISTRO"; : >"$3"; }
 # El de verdad, con «tee», para las pruebas de las señales (ejecutar_en_grupo).
@@ -2032,9 +2061,29 @@ ejecutar aplicar_traslado
 comprobar "una segunda vez: el mismo" igual "$(valor_env MAILWAY_TRASLADO_TOKEN)" "$SECRETO_TRASLADO"
 MOTOR=stalwart-0.16 ejecutar compose config -q
 comprobar "Compose recibe el perfil «traslado»" contiene "$REGISTRO" "--profile traslado config -q"
+
+echo "# Desactivarlo con traslados abiertos: no deja a nadie a medias sin decirlo"
+rm -f "$E/traslados"
+ejecutar cambiar_traslado desactivar
+comprobar "sin poder comprobarlo, se detiene" distinto "$CODIGO" 0
+comprobar "y lo dice" contiene "$SALIDA" "No se ha podido comprobar en el panel"
+comprobar "sin cambiar nada" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" "1$SECRETO_TRASLADO"
+echo '{"ok":true,"abiertos":2,"porEstado":{"en_curso":1,"copiado":1}}' >"$E/traslados"
+ejecutar cambiar_traslado desactivar
+comprobar "con dos abiertos, se detiene" distinto "$CODIGO" 0
+comprobar "dice cuántos y qué hacer" contiene "$SALIDA" "Traslados abiertos: 2." "sudo mailway traslado off --con-abiertos"
+comprobar "tampoco cambia nada" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" "1$SECRETO_TRASLADO"
+marcha skyway-mailway-panel
+ejecutar estado_traslado
+comprobar "«status» también dice cuántos hay" contiene "$SALIDA" "Traslados abiertos: 2."
+TRASLADO_CON_ABIERTOS=1 ejecutar cambiar_traslado desactivar
+comprobar "con --con-abiertos, lo desactiva" igual "$CODIGO:$(valor_env MAILWAY_TRASLADO)" "0:"
+ejecutar cambiar_traslado activar
+ejecutar aplicar_traslado
+echo '{"ok":true,"abiertos":0,"porEstado":{}}' >"$E/traslados"
 ejecutar cambiar_traslado desactivar
 ejecutar aplicar_traslado
-comprobar "desactivado: sin el secreto en deploy/.env" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" ""
+comprobar "sin ninguno abierto, desactivado y sin el secreto en deploy/.env" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" ""
 
 # --------------------------------------------------------------- Bulwark --
 

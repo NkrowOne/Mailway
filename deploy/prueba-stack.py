@@ -447,6 +447,7 @@ class Pila:
                '-e', 'MAILWAY_PRUEBA_ESTADO=/app/datos/estado.json',
                '--health-cmd', SALUD_PANEL, '--health-interval', '5s', '--health-start-period', '10s',
                '-v', f'{DEPLOY / "prueba-panel-motor.js"}:/app/server/dist/tools/motor.js:ro',
+               '-v', f'{DEPLOY / "prueba-panel-traslado.js"}:/app/server/dist/tools/traslado.js:ro',
                '-v', f'{self.estado_panel.parent}:/app/datos', IMAGEN_NODE, 'node', '-e', SERVIDOR_PANEL,
                entorno={'STALWART_ADMIN_PASSWORD': self.clave_admin})
         registrar('OK: panel simulado en marcha (herramienta del motor de prueba).')
@@ -1634,13 +1635,21 @@ def comprobar_traslado(pila: Pila) -> None:
     pila.instalar()
     assert docker('inspect', '-f', '{{.Id}}', *contenedores).stdout == antes, 'una actualización recrea el traslado'
     assert pila.leer_env().get('MAILWAY_TRASLADO_TOKEN') == secreto, 'una actualización cambia el secreto del traslado'
+    if not PANEL_REAL:
+        # Con uno abierto, desactivarlo dejaría a su titular a medias.
+        pila.guardar_estado_panel({**pila.leer_estado_panel(), 'traslados': 1})
+        salida = pila.instalador('--desactivar-traslado', codigo=1)
+        assert 'Traslados abiertos: 1.' in salida, 'no dice que hay un traslado abierto'
+        assert docker('inspect', '-f', '{{.Id}}', *contenedores).stdout == antes, 'lo retira con un traslado abierto'
+        assert pila.leer_env().get('MAILWAY_TRASLADO_TOKEN') == secreto, 'quita el secreto con un traslado abierto'
+        pila.guardar_estado_panel({**pila.leer_estado_panel(), 'traslados': 0})
     pila.instalador('--desactivar-traslado')
     entorno = pila.leer_env()
     assert not existentes(), 'desactivar el traslado no retira sus contenedores'
     assert 'MAILWAY_TRASLADO' not in entorno and 'MAILWAY_TRASLADO_TOKEN' not in entorno, \
         'desactivar el traslado deja su secreto en deploy/.env'
     registrar('OK: --activar-traslado levanta sus dos contenedores (el que copia, sin red) con un secreto que no se '
-              'enseña; una actualización no los toca y --desactivar-traslado lo retira todo.')
+              'enseña; una actualización no los toca y --desactivar-traslado lo retira todo, salvo con uno abierto.')
 
 
 def prueba_bulwark(pila: Pila) -> None:

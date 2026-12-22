@@ -2187,7 +2187,7 @@ anterior. Está **desactivado de serie** y las actualizaciones no lo activan:
 ```bash
 sudo mailway traslado on       # o: sudo bash deploy/instalar.sh --activar-traslado
 sudo mailway traslado status   # o: --estado-traslado (no cambia nada)
-sudo mailway traslado off      # o: --desactivar-traslado
+sudo mailway traslado off      # o: --desactivar-traslado (con --con-abiertos, cierra los que haya)
 ```
 
 - **`on`** deja `MAILWAY_TRASLADO=1` en `deploy/.env`, genera el secreto
@@ -2197,9 +2197,12 @@ sudo mailway traslado off      # o: --desactivar-traslado
   (Skyway en otro servidor, o sin su API), pon esa variable a mano en el panel
   con el valor de `deploy/.env`.
 - **`off`** quita el secreto de los dos sitios y retira los contenedores. Los
-  mensajes ya copiados se quedan. Los traslados abiertos vencen en su plazo, y
-  entonces se elimina la contraseña guardada. Si después se vuelve a activar,
-  el secreto es nuevo.
+  mensajes ya copiados se quedan. **Con traslados abiertos no hace nada**: dice
+  cuántos hay, para esperar a que terminen o avisar a sus titulares (en
+  Actividad, «Traslado del correo anterior solicitado»). Con `--con-abiertos` se
+  desactiva igualmente y el panel los cierra y elimina sus contraseñas: «Mi
+  buzón» deja de enseñar el traslado y el titular ya no podría cancelarlo. Si
+  después se vuelve a activar, el secreto es nuevo.
 - **Una copia cada vez**, con 1 GB de memoria y un núcleo como máximo. No empieza
   ninguna durante una copia de seguridad externa ni con el motor en
   mantenimiento.

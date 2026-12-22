@@ -8,13 +8,15 @@ dos contenedores que hacen la copia. Están en los dos compose con el perfil
 ```bash
 sudo mailway traslado on       # o: sudo bash deploy/instalar.sh --activar-traslado
 sudo mailway traslado status   # o: --estado-traslado (no cambia nada)
-sudo mailway traslado off      # o: --desactivar-traslado
+sudo mailway traslado off      # o: --desactivar-traslado (con --con-abiertos, cierra los que haya)
 ```
 
 `on` genera el secreto que comparten con el panel (`MAILWAY_TRASLADO_TOKEN`, en
 `deploy/.env` y en las variables del panel; nunca se muestra) y levanta los
-contenedores. `off` retira las dos cosas. Sin el secreto, «Mi buzón» no ofrece
-el traslado y las rutas responden 404.
+contenedores. `off` retira las dos cosas, salvo que algún titular tenga un
+traslado abierto: entonces dice cuántos y no cambia nada. Con `--con-abiertos`
+los cierra, con sus contraseñas. Sin el secreto, «Mi buzón» no ofrece el
+traslado y las rutas responden 404.
 
 ## Piezas
 

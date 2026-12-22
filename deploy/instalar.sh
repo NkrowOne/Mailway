@@ -19,6 +19,7 @@
 #   sudo bash deploy/instalar.sh --desactivar-bulwark  # sin borrar sus datos
 #   sudo bash deploy/instalar.sh --estado-bulwark      # solo lectura
 #   sudo bash deploy/instalar.sh --activar-traslado  # traer el correo de otro proveedor desde «Mi buzón»
+#   sudo bash deploy/instalar.sh --desactivar-traslado  # con --con-abiertos, cierra los que haya
 #   sudo bash deploy/instalar.sh --retirar-roundcube  # sin Roundcube en /roundcube/ de los webmail con Bulwark
 #   bash deploy/instalar.sh --ayuda
 #
@@ -100,6 +101,8 @@ RETIRAR_MOTOR_ANTERIOR=0
 BULWARK_ORDEN=""
 # --activar-traslado, --desactivar-traslado o --estado-traslado.
 TRASLADO_ORDEN=""
+# --con-abiertos: desactivarlo aunque algún titular tenga un traslado abierto.
+TRASLADO_CON_ABIERTOS=0
 # -y: sin confirmación en las órdenes del motor (las demás no preguntan nada
 # que no se pueda responder con variables de entorno).
 SIN_CONFIRMAR=0
@@ -276,10 +279,10 @@ Opciones:
                     los dos contenedores que lo copian (perfil «traslado») y da al panel su
                     secreto. Desactivado de serie. El resto, como --actualizar.
   --desactivar-traslado
-                    Retira sus contenedores y su secreto. Los traslados pedidos se pueden
-                    cancelar en «Mi buzón» y vencen en su plazo.
-  --estado-traslado Si está activo, sus contenedores y si el panel tiene el secreto. No cambia
-                    nada.
+                    Retira sus contenedores y su secreto. No lo hace mientras algún titular
+                    tenga un traslado abierto; con --con-abiertos, los cierra.
+  --estado-traslado Si está activo, sus contenedores, si el panel tiene el secreto y cuántos
+                    traslados hay abiertos. No cambia nada.
   -y, --si          Sin confirmación en --migrar-motor y --revertir-motor (en
                     --retirar-motor-anterior, además MAILWAY_RETIRAR_VOLUMEN=<volumen>).
   --ayuda           Muestra esta ayuda.
@@ -396,6 +399,7 @@ while [ $# -gt 0 ]; do
     --activar-traslado) TRASLADO_ORDEN=activar ;;
     --desactivar-traslado) TRASLADO_ORDEN=desactivar ;;
     --estado-traslado) TRASLADO_ORDEN=estado ;;
+    --con-abiertos) TRASLADO_CON_ABIERTOS=1 ;;
     --ofrecer-roundcube) BULWARK_ORDEN="ofrecer-roundcube" ;;
     --retirar-roundcube) BULWARK_ORDEN="retirar-roundcube" ;;
     -y | --si | --yes) SIN_CONFIRMAR=1 ;;
@@ -417,6 +421,9 @@ if [ "$((ACTUALIZAR + COMPROBAR + PROBAR_ACCESO + EMPAREJAR + MIGRAR_MOTOR + REV
 fi
 if [ "$SIN_CONFIRMAR" = 1 ] && [ "$((MIGRAR_MOTOR + REVERTIR_MOTOR + RETIRAR_MOTOR_ANTERIOR))" = 0 ]; then
   fallo "-y solo sirve con --migrar-motor, --revertir-motor o --retirar-motor-anterior."
+fi
+if [ "$TRASLADO_CON_ABIERTOS" = 1 ] && [ "$TRASLADO_ORDEN" != desactivar ]; then
+  fallo "--con-abiertos solo sirve con --desactivar-traslado."
 fi
 if [ "$EMPAREJAR" = 1 ] && [ "$CON_SKYWAY" = 0 ]; then
   fallo "El emparejado solo existe junto a Skyway: --emparejar no se combina con --sin-skyway."
@@ -2328,6 +2335,28 @@ escribir_env_traslado() {
   linea_env MAILWAY_TRASLADO_TOKEN "${MAILWAY_TRASLADO_TOKEN:-$(leer_env MAILWAY_TRASLADO_TOKEN)}"
 }
 
+# Traslados abiertos según el panel $1 (server/dist/tools/traslado.js), en
+# TRASLADOS_ABIERTOS; falla si no lo puede decir.
+contar_traslados() {
+  local salida
+  TRASLADOS_ABIERTOS=""
+  salida=$(timeout 60 docker exec -i -u node "$1" node server/dist/tools/traslado.js </dev/null 2>/dev/null) || return 1
+  TRASLADOS_ABIERTOS=$(printf '%s\n' "$salida" | sed -n '$p' | jqr -r 'select(.ok) | .abiertos' 2>/dev/null) || return 1
+  [[ $TRASLADOS_ABIERTOS =~ ^[0-9]+$ ]]
+}
+
+# Al desactivar se cierran los traslados abiertos: quien lo ha pedido se
+# quedaría a medias sin saberlo.
+exigir_sin_traslados_abiertos() {
+  local panel
+  panel=$(contenedor_panel_conocido)
+  if ! contar_traslados "$panel"; then
+    fallo "No se ha podido comprobar en el panel ($panel) si hay traslados abiertos: no se ha cambiado nada. Para desactivarlo sin comprobarlo: sudo mailway traslado off --con-abiertos"
+  fi
+  [ "$TRASLADOS_ABIERTOS" = 0 ] ||
+    fallo "Traslados abiertos: $TRASLADOS_ABIERTOS. No se ha cambiado nada: espera a que terminen o avisa a sus titulares (están en Actividad, «Traslado del correo anterior solicitado»). Para cerrarlos y desactivarlo: sudo mailway traslado off --con-abiertos"
+}
+
 # --activar-traslado y --desactivar-traslado: el cambio en deploy/.env; lo
 # aplica a continuación la actualización de siempre.
 cambiar_traslado() {
@@ -2337,6 +2366,7 @@ cambiar_traslado() {
     fijar_en_env MAILWAY_TRASLADO 1
     info "Activando el traslado del correo de otro proveedor (MAILWAY_TRASLADO=1 en $ENV_FILE); a continuación se aplica como --actualizar."
   else
+    if traslado_activo && [ "$TRASLADO_CON_ABIERTOS" = 0 ]; then exigir_sin_traslados_abiertos; fi
     fijar_en_env MAILWAY_TRASLADO "" MAILWAY_TRASLADO_TOKEN ""
     info "Desactivando el traslado del correo de otro proveedor; a continuación se aplica como --actualizar."
   fi
@@ -2382,6 +2412,11 @@ estado_traslado() {
   elif [ "$tiene" = 1 ]; then
     aviso "El panel ($panel) aún tiene el secreto y ofrece el traslado: repite sudo mailway update -y --reaplicar."
     fallos=$((fallos + 1))
+  fi
+  if contar_traslados "$panel"; then
+    info "Traslados abiertos: $TRASLADOS_ABIERTOS."
+  else
+    aviso "El panel ($panel) no ha podido decir cuántos traslados hay abiertos."
   fi
   return "$fallos"
 }
@@ -4961,11 +4996,18 @@ ayudante() {
 # Descarga una URL fijada y comprueba su sha256 antes de dejarla en su sitio.
 #   descargar_verificado <url> <sha256> <destino>
 descargar_verificado() {
-  local suma
-  if ! curl -fsSL --max-time 180 -o "$3.parcial" "$1"; then
+  local suma intento
+  # Un corte momentáneo de la conexión no debe parar una migración. «curl
+  # --retry» no repite tras un fallo de TLS, y su --retry-all-errors falta en
+  # las versiones anteriores a la 7.71.
+  for intento in 1 2 3 4; do
+    if curl -fsSL --max-time 180 -o "$3.parcial" "$1"; then break; fi
     rm -f "$3.parcial"
-    fallo "No se ha podido descargar $1. Comprueba la conexión del servidor y vuelve a intentarlo."
-  fi
+    if [ "$intento" = 4 ]; then
+      fallo "No se ha podido descargar $1. Comprueba la conexión del servidor y vuelve a intentarlo."
+    fi
+    sleep "$((intento * 2))"
+  done
   suma=$(sha256sum "$3.parcial" | cut -d' ' -f1)
   if [ "$suma" != "$2" ]; then
     rm -f "$3.parcial"
