@@ -147,7 +147,10 @@ cliente puede usar la API directamente, no solo la interfaz.
     - **Acceso de emergencia**: `mailway acceso <correo>` en el servidor
       (`tools/acceso-emergencia.ts`) muestra un enlace de un solo uso, válido
       10 minutos, que abre una sesión **local** de 2 horas. Es la vía con
-      Skyway caído y la única para lo reservado a la sesión local. No hay
+      Skyway caído y la única para lo reservado a la sesión local: tokens de
+      gestión, conexión con el motor, interruptores de la cuenta, reinicio de
+      la puesta en marcha de un cliente (`onboarding-reset`) y datos de
+      tráfico para una autoridad judicial (`/api/trafico`). No hay
       ninguna ruta que lo emita: ni el token de Skyway ni una sesión pueden
       conseguirlo. Quien ejecuta la orden ya es root en el servidor. Solo se
       guarda el hash del enlace, uno nuevo anula el anterior y la Actividad

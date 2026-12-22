@@ -303,7 +303,10 @@ Lo que responde cada vía local a un usuario al que se le exige la cuenta:
   servidor muestra un enlace de un solo uso (10 minutos) que abre una sesión
   local de 2 horas. Sirve si Skyway no responde y para lo que una sesión
   delegada no puede hacer: crear tokens de gestión, cambiar la conexión con el
-  motor y los dos interruptores de la cuenta. No lo emite ninguna ruta de la API.
+  motor y los dos interruptores de la cuenta, reiniciar la puesta en marcha de
+  un cliente (`POST /api/clients/:id/onboarding-reset`) y consultar o entregar
+  los datos de tráfico a una autoridad judicial (`GET /api/trafico` y
+  `POST /api/trafico/entregas`). No lo emite ninguna ruta de la API.
 
 | Código | Cuándo |
 |---|---|
