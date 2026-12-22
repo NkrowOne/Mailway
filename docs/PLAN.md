@@ -964,6 +964,9 @@ controles táctiles de 44 px y un paso a la vez.
   porque la recepción en otro proveedor aún no se escribe en el motor.
   Retrasar su creación hasta comprobar la propiedad exige que el panel
   calcule los registros sin el motor.
+  Mientras tanto, los servicios de correo públicos (gmail.com…) no se pueden
+  dar de alta, y quien integra puede pedir la prueba de propiedad antes de
+  crear el dominio (`GET /api/integrations/propiedad`), como hace Skyway.
 - Con un cambio de dominio sin terminar, o con buzones que siguen con el
   usuario del dominio anterior, no se puede migrar el motor de la 0.15 a la
   0.16 (decisión 41): antes hay que dar de baja el dominio anterior (o
