@@ -28,6 +28,7 @@ import {
 } from './types';
 import { normalizarDominiosRemotos } from './recepcion';
 import { normalizarLimites, type SendLimitsInput, type SendLimitsResult } from './limiteenvio';
+import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
  * Principal del motor de demostración, con el modelo de Stalwart: un número
@@ -130,6 +131,8 @@ export class DemoEngine implements MailEngine {
   limitesEnvio: SendLimitsInput | null = null;
   /** Veces que applySendLimits habría recargado el motor. */
   recargasLimiteEnvio = 0;
+  /** Lo último que se pidió con applyTrafficHook, o null si nunca. */
+  avisoTrafico: TrafficHookInput | null = null;
   /**
    * Simula las identidades de envío de Stalwart 0.16 (getIdentities). Sin
    * ella el motor de demostración no tiene identidades, como 0.15: el panel
@@ -568,6 +571,13 @@ export class DemoEngine implements MailEngine {
     this.limitesEnvio = nuevos;
     if (changed || opts.reload) this.recargasLimiteEnvio += 1;
     return { changed, errors: [], warnings: [] };
+  }
+
+  async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
+    this.fallo('applyTrafficHook');
+    const changed = input.force === true || this.avisoTrafico?.url !== input.url;
+    this.avisoTrafico = input;
+    return { supported: true, changed, errors: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

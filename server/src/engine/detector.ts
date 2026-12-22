@@ -28,6 +28,7 @@ import type {
   UpdateMailboxPatch,
 } from './types';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
  * Detección de la versión de Stalwart y fachada que elige el driver.
@@ -322,6 +323,9 @@ export class MotorStalwart implements MailEngine {
   }
   applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult> {
     return this.llamar((d) => d.applySendLimits(input, opts));
+  }
+  applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
+    return this.llamar((d) => d.applyTrafficHook(input));
   }
   getPrincipal(name: string): Promise<EnginePrincipal | null> {
     return this.llamar((d) => d.getPrincipal(name));

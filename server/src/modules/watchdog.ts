@@ -1,6 +1,7 @@
 import { config } from '../config';
 import { db, now } from '../core/db';
 import { purgarPlazosSiToca } from './plazos';
+import { vigilarTrafico } from './trafico';
 import { checkDnsbl } from '../core/dns';
 import { comprobarPuerto25, type ResultadoPuerto25 } from '../core/puerto25';
 import { engineConfigured, getEngine } from '../engine';
@@ -743,6 +744,7 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
     await paso('plazos de conservación', async () => {
       purgarPlazosSiToca();
     }, log);
+    await paso('datos de tráfico', () => vigilarTrafico(), log);
   } finally {
     running = false;
   }

@@ -9,7 +9,7 @@
  * webmail de una no debe abrir el buzón de otra. La dirección general sigue
  * abierta a todos. Quién puede acceder por cada nombre lo decide el panel:
  *
- *   POST /api/webmail/acceso {host, user, webmail: "roundcube"} con X-Mailway-Token
+ *   POST /api/webmail/acceso {host, user, webmail: "roundcube", ip} con X-Mailway-Token
  *   → 200 {"permitido": true|false}
  *
  * `webmail` dice al panel que pregunta Roundcube (la pasarela de Bulwark usa
@@ -201,7 +201,7 @@ class mailway_acceso extends rcube_plugin
             ]);
             $respuesta = $cliente->request('POST', $this->panel . '/api/webmail/acceso', [
                 'headers' => ['X-Mailway-Token' => $this->token, 'Accept' => 'application/json'],
-                'json' => ['host' => $host, 'user' => $usuario, 'webmail' => 'roundcube'],
+                'json' => ['host' => $host, 'user' => $usuario, 'webmail' => 'roundcube', 'ip' => rcube_utils::remote_addr()],
             ]);
             $cuerpo = (string) $respuesta->getBody();
         } catch (Throwable $e) {

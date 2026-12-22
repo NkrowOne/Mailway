@@ -119,6 +119,7 @@ const ETIQUETAS: Record<string, string> = {
   'engine.recommended_applied': 'Ajustes recomendados aplicados en el motor',
   'engine.acme_configured': 'Emisión del certificado configurada',
   'engine.certificate_reloaded': 'Certificado del motor recargado',
+  'traffic.delivered': 'Datos de tráfico entregados con autorización judicial',
   'engine.maintenance_on': 'Mantenimiento del motor activado',
   'engine.maintenance_off': 'Mantenimiento del motor desactivado',
   'engine.credentials_captured': 'Contraseñas copiadas del motor antes de migrarlo',

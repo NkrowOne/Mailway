@@ -38,6 +38,7 @@ import {
   type SendLimitsInput,
   type SendLimitsResult,
 } from './limiteenvio';
+import { cambiosDeAviso, PROPIEDADES_AVISO, type AvisoMotor, type TrafficHookInput, type TrafficHookResult } from './trafico';
 import {
   fusionarDirecciones,
   type AcmeInput,
@@ -2168,6 +2169,25 @@ export class Stalwart016Engine implements MailEngine {
       warnings.push(...recarga.warnings);
     }
     return { changed, errors, warnings };
+  }
+
+  /** Aviso de tráfico (engine/trafico.ts) y registros en fichero apagados. */
+  async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
+    const errors: string[] = [];
+    const res = await this.peticion([
+      ['x:WebHook/get', { ids: null, properties: ['id', ...PROPIEDADES_AVISO] }, 'w'],
+      ['x:Tracer/get', { ids: null, properties: ['id', '@type', 'enable'] }, 't'],
+    ]);
+    const cambios = cambiosDeAviso(res.de<ConLista<AvisoMotor>>('w').list ?? [], input);
+    let changed = await this.aplicarConjunto('WebHook', cambios, 'el aviso de tráfico', errors);
+    const activos = (res.de<ConLista<Trazador & { id: string }>>('t').list ?? []).filter((t) => t.enable !== false);
+    const ficheros = activos.filter((t) => t['@type'] === 'Log');
+    if (ficheros.length > 0 && activos.some((t) => t['@type'] === 'Stdout')) {
+      const apagar = { create: {}, update: Object.fromEntries(ficheros.map((t) => [t.id, { enable: false }])), destroy: [] };
+      changed = (await this.aplicarConjunto('Tracer', apagar, 'el registro en fichero', errors)) || changed;
+    }
+    if (changed || input.force) errors.push(...(await this.recargar()).errors);
+    return { supported: true, changed, errors };
   }
 
   /**

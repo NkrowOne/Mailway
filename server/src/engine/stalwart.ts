@@ -62,6 +62,7 @@ import {
   type SendLimitsInput,
   type SendLimitsResult,
 } from './limiteenvio';
+import type { TrafficHookResult } from './trafico';
 
 /**
  * ¿Coinciden las claves de Mailway leídas con las deseadas? Solo las que
@@ -890,6 +891,11 @@ export class Stalwart015Engine implements MailEngine {
     await this.request('GET', '/api/reload/lookup');
     const recarga = await this.reload();
     return { changed, errors: recarga.errors, warnings: recarga.warnings };
+  }
+
+  /** Los avisos de tráfico son de 0.16 y 1.x: con 0.15 no hay registro de tráfico hasta migrar. */
+  async applyTrafficHook(): Promise<TrafficHookResult> {
+    return { supported: false, changed: false, errors: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

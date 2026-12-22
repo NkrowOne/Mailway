@@ -2197,8 +2197,9 @@ puntos y anota la fecha de la prueba:
 
 - [ ] El panel solo se publica por HTTPS y `/api/health` devuelve `ok: true`.
 - [ ] El volumen `/data` del panel es persistente y una copia de prueba se ha
-  restaurado en otro directorio. Se copian juntos `mailway.db`, sus ficheros
-  WAL/SHM si existen, y `.secret`.
+  restaurado en otro directorio. Se copian juntos `mailway.db`,
+  `trafico.db` (datos de tráfico, 12 meses por ley), sus ficheros WAL/SHM si
+  existen, y `.secret`.
 - [ ] Los puertos 25 (de entrada **y de salida**), 465, 587 y 993 son
   accesibles desde fuera; el 8080 del motor no se publica en el host.
 - [ ] El PTR devuelve `MAIL_HOSTNAME` y el registro A de ese nombre vuelve a

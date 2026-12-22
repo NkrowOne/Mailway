@@ -14,6 +14,7 @@ import {
   type UsoHost,
 } from '../../lib/rutas';
 import { HojaServidorCorreo } from '../../components/HojaServidorCorreo';
+import { HojaTrafico } from '../../components/HojaTrafico';
 import { nombreMotor, type EngineApi, type EngineSerie } from '../../lib/motor';
 import { HojaWebmailAutomaticoGeneral } from '../../components/WebmailAutomatico';
 import { HojaCorreoWebGeneral } from '../../components/CorreoWebGeneral';
@@ -109,6 +110,7 @@ export default function Ajustes() {
         <HojaWebmailAutomaticoGeneral />
         <HojaCorreoWebGeneral />
         <HojaTraefik />
+        <HojaTrafico />
       </div>
     </>
   );
