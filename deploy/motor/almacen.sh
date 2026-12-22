@@ -85,6 +85,10 @@ probar_arranque() {
   rm -rf "$TRABAJO/prueba"
 }
 
+# Lo que hay en un almacén, con tamaño y fecha: cambia en cuanto el motor lo abre
+# para escribir. Sin las carpetas propias, que están en la misma raíz.
+huella() { find "$1" -mindepth 1 -maxdepth 1 ! -name 'almacen-*' ! -name .rehacer -printf '%f %s %T@\n' | sort; }
+
 rehacer() {
   # Con un cambio sin cerrar, el anterior se perdería de vista con lo eliminado dentro.
   [ ! -e "$ANTERIOR" ] || fallo "El cambio de almacén anterior sigue sin cerrar."
@@ -107,6 +111,8 @@ rehacer() {
   sed "s#\(\"path\" *: *\"\)[^\"]*\"#\1$nuevo/\"#" "$CONFIG" >"$TRABAJO/config.json"
   [ "$(ruta_de "$TRABAJO/config.json")" = "$nuevo" ] || fallo "No se ha podido preparar config.json."
   motor --config "$CONFIG" --export "$TRABAJO/antes"
+  antes=$(huella "$actual")
+  [ -n "$antes" ] || fallo "No se ha podido leer el almacén en uso."
   [ -n "$(ls "$TRABAJO/antes")" ] || fallo "La exportación está vacía."
   probar_arranque
   motor --config "$TRABAJO/config.json" --import "$TRABAJO/antes"
@@ -114,6 +120,8 @@ rehacer() {
   motor --config "$TRABAJO/config.json" --export "$TRABAJO/despues"
   diff -rq "$TRABAJO/antes" "$TRABAJO/despues" >/dev/null || fallo "El almacén nuevo no es igual que el anterior."
 
+  # Si algo ha arrancado el motor mientras tanto, puede haber correo que no está en el nuevo.
+  [ "$(huella "$actual")" = "$antes" ] || fallo "El motor ha usado su almacén mientras se rehacía: no se cambia."
   cp "$CONFIG" "$ANTERIOR"
   cp "$TRABAJO/config.json" "$CONFIG.nuevo"
   chmod 0640 "$CONFIG.nuevo"

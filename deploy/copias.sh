@@ -1200,6 +1200,8 @@ orden_almacen() {
   if [ "$paso" = rehacer ]; then
     ! motor_en_marcha || fallo "El motor está en marcha: solo se rehace su almacén con él parado."
     [ -z "$(motor_distinto)" ] || fallo "El contenedor del motor no corresponde a $ENV_FILE."
+    # Una actualización arrancaría el motor a mitad.
+    tomar_cerrojo || fallo "Hay una actualización de Mailway en marcha: se intenta en la próxima copia."
     # La copia activó el mantenimiento para unos minutos: aquí puede tardar más.
     panel_motor mantenimiento on --minutos $((MINUTOS_REHACER + 15)) >/dev/null 2>&1 || true
     info "Rehaciendo el almacén del motor sin el correo eliminado…"

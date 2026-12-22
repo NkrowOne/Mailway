@@ -223,7 +223,7 @@ with open(f'{trabajo}/panel/server/dist/tools/motor.js', 'w', encoding='utf-8') 
 # «docker» que quita curl al contenedor de la reconstrucción: el motor de prueba nunca parece listo.
 os.makedirs(f'{trabajo}/bin')
 with open(f'{trabajo}/bin/docker', 'w', encoding='utf-8') as f:
-    f.write('#!/bin/bash\nreal=REAL\nif [ "$1" = run ] && [[ "$*" == *" rehacer "* ]]; then\n  shift\n  exec "$real" run -e ESPERA_ARRANQUE=5 -v /dev/null:/usr/bin/curl:ro "$@"\nfi\nexec "$real" "$@"\n'.replace('REAL', shutil.which('docker')))
+    f.write('#!/bin/bash\nreal=REAL\nif [ "$1" = run ] && [[ "$*" == *" rehacer "* ]]; then\n  if [ -n "${PRUEBA_TOCAR:-}" ]; then\n    (until "$real" exec mailway-almacen test -e /var/lib/stalwart/.rehacer/prueba; do sleep 0.1; done; "$real" start mailway-mail) >/dev/null 2>&1 &\n    exec "$real" "$@"\n  fi\n  shift\n  exec "$real" run -e ESPERA_ARRANQUE=5 -v /dev/null:/usr/bin/curl:ro "$@"\nfi\nexec "$real" "$@"\n'.replace('REAL', shutil.which('docker')))
 os.chmod(f'{trabajo}/bin/docker', 0o755)
 os.chmod(trabajo, 0o755)
 
@@ -336,8 +336,14 @@ try:
     comprobar('no se da por hecho y queda cerrado', r.returncode == 1 and not os.path.exists(MARCA) and ordenes_del_panel().rstrip().endswith('almacen resultado mal --inicio 1700000000000'), r.stderr)
     comprobar('y se puede volver a empezar', almacen('preparar').returncode == 0 and os.path.exists(MARCA))
 
-    print('# El almacén rehecho no arranca')
+    print('# El motor arranca mientras se rehace')
     docker('stop', '-t', '60', 'mailway-mail')
+    r = almacen('rehacer', PATH=f'{trabajo}/bin:{os.environ["PATH"]}', PRUEBA_TOCAR='1')
+    comprobar('no se cambia de almacén', r.returncode == 1 and ruta() == nueva and 'mientras se rehacía' in r.stderr, r.stderr)
+
+    docker('stop', '-t', '60', 'mailway-mail')
+
+    print('# El almacén rehecho no arranca')
     # Un motor que importa y exporta, pero no llega a estar listo.
     r = almacen('rehacer', PATH=f'{trabajo}/bin:{os.environ["PATH"]}')
     comprobar('rehacer lo ve antes de cambiar', r.returncode == 1 and ruta() == nueva and 'no arranca' in r.stderr, r.stderr)
