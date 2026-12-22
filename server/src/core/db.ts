@@ -1111,6 +1111,26 @@ const migrations: Migracion[] = [
       CREATE INDEX idx_messages_created ON messages(created_at);
     `,
   },
+  {
+    // SQLite no indexa la columna que apunta a otra tabla, solo la clave a la
+    // que apunta: sin estos índices, dar de baja un cliente o borrar un
+    // dominio recorre enteras las tablas que lo nombran. La prueba
+    // `indices-claves.test.ts` exige el índice a las que vengan.
+    id: '033-indices-de-claves-ajenas',
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_clients_plan_id ON clients(plan_id);
+      CREATE INDEX IF NOT EXISTS idx_users_client_id ON users(client_id);
+      CREATE INDEX IF NOT EXISTS idx_domains_cloudflare_account_id ON domains(cloudflare_account_id);
+      CREATE INDEX IF NOT EXISTS idx_api_keys_sender_mailbox_id ON api_keys(sender_mailbox_id);
+      CREATE INDEX IF NOT EXISTS idx_alerts_client_id ON alerts(client_id);
+      CREATE INDEX IF NOT EXISTS idx_forms_recipient_mailbox_id ON forms(recipient_mailbox_id);
+      CREATE INDEX IF NOT EXISTS idx_webmail_descartados_client_id ON webmail_descartados(client_id);
+      CREATE INDEX IF NOT EXISTS idx_domain_migrations_to_domain_id ON domain_migrations(to_domain_id);
+      CREATE INDEX IF NOT EXISTS idx_domain_migrations_from_domain_id ON domain_migrations(from_domain_id);
+      CREATE INDEX IF NOT EXISTS idx_panel_password_resets_client_id ON panel_password_resets(client_id);
+      CREATE INDEX IF NOT EXISTS idx_sso_accesos_client_id ON sso_accesos(client_id);
+    `,
+  },
 ];
 
 /**
