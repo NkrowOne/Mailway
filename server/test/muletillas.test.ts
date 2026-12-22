@@ -44,7 +44,17 @@ const MULETILLAS: { patron: RegExp; alternativa: string }[] = [
   { patron: /(?<![\p{L}])todo\s+lo\s+(?:que|necesario|pendiente|demás)(?![\p{L}])/giu, alternativa: 'el nombre concreto: «todas las funciones», «el resto»' },
   { patron: /(?<![\p{L}])qué\s+pasa(?![\p{L}])/giu, alternativa: '«qué ocurre»; en un título, «El problema»' },
   { patron: /(?<![\p{L}])cómo\s+se\s+(?:arregla|soluciona|hace|configura|instala)(?![\p{L}])/giu, alternativa: '«Cómo arreglarlo», «Cómo configurarlo»' },
+  {
+    // Títulos de pantallas e informes: nunca empiezan por «quién», «qué», «cuándo», «dónde», «cómo»…
+    // Las preguntas completas («¿…?») no cuentan; las excepciones, en `TITULOS_ADMITIDOS`.
+    patron:
+      /(?:(?:A|De|Desde|Hasta|Para|Por|Con|En)\s+)?(?:Qui[eé]n(?:es)?|Qué|Cuándo|Cómo|Dónde|Cuánt[oa]s?|quién(?:es)?|qué|cuándo|cómo|dónde|cuánt[oa]s?)(?![\p{L}])(?<=(?:<(?:h[1-6]|legend|th|dt|label|summary|figcaption|caption)\b[^>]*>\s*(?:<[A-Z]\w*[^>]*\/>\s*)?|\bclass(?:Name)?="[^"]*\b(?:rotulo|eyebrow)\b[^"]*">\s*|<Partido\b[^>]*\btexto="|\b(?:titulo|title|rotulo|label|etiqueta|encabezado|heading|legend|meta)(?:=\{?|:\s*)["'`])(?:(?:A|De|Desde|Hasta|Para|Por|Con|En)\s+)?[\p{L}]+)/gu,
+    alternativa: 'un sustantivo: «Persona que acepta», «Origen de las visitas», «Función de cada botón»',
+  },
 ];
+
+/** Títulos que sí pueden empezar así. Lista cerrada, hoy vacía: cada excepción lleva su motivo. */
+const TITULOS_ADMITIDOS: string[] = [];
 
 /** El texto sin comentarios, con las mismas líneas para que el número siga siendo el del fichero. */
 function sinComentarios(codigo: string): string {
@@ -59,7 +69,7 @@ function sinComentarios(codigo: string): string {
 function buscarMuletillas(codigo: string): { linea: number; texto: string; alternativa: string }[] {
   const limpio = sinComentarios(codigo);
   return MULETILLAS.flatMap(({ patron, alternativa }) =>
-    [...limpio.matchAll(patron)].map((m) => ({
+    [...limpio.matchAll(patron)].filter((m) => !TITULOS_ADMITIDOS.some((t) => limpio.startsWith(t, m.index))).map((m) => ({
       linea: limpio.slice(0, m.index).split('\n').length,
       texto: m[0].replace(/\s+/g, ' '),
       alternativa,
@@ -80,8 +90,8 @@ test('los textos no llevan muletillas', () => {
 
 test('la búsqueda distingue la muletilla del uso normal de «solo»', () => {
   const encuentra = (texto: string) => buscarMuletillas(texto).length > 0;
-  for (const si of ['Se configura sola.', "titulo: 'y se configura solo'", 'Skyway los prepara solo y avisa', 'dejarán de registrarse solas', 'el alta avanza sola.', 'no se están conciliando solas', 'Lo hacemos por ti', 'Un toque y listo.', 'ponerlo a mano', 'Cómo se arregla', "titulo: 'Lo que pidió'", '<h2>Lo que incluye</h2>', 'Hace falta un dominio', 'Ver todo lo pendiente'])
+  for (const si of ['Se configura sola.', "titulo: 'y se configura solo'", 'Skyway los prepara solo y avisa', 'dejarán de registrarse solas', 'el alta avanza sola.', 'no se están conciliando solas', 'Lo hacemos por ti', 'Un toque y listo.', 'ponerlo a mano', 'Cómo se arregla', "titulo: 'Lo que pidió'", '<h2>Lo que incluye</h2>', 'Hace falta un dominio', 'Ver todo lo pendiente', '<h2>Quién vuelve y quién acepta</h2>', '<h2 class="hoja">Cuándo y dónde</h2>', '<th scope="col">De dónde venían</th>', "titulo: 'Qué hace cada botón'", '<legend>\n  Cómo recibe su acceso', 'label="Quien acepta"'])
     assert.ok(encuentra(si), si);
-  for (const no of ['Se cobra una sola vez', 'Se cobra solo en enero', 'solo se puede usar una vez', 'Una mano tamiza harina', '// se configura sola', 'Configuración automática', 'No se ha guardado lo que había', 'por lo que no se publica'])
+  for (const no of ['Se cobra una sola vez', 'Se cobra solo en enero', 'solo se puede usar una vez', 'Una mano tamiza harina', '// se configura sola', 'Configuración automática', 'No se ha guardado lo que había', 'por lo que no se publica', '<h2>¿Qué incluye el plan?</h2>', "pregunta: '¿Cómo se paga?'", '<h2>Origen de las visitas</h2>', '<p>Indica quién acepta y cuándo.</p>', "titulo: 'Elegir quién recibe los avisos'", '<h2>Persona que acepta</h2>'])
     assert.ok(!encuentra(no), no);
 });

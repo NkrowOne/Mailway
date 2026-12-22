@@ -482,7 +482,7 @@ function FilaUsuario({
               Usuario del panel: <span className="valor text-tinta [overflow-wrap:anywhere]">{user.email}</span>
             </p>
             <fieldset className="flex flex-col gap-2.5">
-              <legend className="rotulo mb-2">Cómo restablecerla</legend>
+              <legend className="rotulo mb-2">Método de restablecimiento</legend>
               <Opcion
                 name={`restablecer-modo-${user.id}`}
                 checked={modo === 'enlace'}

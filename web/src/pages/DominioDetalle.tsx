@@ -692,7 +692,7 @@ function DescargaZona({ domainId, domain }: { domainId: string; domain: string }
       </p>
 
       <fieldset className="mt-4">
-        <legend className="rotulo mb-1.5">Qué incluir</legend>
+        <legend className="rotulo mb-1.5">Registros incluidos</legend>
         <div className="flex flex-col">
           {NIVELES.map((n) => (
             <label

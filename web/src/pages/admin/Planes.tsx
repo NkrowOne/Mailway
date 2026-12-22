@@ -431,7 +431,7 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
             help="Destinatarios al día de cada buzón desde sus programas de correo y el correo web. El servidor de correo lo aplica sumándole los envíos por API al día del plan."
           />
         </div>
-        <Textarea label="Notas (opcional)" maxLength={500} value={campos.notes} onChange={set('notes')} placeholder="Para quién es este plan" />
+        <Textarea label="Notas (opcional)" maxLength={500} value={campos.notes} onChange={set('notes')} placeholder="Destinatarios del plan" />
         {excedidos.length > 0 && (
           <BandaAviso>
             {excedidos.length === 1

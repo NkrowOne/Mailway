@@ -378,7 +378,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
           </Hoja>
         )}
 
-        <Hoja title="Cómo funciona" meta="Sin claves secretas en la web">
+        <Hoja title="Funcionamiento" meta="Sin claves secretas en la web">
           <div className="grid gap-4 lg:grid-cols-2">
             <ol className="flex max-w-[75ch] list-decimal flex-col gap-2 pl-5 text-base text-tinta-2">
               <li>Crea un formulario: elige el buzón que recibirá los mensajes y las webs desde las que se enviará.</li>

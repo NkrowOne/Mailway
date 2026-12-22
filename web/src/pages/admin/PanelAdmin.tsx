@@ -235,7 +235,7 @@ export default function PanelAdmin() {
 
         <Hoja
           title="Recomendaciones"
-          meta="Qué conviene revisar"
+          meta="Asuntos por revisar"
           actions={
             <Link to="/entregabilidad" className="text-sm text-marca hover:underline">
               Ver todas

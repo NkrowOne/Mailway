@@ -376,7 +376,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
                 Si el servidor de correo aún no tiene abierto el acceso desde el navegador (CORS), se aplican también
                 sus ajustes recomendados: puede tardar hasta un minuto y medio.
               </p>
-              <ListaCambios titulo="Se pierde" elementos={SE_PIERDE} />
+              <ListaCambios titulo="Funciones no disponibles" elementos={SE_PIERDE} />
             </>
           ) : (
             <p>

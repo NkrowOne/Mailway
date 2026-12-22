@@ -116,7 +116,7 @@ export function HojaTrafico() {
             <Input label="Desde" type="date" value={campos.desde} onChange={cambiar('desde')} required />
             <Input label="Hasta" type="date" value={campos.hasta} onChange={cambiar('hasta')} required />
           </div>
-          <Input label="Quién lo pide" value={campos.autoridad} onChange={cambiar('autoridad')} minLength={3} required />
+          <Input label="Autoridad solicitante" value={campos.autoridad} onChange={cambiar('autoridad')} minLength={3} required />
           <Input
             label="Referencia de la autorización"
             value={campos.referencia}

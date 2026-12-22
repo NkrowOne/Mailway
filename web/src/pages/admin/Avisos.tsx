@@ -163,7 +163,7 @@ export default function Avisos() {
                         </p>
                         {alert.remedy && abierta && (
                           <div className="mt-2 rounded-lg bg-hoja-2 px-3 py-2">
-                            <p className="rotulo">Qué hacer</p>
+                            <p className="rotulo">Solución</p>
                             <p className="mt-0.5 text-base text-tinta-2">{alert.remedy}</p>
                           </div>
                         )}

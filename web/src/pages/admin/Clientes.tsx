@@ -504,7 +504,7 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
         <section className="flex flex-col gap-3">
           <p className="rotulo">3 · Acceso al panel</p>
           <fieldset className="flex flex-col gap-2.5">
-            <legend className="sr-only">Cómo recibe el cliente su acceso</legend>
+            <legend className="sr-only">Entrega del acceso al cliente</legend>
             <Opcion
               name="alta-acceso"
               checked={acceso === 'bienvenida'}
