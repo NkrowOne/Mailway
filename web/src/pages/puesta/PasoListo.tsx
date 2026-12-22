@@ -33,8 +33,8 @@ export function PasoListo({
     <>
       <CabeceraPaso ref={tituloRef} titulo={todo ? 'Tu correo está en marcha' : 'Quedan pasos por completar'}>
         {todo
-          ? 'Todo lo esencial está configurado. A partir de ahora, el panel indica si algo necesita atención.'
-          : 'Esto es lo que queda por hacer. Puedes completarlo ahora o más adelante desde tu panel.'}
+          ? 'La configuración esencial está completa. A partir de ahora, el panel indica si algo necesita atención.'
+          : 'Estos son los pasos pendientes. Puedes completarlos ahora o más adelante desde tu panel.'}
       </CabeceraPaso>
 
       <Hoja title="Resumen" flush>
@@ -96,7 +96,7 @@ export function PasoListo({
         />
       </Hoja>
 
-      <Hoja title="Cuando lo necesites">
+      <Hoja title="Más opciones">
         <ul className="flex flex-col gap-2.5 text-base text-tinta-2">
           <li className="max-w-[68ch]">
             <span className="font-medium text-tinta">Más personas:</span> pulsa «Añadir buzones» arriba en esta

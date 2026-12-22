@@ -532,7 +532,7 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
     delInstalador && delInstalador === actual
       ? `${actual} es el nombre que fijó el instalador (MAILWAY_MAIL_HOSTNAME del entorno del panel): si se ha cambiado con él el dominio de la plataforma, corrige el nombre en Ajustes → Identidad del servidor y no apliques los ajustes recomendados, que devolverían el motor a ${esperado}. ` +
         `Si el correcto es ${esperado}, pulsa «Aplicar ajustes recomendados» en Ajustes → Servidor de correo y vuelve a ejecutar el instalador con ese nombre (sección 8.4 de docs/DESPLIEGUE-SKYWAY.md), que es el que usan Traefik y el certificado. `
-      : `Si el nombre correcto es ${esperado}, en Ajustes → Servidor de correo pulsa «Aplicar ajustes recomendados» (antes muestra lo que cambia).${
+      : `Si el nombre correcto es ${esperado}, en Ajustes → Servidor de correo pulsa «Aplicar ajustes recomendados» (antes muestra los cambios).${
           // El identificador del contenedor nunca es el nombre correcto.
           isInternalHost(actual) ? '' : ` Si el correcto es ${actual}, corrígelo en Ajustes → Identidad del servidor.`
         } `;

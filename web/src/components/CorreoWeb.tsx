@@ -188,11 +188,11 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
       <div className="flex flex-col gap-3 px-4 py-3.5">
         <details className="group max-w-[75ch]">
           <summary className="cursor-pointer text-sm font-medium text-marca hover:text-tinta">
-            Qué cambia con Bulwark
+            Cambios con Bulwark
           </summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            <ListaCambios titulo="Se gana" elementos={SE_GANA} />
-            <ListaCambios titulo="Se pierde" elementos={SE_PIERDE} />
+            <ListaCambios titulo="Ventajas" elementos={SE_GANA} />
+            <ListaCambios titulo="Funciones no disponibles" elementos={SE_PIERDE} />
           </div>
         </details>
         <p className="max-w-[75ch] text-sm text-tinta-3">
@@ -240,7 +240,7 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
                 Si el servidor de correo aún no tiene abierto el acceso desde el navegador (CORS), se aplican también
                 sus ajustes recomendados: puede tardar hasta un minuto y medio.
               </p>
-              <ListaCambios titulo="Se pierde" elementos={SE_PIERDE} />
+              <ListaCambios titulo="Funciones no disponibles" elementos={SE_PIERDE} />
             </>
           ) : (
             <p>

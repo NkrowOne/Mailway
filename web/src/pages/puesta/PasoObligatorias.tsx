@@ -224,7 +224,7 @@ function Formulario({
               help={
                 ctx.buzonesCliente.length === 0
                   ? 'Todavía no hay buzones en tu equipo: usa una dirección externa o vuelve al paso anterior.'
-                  : 'Lo habitual es el de la persona que se ocupa del correo en la empresa.'
+                  : 'Suele ser el de la persona que se ocupa del correo en la empresa.'
               }
             >
               {ctx.buzonesCliente.map((b) => (

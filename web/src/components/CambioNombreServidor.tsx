@@ -55,10 +55,10 @@ export function DialogoCambioNombre({
       }
     >
       {impacto.isPending ? (
-        <Cargando label="Comprobando lo que cambia…" />
+        <Cargando label="Comprobando los cambios…" />
       ) : impacto.isError || !impacto.data ? (
         <AvisoError onRetry={() => void impacto.refetch()} retrying={impacto.isFetching}>
-          No se ha podido comprobar lo que cambia.{' '}
+          No se han podido comprobar los cambios.{' '}
           {impacto.error instanceof ApiError ? impacto.error.message : 'Comprueba la conexión con el servidor.'}
         </AvisoError>
       ) : (

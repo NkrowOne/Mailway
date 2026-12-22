@@ -141,7 +141,7 @@ const PASOS: { titulo: string; texto: string }[] = [
   },
   {
     titulo: 'Crear los buzones de tu equipo',
-    texto: 'Todos a la vez, cada uno con un enlace para que su titular lo configure.',
+    texto: 'Todos a la vez, cada uno con un enlace de configuración para su titular.',
   },
   {
     titulo: 'Configurar tus dispositivos',
@@ -271,7 +271,7 @@ function Acogida({
                 : `${datos.brandName} ha preparado el correo de ${datos.clientName}. Crea tu acceso y el panel te guiará paso a paso hasta dejarlo funcionando para todo tu equipo.`}
             </p>
 
-            <h2 className="mt-8 text-md font-semibold text-tinta">Lo que vas a hacer</h2>
+            <h2 className="mt-8 text-md font-semibold text-tinta">Pasos de la puesta en marcha</h2>
             <ol className="mt-4 flex flex-col gap-4">
               {PASOS.map((paso, i) => (
                 <li key={paso.titulo} className="flex gap-3">

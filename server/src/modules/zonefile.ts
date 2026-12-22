@@ -386,15 +386,15 @@ export type NivelZona = 'obligatorios' | 'recomendados' | 'completo';
 export const NIVELES: { id: NivelZona; titulo: string; descripcion: string }[] = [
   {
     id: 'obligatorios',
-    titulo: 'Solo lo obligatorio',
+    titulo: 'Solo los registros obligatorios',
     descripcion:
-      'Lo mínimo para enviar y recibir: MX, SPF, DKIM y DMARC. Es la opción más segura si el dominio ya tiene otros servicios.',
+      'Registros mínimos para enviar y recibir: MX, SPF, DKIM y DMARC. Es la opción más segura si el dominio ya tiene otros servicios.',
   },
   {
     id: 'recomendados',
     titulo: 'Recomendado',
     descripcion:
-      'Lo obligatorio más la autoconfiguración (los programas de correo y el móvil se configuran al introducir la dirección) y el registro de verificación de la propiedad del dominio.',
+      'Registros obligatorios más la autoconfiguración (los programas de correo y el móvil se configuran al introducir la dirección) y el registro de verificación de la propiedad del dominio.',
   },
   {
     id: 'completo',

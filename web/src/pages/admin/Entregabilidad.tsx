@@ -150,7 +150,7 @@ export default function Entregabilidad() {
                 ? TEXTO_MEDICION_INCOMPLETA
                 : data.score >= 80
                   ? 'Buena posición para entregar en Gmail y Outlook.'
-                  : 'Corrige lo que necesita atención antes de enviar en volumen.'}
+                  : 'Corrige los puntos que necesitan atención antes de enviar en volumen.'}
             </p>
           </div>
           <MarcaFondo veredicto={veredictoGlobal} />
@@ -299,7 +299,7 @@ export default function Entregabilidad() {
         <Hoja title="Plan de acción" meta="En orden de urgencia" flush>
           {acciones.length === 0 && !completa ? (
             <Vacio icono={CircleDashed} title="Comprobación incompleta">
-              No se ha podido consultar todo lo necesario para proponer un plan de acción. Vuelve a
+              Faltan datos para proponer un plan de acción. Vuelve a
               comprobarlo en unos minutos.
             </Vacio>
           ) : acciones.length === 0 ? (

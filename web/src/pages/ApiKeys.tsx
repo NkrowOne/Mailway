@@ -478,7 +478,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
 
         {/* Guía de integración */}
         <Hoja
-          title="Cómo enviar"
+          title="Envío por API"
           meta="Ejemplo listo para pegar"
           actions={
             isAdmin ? (

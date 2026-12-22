@@ -1587,7 +1587,7 @@ async function importarCambiosBuzon(
   exportadorResponde();
   if (resumen.ahora === undefined || (legado && resumen.filas.some((f) => !f.previos))) {
     // Un exportador de antes de esta versión (el webmail sin recrear): no sabe filtrar.
-    throw new EsperaDelBuzon('El exportador de Roundcube no admite aún la copia de lo cambiado: recrea el webmail.', CADA_INCREMENTAL_MS);
+    throw new EsperaDelBuzon('El exportador de Roundcube no admite aún la copia de los cambios: recrea el webmail.', CADA_INCREMENTAL_MS);
   }
   const ahora = resumen.ahora;
 
@@ -1767,7 +1767,7 @@ async function procesarCopia(fila: FilaTraspaso): Promise<'seguir' | 'parar'> {
         title: 'No se han podido copiar algunos datos de Roundcube',
         message: `Tras ${intentos} intentos no se han podido copiar a Bulwark los contactos, las identidades o las firmas de ${direccionDe(id) ?? 'un buzón'}. Último error: ${mensaje}`,
         remedy:
-          'Los datos siguen en Roundcube. Para volver a intentarlo con los buzones que fallaron, elige otra vez Bulwark para este cliente: lo ya copiado no se duplica.',
+          'Los datos siguen en Roundcube. Para volver a intentarlo con los buzones que fallaron, elige otra vez Bulwark para este cliente: los datos ya copiados no se duplican.',
       });
     } else {
       db.prepare(

@@ -151,7 +151,7 @@ export function evaluarCola(summary: QueueSummary, puerto25: ResultadoPuerto25 |
         ? 'El puerto 25 de salida está bloqueado: el servidor no puede entregar correo a otros servidores y los mensajes se acumulan en la cola.'
         : `Los mensajes se están acumulando sin poder entregarse. ${
             puerto25?.estado === 'abierto'
-              ? 'El puerto 25 de salida está abierto, así que lo más probable es que un destino esté rechazando o aplazando los envíos.'
+              ? 'El puerto 25 de salida está abierto, así que la causa más probable es que un destino esté rechazando o aplazando los envíos.'
               : 'Suele indicar que el puerto 25 de salida está bloqueado o que un destino está rechazando los envíos.'
           }`,
       remedy: bloqueado
@@ -546,7 +546,7 @@ async function reviewWhitelabelDomain(domain: ClientDomain): Promise<void> {
         title: `${domain.hostname} ha dejado de funcionar`,
         message: `Este dominio funcionaba y ahora no responde. ${updated.detail}`,
         remedy:
-          'Lo más habitual es que se haya modificado el DNS del dominio. Comprueba en el panel qué registro requiere y que siga apuntando al servidor.',
+          'La causa más habitual es un cambio en el DNS del dominio. Comprueba en el panel qué registro requiere y que siga apuntando al servidor.',
       });
       return;
     }
