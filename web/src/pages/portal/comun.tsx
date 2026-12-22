@@ -40,6 +40,8 @@ export function MarcoPortal({
   meta,
   acciones,
   aviso,
+  oscuro = false,
+  ancho = 'normal',
   children,
 }: {
   titulo: ReactNode;
@@ -47,8 +49,38 @@ export function MarcoPortal({
   acciones?: ReactNode;
   /** Aviso desplegable bajo la barra, antes del título (la llave de acceso en «Mi buzón»). */
   aviso?: ReactNode;
+  /**
+   * Cabecera en tinta con la marca y el título dentro (página «Configure su
+   * correo», propuesta de Diseño de 22-12-2026).
+   */
+  oscuro?: boolean;
+  /** `amplio`: dos columnas en el ordenador (guía y QR para el móvil). */
+  ancho?: 'normal' | 'amplio';
   children: ReactNode;
 }) {
+  const max = ancho === 'amplio' ? 'max-w-5xl' : 'max-w-3xl';
+  if (oscuro) {
+    return (
+      <div className="min-h-screen bg-mesa">
+        <header className="bg-tinta text-white">
+          <div className={`mx-auto flex ${max} flex-col gap-5 px-5 pb-7 pt-5 sm:px-8 sm:pb-9`}>
+            <div className="flex items-center justify-between gap-3">
+              <Logotipo producto={false} className="!text-white" />
+              {acciones}
+            </div>
+            <div>
+              <h1 className="titular text-2xl text-white sm:text-3xl">{titulo}</h1>
+              {meta && <div className="mt-1.5 max-w-2xl text-base text-white/75">{meta}</div>}
+            </div>
+          </div>
+        </header>
+        {aviso && <div className={`mx-auto ${max} px-4 sm:px-6`}>{aviso}</div>}
+        <main tabIndex={-1} className={`mx-auto flex ${max} flex-col gap-4 px-4 py-5 focus:outline-none sm:px-6 sm:py-8`}>
+          {children}
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen bg-mesa">
       <header className="border-b border-regla bg-hoja">
@@ -177,7 +209,7 @@ export function BotonCopiarTactil({ texto, rotulo = 'Copiar' }: { texto: string;
         )}
       </svg>
       <span aria-live="polite">
-        {estado === 'ok' ? 'Copiado' : estado === 'fallo' ? 'Cópialo manualmente' : rotulo}
+        {estado === 'ok' ? 'Copiado' : estado === 'fallo' ? 'Cópielo manualmente' : rotulo}
       </span>
     </button>
   );

@@ -1,0 +1,425 @@
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { QR } from '../../../components/QR';
+import { detectarDispositivo, type DatosConexion } from '../../../lib/portal';
+import { BotonCopiarTactil, Nota, Paso, Pasos, Ui, claseEnlaceBoton } from '../comun';
+import {
+  FICHAS,
+  Icono,
+  InsigniaGooglePlay,
+  InsigniaMicrosoftStore,
+  LogoThunderbird,
+  type IconoNeutro,
+} from './Marcas';
+
+/*
+  Configurar el buzón en un dispositivo, lo más fácil posible (propuesta de
+  Diseño, 22-12-2026). Lo primero, en grande, es el dispositivo desde el que
+  se abre la página y un solo camino recomendado:
+  - iPhone, iPad y Mac: el perfil de Apple (un toque y «Instalar»).
+  - Android: Thunderbird, que se configura solo con la dirección; con la
+    dirección y la contraseña a mano, cada una con su botón de copiar.
+  - Ordenador: Thunderbird (Windows, Mac y Linux), y al lado los QR para el
+    móvil.
+  Los demás dispositivos van debajo como botones grandes, y los datos
+  manuales, plegados: no son lo primero que se ve.
+  Al titular se le trata de usted (docs/ESTILO-TEXTOS.md).
+*/
+
+export type Destino = 'iphone' | 'android' | 'ordenador' | 'mac' | 'outlook' | 'correoweb';
+
+const ROTULOS: Record<Destino, { nombre: string; icono: IconoNeutro }> = {
+  iphone: { nombre: 'iPhone o iPad', icono: 'movil' },
+  android: { nombre: 'Android', icono: 'movil' },
+  ordenador: { nombre: 'Ordenador', icono: 'ordenador' },
+  mac: { nombre: 'Mac', icono: 'ordenador' },
+  outlook: { nombre: 'Outlook', icono: 'sobre' },
+  correoweb: { nombre: 'Correo web', icono: 'navegador' },
+};
+
+const ORDEN: Destino[] = ['iphone', 'android', 'ordenador', 'mac', 'outlook', 'correoweb'];
+
+/** Lo que se recomienda primero según el navegador desde el que se abre la página. */
+export function destinoDetectado(): Destino {
+  const d = detectarDispositivo();
+  if (d === 'iphone' || d === 'android' || d === 'mac') return d;
+  // Windows, Linux y lo que no se reconoce: Thunderbird en el ordenador.
+  return 'ordenador';
+}
+
+/** Título de la página para el dispositivo detectado. */
+export function tituloPara(destino: Destino): string {
+  if (destino === 'iphone') return 'Su correo en este iPhone';
+  if (destino === 'android') return 'Su correo en este Android';
+  if (destino === 'mac') return 'Su correo en este Mac';
+  return 'Configure su correo';
+}
+
+export interface ConfigurarDispositivosProps {
+  email: string;
+  /** Usuario del motor si no es la dirección (cambio de dominio sin actualizar). */
+  usuario?: string;
+  conexion: DatosConexion;
+  /** Perfil de Apple (el iPhone debe abrirlo en Safari). */
+  appleProfileUrl: string;
+  /** El perfil ya lleva la contraseña: no hay que teclearla. */
+  perfilIncluyeContrasena: boolean;
+  /** Contraseña del enlace, si la lleva: se copia en Android y en los datos manuales. */
+  contrasena?: string;
+  /** Contenido del QR de importación de Thunderbird para Android (sin contraseña). */
+  thunderbirdAndroidQr?: string;
+  /** Dirección de esta página, para abrirla en el móvil con la cámara. */
+  urlPagina: string;
+}
+
+export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
+  const detectado = useMemo(destinoDetectado, []);
+  const [elegido, setElegido] = useState<Destino>(detectado);
+  const tarjeta = useRef<HTMLElement>(null);
+  const enMovil = detectado === 'iphone' || detectado === 'android';
+  const otros = ORDEN.filter((d) => d !== elegido);
+
+  function elegir(d: Destino) {
+    setElegido(d);
+    // La guía nueva sustituye a la anterior en la misma tarjeta: se lleva la
+    // vista y el foco a su título para que se note el cambio.
+    requestAnimationFrame(() => {
+      tarjeta.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      tarjeta.current?.querySelector<HTMLElement>('h2')?.focus();
+    });
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section
+          ref={tarjeta}
+          aria-live="polite"
+          className="hoja-panel scroll-mt-4 rounded-2xl border border-regla bg-hoja p-5 sm:p-6"
+        >
+          <Guia destino={elegido} detectado={detectado} {...props} />
+        </section>
+
+        <nav aria-label="Otros dispositivos" className="flex flex-col gap-2">
+          <h2 className="rotulo">¿Otro dispositivo?</h2>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {otros.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => elegir(d)}
+                className="flex min-h-14 items-center gap-2.5 rounded-xl border border-regla-fuerte bg-hoja px-3.5 text-left
+                  text-base font-medium text-tinta shadow-boton transition-colors duration-100 hover:bg-hoja-2
+                  active:translate-y-px"
+              >
+                <Icono nombre={ROTULOS[d].icono} className="h-5 w-5 text-tinta-2" />
+                {ROTULOS[d].nombre}
+              </button>
+            ))}
+          </div>
+        </nav>
+      </div>
+
+      {/* En el ordenador, al lado: el móvil se configura escaneando. En el
+          propio móvil no se puede escanear la pantalla: no se muestra. */}
+      {!enMovil && (
+        <section className="hoja-panel flex flex-col items-center gap-3 rounded-2xl border border-regla bg-hoja p-5 text-center sm:p-6">
+          <p className="rotulo">En su móvil</p>
+          <h2 className="titular text-xl text-tinta">Escanee con la cámara</h2>
+          <p className="max-w-[44ch] text-base text-tinta-2">
+            Se abre esta página en el móvil y el correo se configura con un toque en el iPhone, o en tres pasos en
+            Android.
+          </p>
+          <QR texto={props.urlPagina} etiqueta="Código QR para abrir esta página en el móvil" />
+          <Nota>En el iPhone, ábrala en Safari para poder instalar el perfil.</Nota>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------- Guías ----------------------------------- */
+
+type PropsGuia = ConfigurarDispositivosProps & { destino: Destino; detectado: Destino };
+
+function Guia(props: PropsGuia) {
+  switch (props.destino) {
+    case 'iphone':
+      return <GuiaIphone {...props} />;
+    case 'android':
+      return <GuiaAndroid {...props} />;
+    case 'mac':
+      return <GuiaMac {...props} />;
+    case 'outlook':
+      return <GuiaOutlook {...props} />;
+    case 'correoweb':
+      return <GuiaCorreoWeb {...props} />;
+    default:
+      return <GuiaOrdenador {...props} />;
+  }
+}
+
+/** Cabecera de la guía: icono, contexto pequeño y título enfocable. */
+function Cabecera({ icono, contexto, titulo }: { icono: ReactNode; contexto: string; titulo: string }) {
+  return (
+    <div className="mb-4 flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-hoja-2 text-tinta-2">
+          {icono}
+        </span>
+        <p className="text-sm text-tinta-2">{contexto}</p>
+      </div>
+      <h2 tabIndex={-1} className="titular text-xl text-tinta focus:outline-none">
+        {titulo}
+      </h2>
+    </div>
+  );
+}
+
+/** Enlace principal de la guía: 56 px de alto, a todo el ancho en el móvil. */
+const BOTON_GRANDE = `${claseEnlaceBoton('principal')} min-h-14 self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
+const BOTON_GRANDE_SECUNDARIO = `${claseEnlaceBoton('perfil')} min-h-14 self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
+
+function GuiaIphone(props: PropsGuia) {
+  const aqui = props.detectado === 'iphone';
+  return (
+    <>
+      <Cabecera
+        icono={<Icono nombre="movil" />}
+        contexto={aqui ? 'Se ha detectado un iPhone o iPad' : 'iPhone o iPad, con la app Mail'}
+        titulo="Un toque y listo"
+      />
+      <div className="flex flex-col gap-4">
+        <p className="max-w-[60ch] text-base text-tinta-2">
+          Se instalan el correo, el calendario y los contactos en la app <strong className="text-tinta">Mail</strong>.{' '}
+          {props.perfilIncluyeContrasena ? 'No tiene que escribir nada.' : 'Solo se le pedirá la contraseña del buzón.'}
+        </p>
+        {!aqui && (
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+            <QR texto={props.appleProfileUrl} etiqueta="Código QR para instalar el correo en el iPhone o iPad" />
+            <Nota>Escanéelo con la cámara del iPhone o iPad: se abrirá Safari y descargará el perfil.</Nota>
+          </div>
+        )}
+        <a href={props.appleProfileUrl} className={BOTON_GRANDE}>
+          {aqui ? 'Instalar en este iPhone' : 'Descargar el perfil'}
+        </a>
+        <Pasos>
+          <Paso n={1}>
+            Pulse <Ui>Permitir</Ui> y después <Ui>Cerrar</Ui>.
+          </Paso>
+          <Paso n={2}>
+            Abra <Ui>Ajustes</Ui> → <Ui>Perfil descargado</Ui> → <Ui>Instalar</Ui>. Si no aparece, está en Ajustes →
+            General → VPN y gestión de dispositivos.
+          </Paso>
+          {!props.perfilIncluyeContrasena && (
+            <Paso n={3}>Escriba la contraseña del buzón cuando se le pida.</Paso>
+          )}
+        </Pasos>
+        <Nota>
+          Ábralo en Safari. Tiene 8 minutos para instalarlo. Si el sistema indica que el perfil «No está verificado», es
+          habitual y no impide instalarlo.
+        </Nota>
+      </div>
+    </>
+  );
+}
+
+function GuiaMac(props: PropsGuia) {
+  return (
+    <>
+      <Cabecera icono={<Icono nombre="ordenador" />} contexto="Mac, con la app Mail" titulo="Un perfil y listo" />
+      <div className="flex flex-col gap-4">
+        <p className="max-w-[60ch] text-base text-tinta-2">
+          El mismo perfil del iPhone añade el correo, el calendario y los contactos a la app{' '}
+          <strong className="text-tinta">Mail</strong> del Mac.
+        </p>
+        <a href={props.appleProfileUrl} className={BOTON_GRANDE}>
+          Descargar el perfil
+        </a>
+        <Pasos>
+          <Paso n={1}>Abra el archivo descargado (normalmente en la carpeta Descargas).</Paso>
+          <Paso n={2}>
+            Abra <Ui>Ajustes del Sistema</Ui> → General → <Ui>Gestión de dispositivos</Ui>, haga doble clic en el perfil y
+            pulse <Ui>Instalar</Ui>.
+          </Paso>
+          {!props.perfilIncluyeContrasena && <Paso n={3}>Escriba la contraseña del buzón cuando se le pida.</Paso>}
+        </Pasos>
+        <Nota>En macOS Sonoma o anteriores, el perfil está en Ajustes del Sistema → Privacidad y seguridad → Perfiles.</Nota>
+      </div>
+    </>
+  );
+}
+
+function GuiaAndroid(props: PropsGuia) {
+  const aqui = props.detectado === 'android';
+  return (
+    <>
+      <Cabecera
+        icono={<LogoThunderbird tamano={32} />}
+        contexto="Recomendado: la app Thunderbird, gratuita y sin anuncios"
+        titulo={aqui ? 'Tres pasos y listo' : 'Android con Thunderbird'}
+      />
+      <Pasos>
+        <Paso n={1}>
+          <strong className="font-semibold">Instale la app.</strong>
+          <div className="mt-2">
+            <InsigniaGooglePlay href={FICHAS.thunderbirdAndroid} />
+          </div>
+        </Paso>
+        <Paso n={2}>
+          <strong className="font-semibold">Ábrala y escriba su dirección.</strong> Se configura sola.
+          <Copiable valor={props.email} />
+        </Paso>
+        <Paso n={3}>
+          <strong className="font-semibold">Pegue la contraseña</strong> y pulse <Ui>Siguiente</Ui>.
+          {props.contrasena ? (
+            <Copiable valor={props.contrasena} oculto />
+          ) : (
+            <p className="mt-1 text-sm text-tinta-2">La contraseña de su buzón.</p>
+          )}
+        </Paso>
+      </Pasos>
+
+      {props.thunderbirdAndroidQr && (
+        <details className="group mt-5 rounded-xl border border-regla bg-hoja-2 px-4 py-3">
+          <summary className="cursor-pointer list-none text-base font-medium text-tinta marker:hidden">
+            {aqui ? 'Configurar en otro Android' : 'O importe la cuenta con un código QR'}
+          </summary>
+          <div className="mt-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+            <QR texto={props.thunderbirdAndroidQr} etiqueta="Código QR de importación para Thunderbird en Android" />
+            <Nota>
+              En Thunderbird, pulse <Ui>Importar ajustes</Ui> y después <Ui>Escanear código QR</Ui>. El código lleva la
+              cuenta, sin la contraseña: la app se la pedirá al terminar.
+            </Nota>
+          </div>
+        </details>
+      )}
+
+      <div className="mt-5 flex flex-col gap-3 rounded-xl border border-regla p-4">
+        <h3 className="text-md font-semibold text-tinta">O sin instalar nada</h3>
+        <p className="max-w-[60ch] text-base text-tinta-2">
+          Abra el correo web y, en el menú del navegador (⋮), pulse <Ui>Añadir a pantalla de inicio</Ui>. Quedará como
+          una app más.
+        </p>
+        <EnlaceCorreoWeb url={props.conexion.webmailUrl} secundario />
+      </div>
+      <Nota>
+        ¿Usa Gmail o Samsung Email? No se configuran solos con este servidor: use la «Configuración manual» de más abajo.
+      </Nota>
+    </>
+  );
+}
+
+function GuiaOrdenador(props: PropsGuia) {
+  return (
+    <>
+      <Cabecera
+        icono={<LogoThunderbird tamano={32} />}
+        contexto={props.detectado === 'ordenador' ? 'En este ordenador' : 'Windows, Mac o Linux'}
+        titulo="Thunderbird: escriba su dirección y se configura solo"
+      />
+      <div className="flex flex-col gap-4">
+        <p className="max-w-[60ch] text-base text-tinta-2">
+          Gratuito para Windows, Mac y Linux. Si prefiere Outlook, también sirve, con los datos manuales.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <InsigniaMicrosoftStore href={FICHAS.thunderbirdWindows} />
+          <a
+            href={FICHAS.thunderbirdDescarga}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={`${claseEnlaceBoton('perfil')} min-h-12 gap-2.5`}
+          >
+            <LogoThunderbird tamano={24} />
+            Descargar desde thunderbird.net
+          </a>
+        </div>
+        <Pasos>
+          <Paso n={1}>
+            Abra Thunderbird y escriba su nombre, <span className="valor break-words">{props.email}</span> y la
+            contraseña.
+          </Paso>
+          <Paso n={2}>
+            Pulse <Ui>Continuar</Ui> y después <Ui>Hecho</Ui>.
+          </Paso>
+        </Pasos>
+        <Nota>
+          Si ya usa Thunderbird: menú → Nuevo → <Ui>Cuenta de correo existente</Ui>. Si la configuración no se detecta,
+          pulse «Configurar manualmente» y use la «Configuración manual» de más abajo.
+        </Nota>
+      </div>
+    </>
+  );
+}
+
+function GuiaOutlook(props: PropsGuia) {
+  return (
+    <>
+      <Cabecera icono={<Icono nombre="sobre" />} contexto="Outlook para Windows o Mac" titulo="Outlook, con los datos manuales" />
+      <div className="flex flex-col gap-4">
+        <p className="max-w-[60ch] text-base text-tinta-2">
+          Outlook no siempre detecta este servidor. Si al escribir la dirección no se configura, elija IMAP y copie los
+          datos de la «Configuración manual».
+        </p>
+        <Pasos>
+          <Paso n={1}>
+            Abra Configuración → Cuentas → <Ui>Agregar cuenta</Ui> (en Outlook clásico: Archivo → <Ui>Agregar cuenta</Ui>).
+          </Paso>
+          <Paso n={2}>
+            Escriba <span className="valor break-words">{props.email}</span> y pulse <Ui>Continuar</Ui>.
+          </Paso>
+          <Paso n={3}>
+            Si le pregunta el tipo de cuenta, elija <Ui>IMAP</Ui> y complete los servidores con los datos manuales.
+          </Paso>
+        </Pasos>
+        <Nota>
+          El nuevo Outlook accede al buzón a través de los servidores de Microsoft. Es preferible usar una contraseña de
+          aplicación solo para Outlook, que puede crear en «Mi buzón».
+        </Nota>
+      </div>
+    </>
+  );
+}
+
+function GuiaCorreoWeb(props: PropsGuia) {
+  return (
+    <>
+      <Cabecera icono={<Icono nombre="navegador" />} contexto="Sin instalar nada" titulo="Su correo en el navegador" />
+      <div className="flex flex-col gap-4">
+        <p className="max-w-[60ch] text-base text-tinta-2">
+          Lea y envíe correo desde cualquier navegador con su dirección y su contraseña. En el móvil puede añadirlo a la
+          pantalla de inicio desde el menú del navegador.
+        </p>
+        <EnlaceCorreoWeb url={props.conexion.webmailUrl} />
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------ Piezas comunes ------------------------------ */
+
+/** Valor que el titular tiene que escribir en otra app: grande y con su botón de copiar. */
+function Copiable({ valor, oculto = false }: { valor: string; oculto?: boolean }) {
+  return (
+    <div className="mt-2 flex min-h-14 items-center gap-2 rounded-xl bg-hoja-2 py-2 pl-3.5 pr-2">
+      <span
+        className={`min-w-0 grow text-base font-semibold text-tinta ${oculto ? 'whitespace-nowrap tracking-widest' : '[overflow-wrap:anywhere]'}`}
+        aria-label={oculto ? 'Contraseña oculta' : undefined}
+      >
+        {oculto ? '•'.repeat(Math.min(valor.length, 10)) : valor}
+      </span>
+      <BotonCopiarTactil texto={valor} />
+    </div>
+  );
+}
+
+/** Abre el correo web en otra pestaña; sin dirección, se explica en vez de un botón muerto. */
+export function EnlaceCorreoWeb({ url, secundario = false }: { url: string; secundario?: boolean }) {
+  if (!url) {
+    return <Nota>El correo web no está disponible. Consulte a quien administra su correo.</Nota>;
+  }
+  return (
+    <a href={url} target="_blank" rel="noreferrer noopener" className={secundario ? BOTON_GRANDE_SECUNDARIO : BOTON_GRANDE}>
+      Acceda a su correo
+    </a>
+  );
+}
