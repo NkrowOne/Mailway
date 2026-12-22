@@ -531,6 +531,8 @@ export interface AuditEntry {
   userId: string | null;
   clientId: string | null;
   action: string;
+  /** Nombre legible de la acción; null si la anotó otra versión de Mailway. */
+  label: string | null;
   detail: Record<string, unknown>;
   ip: string;
   createdAt: number;

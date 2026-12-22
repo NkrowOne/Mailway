@@ -6,7 +6,6 @@ import { formatDate, plural } from '../lib/format';
 import {
   autorAnotacion,
   detalleAnotacion,
-  etiquetaAccion,
   tokenDeAnotacion,
   type AnotacionActividad,
   type PaginaActividad,
@@ -189,7 +188,7 @@ function FilaActividad({
       <span className="valor w-32 shrink-0 text-sm text-tinta-3">{formatDate(anotacion.createdAt)}</span>
       {/* La acción identifica la anotación: nunca truncada. */}
       <div className="min-w-0 grow basis-40">
-        <p className="break-words text-base text-tinta">{etiquetaAccion(anotacion.action)}</p>
+        <p className="break-words text-base text-tinta">{anotacion.label ?? anotacion.action}</p>
         {/* Corte solo donde hace falta: «break-all» partía «talleres-rui/z.es». */}
         {detalle && <p className="valor text-sm text-tinta-3 [overflow-wrap:anywhere]">{detalle}</p>}
         {token && (

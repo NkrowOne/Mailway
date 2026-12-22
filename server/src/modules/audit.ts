@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { nombreDeAccion, type AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { requireAuth } from './auth';
 
@@ -26,7 +27,7 @@ const insertStmt = db.prepare(
  */
 export function audit(
   req: FastifyRequest,
-  action: string,
+  action: AccionRegistro,
   detail: Record<string, unknown> = {},
   targetClientId?: string | null,
 ): void {
@@ -67,7 +68,7 @@ export function audit(
  * secretos en el detalle.
  */
 export function auditSystem(
-  action: string,
+  action: AccionRegistro,
   detail: Record<string, unknown> = {},
   targetClientId: string | null = null,
 ): void {
@@ -86,6 +87,8 @@ export interface AuditEntry {
   userId: string | null;
   clientId: string | null;
   action: string;
+  /** Nombre legible (`core/acciones.ts`); null si la anotó otra versión de Mailway. */
+  label: string | null;
   detail: Record<string, unknown>;
   ip: string;
   createdAt: number;
@@ -137,6 +140,7 @@ function toEntry(row: AuditRow, viewerIsAdmin: boolean): AuditEntry {
     userId: row.user_id,
     clientId: row.client_id,
     action: row.action,
+    label: nombreDeAccion(row.action),
     detail,
     ip: showIp ? row.ip : '',
     createdAt: row.created_at,

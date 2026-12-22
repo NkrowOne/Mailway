@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { hashPassword, hashToken, randomId } from '../core/crypto';
 import { HttpError, badRequest, forbidden, notFound, tooMany } from '../core/errors';
@@ -419,10 +420,11 @@ export function registerPasswordResetRoutes(app: FastifyInstance): void {
     // audit() toma el actor de la sesión de la petición, que aún no existía.
     db.prepare(
       `INSERT INTO audit_log (user_id, client_id, action, detail, ip, created_at)
-       VALUES (?, ?, 'client.user_password_reset_used', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(
       usuario.id,
       usuario.clientId,
+      'client.user_password_reset_used' satisfies AccionRegistro,
       JSON.stringify({ resetId: usuario.resetId, email: usuario.email }),
       req.ip || '',
       now(),

@@ -19,7 +19,7 @@ import { estiloBoton } from '../../ui/Button';
 import { formatDate } from '../../lib/format';
 import { medicionCompleta, TEXTO_MEDICION_INCOMPLETA } from '../../lib/entregabilidad';
 import { nombreMotor } from '../../lib/motor';
-import { autorAnotacion, detalleAnotacion, etiquetaAccion } from '../../lib/tokens';
+import { autorAnotacion, detalleAnotacion } from '../../lib/tokens';
 
 /**
  * Atajos a las altas y conexiones más frecuentes, sin buscarlas en el índice.
@@ -374,7 +374,7 @@ export default function PanelAdmin() {
                     className="regla-fila flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2 last:border-b-0"
                   >
                     <span className="min-w-0 text-base text-tinta [overflow-wrap:anywhere]">
-                      {etiquetaAccion(entry.action)}
+                      {entry.label ?? entry.action}
                       {/* El autor, salvo si ya figura en el detalle (inicio de sesión). */}
                       {autor.texto !== 'Sistema' && !detalle.includes(autor.texto) && (
                         <span className="text-sm text-tinta-3"> · {autor.texto}</span>
