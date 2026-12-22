@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { bandaCorreo } from '../core/bandacorreo';
 import { db } from '../core/db';
 import { getInstanceSettings } from './settings';
 
@@ -8,13 +9,15 @@ import { getInstanceSettings } from './settings';
  * el de restablecer la contraseña del panel y el aviso tras cambiar el motor.
  * La misma estructura que los correos de Skyway (renderBrandMail) para que
  * todo lo que recibe la gente de Nubimio se vea igual: preencabezado oculto,
- * cabecera en tinta con el logotipo en blanco y la etiqueta del tipo de
- * correo, título, párrafos, resumen con los datos, botón de pastilla, nota y
+ * cabecera en tinta con el logotipo en blanco, etiqueta del tipo de correo,
+ * título, párrafos, resumen con los datos, botón de pastilla, nota y
  * pie con una línea encima.
  *
  * Los programas de correo no leen variables CSS ni hojas externas: los
  * colores van en línea y el bloque <style> solo añade el móvil y el modo
- * oscuro (Apple Mail y otros). Componer no toca la base de datos: la marca
+ * oscuro (Apple Mail y otros). Gmail invierte los colores en modo oscuro, pero
+ * no las imágenes: la cabecera es una imagen con su fondo dentro
+ * (core/bandacorreo.ts). Componer no toca la base de datos: la marca
  * la lee quien envía con marcaCorreoDelServicio().
  */
 
@@ -23,7 +26,7 @@ export const CID_LOGO = 'logo-marca@correo';
 
 /** Alto del logotipo en la cabecera; el ancho sale de su proporción. */
 const ALTO_LOGO = 28;
-/** Un logotipo muy apaisado no se come la etiqueta de la derecha. */
+/** Ancho máximo de un logotipo muy apaisado. */
 const ANCHO_MAX_LOGO = 200;
 
 export interface LogoCorreo {
@@ -52,7 +55,7 @@ export interface FilaResumen {
 export interface ContenidoCorreo {
   /** La frase que se ve en la bandeja de entrada junto al asunto. */
   preencabezado: string;
-  /** Tipo de correo, en versalitas a la derecha de la cabecera. */
+  /** Tipo de correo, en versalitas sobre el título. */
   etiqueta: string;
   titulo: string;
   parrafos: Parrafo[];
@@ -236,6 +239,8 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   const pieDestacado = Boolean(contenido.pieDestacado && contenido.pie[0]?.trim());
   const notasLlenas = (contenido.notas ?? []).map((n) => n.trim()).filter(Boolean);
 
+  // Un JPEG ya es opaco: se lee sobre cualquier fondo y va suelto, como un PNG que no se pueda leer.
+  const banda = marca.logo?.tipo === 'image/png' ? bandaCorreo(marca.logo.datos) : null;
   const cabeceraMarca = marca.logo
     ? (() => {
         const { ancho, alto } = tamanoLogo(marca.logo);
@@ -276,6 +281,15 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
     ? `<tr><td class="pad" style="padding:28px 36px 32px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="linea" style="border-top:1px solid #e3e6ec;"><tr><td class="sub" style="padding-top:20px;font-size:12px;line-height:1.6;color:#4b5264;">${pie}</td></tr></table></td></tr>`
     : '<tr><td style="padding:0 0 28px;"></td></tr>';
 
+  // El color y la letra de la imagen son para su texto alternativo, si el programa no la muestra.
+  const filaCabecera = banda
+    ? `<tr><td bgcolor="#131928" style="background:#131928;padding:0;"><img src="cid:${CID_LOGO}" width="600" alt="${e(marca.nombre)}" style="display:block;width:100%;height:auto;border:0;font-size:20px;font-weight:700;color:#ffffff;"></td></tr>`
+    : `<tr><td class="pad cab" bgcolor="#131928" style="background:#131928;padding:26px 36px;">${cabeceraMarca}</td></tr>`;
+  // Fuera de la cabecera: su texto cambia de color con el fondo; la imagen, no.
+  const etiqueta = contenido.etiqueta.trim()
+    ? `<p class="sub" style="margin:0 0 10px;font-size:12px;line-height:1.4;letter-spacing:.06em;text-transform:uppercase;color:#4b5264;">${e(contenido.etiqueta)}</p>`
+    : '';
+
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(contenido.titulo)}</title>
 <style>
 ${ESTILOS}
@@ -284,11 +298,9 @@ ${ESTILOS}
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${e(contenido.preencabezado)}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="exterior" style="background:#eef1f5;"><tr><td align="center" style="padding:32px 12px;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="caja" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e3e6ec;">
-<tr><td class="pad cab" bgcolor="#131928" style="background:#131928;padding:26px 36px;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td>${cabeceraMarca}</td>
-<td align="right" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a3aab8;">${e(contenido.etiqueta)}</td></tr></table></td></tr>
+${filaCabecera}
 <tr><td class="pad" style="padding:36px 36px 8px;${FUENTE}">
-<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.01em;color:#131928;">${e(contenido.titulo)}</h1>
+${etiqueta}<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.01em;color:#131928;">${e(contenido.titulo)}</h1>
 ${parrafos}
 ${resumen}
 ${boton}
@@ -310,7 +322,7 @@ ${filaPie}
     ? [
         {
           filename: marca.logo.tipo === 'image/png' ? 'logo.png' : 'logo.jpg',
-          content: marca.logo.datos,
+          content: banda ?? marca.logo.datos,
           contentType: marca.logo.tipo,
           cid: CID_LOGO,
           contentDisposition: 'inline',

@@ -37,10 +37,10 @@ test('plantilla: estructura, móvil y modo oscuro como la referencia de Diseño'
   assert.ok(c.html.includes('@media (max-width:620px)'));
   assert.ok(c.html.includes('@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important}'));
   assert.ok(c.html.includes('.btn td{background:#ffffff!important} .btn a{color:#131928!important}'));
-  // Preencabezado oculto, cabecera en tinta con la etiqueta en versalitas.
+  // Preencabezado oculto, cabecera en tinta y la etiqueta en versalitas sobre el título.
   assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Su buzón ana@acme.test ya está disponible.</div>'));
-  assert.ok(c.html.includes('class="pad cab" bgcolor="#131928"'));
-  assert.ok(c.html.includes('text-transform:uppercase;color:#a3aab8;">Configuración</td>'));
+  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;padding:0;"><img '));
+  assert.ok(c.html.includes('text-transform:uppercase;color:#4b5264;">Configuración</p><h1 '));
   assert.ok(c.html.includes('<h1 style="margin:0 0 18px;font-size:26px;'));
   assert.ok(c.html.includes('Su buzón <strong>ana@acme.test</strong> ya está disponible.'));
   // Resumen en caja gris y botón de pastilla hecho con una tabla.
@@ -52,13 +52,13 @@ test('plantilla: estructura, móvil y modo oscuro como la referencia de Diseño'
   assert.ok(!/https?:\/\/(?!panel\.acme\.test)/.test(c.html), 'ninguna imagen ni recurso remoto');
 });
 
-test('plantilla: el logotipo va incrustado por cid, a 28 px de alto', () => {
+test('plantilla: el logotipo va incrustado por cid, dentro de la cabecera', () => {
   const logo = logoPorDefecto();
   assert.ok(logo, 'el logotipo de serie está en server/assets/correo');
   assert.equal(logo.ancho, 264);
   assert.equal(logo.alto, 56);
   const c = componerCorreoMarca(base, nubimio);
-  assert.ok(c.html.includes(`<img src="cid:${CID_LOGO}" width="132" height="28" alt="Nubimio"`));
+  assert.ok(c.html.includes(`<img src="cid:${CID_LOGO}" width="600" alt="Nubimio"`));
   assert.equal(c.attachments.length, 1);
   assert.deepEqual(
     { ...c.attachments[0], content: undefined },
