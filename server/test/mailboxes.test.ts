@@ -557,3 +557,42 @@ test('alias: un cliente suspendido no cambia los destinos de sus alias', async (
   });
   assert.equal(despues.statusCode, 200, despues.body);
 });
+
+/* ------------------------------ Nombre visible ---------------------------- */
+
+test('un nombre visible recortado por la mitad de un emoji no impide crear el buzón', async () => {
+  const { clientId } = await createClient(ctx);
+  const { domainId } = await createDomain(ctx, clientId);
+  // Lo que manda un programa que recorta a 80 posiciones: la última es media tijera.
+  const recortado = `${'Peluquería «Ñandú & Hijos» "El Único" <b>Ámbar</b>'.padEnd(79, '.')}💇`.slice(0, 80);
+  assert.equal(/[\ud800-\udbff]$/.test(recortado), true);
+
+  const alta = await asAdmin('POST', '/api/mailboxes', { domainId, localPart: 'info', displayName: recortado });
+  assert.equal(alta.statusCode, 200, alta.body);
+  assert.equal(alta.json().mailbox.displayName, recortado.slice(0, 79));
+
+  // Un emoji entero, también el que une varios, se conserva; los saltos y los controles, no.
+  const { id } = alta.json().mailbox as MailboxView;
+  const cambio = await asAdmin('PATCH', `/api/mailboxes/${id}`, { displayName: ' 💇‍♀️ Ñandú\r\nBcc: otro@ejemplo.es\u0000 ' });
+  assert.equal(cambio.statusCode, 200, cambio.body);
+  assert.equal(cambio.json().mailbox.displayName, '💇‍♀️ Ñandú Bcc: otro@ejemplo.es');
+
+  // La mitad que queda de un emoji unido no arrastra la unión.
+  const unido = await asAdmin('PATCH', `/api/mailboxes/${id}`, { displayName: 'Ana 💇\u200d\ud83d' });
+  assert.equal(unido.json().mailbox.displayName, 'Ana 💇');
+});
+
+test('el nombre de una contraseña de aplicación se limpia igual y sigue siendo obligatorio', async () => {
+  const { clientId } = await createClient(ctx);
+  const { domainId } = await createDomain(ctx, clientId);
+  const { mailboxId } = await createMailbox(ctx, domainId, 'movil');
+  const url = `/api/mailboxes/${mailboxId}/app-passwords`;
+  const creada = await asAdmin('POST', url, { name: 'Móvil 📱\ud83d\n' });
+  assert.equal(creada.statusCode, 200, creada.body);
+  const lista = (await asAdmin('GET', url)).body;
+  assert.ok(lista.includes('Móvil 📱"'), lista);
+  for (const name of ['', ' \n ', '\ud83d', undefined]) {
+    const r = await asAdmin('POST', url, { name });
+    assert.equal(r.statusCode, 400, `${JSON.stringify(name)}: ${r.body}`);
+  }
+});
