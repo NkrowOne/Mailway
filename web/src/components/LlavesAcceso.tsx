@@ -13,6 +13,7 @@ import {
   motivoSinLlaves,
   registrarLlave,
   renombrarLlave,
+  textosLlaves,
   type BaseLlaves,
   type ListaLlaves,
   type Llave,
@@ -88,6 +89,7 @@ export function HojaLlavesAcceso({
   const [aEliminar, setAEliminar] = useState<Llave | null>(null);
   const alto = tactil ? TACTIL : '';
   const clave = claveLlaves(base);
+  const t = textosLlaves(base);
 
   const lista = useQuery({
     queryKey: clave,
@@ -115,7 +117,7 @@ export function HojaLlavesAcceso({
       setAEliminar(null);
       toast(
         'error',
-        err instanceof ApiError ? err.message : 'No se ha podido eliminar la llave de acceso. Vuelve a intentarlo.',
+        err instanceof ApiError ? err.message : t.errorEliminar,
       );
     },
   });
@@ -137,11 +139,10 @@ export function HojaLlavesAcceso({
     >
       <div className="flex flex-col gap-4 p-4">
         <p className="max-w-[70ch] text-base text-tinta-2">
-          Accede con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña. Cada llave funciona solo
-          en la dirección desde la que se añade
+          {t.explicacion}
           {hostActual ? (
             <>
-              ; ahora estás en <span className="font-medium text-tinta [overflow-wrap:anywhere]">{hostActual}</span>.
+              ; la dirección actual es <span className="font-medium text-tinta [overflow-wrap:anywhere]">{hostActual}</span>.
             </>
           ) : (
             '.'
@@ -153,7 +154,7 @@ export function HojaLlavesAcceso({
           <p className="max-w-[70ch] text-sm text-tinta-2">{motivoSinLlaves()}</p>
         ) : alLimite ? (
           <p className="max-w-[70ch] text-sm text-tinta-2">
-            Has alcanzado el máximo de {MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.
+            {t.limite}
           </p>
         ) : (
           <form onSubmit={enviarAlta} noValidate className="flex flex-col gap-2">
@@ -176,7 +177,7 @@ export function HojaLlavesAcceso({
               </Button>
             </div>
             <p className="text-sm text-tinta-3">
-              Si no le asignas un nombre, recibirá el del gestor de contraseñas en el que la guardes.
+              Sin un nombre, recibirá el del gestor de contraseñas en el que se guarde.
             </p>
           </form>
         )}
@@ -190,13 +191,13 @@ export function HojaLlavesAcceso({
           <AvisoError onRetry={() => void lista.refetch()} retrying={lista.isFetching}>
             {lista.error instanceof ApiError
               ? lista.error.message
-              : 'No se han podido cargar las llaves de acceso. Comprueba la conexión.'}
+              : t.errorCargar}
           </AvisoError>
         </div>
       ) : llaves.length === 0 ? (
         <div className="border-t border-regla">
           <Vacio icono={FingerprintPattern} title="Aún no hay llaves de acceso">
-            Una llave de acceso se guarda en tu gestor de contraseñas o en el propio dispositivo y sustituye a la
+            Una llave de acceso se guarda en el gestor de contraseñas o en el propio dispositivo y sustituye a la
             contraseña. Funciona con Proton Pass, 1Password, Bitwarden, iCloud, Google o Windows Hello.
           </Vacio>
         </div>
@@ -243,8 +244,8 @@ export function HojaLlavesAcceso({
         {aEliminar && (
           <div className="flex flex-col gap-4">
             <p className="text-base text-tinta-2 [overflow-wrap:anywhere]">
-              La llave «{aEliminar.nombre}» dejará de servir para acceder.{notaEliminar ? ` ${notaEliminar}` : ''} Si
-              sigue guardada en tu gestor de contraseñas, elimínala también allí para que no te la vuelva a ofrecer.
+              La llave «{aEliminar.nombre}» dejará de servir para acceder.{notaEliminar ? ` ${notaEliminar}` : ''} {' '}
+              {t.trasEliminar}
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="plano" className={alto} onClick={() => setAEliminar(null)}>
@@ -293,7 +294,7 @@ function FilaLlave({
           {llave.sincronizada && (
             <span
               className="inline-flex items-center whitespace-nowrap rounded-md bg-hoja-3 px-2 py-0.5 text-sm font-medium text-tinta-2"
-              title="El gestor de contraseñas la copia en tus otros dispositivos."
+              title="El gestor de contraseñas la copia en los demás dispositivos."
             >
               Sincronizada
             </span>
@@ -354,7 +355,7 @@ function FilaRenombrar({
       onTerminar();
     },
     onError: (err) =>
-      setError(err instanceof ApiError ? err.message : 'No se ha podido cambiar el nombre. Vuelve a intentarlo.'),
+      setError(err instanceof ApiError ? err.message : textosLlaves(base).errorNombre),
   });
 
   const limpio = valor.trim();
@@ -362,7 +363,7 @@ function FilaRenombrar({
   function enviar(e: FormEvent) {
     e.preventDefault();
     if (!limpio) {
-      setError('Escribe un nombre para la llave.');
+      setError('La llave necesita un nombre.');
       return;
     }
     if (limpio === llave.nombre) {

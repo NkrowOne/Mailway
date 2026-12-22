@@ -28,8 +28,9 @@ terminología de Mailway.
   **usted**: el enlace de configuración («Configure su correo»), «Mi buzón»,
   sus guías por dispositivo y su ficha de nombre y foto. Los paneles de quien
   administra (el del cliente y la administración) siguen de tú. «Accede a…»
-  pasa a «Acceda a…» («Acceda a su correo»). Hecho en el enlace de
-  configuración; «Mi buzón» se pasa en su propio cambio.
+  pasa a «Acceda a…» («Acceda a su correo»). También los mensajes de error que
+  devuelve el servidor en esas páginas; los que comparten con el panel van en
+  impersonal («Se puede volver a intentar»), que sirve para los dos.
 - «Tu», «tus», «te», «puedes», «debes» solo cuando se refieren al lector. Si
   se refieren a un tercero (el cliente, el buzón, el titular) se mantienen
   «su», «le», «puede»: «El cliente no tiene acceso a su panel».

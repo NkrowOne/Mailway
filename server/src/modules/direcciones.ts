@@ -65,8 +65,8 @@ function partes(direccion: string): { local: string; dominio: string } | null {
 function errorActualizando(direccion?: string): HttpError {
   return conflict(
     direccion
-      ? `Se está actualizando el usuario de ${direccion}. Vuelve a intentarlo en unos minutos.`
-      : 'Se está actualizando el usuario de este buzón. Vuelve a intentarlo en unos minutos.',
+      ? `Se está actualizando el usuario de ${direccion}. Se podrá volver a intentar en unos minutos.`
+      : 'Se está actualizando el usuario de este buzón. Se podrá volver a intentar en unos minutos.',
     'mailbox_login_updating',
   );
 }

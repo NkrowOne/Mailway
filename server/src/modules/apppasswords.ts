@@ -182,7 +182,7 @@ async function createAppPasswordNow(
   }
   if (activeAppPasswords(mailboxId) >= MAX_ACTIVE_APP_PASSWORDS) {
     throw conflict(
-      `Este buzón ya tiene ${MAX_ACTIVE_APP_PASSWORDS} contraseñas de aplicación activas. Revoca las que ya no se utilicen antes de crear otra.`,
+      `Este buzón ya tiene ${MAX_ACTIVE_APP_PASSWORDS} contraseñas de aplicación activas. Para crear otra, hay que revocar una que ya no se utilice.`,
       'app_password_limit',
     );
   }
@@ -250,9 +250,9 @@ export async function revokeAppPassword(mailboxId: string, appId: string): Promi
 
 const createSchema = z.object({
   name: z
-    .string({ required_error: 'Indica un nombre para identificar la contraseña (p. ej. «Móvil de Ana»).' })
+    .string({ required_error: 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' })
     .trim()
-    .min(1, 'Indica un nombre para identificar la contraseña (p. ej. «Móvil de Ana»).')
+    .min(1, 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).')
     .max(60, 'El nombre no puede superar los 60 caracteres.'),
 });
 

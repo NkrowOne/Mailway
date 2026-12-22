@@ -275,7 +275,7 @@ function alertar(detalle: string): void {
     title: 'No se están guardando los datos de tráfico del correo',
     message: `La ley obliga a conservar 12 meses quién se conecta y quién envía, sin el contenido. ${detalle}`,
     remedy:
-      'El motor guarda un día los avisos que no puede entregar. Comprueba que llega al panel por la red interna (MAILWAY_PANEL_BACKEND_URL) y revisa su registro; Mailway lo reintenta solo.',
+      'El motor guarda un día los avisos que no puede entregar. Comprueba que llega al panel por la red interna (MAILWAY_PANEL_BACKEND_URL) y revisa su registro; Mailway lo reintenta automáticamente.',
   });
 }
 

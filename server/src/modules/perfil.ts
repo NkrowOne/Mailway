@@ -43,7 +43,7 @@ export interface Foto {
 
 function fotoNoValida() {
   return badRequest(
-    'La foto debe ser una imagen JPEG, PNG o WebP. Prueba con otra imagen.',
+    'La foto debe ser una imagen JPEG, PNG o WebP.',
     'invalid_photo',
   );
 }

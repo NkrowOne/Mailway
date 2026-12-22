@@ -15,7 +15,7 @@ import { Button } from '../ui/Button';
 import { Select } from '../ui/Field';
 import { MarcaFondo, Cargando, Muestra } from '../ui/kit';
 import { useToast } from '../ui/toast';
-import { DatosManuales } from '../pages/portal/GuiasDispositivo';
+import { DatosManuales } from './DatosManuales';
 import { AvisoError, claseEnlaceBoton } from '../pages/portal/comun';
 import { useUsuario } from './gestion/consultas';
 import { QR } from './QR';

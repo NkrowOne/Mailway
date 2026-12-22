@@ -95,7 +95,7 @@ export interface ContrasenaAplicacion {
 }
 
 /** Explicación común (panel y «Mi buzón») de una contraseña de aplicación invalidada. */
-export const TEXTO_INVALIDADA = 'Dejó de funcionar con la actualización del servidor de correo. Crea una nueva.';
+export const TEXTO_INVALIDADA = 'Dejó de funcionar con la actualización del servidor de correo. Es necesario crear una nueva.';
 /** POST /api/portal/login-update y POST /api/public/setup/:token/login-update. */
 export interface RespuestaActualizarUsuario {
   ok: true;
@@ -129,7 +129,7 @@ export type Dispositivo = 'iphone' | 'mac' | 'android' | 'outlook' | 'thunderbir
 
 /**
  * Método más probable según el navegador desde el que se abre la página.
- * Solo ordena las pestañas: todas siguen disponibles, porque es habitual
+ * Solo decide qué guía va primero: todas siguen disponibles, porque es habitual
  * abrir el enlace en el ordenador para configurar el móvil.
  */
 export function detectarDispositivo(): Dispositivo {
@@ -169,7 +169,7 @@ export function esUsadoPorApp(err: unknown): boolean {
 
 /** Lo que ve el titular cuando una aplicación envía con su buzón (§3.15). */
 export const TEXTO_USADO_POR_APP =
-  'Este buzón lo usa una aplicación para enviar. Solicita a quien gestiona la web que lo actualice desde Skyway.';
+  'Este buzón lo usa una aplicación para enviar. Solicite a quien gestiona la web que lo actualice desde Skyway.';
 
 /**
  * Copia al portapapeles con alternativa: la API moderna solo funciona en
