@@ -188,7 +188,7 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
               </p>
             ) : (
               <>
-                <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-1.5 sm:flex">
+                <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-1.5 xl:flex">
                   <span className="rotulo min-w-0 flex-1">Token</span>
                   <span className="rotulo shrink-0 basis-28">Creado</span>
                   <span className="rotulo shrink-0 basis-32">Último uso</span>
@@ -369,8 +369,9 @@ function FilaToken({
     <li
       className={`regla-fila flex flex-wrap items-baseline gap-x-4 gap-y-1.5 px-4 py-3 last:border-b-0 ${tinte}`}
     >
-      {/* El nombre identifica la fila: línea propia en móvil, nunca recortado. */}
-      <div className="min-w-0 basis-full sm:basis-0 sm:grow">
+      {/* El nombre identifica la fila: línea propia hasta que caben las seis columnas
+          (con el menú lateral, a partir de 1280 px), nunca recortado. */}
+      <div className="min-w-0 basis-full xl:basis-0 xl:grow">
         <p className="break-words text-base font-medium text-tinta">{token.name}</p>
         <p className="mt-0.5 break-all text-sm text-tinta-3">
           <span className="codigo text-tinta-2">{tokenEnmascarado(token.prefix)}</span>
@@ -387,12 +388,12 @@ function FilaToken({
           )}
         </p>
       </div>
-      <span className="shrink-0 text-sm text-tinta-2 sm:basis-28">
-        <span className="rotulo mr-1.5 sm:hidden">Creado</span>
+      <span className="shrink-0 text-sm text-tinta-2 xl:basis-28">
+        <span className="rotulo mr-1.5 xl:hidden">Creado</span>
         <span className="valor">{formatDay(token.createdAt)}</span>
       </span>
-      <span className="shrink-0 text-sm text-tinta-2 sm:basis-32">
-        <span className="rotulo mr-1.5 sm:hidden">Último uso</span>
+      <span className="shrink-0 text-sm text-tinta-2 xl:basis-32">
+        <span className="rotulo mr-1.5 xl:hidden">Último uso</span>
         {token.lastUsedAt ? (
           <span className="valor" title={token.lastUsedIp ? `Desde ${token.lastUsedIp}` : undefined}>
             {formatDate(token.lastUsedAt)}
@@ -401,18 +402,18 @@ function FilaToken({
           <span className="text-tinta-3">Sin uso</span>
         )}
       </span>
-      <span className="shrink-0 text-sm text-tinta-2 sm:basis-28">
-        <span className="rotulo mr-1.5 sm:hidden">Caducidad</span>
+      <span className="shrink-0 text-sm text-tinta-2 xl:basis-28">
+        <span className="rotulo mr-1.5 xl:hidden">Caducidad</span>
         {token.expiresAt ? (
           <span className="valor">{formatDay(token.expiresAt)}</span>
         ) : (
           <span className="text-tinta-3">Sin caducidad</span>
         )}
       </span>
-      <span className="shrink-0 sm:basis-32 sm:text-right">
+      <span className="shrink-0 xl:basis-32 xl:text-right">
         <MarcaFondo veredicto={veredicto}>{estado}</MarcaFondo>
       </span>
-      <span className="ml-auto shrink-0 sm:ml-0 sm:basis-20 sm:text-right">
+      <span className="ml-auto shrink-0 xl:ml-0 xl:basis-20 xl:text-right">
         {onRevocar && (
           <Button variant="peligro" onClick={onRevocar}>
             Revocar
