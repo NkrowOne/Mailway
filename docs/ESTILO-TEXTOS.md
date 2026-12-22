@@ -13,25 +13,19 @@ terminología de Mailway.
 ## Registro
 
 - **Tú** en lo que se dirige al lector, con tono profesional: «Comprueba»,
-  «Introduce», «Vuelve a intentarlo». Nunca «usted» ni sus formas, salvo en
-  las dos excepciones siguientes.
-- **Excepción, los correos**: a los clientes y a sus personas se les trata de
-  **usted**, en registro formal, en los correos que envía el servicio
-  (configuración, restablecer la contraseña, avisos): «Abra el enlace», «Su
-  buzón», «Si no ha solicitado este cambio». Los botones siguen en infinitivo
+  «Introduce», «Vuelve a intentarlo». Nunca «usted» ni sus formas.
+- **También de tú en los correos** que envía el servicio (configuración,
+  restablecer la contraseña, avisos): «Abre el enlace», «Tu buzón», «Si no has
+  solicitado este cambio». Los botones siguen en infinitivo
   («Elegir contraseña nueva», «Abrir «Mi buzón»»); «Configurar mi correo» se
   queda. Ninguna plantilla lleva nombres de personas: firma el cliente o la
-  marca del servicio. Es una decisión de la dirección de Nubimio, que manda
-  sobre esta guía.
-- **Excepción, el titular del buzón** (Diseño, con el visto bueno de la
-  dirección de Nubimio, 22-12-2026): todo lo que ve quien usa el buzón va de
-  **usted**: el enlace de configuración («Configure su correo»), «Mi buzón»,
-  sus guías por dispositivo, su ficha de nombre y foto, y el correo web
-  (Roundcube, y lo que Mailway añade a Bulwark). Los paneles de quien
-  administra (el del cliente y la administración) siguen de tú. «Accede a…»
-  pasa a «Acceda a…» («Acceda a su correo»). También los mensajes de error que
-  devuelve el servidor en esas páginas; los que comparten con el panel van en
-  impersonal («Se puede volver a intentar»), que sirve para los dos.
+  marca del servicio.
+- **También de tú con el titular del buzón**: el enlace de configuración
+  («Configura tu correo»), «Mi buzón», sus guías por dispositivo, su ficha de
+  nombre y foto, el correo web (Roundcube, y lo que Mailway añade a Bulwark) y
+  los mensajes de error de esas páginas. «Accede a tu correo». Es una decisión
+  de la dirección de Nubimio (22-12-2026), que manda sobre esta guía y
+  sustituye al trato de usted anterior.
 - «Tu», «tus», «te», «puedes», «debes» solo cuando se refieren al lector. Si
   se refieren a un tercero (el cliente, el buzón, el titular) se mantienen
   «su», «le», «puede»: «El cliente no tiene acceso a su panel».
