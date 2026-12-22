@@ -715,10 +715,10 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   assert.match(con.text, /Enviado por Acme\.\n$/);
   assert.match(con.html, /Configurar mi correo<\/a>/);
   assert.match(con.text, /Configurar mi correo:\nhttps:\/\/panel\.acme\.test\/conectar\/abc_DEF-123\n/);
-  // La plantilla de marca: logotipo incrustado y el tipo de correo en la cabecera.
+  // La plantilla de marca: logotipo incrustado y el tipo de correo sobre el título.
   assert.ok(con.html.includes('src="cid:logo-marca@correo"'));
   assert.equal(con.attachments.length, 1);
-  assert.match(con.html, />Configuración<\/td>/);
+  assert.match(con.html, />Configuración<\/p>/);
   // La paleta de Nubimio: botón de tinta con texto blanco, sin el petróleo de antes.
   assert.match(con.html, /bgcolor="#131928"/);
   assert.doesNotMatch(con.html, /#0d5c5e/i);

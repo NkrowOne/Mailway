@@ -1,0 +1,7 @@
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import { invertirComoGmail } from '/home/user/Skyway/server/scripts/gmail-oscuro';
+(async()=>{const {chromium}=createRequire('/tmp/x.js')(process.env.NODE_PATH+'/playwright');const b=await chromium.launch();
+const [out,...fs_]=process.argv.slice(2);
+for(const f of fs_)for(const w of [390,600])for(const m of ['claro','oscuro','gmail']){const p=await b.newPage({viewport:{width:w,height:700},colorScheme:m==='oscuro'?'dark':'light',deviceScaleFactor:1});await p.goto('file://'+f);if(m==='gmail')await p.evaluate(invertirComoGmail);await p.screenshot({path:`${out}/${f.split('/').pop()!.replace('.html','')}-${w}-${m}.png`,fullPage:true});await p.close();}
+await b.close();})();
