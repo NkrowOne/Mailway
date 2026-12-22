@@ -47,6 +47,12 @@ const MESES_ENTREGAS = 60;
  */
 const PAUSA_MS = 15 * 60_000;
 const DIA_MS = 86_400_000;
+/**
+ * Ninguna fila dura más de esto (Legal): un móvil que consulta cada 10 minutos
+ * dejaría una sola durante meses, sin la fecha real de cada conexión y con su
+ * primera hora guardada más de 12 meses, porque la purga mira `fin`.
+ */
+const FILA_MAX_MS = DIA_MS;
 /** Una conexión que el motor nunca cerró (se cayó) deja de esperarse. */
 const ABIERTA_MAX_MS = 30 * DIA_MS;
 /** El motor repite durante un día: con dos basta para reconocer una repetición. */
@@ -64,7 +70,7 @@ const ALERTA = 'traffic_log';
 /* -------------------------------- Anotar --------------------------------- */
 
 const sqlUltimaConexion = db.prepare(
-  `SELECT id FROM conexiones WHERE usuario = ? AND ip = ? AND protocolo = ? AND fin >= ? AND inicio <= ?
+  `SELECT id FROM conexiones WHERE usuario = ? AND ip = ? AND protocolo = ? AND fin >= ? AND inicio <= ? AND inicio >= ? AND fin <= ?
    ORDER BY fin DESC LIMIT 1`,
 );
 const sqlSigueConexion = db.prepare('UPDATE conexiones SET fin = MAX(fin, ?), inicio = MIN(inicio, ?), veces = veces + 1 WHERE id = ?');
@@ -73,12 +79,40 @@ const sqlNuevaConexion = db.prepare('INSERT INTO conexiones (usuario, ip, protoc
 /** Anota una conexión de un usuario ya comprobado. Devuelve su fila. */
 export function anotarConexion(usuario: string, ip: string, protocolo: string, cuando = now()): number {
   const quien = usuario.trim().toLowerCase();
-  const previa = sqlUltimaConexion.get(quien, ip, protocolo, cuando - PAUSA_MS, cuando + PAUSA_MS) as { id: number } | undefined;
+  const previa = sqlUltimaConexion.get(
+    quien, ip, protocolo, cuando - PAUSA_MS, cuando + PAUSA_MS, cuando - FILA_MAX_MS, cuando + FILA_MAX_MS,
+  ) as { id: number } | undefined;
   if (previa) {
     sqlSigueConexion.run(cuando, cuando, previa.id);
     return previa.id;
   }
   return Number(sqlNuevaConexion.run(quien, ip, protocolo, cuando, cuando).lastInsertRowid);
+}
+
+const sqlConexion = db.prepare('SELECT usuario, ip, protocolo, inicio FROM conexiones WHERE id = ?');
+const sqlSegmento = db.prepare('SELECT id FROM conexiones WHERE usuario = ? AND ip = ? AND protocolo = ? AND inicio = ? AND fin >= ?');
+const sqlNuevoSegmento = db.prepare('INSERT INTO conexiones (usuario, ip, protocolo, inicio, fin, veces) VALUES (?, ?, ?, ?, ?, 0)');
+
+/**
+ * Cierra una conexión. Si estuvo abierta más de un día (un programa conectado
+ * toda la semana), cada día es una fila: las que siguen llevan `veces` a 0,
+ * porque no son una conexión nueva.
+ */
+function cerrarConexion(id: number, cuando: number): void {
+  const fila = sqlConexion.get(id) as { usuario: string; ip: string; protocolo: string; inicio: number } | undefined;
+  if (!fila) return; // ya purgada
+  const { usuario, ip, protocolo } = fila;
+  let { inicio } = fila;
+  let actual = id;
+  while (cuando - inicio > FILA_MAX_MS) {
+    const corte = inicio + FILA_MAX_MS;
+    sqlFin.run(corte, actual);
+    // Varias conexiones de la misma fila que se cierran después comparten los días que siguen.
+    const segmento = sqlSegmento.get(usuario, ip, protocolo, corte, corte) as { id: number } | undefined;
+    actual = segmento?.id ?? Number(sqlNuevoSegmento.run(usuario, ip, protocolo, corte, corte).lastInsertRowid);
+    inicio = corte;
+  }
+  sqlFin.run(cuando, actual);
 }
 
 const POR_PUERTO: Record<number, string> = {
@@ -143,7 +177,7 @@ function anotarSuceso(s: Suceso, recibido: number): void {
     return;
   }
   if (s.type.endsWith('.connection-end') && abierta) {
-    sqlFin.run(cuando, abierta.conexion_id);
+    cerrarConexion(abierta.conexion_id, cuando);
     sqlCerrar.run(spanId);
   }
 }
@@ -315,6 +349,12 @@ const entregaSchema = z.object({
 });
 
 export function registerTraficoRoutes(app: FastifyInstance): void {
+  // Antes de atender a nadie: una copia restaurada trae datos que ya se habían
+  // borrado, y no pueden volver a estar a la vista ni un día (Legal).
+  app.addHook('onReady', async () => {
+    purgarTrafico();
+  });
+
   // Ámbito propio: la firma se comprueba sobre los bytes tal como llegan.
   void app.register(async (ambito) => {
     ambito.removeContentTypeParser('application/json');
@@ -395,7 +435,7 @@ export function registerTraficoRoutes(app: FastifyInstance): void {
       autoridad: body.autoridad,
       referencia: body.referencia,
       criterio: { usuario: body.usuario ?? null, ip: body.ip ?? null, desde: body.desde, hasta: body.hasta, zona: 'UTC' },
-      nota: 'Cada conexión agrupa las del mismo usuario, IP y protocolo con menos de 15 minutos entre una y otra («veces»).',
+      nota: 'Cada conexión agrupa las del mismo usuario, IP y protocolo con menos de 15 minutos entre una y otra («veces»), hasta 24 horas por fila; con «veces» a 0, sigue abierta la de la fila anterior.',
       conexiones: conexiones.map((c) => ({ ...c, inicio: iso(c.inicio), fin: iso(c.fin) })),
       envios: envios.map((e) => ({ ...e, destinatarios: JSON.parse(e.destinatarios) as string[], fecha: iso(e.fecha) })),
     };

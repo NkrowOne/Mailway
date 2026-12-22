@@ -1459,7 +1459,11 @@ hay que migrar el motor).
   asunto ni el contenido: el motor no los manda (`engine/trafico.ts`).
 - **Agrupación.** Las conexiones del mismo usuario, IP y protocolo con menos de 15
   minutos entre una y otra son una fila con su número de veces. Roundcube abre
-  una por clic.
+  una por clic. Ninguna fila dura más de 24 horas: se abre otra, y así se conserva
+  la fecha real y cada día vence por su cuenta. Los días siguientes de una misma
+  conexión abierta llevan `veces` a 0.
+- **Quién escribe desde fuera.** No se guarda (criterio de Legal): serían datos de
+  personas que no son clientes.
 - **IP real.** Desde Roundcube y desde la API, el motor solo ve una IP interna: la
   de la persona (o la de la aplicación) la anota el panel, como `webmail` y `api`.
 - **Cómo llega.** El motor llama a `POST /api/motor/trafico` por la red interna,
@@ -1470,7 +1474,10 @@ hay que migrar el motor).
   `mailway.db`. Entra en las copias con el resto de `/data`.
 - **Plazo.** 12 meses exactos, con purga diaria y borrado que sobrescribe. La baja
   de un buzón o de un cliente no lo borra antes. La constancia de las entregas
-  dura 60 meses.
+  dura 60 meses y nunca lleva los datos entregados.
+- **Copias.** Un dato vencido puede seguir hasta 210 días en una copia externa
+  cifrada. Las copias no se consultan para contestar a una petición, y al restaurar
+  una el panel purga al arrancar, antes de atender a nadie.
 - **Quién.** `GET /api/trafico` y `POST /api/trafico/entregas` exigen
   `requireAdminSession`: ni un token de gestión (Skyway) ni una sesión delegada.
   Una entrega pide un buzón o una IP, las fechas, quién lo pide y la referencia de

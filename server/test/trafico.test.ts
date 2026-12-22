@@ -1,6 +1,7 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { buildApp } from '../src/app';
 import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { dbTrafico } from '../src/core/dbtrafico';
@@ -131,7 +132,44 @@ describe('lo que llega del motor', () => {
   });
 });
 
+describe('ninguna fila dura más de 24 horas', () => {
+  const HORA = 3_600_000;
+  const filas = () => conexiones().map((c) => [(Number(c.inicio) - T1) / HORA, (Number(c.fin) - T1) / HORA, c.veces]);
+  const T1 = seg(T0 - 80 * HORA);
+
+  test('un móvil que consulta cada 10 minutos abre una fila cada día', () => {
+    for (let m = 0; m <= 50 * 60; m += 10) anotarConexion('ana@trafico.test', '203.0.113.7', 'imap', T1 + m * 60_000);
+    const todas = conexiones();
+    assert.equal(todas.length, 3);
+    assert.ok(todas.every((c) => Number(c.fin) - Number(c.inicio) <= 24 * HORA));
+    assert.equal(todas.reduce((s, c) => s + Number(c.veces), 0), 301, 'no se pierde ninguna');
+    // Los avisos del motor pueden llegar desordenados: hacia atrás tampoco crece.
+    anotarConexion('luis@trafico.test', '203.0.113.7', 'imap', T1);
+    for (let m = 1; m <= 24 * 6; m += 1) anotarConexion('luis@trafico.test', '203.0.113.7', 'imap', T1 + m * 600_000);
+    anotarConexion('luis@trafico.test', '203.0.113.7', 'imap', T1 - 600_000);
+    assert.ok(conexiones().every((c) => Number(c.fin) - Number(c.inicio) <= 24 * HORA));
+  });
+
+  test('una conexión abierta varios días se parte por días, y dos juntas no los repiten', async () => {
+    await avisar([acceso('501', T1), acceso('502', T1 + 60_000)]);
+    assert.deepEqual(filas().map((f) => f[2]), [2]);
+    await avisar([suceso('imap.connection-end', T1 + 50 * HORA, { spanId: '501', remoteIp: '203.0.113.7' })]);
+    await avisar([suceso('imap.connection-end', T1 + 60 * HORA, { spanId: '502', remoteIp: '203.0.113.7' })]);
+    assert.deepEqual(filas(), [[0, 24, 2], [24, 48, 0], [48, 60, 0]]);
+  });
+});
+
 describe('plazo', () => {
+  test('al arrancar se purga antes de atender: una copia restaurada no devuelve lo vencido', async () => {
+    anotarConexion('restaurado@trafico.test', '203.0.113.1', 'imap', Date.now() - 370 * 86_400_000);
+    anotarConexion('reciente@trafico.test', '203.0.113.1', 'imap', T0);
+    const app = await buildApp();
+    assert.equal(conexiones().length, 2);
+    await app.ready();
+    assert.deepEqual(conexiones().map((c) => c.usuario), ['reciente@trafico.test']);
+    await app.close();
+  });
+
   test('12 meses exactos, y la baja del cliente no lo borra antes', async () => {
     const ahora = Date.parse('2027-12-22T10:00:00Z');
     anotarConexion('viejo@trafico.test', '203.0.113.1', 'imap', Date.parse('2026-12-22T09:59:59Z'));
