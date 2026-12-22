@@ -130,8 +130,8 @@ export function Icono({ nombre, className = 'h-5 w-5' }: { nombre: IconoNeutro; 
 export function NotaMarcas({ servicio }: { servicio: string }) {
   return (
     <p className="max-w-[70ch] text-micro text-tinta-3">
-      Google Play y el logotipo de Google Play son marcas de Google LLC. Microsoft y el logotipo de Microsoft Store son
-      marcas de Microsoft Corporation. Thunderbird y su logotipo son marcas de la Mozilla Foundation. iPhone, iPad, Mac y
+      Google Play y el logotipo de Google Play son marcas de Google LLC. Microsoft, Outlook y el logotipo de Microsoft
+      Store son marcas de Microsoft Corporation. Thunderbird y su logotipo son marcas de la Mozilla Foundation. iPhone, iPad, Mac y
       Mail son marcas de Apple Inc. Las marcas citadas pertenecen a sus titulares. {servicio} no está asociado a ellos.
     </p>
   );

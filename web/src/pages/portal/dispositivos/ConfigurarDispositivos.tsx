@@ -89,50 +89,64 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:items-start">
-      <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:items-start">
         <section
           ref={tarjeta}
           aria-live="polite"
-          className="hoja-panel scroll-mt-4 rounded-2xl border border-regla bg-hoja p-5 sm:p-6"
+          className="hoja-panel min-w-0 scroll-mt-4 rounded-2xl border border-regla bg-hoja p-5 sm:p-6"
         >
           <Guia destino={elegido} detectado={detectado} {...props} />
         </section>
 
-        <nav aria-label="Otros dispositivos" className="flex flex-col gap-2">
-          <h2 className="rotulo">¿Otro dispositivo?</h2>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {otros.map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => elegir(d)}
-                className="flex min-h-14 items-center gap-2.5 rounded-xl border border-regla-fuerte bg-hoja px-3.5 text-left
-                  text-base font-medium text-tinta shadow-boton transition-colors duration-100 hover:bg-hoja-2
-                  active:translate-y-px"
-              >
-                <Icono nombre={ROTULOS[d].icono} className="h-5 w-5 text-tinta-2" />
-                {ROTULOS[d].nombre}
-              </button>
-            ))}
-          </div>
-        </nav>
+        {/* En el ordenador, al lado: el móvil se configura escaneando. En el
+            propio móvil no se puede escanear la pantalla: no se muestra. */}
+        {!enMovil && (
+          <section className="hoja-panel flex flex-col items-center gap-3 rounded-2xl border border-regla bg-hoja p-5 text-center sm:p-6">
+            <p className="rotulo">En su móvil</p>
+            <h2 className="titular text-xl text-tinta">Escanee con la cámara</h2>
+            <p className="max-w-[44ch] text-base text-tinta-2">
+              Se abre esta página en el móvil y el correo se configura con un toque en el iPhone, o en tres pasos en
+              Android.
+            </p>
+            <QR texto={props.urlPagina} etiqueta="Código QR para abrir esta página en el móvil" />
+            <Nota>En el iPhone, ábrala en Safari para poder instalar el perfil.</Nota>
+            {props.thunderbirdAndroidQr && (
+              <details className="mt-2 w-full rounded-xl border border-regla bg-hoja-2 px-4 py-3 text-left">
+                <summary className="cursor-pointer list-none text-base font-medium text-tinta marker:hidden">
+                  ¿Usa Thunderbird en Android?
+                </summary>
+                <div className="mt-3 flex flex-col items-center gap-3 text-center">
+                  <QR texto={props.thunderbirdAndroidQr} etiqueta="Código QR de importación para Thunderbird en Android" />
+                  <Nota>
+                    En Thunderbird, pulse <Ui>Importar ajustes</Ui> y después <Ui>Escanear código QR</Ui>. Lleva la cuenta,
+                    sin la contraseña.
+                  </Nota>
+                </div>
+              </details>
+            )}
+          </section>
+        )}
       </div>
 
-      {/* En el ordenador, al lado: el móvil se configura escaneando. En el
-          propio móvil no se puede escanear la pantalla: no se muestra. */}
-      {!enMovil && (
-        <section className="hoja-panel flex flex-col items-center gap-3 rounded-2xl border border-regla bg-hoja p-5 text-center sm:p-6">
-          <p className="rotulo">En su móvil</p>
-          <h2 className="titular text-xl text-tinta">Escanee con la cámara</h2>
-          <p className="max-w-[44ch] text-base text-tinta-2">
-            Se abre esta página en el móvil y el correo se configura con un toque en el iPhone, o en tres pasos en
-            Android.
-          </p>
-          <QR texto={props.urlPagina} etiqueta="Código QR para abrir esta página en el móvil" />
-          <Nota>En el iPhone, ábrala en Safari para poder instalar el perfil.</Nota>
-        </section>
-      )}
+      <nav aria-label="Otros dispositivos" className="flex flex-col gap-2">
+        <h2 className="rotulo">¿Otro dispositivo?</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {otros.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => elegir(d)}
+              className="flex min-h-14 items-center gap-2.5 rounded-xl border border-regla-fuerte bg-hoja px-3.5 text-left
+                text-base font-medium text-tinta shadow-boton transition-colors duration-100 hover:bg-hoja-2
+                active:translate-y-px"
+            >
+              <Icono nombre={ROTULOS[d].icono} className="h-5 w-5 text-tinta-2" />
+              {ROTULOS[d].nombre}
+            </button>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }
@@ -400,14 +414,16 @@ function GuiaCorreoWeb(props: PropsGuia) {
 /** Valor que el titular tiene que escribir en otra app: grande y con su botón de copiar. */
 function Copiable({ valor, oculto = false }: { valor: string; oculto?: boolean }) {
   return (
-    <div className="mt-2 flex min-h-14 items-center gap-2 rounded-xl bg-hoja-2 py-2 pl-3.5 pr-2">
+    // El botón va debajo del valor: así una dirección larga cabe en una línea
+    // en el móvil en vez de partirse junto al botón (revisión de Diseño).
+    <div className="mt-2 flex flex-col items-start gap-2 rounded-xl bg-hoja-2 px-3.5 py-3">
       <span
-        className={`min-w-0 grow text-base font-semibold text-tinta ${oculto ? 'whitespace-nowrap tracking-widest' : '[overflow-wrap:anywhere]'}`}
+        className={`w-full min-w-0 text-base font-semibold text-tinta ${oculto ? 'whitespace-nowrap tracking-widest' : '[overflow-wrap:anywhere]'}`}
         aria-label={oculto ? 'Contraseña oculta' : undefined}
       >
         {oculto ? '•'.repeat(Math.min(valor.length, 10)) : valor}
       </span>
-      <BotonCopiarTactil texto={valor} />
+      <BotonCopiarTactil texto={valor} rotulo={oculto ? 'Copiar la contraseña' : 'Copiar la dirección'} />
     </div>
   );
 }
