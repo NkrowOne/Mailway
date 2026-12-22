@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { ConnectionOptions } from 'node:tls';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type SMTPPool from 'nodemailer/lib/smtp-pool';
 import { z } from 'zod';
@@ -18,6 +18,7 @@ import { isInternalHost } from '../core/hostnames';
 import { getEngine } from '../engine';
 import type { EngineSettings } from '../engine/types';
 import { getEngineSettings, getInstanceSettings } from './settings';
+import { fireAlert, resolveAlert } from './alerts';
 import { audit } from './audit';
 import { requireAuth, requireClientAccess } from './auth';
 import { assertClientActive, getClient, getPlan } from './clients';
@@ -1164,11 +1165,99 @@ function resolveSender(keyRow: ApiKeyRow): Mailbox {
   return mailbox;
 }
 
+/** Consultas a /v1/send en un día a partir de las que se avisa: una suelta puede ser alguien abriendo la dirección. */
+const CONSULTAS_ENVIO_PARA_AVISAR = 3;
+const VENTANA_CONSULTAS_ENVIO_MS = 24 * 60 * 60_000;
+let consultasEnvio: number[] = [];
+
+/**
+ * Un GET a /v1/send casi siempre es un envío perdido: quien llama usa una
+ * dirección antigua del panel que redirige con un 301, y al seguirlo el POST se
+ * convierte en GET, sin cuerpo y sin clave. No se sabe de quién es, pero sin
+ * este aviso nadie se entera de que hay correos que no salen.
+ */
+function avisarEnvioRedirigido(nowMs = Date.now()): void {
+  consultasEnvio = [...consultasEnvio, nowMs].filter((t) => nowMs - t < VENTANA_CONSULTAS_ENVIO_MS).slice(-CONSULTAS_ENVIO_PARA_AVISAR);
+  if (consultasEnvio.length < CONSULTAS_ENVIO_PARA_AVISAR) return;
+  fireAlert({
+    severity: 'warning',
+    type: 'send_redirected',
+    title: 'Una web puede estar perdiendo sus correos',
+    message:
+      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ocurrir cuando una web o aplicación usa una dirección antigua del panel que redirige a la actual: esos correos no salen.',
+    remedy: `Revisa la dirección de Mailway en las webs y aplicaciones que envían por API. La actual es ${publicBaseUrl()}.`,
+    dedupeKey: 'send_redirected',
+  });
+}
+
+interface RespuestaEnvio {
+  id: string;
+  status: 'sent' | 'failed';
+  error?: string;
+  messageId?: string;
+}
+
+/** Fallos seguidos de una clave a partir de los que se avisa. */
+const FALLOS_ENVIO_PARA_AVISAR = 5;
+const fallosEnvio = new Map<string, number>();
+
+/**
+ * Lleva la cuenta de los fallos seguidos de cada clave. La web que envía suele
+ * guardarse el error, así que sin este aviso los correos pueden dejar de salir
+ * durante días sin que nadie lo vea. Un envío correcto cierra el aviso.
+ */
+function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
+  const dedupeKey = `send_failing:${keyRow.id}`;
+  if (fallo === null) {
+    fallosEnvio.delete(keyRow.id);
+    resolveAlert(dedupeKey, { notify: true });
+    return;
+  }
+  const seguidos = (fallosEnvio.get(keyRow.id) ?? 0) + 1;
+  fallosEnvio.set(keyRow.id, seguidos);
+  if (seguidos < FALLOS_ENVIO_PARA_AVISAR) return;
+  fireAlert({
+    severity: 'warning',
+    type: 'send_failing',
+    clientId: keyRow.client_id,
+    title: `Los correos enviados con la clave «${keyRow.name}» no salen`,
+    message: `Han fallado ${seguidos} envíos seguidos por la API. Último motivo: ${fallo}`,
+    remedy: 'Revisa la web o la aplicación que usa esta clave. El aviso se cierra automáticamente con el primer envío correcto.',
+    dedupeKey,
+  });
+}
+
+/** La petición repetida ya tiene su respuesta (o la tendrá): no es un correo perdido. */
+const esConflictoIdempotencia = (err: unknown): boolean => err instanceof HttpError && err.code.startsWith('idempotency_');
+
 export function registerSendRoutes(app: FastifyInstance): void {
+  app.get('/v1/send', async (_req, reply) => {
+    avisarEnvioRedirigido();
+    reply.header('Allow', 'POST');
+    throw new HttpError(
+      405,
+      'Los envíos se hacen con POST. Si tu aplicación ya usa POST, la dirección configurada redirige a otra y el envío se pierde: configura la dirección actual de Mailway.',
+      'method_not_allowed',
+    );
+  });
+
   // Tope propio: los adjuntos (hasta 10 MB decodificados) no caben en los
   // 5 MB del resto de la API.
   app.post('/v1/send', { bodyLimit: MAX_PETICION_ENVIO_BYTES }, async (req, reply) => {
     const keyRow = resolveApiKey(req);
+    try {
+      const respuesta = await atender(req, reply, keyRow);
+      anotarResultadoEnvio(keyRow, respuesta.status === 'sent' ? null : (respuesta.error ?? 'sin detalle'));
+      return respuesta;
+    } catch (err) {
+      if (!esConflictoIdempotencia(err)) {
+        anotarResultadoEnvio(keyRow, err instanceof HttpError ? err.message : 'la petición no es válida.');
+      }
+      throw err;
+    }
+  });
+
+  async function atender(req: FastifyRequest, reply: FastifyReply, keyRow: ApiKeyRow): Promise<RespuestaEnvio> {
     const client = getClient(keyRow.client_id);
     // La clave es válida (no es un 401): es la cuenta la que no puede enviar.
     if (client.suspended) {
@@ -1201,7 +1290,7 @@ export function registerSendRoutes(app: FastifyInstance): void {
       if (resultado.tipo === 'repeticion') {
         reply.header('Idempotent-Replayed', 'true');
         reply.status(resultado.status);
-        return resultado.respuesta;
+        return resultado.respuesta as RespuestaEnvio;
       }
       reserva = resultado;
     }
@@ -1240,7 +1329,7 @@ export function registerSendRoutes(app: FastifyInstance): void {
       reserva?.anular();
       throw err;
     }
-  });
+  }
 }
 
 /** Envía por el SMTP del motor y deja la fila en `messages` (que cuenta para el cupo). */
@@ -1252,7 +1341,7 @@ async function enviar(
   body: z.infer<typeof sendSchema>,
   adjuntos: { adjuntos: AdjuntoPreparado[]; bytes: number },
   destinatarios: number,
-): Promise<{ id: string; status: 'sent' | 'failed'; error?: string; messageId?: string }> {
+): Promise<RespuestaEnvio> {
   const from = body.fromName
     ? { name: body.fromName, address: mailbox.email }
     : mailbox.email;

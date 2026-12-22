@@ -302,6 +302,7 @@ añaden `issues: [{ path, message }]`.
 | `403` | `client_suspended` | La cuenta del cliente está suspendida | Contactar con quien administra el servicio |
 | `403` | `sender_suspended` | El buzón remitente de la clave está suspendido | Reactivarlo en el panel o usar otra clave |
 | `403` | `sender_missing` | El buzón remitente ya no existe | Crear una clave con otro remitente |
+| `405` | `method_not_allowed` | La petición ha llegado como `GET`. Suele deberse a una dirección antigua que redirige: al seguir un 301, el `POST` se convierte en `GET` y el correo no sale | Usar la dirección actual del panel y tratar las redirecciones como error (`redirect: 'error'` en `fetch`) |
 | `409` | `idempotency_conflict` | La `Idempotency-Key` ya se usó con esta clave para un mensaje distinto | Usar un valor nuevo por mensaje |
 | `409` | `idempotency_in_progress` | Otra petición con la misma `Idempotency-Key` está en curso (como mucho 15 minutos; ver sección 1.4) | Reintentar en unos segundos |
 | `409` | `mailbox_login_updating` | Se está actualizando el usuario del buzón remitente (durante un cambio de dominio) | Reintentar en unos minutos; no gasta cupo |
@@ -312,6 +313,11 @@ añaden `issues: [{ path, message }]`.
 
 Los rechazos por `401`, `403`, `409`, `413` y los datos no válidos **no
 gastan** cupo diario ni la ventana por minuto.
+
+Tras cinco fallos seguidos de una misma clave, Mailway abre un aviso con el
+último motivo; el primer envío correcto lo cierra. Los rechazos por
+`Idempotency-Key` no cuentan. También avisa si `/v1/send` recibe tres consultas
+`GET` en un día (el caso del `405`).
 
 ### 1.7 Límites
 
