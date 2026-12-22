@@ -2,8 +2,8 @@
 // páginas que se desplazan en horizontal. Es la misma comprobación que scripts/uniones/pantallas.mjs de
 // NkrowOne/Nubimio: si se corrige una, se corrige la otra.
 
-/** iPhone pequeño, normal y grande, y tableta. */
-export const ANCHOS = [320, 390, 430, 768];
+/** iPhone pequeño, normal y grande, y tableta de pie y tumbada. */
+export const ANCHOS = [320, 390, 430, 768, 1024];
 
 /**
  * Se ejecuta dentro de la página. Safari en el iPhone no deja estrechar un campo de fecha o de hora por
@@ -74,6 +74,8 @@ export function defectos() {
     const el = nodo.parentElement;
     if (!nodo.data.trim() || /^(SCRIPT|STYLE|OPTION|TITLE|NOSCRIPT|TEXTAREA)$/.test(el.tagName) || !seVe(el)) continue;
     tramo.selectNodeContents(nodo);
+    const lineas = new Set([...tramo.getClientRects()].map((c) => Math.round(c.top))).size;
+    if (lineas >= 4 && nodo.data.trim().length / lineas < 4) salida.add(`${nombre(el)} se parte letra a letra`);
     for (const caja of tramo.getClientRects()) {
       const v = visible(caja, padres(el));
       if (v) piezas.push({ el, caja: v, control: false });
@@ -86,8 +88,9 @@ export function defectos() {
   }
 
   // Una lista que solo se lee entera deslizándola: en el móvil, lo que queda fuera no se sabe que existe.
+  // Con la tableta tumbada se admite: una tabla de siete columnas con nombres extremos ya no cabe en ningún sitio.
   // Las pestañas sí se deslizan a propósito, y un código o una tabla ancha lo dicen con `tabindex`.
-  for (const el of document.querySelectorAll('body *')) {
+  for (const el of ancho < 1024 ? document.querySelectorAll('body *') : []) {
     if (el.scrollWidth <= el.clientWidth + 1 || !/auto|scroll/.test(estilo(el).overflowX) || !seVe(el)) continue;
     if (!el.closest('nav,textarea,input,select,[tabindex="0"]')) salida.add(`${nombre(el)} solo se ve entero al deslizarlo`);
   }
@@ -123,10 +126,11 @@ export function defectos() {
   return [...salida];
 }
 
-// Los cuatro fallos que se buscan, en una página rota a propósito: si un cambio deja ciega la comprobación,
+// Los cinco fallos que se buscan, en una página rota a propósito: si un cambio deja ciega la comprobación,
 // se para aquí en vez de dar por buenas todas las pantallas.
 export const ROTA = `<body style="margin:0;font:16px sans-serif">
   <div style="display:flex;width:200px"><label style="flex:1 1 0;min-width:0">Desde<input type="date" style="font:inherit;width:100%;min-width:0"></label><button>Buscar</button></div>
   <p style="width:80px;overflow:hidden;white-space:nowrap">Texto que se corta sin avisar</p>
+  <p style="width:10px;overflow-wrap:anywhere">electrodomesticos</p>
   <button style="margin-left:1000px">Fuera</button>`;
-export const ESPERADOS = [/^la página se desplaza en horizontal, por button «Fuera»$/, /button «Buscar» y input «Desde» se superponen$/, /«Texto que se corta sin avisar» se corta$/, /«Fuera» se sale de la pantalla$/];
+export const ESPERADOS = [/^la página se desplaza en horizontal, por button «Fuera»$/, /button «Buscar» y input «Desde» se superponen$/, /«Texto que se corta sin avisar» se corta$/, /«Fuera» se sale de la pantalla$/, /«electrodomesticos» se parte letra a letra$/];

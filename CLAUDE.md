@@ -197,7 +197,7 @@ imagen del panel. Si tocas `deploy/`, ejecuta también sus `prueba-*.sh`
 
 Si tocas `web/`, pasa también **`npm run pantallas`** (`scripts/pantallas/`): arranca Mailway en
 demostración con un cliente normal y otro de nombres muy largos, abre cada pantalla a 320, 390,
-430 y 768 px y falla si algo se superpone, se corta, se sale o desplaza la página en horizontal.
+430, 768 y 1024 px y falla si algo se superpone, se corta, se sale o desplaza la página en horizontal.
 Las pantallas salen de los enlaces y de las pestañas; si una nueva necesita datos, se crean en
 `index.mjs`. `PANTALLAS_CAPTURAS=<carpeta>` guarda una captura de cada fallo. `defectos.mjs` es la
 misma comprobación que la de Nubimio (`scripts/uniones/pantallas.mjs`): se cambian a la vez.
