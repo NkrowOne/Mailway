@@ -121,7 +121,9 @@ por carpeta, el formato que importan los programas de correo.
 - Mantén abiertos el navegador y tu sesión hasta que termine. Si se corta, hay que
   empezar de nuevo.
 - El ZIP acaba con `LEEME.txt`, que indica cuántos mensajes hay en cada carpeta.
-  Si no está, la copia no está completa.
+  Si no está, la copia no está completa. También indica cuántos ya no estaban en
+  el buzón al leerlos, porque se eliminaron durante la descarga.
+- Los mensajes que lleguen después de empezar no se incluyen.
 - Los mensajes van sin cifrar: guarda el archivo en un lugar seguro.
 - Descárgalo **antes de dar de baja el buzón**. Después ya no se puede.
 

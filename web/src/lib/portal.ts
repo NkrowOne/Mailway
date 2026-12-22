@@ -110,7 +110,8 @@ export interface Traslado {
 /** GET /api/portal/descarga: la descarga del buzón en marcha y la última. */
 export interface EstadoDescarga {
   enCurso: boolean;
-  ultima: { at: number; messages: number; complete: boolean } | null;
+  /** `skipped`: los que ya no estaban en el buzón al ir a leerlos. */
+  ultima: { at: number; messages: number; skipped: number; complete: boolean } | null;
 }
 
 export interface ContrasenaAplicacion {

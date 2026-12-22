@@ -1618,10 +1618,16 @@ seguridad.
 - **Una descarga cortada no parece completa**: el índice del ZIP va al final y la
   conexión se cierra con error. El último fichero, `LEEME.txt`, lleva el
   recuento por carpeta.
+- **Un mensaje que falta nunca pasa inadvertido.** Si el motor dice que ya no
+  existe (se eliminó mientras se leía), se cuenta en `LEEME.txt`, en «Mi buzón» y
+  en la actividad; si falta por otro motivo, la descarga falla. La lista de
+  mensajes se reúne antes de empezar, y de nuevo si el buzón cambia entre dos
+  páginas: moverlos de carpeta durante la descarga no los deja fuera. Los que
+  llegan después no entran.
 - **Nombres de carpeta** sin rutas, «..», controles ni nombres reservados, y sin
   repetir. En el MBOX se protegen las líneas que empiezan por «From ».
-- **En la actividad**, la fecha, el buzón, el número de mensajes y si acabó. Nunca
-  carpetas ni asuntos.
+- **En la actividad**, la fecha, el buzón, el número de mensajes, el de los que
+  ya no estaban y si acabó. Nunca carpetas ni asuntos.
 - **Tiene que hacerse antes de la baja.** Con el buzón o el cliente suspendidos no
   se puede: quien administra el servicio lo reactiva mientras dura la descarga. Una
   vez eliminado el buzón, su correo ya no existe.

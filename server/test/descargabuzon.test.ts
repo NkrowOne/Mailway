@@ -28,12 +28,12 @@ let ipSeq = 0;
 let abiertas: string[] = [];
 const estado = { recibido: new Date(Date.UTC(2026, 4, 3, 7, 8, 9)), leido: true, respondido: false, destacado: false };
 
-function lector(carpetas: (CarpetaBuzon & { textos: () => AsyncIterable<string> | Iterable<string> })[]): LectorBuzon {
+function lector(carpetas: (CarpetaBuzon & { textos: () => AsyncIterable<string | null> | Iterable<string | null> })[]): LectorBuzon {
   return {
     carpetas: async () => carpetas,
     async *mensajes(id) {
       for await (const texto of carpetas.find((c) => c.id === id)!.textos()) {
-        yield { estado, datos: (async function* () { yield Buffer.from(texto); })() };
+        yield texto === null ? null : { estado, datos: (async function* () { yield Buffer.from(texto); })() };
       }
     },
   };
@@ -135,7 +135,7 @@ test('un MBOX por carpeta, con el recuento al final, y nada queda después', asy
   usar(
     lector([
       { id: 'a', ruta: ['Bandeja de entrada'], mensajes: 2, textos: () => ['Subject: Uno\r\n\r\nFrom aquí\r\n>From allí\r\nfin', 'Subject: Dos\r\n\r\nñ\r\n'] },
-      { id: 'b', ruta: ['Clientes', '../../etc/passwd'], mensajes: 1, textos: () => ['Subject: Tres\r\n\r\n\r\n'] },
+      { id: 'b', ruta: ['Clientes', '../../etc/passwd'], mensajes: 3, textos: () => [null, 'Subject: Tres\r\n\r\n\r\n', null] },
       { id: 'c', ruta: ['BANDEJA de entrada'], mensajes: 1, textos: () => ['Subject: Cuatro\r\n\r\n\r\n'] },
       { id: 'd', ruta: ['Vacía'], mensajes: 0, textos: () => [] },
     ]),
@@ -159,13 +159,13 @@ test('un MBOX por carpeta, con el recuento al final, y nada queda después', asy
       .map((m) => `From - Sun May  3 07:08:09 2026\nStatus: RO\nX-Status: \nX-Mozilla-Status: 0001\n${m}`)
       .join(''),
   );
-  assert.match(ficheros['LEEME.txt']!, /Bandeja de entrada\.mbox: 2\r\n[^]*Total: 4\r\n$/);
+  assert.match(ficheros['LEEME.txt']!, /Bandeja de entrada\.mbox: 2\r\nClientes - etc passwd\.mbox: 1 \(y 2 que ya no estaban en el buzón al leerlos\)\r\n[^]*Total: 4 \(y 2 que ya no estaban en el buzón al leerlos\)\r\n$/);
 
   await hasta(() => temporales(b) === 0, 'la contraseña temporal sigue');
-  assert.deepEqual((await ultima(b)).ultima, { ...(await ultima(b)).ultima, messages: 4, complete: true });
+  assert.deepEqual((await ultima(b)).ultima, { ...(await ultima(b)).ultima, messages: 4, skipped: 2, complete: true });
   assert.equal(fs.readdirSync(config.dataDir, { recursive: true }).length, antes, 'ha quedado un fichero');
   const actividad = db.prepare("SELECT detail FROM audit_log WHERE action = 'portal.correo_descargado' ORDER BY id DESC").get() as { detail: string };
-  assert.deepEqual(Object.keys(JSON.parse(actividad.detail)).sort(), ['completa', 'email', 'mailboxId', 'mensajes']);
+  assert.deepEqual(Object.keys(JSON.parse(actividad.detail)).sort(), ['completa', 'email', 'mailboxId', 'mensajes', 'omitidos']);
 });
 
 test('exige la contraseña del titular, y ni la administración ni el cliente pueden pedirla', async () => {

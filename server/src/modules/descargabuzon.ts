@@ -50,6 +50,8 @@ interface Descarga {
   lector: LectorBuzon | null;
   carpetas: CarpetaBuzon[];
   mensajes: number;
+  /** Los que ya no estaban en el buzón al ir a leerlos. */
+  omitidos: number;
   /** Se ha generado entero, incluido el índice del ZIP. */
   generada: boolean;
   caducidad: NodeJS.Timeout | null;
@@ -97,6 +99,7 @@ async function preparar(mailboxId: string, sesion: string): Promise<{ codigo: st
     lector: null,
     carpetas: [],
     mensajes: 0,
+    omitidos: 0,
     generada: false,
     caducidad: null,
   };
@@ -128,6 +131,9 @@ Esta copia contiene todos tus mensajes sin cifrar. Guárdala en un lugar seguro.
 Mensajes de cada fichero:
 `;
 
+const cifras = (mensajes: number, omitidos: number) =>
+  omitidos === 0 ? `${mensajes}` : `${mensajes} (y ${omitidos} que ya no ${omitidos === 1 ? 'estaba' : 'estaban'} en el buzón al leerlos)`;
+
 async function* ficheros(d: Descarga): AsyncGenerator<EntradaZip> {
   const libre = sinRepetir();
   const recuento: string[] = [];
@@ -137,13 +143,17 @@ async function* ficheros(d: Descarga): AsyncGenerator<EntradaZip> {
     try {
       for (let parte = 1, quedan = true; quedan; parte++) {
         const fichero = `${libre(parte === 1 ? nombre : `${nombre} (parte ${parte})`)}.mbox`;
-        const antes = d.mensajes;
+        const antes = { mensajes: d.mensajes, omitidos: d.omitidos };
         const datos = async function* (): AsyncGenerator<Buffer> {
           for (let bytes = 0; bytes < LIMITES.bytesPorFichero; ) {
             const siguiente = await mensajes.next();
             if (siguiente.done) {
               quedan = false;
               return;
+            }
+            if (!siguiente.value) {
+              d.omitidos += 1;
+              continue;
             }
             for await (const trozo of mensajeEnMbox(siguiente.value.estado, siguiente.value.datos)) {
               bytes += trozo.length;
@@ -153,14 +163,14 @@ async function* ficheros(d: Descarga): AsyncGenerator<EntradaZip> {
           }
         };
         yield { nombre: fichero, datos: datos() };
-        recuento.push(`${fichero}: ${d.mensajes - antes}`);
+        recuento.push(`${fichero}: ${cifras(d.mensajes - antes.mensajes, d.omitidos - antes.omitidos)}`);
       }
     } finally {
       await mensajes.return?.();
     }
   }
   // El último: si falta, la descarga no está completa.
-  const texto = `${LEEME}${recuento.join('\n')}\n\nTotal: ${d.mensajes}\n`;
+  const texto = `${LEEME}${recuento.join('\n')}\n\nTotal: ${cifras(d.mensajes, d.omitidos)}\n`;
   yield { nombre: 'LEEME.txt', datos: Readable.from([Buffer.from(texto.replace(/\n/g, '\r\n'))]) };
 }
 
@@ -191,6 +201,7 @@ const ficheroSchema = z.object({ codigo: z.string().min(1).max(200) });
 interface UltimaDescarga {
   at: number;
   messages: number;
+  skipped: number;
   complete: boolean;
 }
 
@@ -203,8 +214,8 @@ function ultimaDescarga(clientId: string, mailboxId: string): UltimaDescarga | n
     )
     .get(clientId, mailboxId) as { detail: string; created_at: number } | undefined;
   if (!fila) return null;
-  const { mensajes, completa } = JSON.parse(fila.detail) as { mensajes: number; completa: boolean };
-  return { at: fila.created_at, messages: mensajes, complete: completa };
+  const { mensajes, omitidos, completa } = JSON.parse(fila.detail) as { mensajes: number; omitidos: number; completa: boolean };
+  return { at: fila.created_at, messages: mensajes, skipped: omitidos, complete: completa };
 }
 
 export function registerDescargaBuzonRoutes(app: FastifyInstance): void {
@@ -268,6 +279,7 @@ export function registerDescargaBuzonRoutes(app: FastifyInstance): void {
           email: titular.email,
           mailboxId: titular.id,
           mensajes: d.mensajes,
+          omitidos: d.omitidos,
           completa: d.generada && !err,
         });
         void soltar(d);

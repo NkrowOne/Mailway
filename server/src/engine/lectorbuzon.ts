@@ -25,8 +25,11 @@ export interface MensajeBuzon {
 
 export interface LectorBuzon {
   carpetas(): Promise<CarpetaBuzon[]>;
-  /** Los que se eliminan o se mueven mientras se lee no salen. */
-  mensajes(carpetaId: string): AsyncIterable<MensajeBuzon>;
+  /**
+   * `null`, uno que ya no estaba en el buzón al leerlo. Si falta por cualquier
+   * otro motivo, falla: quien se marcha confía en que la copia está entera.
+   */
+  mensajes(carpetaId: string): AsyncIterable<MensajeBuzon | null>;
 }
 
 const CORE = 'urn:ietf:params:jmap:core';
@@ -39,6 +42,8 @@ const MAX_LOTE_BYTES = 4 * 1024 * 1024;
 const MAX_EN_LOTE_BYTES = 512 * 1024;
 const ESPERA_MS = 60_000;
 const REINTENTOS = 8;
+/** Veces que se reúne la lista de una carpeta que cambia mientras se pagina. */
+const INTENTOS_LISTA = 10;
 
 /** Los nombres con los que las muestra el correo web, sea cual sea el del motor. */
 const NOMBRE_POR_USO: Record<string, string> = {
@@ -85,6 +90,8 @@ function estadoDe(c: CorreoJmap): EstadoMensaje {
 
 export class LectorJmap implements LectorBuzon {
   private cuenta = '';
+  private conCorreo: string[] = [];
+  private ids: Map<string, string[]> | null = null;
 
   constructor(
     private readonly base: string,
@@ -162,34 +169,64 @@ export class LectorJmap implements LectorBuzon {
       }
       return nombres;
     };
+    this.conCorreo = list.filter((c) => c.totalEmails > 0).map((c) => c.id);
+    this.ids = null;
     return list.map((c) => ({ id: c.id, ruta: ruta(c), mensajes: c.totalEmails }));
   }
 
+  /**
+   * Las páginas van por posición: si se elimina o se mueve un mensaje entre
+   * dos, el siguiente se salta. Cuando el estado cambia, se empieza de nuevo.
+   */
   private async idsDe(carpetaId: string): Promise<string[]> {
-    const ids = new Set<string>();
-    for (let posicion = 0; ; ) {
-      const pagina = await this.llamar<{ ids: string[] }>('Email/query', {
-        filter: { inMailbox: carpetaId },
-        sort: [{ property: 'receivedAt', isAscending: true }],
-        position: posicion,
-        limit: POR_CONSULTA,
-      });
-      if (pagina.ids.length === 0) return [...ids];
-      for (const id of pagina.ids) ids.add(id);
-      posicion += pagina.ids.length;
+    for (let intento = 0; intento < INTENTOS_LISTA; intento++) {
+      const ids = new Set<string>();
+      let estado: string | null = null;
+      for (let posicion = 0; ; ) {
+        const pagina: { ids: string[]; queryState: string } = await this.llamar('Email/query', {
+          filter: { inMailbox: carpetaId },
+          sort: [{ property: 'receivedAt', isAscending: true }],
+          position: posicion,
+          limit: POR_CONSULTA,
+        });
+        estado ??= pagina.queryState;
+        if (pagina.queryState !== estado) break;
+        if (pagina.ids.length === 0) return [...ids];
+        for (const id of pagina.ids) ids.add(id);
+        posicion += pagina.ids.length;
+      }
     }
+    throw fallo();
   }
 
-  async *mensajes(carpetaId: string): AsyncGenerator<MensajeBuzon> {
-    const ids = await this.idsDe(carpetaId);
+  /**
+   * La lista de todas las carpetas, antes de leer la primera: la descarga puede
+   * durar horas y un mensaje que pase de una carpeta sin leer a otra ya leída
+   * no saldría en ninguna. Con su identificador se lee aunque se haya movido.
+   */
+  private async reunirIds(): Promise<Map<string, string[]>> {
+    const ids = new Map<string, string[]>();
+    for (const id of this.conCorreo) ids.set(id, await this.idsDe(id));
+    return ids;
+  }
+
+  async *mensajes(carpetaId: string): AsyncGenerator<MensajeBuzon | null> {
+    this.ids ??= await this.reunirIds();
+    const ids = this.ids.get(carpetaId) ?? [];
     for (let i = 0; i < ids.length; i += POR_LECTURA) {
       const pedidos = ids.slice(i, i + POR_LECTURA);
-      const { list } = await this.llamar<{ list: CorreoJmap[] }>('Email/get', {
+      const { list, notFound } = await this.llamar<{ list: CorreoJmap[]; notFound?: string[] }>('Email/get', {
         ids: pedidos,
         properties: ['id', 'blobId', 'size', 'receivedAt', 'keywords'],
       });
       const porId = new Map(list.map((c) => [c.id, c]));
-      const correos = pedidos.flatMap((id) => porId.get(id) ?? []);
+      const correos: CorreoJmap[] = [];
+      for (const id of pedidos) {
+        const correo = porId.get(id);
+        if (correo) correos.push(correo);
+        else if (notFound?.includes(id)) yield null;
+        else throw fallo();
+      }
       let lote: CorreoJmap[] = [];
       let bytes = 0;
       for (const correo of correos) {
@@ -210,26 +247,35 @@ export class LectorJmap implements LectorBuzon {
     }
   }
 
-  private async *leerLote(correos: CorreoJmap[]): AsyncGenerator<MensajeBuzon> {
-    const { list } = await this.llamar<{ list: { id: string; 'data:asBase64'?: string }[] }>(
+  private async *leerLote(correos: CorreoJmap[]): AsyncGenerator<MensajeBuzon | null> {
+    const { list, notFound } = await this.llamar<{
+      list: { id: string; 'data:asBase64'?: string | null; isTruncated?: boolean }[];
+      notFound?: string[];
+    }>(
       'Blob/get',
       { ids: correos.map((c) => c.blobId), properties: ['data:asBase64'] },
       BLOB,
     );
-    const porBlob = new Map(list.map((b) => [b.id, b['data:asBase64']]));
+    const porBlob = new Map(list.map((b) => [b.id, b]));
     for (const correo of correos) {
-      const datos = porBlob.get(correo.blobId);
-      if (datos === undefined) continue;
+      const blob = porBlob.get(correo.blobId);
+      if (!blob && notFound?.includes(correo.blobId)) {
+        yield null;
+        continue;
+      }
+      const datos = blob?.['data:asBase64'];
+      if (typeof datos !== 'string' || blob?.isTruncated) throw fallo();
       yield { estado: estadoDe(correo), datos: deUnaVez(Buffer.from(datos, 'base64')) };
     }
   }
 
-  private async *leerGrande(correo: CorreoJmap): AsyncGenerator<MensajeBuzon> {
+  private async *leerGrande(correo: CorreoJmap): AsyncGenerator<MensajeBuzon | null> {
     const res = await this.pedir(
       `/jmap/download/${encodeURIComponent(this.cuenta)}/${encodeURIComponent(correo.blobId)}/mensaje.eml`,
     );
     if (res.status === 404) {
       await res.body?.cancel().catch(() => undefined);
+      yield null;
       return;
     }
     if (!res.ok || !res.body) {

@@ -86,6 +86,8 @@ export function HojaDescarga() {
             (ultima.complete ? (
               <AvisoHecho>
                 Última descarga completa: {formatDate(ultima.at)}, {plural(ultima.messages, 'mensaje', 'mensajes')}.
+                {ultima.skipped > 0 &&
+                  ` No incluye ${plural(ultima.skipped, 'mensaje que ya no estaba', 'mensajes que ya no estaban')} en el buzón al leerlos.`}
               </AvisoHecho>
             ) : (
               <AvisoAtencion titulo="La última descarga no terminó">

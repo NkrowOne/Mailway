@@ -11,6 +11,7 @@ import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { verifySha512Crypt } from '../src/core/sha512crypt';
 import { getEngine } from '../src/engine';
+import { LectorJmap } from '../src/engine/lectorbuzon';
 import type { EngineDnsRecord } from '../src/engine/types';
 import { listAlerts } from '../src/modules/alerts';
 import { aplicarAntispam } from '../src/modules/antispam';
@@ -27,6 +28,7 @@ import { dbTrafico } from '../src/core/dbtrafico';
 import { aplicarAvisoTrafico, avisoAlDia } from '../src/modules/trafico';
 import { forgetApiKey, forgetTransport, parseSmtpCredentials } from '../src/modules/transactional';
 import { runWatchdogOnce } from '../src/modules/watchdog';
+import { getEngineSettings } from '../src/modules/settings';
 import { instalarDnsFalso } from './dns-falso';
 import {
   adminContext,
@@ -1285,6 +1287,25 @@ print(json.dumps(r))`;
     } finally {
       fs.rmSync(carpeta, { recursive: true });
     }
+    // Uno que se elimina con la lista ya reunida: el motor tiene que decir que no existe.
+    const lector = new LectorJmap(getEngineSettings()!.url, dana.email, dana.password, new AbortController().signal);
+    await lector.iniciar();
+    await lector.carpetas();
+    let leidos = 0;
+    let omitidos = 0;
+    for await (const m of lector.mensajes(entrada)) {
+      if (leidos + omitidos === 0) {
+        const [{ ids }] = await llamar([
+          ['Email/query', { accountId: cuenta, filter: { inMailbox: entrada }, sort: [{ property: 'receivedAt', isAscending: true }], position: 500, limit: 1 }, 'q'],
+        ]);
+        const [r] = await llamar([['Email/set', { accountId: cuenta, destroy: ids }, 's']]);
+        assert.deepEqual(r.destroyed, ids);
+      }
+      if (m) leidos += 1;
+      else omitidos += 1;
+    }
+    assert.deepEqual([leidos, omitidos], [cuantos - 1, 1]);
+
     const lista = await hasta(
       async () => esperarOk(await admin('GET', `/api/mailboxes/${dana.mailboxId}/app-passwords`), 'contraseñas').appPasswords as unknown[],
       (l) => l.length === 0,
