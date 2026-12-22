@@ -5,6 +5,7 @@ import { db, now } from '../core/db';
 import { randomId } from '../core/crypto';
 import { badRequest, conflict, notFound } from '../core/errors';
 import { withLock } from '../core/locks';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { audit } from './audit';
 import { assertClientActive } from './clients';
@@ -287,11 +288,12 @@ export async function revokeAppPassword(mailboxId: string, appId: string): Promi
 }
 
 const createSchema = z.object({
-  name: z
-    .string({ required_error: 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' })
-    .trim()
-    .min(1, 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).')
-    .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  name: nombreLimpio(
+    z
+      .string({ required_error: 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' })
+      .min(1, 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).')
+      .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  ),
 });
 
 /** Rutas del panel (administración y usuarios del cliente dueño del buzón). */
