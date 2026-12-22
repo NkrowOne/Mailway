@@ -133,6 +133,8 @@ class mailway_theme extends rcube_plugin
             // La barra superior (barra_superior): búsqueda, ajustes rápidos
             // y cuenta.
             $this->include_script('esqueleto.js');
+            // El correo web, instalable como aplicación (ver boton_instalar).
+            $this->include_script('instalar.js');
         }
         // Avisos del acceso, dentro de la tarjeta (ver avisos_en_formulario).
         // En cualquier tarea: al cerrar la sesión, la pantalla de acceso sale
@@ -396,7 +398,12 @@ class mailway_theme extends rcube_plugin
         // fecha del fichero para invalidar la caché.
         if ($this->iconos_propios) {
             $iconos = "\n" . '<link rel="icon" type="image/svg+xml" href="' . $this->urlbase . 'favicon.svg">'
-                . "\n" . '<link rel="apple-touch-icon" href="' . $this->urlbase . 'apple-touch-icon.png">';
+                . "\n" . '<link rel="apple-touch-icon" href="' . $this->urlbase . 'apple-touch-icon.png">'
+                // La ficha de aplicación, para instalar el correo web en el
+                // móvil o en el ordenador. Acaba en .json porque static.php no
+                // sirve la extensión .webmanifest. Lleva los iconos de Nubimio:
+                // con los del operador no se declara.
+                . "\n" . '<link rel="manifest" href="' . $this->urlbase . 'aplicacion.json">';
             $html = preg_replace('/<link[^>]*rel="apple-touch-icon"[^>]*>\s*/i', '', $html);
             $con_icono = preg_replace('/(<link[^>]*rel="shortcut icon"[^>]*>)/i', '$1' . $iconos, $html, 1, $hechos);
             if ($hechos) {
@@ -428,6 +435,7 @@ class mailway_theme extends rcube_plugin
         if (!$acceso && empty($_REQUEST['_framed'])) {
             $html = $this->nubimio_en_menu($html);
             $html = $this->cuenta_en_menu($html);
+            $html = $this->instalar_en_menu($html);
             // La barra superior, en la página completa (en la ventana aparte
             // Elastic no muestra el carril y no hace falta).
             if (empty($_REQUEST['_extwin'])) {
@@ -553,6 +561,7 @@ class mailway_theme extends rcube_plugin
             . '</div>'
             . '<a class="mw-panel-boton mw-todos-ajustes" href="' . rcube::Q($rcmail->url(['_task' => 'settings'])) . '">'
             . rcube::Q('Ver todos los ajustes') . '</a>'
+            . $this->boton_instalar('mw-panel-boton')
             // Solo si Elastic tiene el modo oscuro (esqueleto.js la muestra).
             . '<div class="mw-panel-seccion mw-seccion-tema" hidden>'
             . '<h3 class="mw-panel-subtitulo">' . rcube::Q('Tema') . '</h3>'
@@ -849,6 +858,30 @@ class mailway_theme extends rcube_plugin
 
         return $this->insertar_tras('/<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?<\/div>/s', $html,
             "\n" . '<div id="mailway-ofrecido-menu">' . $this->ofrecido_por() . '</div>');
+    }
+
+    /**
+     * «Instalar como aplicación», oculto hasta que el navegador avisa de que
+     * se puede (instalar.js).
+     */
+    private function boton_instalar(string $clase): string
+    {
+        return '<button type="button" class="mw-instalar ' . $clase . '" hidden>'
+            . rcube::Q('Instalar como aplicación') . '</button>';
+    }
+
+    /**
+     * El mismo botón en el menú lateral, que en el teléfono es un cajón y es
+     * donde la barra superior no se ve (mailway.css solo lo muestra ahí).
+     */
+    private function instalar_en_menu(string $html): string
+    {
+        if (!$this->iconos_propios) {
+            return $html;
+        }
+
+        return $this->insertar_tras('/<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?<\/div>/s', $html,
+            "\n" . '<div id="mailway-instalar-menu">' . $this->boton_instalar('btn btn-secondary') . '</div>');
     }
 
     /**

@@ -554,10 +554,11 @@ comprobar(
         && !str_contains($correo, 'mailway-bulwark') && !preg_match(PROHIBIDOS, $correo),
     'la bandeja lleva «Ofrecido por» al pie de la columna de carpetas, sin «Usar Bulwark» ni aviso alguno'
 );
-// Y al pie del menú lateral, justo después de la lista de tareas: en el
+// Y al pie del menú lateral, después de la lista de tareas y del botón de
+// instalar: en el
 // teléfono es un cajón y el pie de las carpetas queda detrás de otro botón.
 comprobar(
-    (bool) preg_match('#<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?</div>\s*<div id="mailway-ofrecido-menu">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
+    (bool) preg_match('#<div id="taskmenu"[^>]*>(?:(?!<div\b).)*?</div>\s*(?:<div id="mailway-instalar-menu">.*?</div>\s*)?<div id="mailway-ofrecido-menu">' . preg_quote(OFRECIDO, '#') . '#s', $correo)
         && substr_count($correo, 'id="mailway-ofrecido-menu"') === 1,
     'la bandeja lleva «Ofrecido por» al pie del menú lateral (el cajón del teléfono), una sola vez'
 );
@@ -741,6 +742,27 @@ comprobar(
 comprobar($http === 200 && (entornoGuia($repaso)['repaso'] ?? null) === true, 'y la repite allí', (string) $http);
 [, , $marco] = pedir($b, $prefijo . '?_task=mail&_framed=1', BULWARK);
 comprobar(!str_contains($marco, 'mw-usar-bulwark') && sinGuia($marco), 'en los marcos, ni «Usar Bulwark» ni guía');
+
+/* ------------------------- Instalar como aplicación ------------------------- */
+
+comprobar(
+    (bool) preg_match('#<link rel="manifest" href="([^"]*plugins/mailway_theme/aplicacion\.json[^"]*)">#', $correo),
+    'la página declara la ficha de aplicación'
+);
+$carpetaTema = dirname(__DIR__) . '/mailway_theme';
+$ficha = json_decode((string) file_get_contents($carpetaTema . '/aplicacion.json'), true);
+$iconosBien = is_array($ficha) && count($ficha['icons'] ?? []) === 2;
+foreach ($ficha['icons'] ?? [] as $icono) {
+    $medidas = @getimagesize($carpetaTema . '/' . $icono['src']);
+    $iconosBien = $iconosBien && $medidas && $medidas[0] . 'x' . $medidas[1] === $icono['sizes'] && $medidas['mime'] === $icono['type'];
+}
+comprobar($iconosBien, 'sus iconos existen y miden lo que dice');
+// Que static.php la sirve lo comprueba deploy/prueba-stack.py, con el montaje real.
+comprobar(($ficha['start_url'] ?? '') === '/' && ($ficha['scope'] ?? '') === '/', 'y se abre en la raíz del dominio');
+comprobar(
+    preg_match_all('#<button type="button" class="mw-instalar [^"]*" hidden>Instalar como aplicación</button>#', $correo) === 2,
+    '«Instalar como aplicación» va en los ajustes rápidos y en el cajón, oculto hasta que el navegador lo permite'
+);
 
 /* ---------------------------------- Final ----------------------------------- */
 

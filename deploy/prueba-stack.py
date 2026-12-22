@@ -668,6 +668,7 @@ class Pila:
                            ('plugins/mailway_theme/editor.js', 'el editor (modo oscuro e idioma)'),
                            ('plugins/mailway_theme/logo.svg', 'el logotipo de Mailway'),
                            ('plugins/mailway_theme/favicon.svg', 'el icono de Mailway'),
+                           ('plugins/mailway_theme/aplicacion.json', 'la ficha para instalarlo como aplicación'),
                            ('id="mailway-portada"', 'la portada del acceso')):
             assert marca in html, f'falta {que} en la pantalla de acceso del webmail'
         # El español del editor HTML (editor.js lo carga en la redacción): va
@@ -677,6 +678,10 @@ class Pila:
                    'echo @file_get_contents("http://127.0.0.1/static.php/plugins/mailway_theme/tinymce/es.js");',
                    comprobar=False)
         assert "tinymce.addI18n('es'," in r.stdout, 'el webmail no sirve plugins/mailway_theme/tinymce/es.js'
+        r = docker('exec', 'mailway-webmail', 'php', '-r',
+                   'echo @file_get_contents("http://127.0.0.1/static.php/plugins/mailway_theme/aplicacion.json");',
+                   comprobar=False)
+        assert '"start_url": "/"' in r.stdout, 'el webmail no sirve la ficha para instalarlo como aplicación'
         registrar('OK: el webmail usa Elastic con la capa, el logotipo, el icono, la portada y el español del editor de Mailway.')
 
     def comprobar_contrasena_incorrecta(self) -> None:
