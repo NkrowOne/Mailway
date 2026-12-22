@@ -253,7 +253,7 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   const filas = resumenLleno
     .map(
       (f) =>
-        `<tr><td class="lbl" style="padding:10px 16px 10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;overflow-wrap:break-word;">${e(f.valor)}</td></tr>`,
+        `<tr><td class="lbl" style="padding:10px 16px 10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;word-break:break-word;">${e(f.valor)}</td></tr>`,
     )
     .join('');
   const resumen = filas
