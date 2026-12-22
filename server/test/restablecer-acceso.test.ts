@@ -213,7 +213,7 @@ test('restablecer acceso: el correo escapa lo que escribe la gente', () => {
   assert.ok(correo.text.includes('https://panel.test/restablecer/abc'));
   assert.ok(correo.text.includes('info@codanuancelegal.com'));
   // Firma el servicio y pinta con la paleta de Nubimio (botón de tinta).
-  assert.match(correo.text, /Se lo envía Correo\.\n$/);
+  assert.match(correo.text, /Enviado por Correo\.\n$/);
   assert.ok(correo.html.includes('bgcolor="#131928"'));
   assert.ok(!/#0d5c5e/i.test(correo.html));
 });

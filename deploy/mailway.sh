@@ -130,7 +130,7 @@ Uso: mailway <orden> [opciones]
                              resolutor DNS y Bulwark) sin cambiar de versión y la
                              comprueba. Con el motor en mantenimiento o con otra
                              orden en curso no toca nada. Alrededor de un minuto
-                             sin correo; lo que llegue se reintenta solo.
+                             sin correo; los reintentos son automáticos.
                              --auto es la que lanza Skyway cuando se pide desde su
                              panel: no pregunta.
   comprobar                  Diagnóstico de solo lectura (instalar.sh --comprobar).

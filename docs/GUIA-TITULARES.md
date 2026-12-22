@@ -50,14 +50,14 @@ seguridad.
 
 - **Thunderbird para Android**: en la aplicación, elige importar la
   configuración y escanea el código QR que muestra el enlace. También puedes
-  escribir tu dirección y tu contraseña: se configura sola.
+  escribir tu dirección y tu contraseña. El resto de la configuración es automática.
 - **Gmail, Samsung Email u otras aplicaciones**: añade una cuenta de tipo
   **IMAP** («Otra» o «Personal (IMAP)») y copia los datos del apartado 4.
 
 ### Thunderbird (ordenador)
 
 Añade una cuenta de correo existente y escribe tu nombre, tu dirección y tu
-contraseña. Thunderbird encuentra el resto de la configuración por sí mismo.
+contraseña. La detección del resto de la configuración es automática.
 
 ### Outlook
 
@@ -74,7 +74,7 @@ En **Ajustes** encontrarás:
 - **Filtros**: ordenar el correo entrante, reenviarlo o activar un **aviso de
   ausencia** (respuesta automática durante las vacaciones).
 
-## 4. Datos para configurar a mano
+## 4. Configuración manual
 
 | Dato | Valor |
 |---|---|

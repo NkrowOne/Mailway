@@ -25,7 +25,7 @@ const base: ContenidoCorreo = {
   boton: { texto: 'Configurar mi correo', url: 'https://panel.acme.test/conectar/abc' },
   enlaceEnTexto: true,
   notas: ['El enlace es personal.'],
-  pie: ['Se lo envía Acme.'],
+  pie: ['Enviado por Acme.'],
 };
 
 const nubimio = resolverMarcaCorreo('', null);
@@ -148,7 +148,7 @@ test('plantilla: todo escapado y solo enlaces http(s)', () => {
 });
 
 test('plantilla: versión de texto plano', () => {
-  const c = componerCorreoMarca({ ...base, pie: ['Se lo envía Acme.', 'Ofrecido por Nubimio.'] }, nubimio);
+  const c = componerCorreoMarca({ ...base, pie: ['Enviado por Acme.', 'Ofrecido por Nubimio.'] }, nubimio);
   assert.equal(
     c.text,
     [
@@ -157,7 +157,7 @@ test('plantilla: versión de texto plano', () => {
       'Buzón: ana@acme.test',
       'Configurar mi correo:\nhttps://panel.acme.test/conectar/abc',
       'El enlace es personal.',
-      'Se lo envía Acme.',
+      'Enviado por Acme.',
       'Ofrecido por Nubimio.',
     ].join('\n\n') + '\n',
   );

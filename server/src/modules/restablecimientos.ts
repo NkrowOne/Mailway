@@ -166,17 +166,17 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
   const cliente = enUnaLinea(datos.clientName);
   const marca = enUnaLinea(datos.brandName);
   const caduca = fechaHoraCorreo(datos.expiresAt);
-  const firma = marca ? `Se lo envía ${marca}.` : '';
+  const firma = marca ? `Enviado por ${marca}.` : '';
 
   const correo = componerCorreoMarca(
     {
-      preencabezado: 'Elija una contraseña nueva para su panel de correo. El enlace solo se puede usar una vez.',
+      preencabezado: 'Elija una contraseña nueva para su panel de correo. El enlace es de un solo uso.',
       etiqueta: 'Acceso al panel',
       titulo: 'Restablecer su contraseña',
       parrafos: [
         saludo,
         // El nombre del cliente va en el resumen: con «S.L.» al final de una frase sobraría un punto.
-        'Se ha recibido una solicitud para restablecer su contraseña del panel de correo. Para elegir una contraseña nueva, abra el enlace.',
+        'Hemos recibido una solicitud para restablecer su contraseña del panel de correo. Para elegir una contraseña nueva, abra el enlace.',
       ],
       resumen: [
         { etiqueta: 'Usuario', valor: datos.email },
@@ -186,7 +186,7 @@ export function componerCorreoRestablecimiento(datos: DatosCorreoRestablecimient
       boton: { texto: 'Elegir contraseña nueva', url: datos.url },
       enlaceEnTexto: true,
       notas: [
-        'El enlace es personal y solo se puede usar una vez.',
+        'El enlace es personal y de un solo uso.',
         'Si no ha solicitado este cambio, ignore este mensaje: su contraseña actual seguirá funcionando.',
       ],
       pie: firma ? [firma] : [],

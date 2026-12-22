@@ -198,7 +198,7 @@ export default function ConectarPagina() {
       {actualizado && <AvisoHecho>Se ha actualizado su usuario. Ahora es {actualizado}.</AvisoHecho>}
       {confirmado && (
         <AvisoHecho>
-          Ya está. Se ha eliminado la contraseña de este enlace; las instrucciones siguen disponibles.
+          Contraseña eliminada de este enlace; las instrucciones siguen disponibles.
         </AvisoHecho>
       )}
 

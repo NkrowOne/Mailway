@@ -97,11 +97,11 @@ export function cuerpoIncidencia(n: OutgoingNotification, repo: string): string 
     `**Gravedad:** ${n.severity === 'critical' ? 'crítica' : 'aviso'}`,
     n.client ? `**Cliente:** ${n.client}` : null,
     '',
-    `**Qué pasa:** ${n.message}`,
+    `**Problema:** ${n.message}`,
     '',
     `**Arreglo propuesto:** ${n.remedy || 'el aviso no trae uno; sigue el plan ante incidentes.'}`,
     '',
-    `Plan ante incidentes: https://github.com/${repo}/blob/HEAD/docs/INCIDENTES.md. Abierto por Mailway al saltar el aviso; se cierra al arreglarlo.`,
+    `Plan ante incidentes: https://github.com/${repo}/blob/HEAD/docs/INCIDENTES.md. Incidencia creada automáticamente por Mailway con el aviso; ciérrala al resolver el problema.`,
   ]
     .filter((l) => l !== null)
     .join('\n');

@@ -2853,7 +2853,7 @@ esperar_extractor() {
 comprobar_extractor() {
   info "Esperando a que el extractor compruebe el certificado que sirve el motor en 993 y 465…"
   if esperar_extractor 150; then
-    RESUMEN_CERT="el de Traefik, aplicado por el extractor y comprobado en 993 y 465 (lo renueva solo)"
+    RESUMEN_CERT="el de Traefik, aplicado por el extractor y comprobado en 993 y 465 (renovación automática)"
     ok "El motor sirve en 993 y 465 el certificado de Traefik para $MAIL_HOSTNAME."
   else
     RESUMEN_CERT="el de Traefik, configurado; el extractor aún no lo ha comprobado (deploy/instalar.sh --comprobar)"
