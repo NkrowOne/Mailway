@@ -528,7 +528,7 @@ interface OtrosErroresContrasena {
  * Comprueba la contraseña PRINCIPAL del titular, con límite de fallos.
  * Devuelve normalmente o lanza el error adecuado para la interfaz.
  */
-async function comprobarContrasenaPrincipal(
+export async function comprobarContrasenaPrincipal(
   titular: Titular,
   password: string,
   ip: string | null,

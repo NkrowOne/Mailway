@@ -128,6 +128,7 @@ const ACCIONES = {
   'portal.traslado_repetido': 'Nueva copia del correo anterior solicitada',
   'portal.traslado_terminado': 'Traslado del correo anterior terminado',
   'portal.traslado_cancelado': 'Traslado del correo anterior cancelado',
+  'portal.correo_descargado': 'Descarga del correo del buzón',
   'webmail.password_changed': 'Contraseña cambiada desde el webmail',
   'webmail.passkey_enrol_started': 'Alta de una llave de acceso iniciada desde el webmail',
   'autoconfig.hosts_checked': 'Comprobación de los nombres de autoconfiguración',

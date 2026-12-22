@@ -95,7 +95,8 @@ contraseña para:
 - descargar el perfil para iPhone, iPad o Mac;
 - **cambiar tu contraseña** (al menos 10 caracteres, distinta de la actual);
 - crear y revocar **contraseñas de aplicación**;
-- **traer el correo** de tu proveedor anterior, si tu servicio lo ofrece.
+- **traer el correo** de tu proveedor anterior, si tu servicio lo ofrece;
+- **descargar una copia** de todo tu correo.
 
 ### Traer el correo de tu proveedor anterior
 
@@ -110,6 +111,19 @@ contraseña para:
 
 En el servicio anterior no se borra ni se cambia nada. Las cuentas de Google y
 de Microsoft no se admiten por ahora.
+
+### Descargar tu correo
+
+Si cambias de proveedor o quieres guardar una copia, pulsa **Descargar mi
+correo** y escribe tu contraseña. Se descarga un archivo ZIP con un fichero MBOX
+por carpeta, el formato que importan los programas de correo.
+
+- Mantén abiertos el navegador y tu sesión hasta que termine. Si se corta, hay que
+  empezar de nuevo.
+- El ZIP acaba con `LEEME.txt`, que indica cuántos mensajes hay en cada carpeta.
+  Si no está, la copia no está completa.
+- Los mensajes van sin cifrar: guarda el archivo en un lugar seguro.
+- Descárgalo **antes de dar de baja el buzón**. Después ya no se puede.
 
 ### Contraseñas de aplicación
 

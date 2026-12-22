@@ -107,6 +107,12 @@ export interface Traslado {
   expiresAt: number | null;
 }
 
+/** GET /api/portal/descarga: la descarga del buzón en marcha y la última. */
+export interface EstadoDescarga {
+  enCurso: boolean;
+  ultima: { at: number; messages: number; complete: boolean } | null;
+}
+
 export interface ContrasenaAplicacion {
   id: string;
   mailboxId: string;

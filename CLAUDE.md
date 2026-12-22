@@ -71,7 +71,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     `traslado` y `trasladorutas` (traer el correo de otro proveedor desde «Mi
     buzón»: datos, plazos y reglas; al panel solo salen el estado y las
     cifras), `trasladocopia` (rutas internas del contenedor que hace la copia:
-    turno, progreso y resultado; toda actualización exige el turno vigente) y
+    turno, progreso y resultado; toda actualización exige el turno vigente),
+    `descargabuzon` (el titular descarga todo su correo en un ZIP con un MBOX por
+    carpeta, que se genera al vuelo con `core/zip.ts` y `core/mbox.ts` y nunca se
+    guarda; lee con `engine/lectorbuzon.ts`, por JMAP y como el buzón) y
     `envioconfiguracion` (correo «Configura tu correo» con el enlace de cada
     titular y marca de buzón configurado),
     `connection` (datos de conexión y generadores de autoconfiguración),
