@@ -43,7 +43,7 @@ export interface ApiKeyInfo {
   usedToday: number;
 }
 
-interface ApiKeyRow {
+export interface ApiKeyRow {
   id: string;
   client_id: string;
   name: string;
@@ -225,6 +225,23 @@ export function effectiveDailyLimit(planDaily: number, keyDaily: number | null):
  */
 export function messageSizeBytes(body: { html?: string; text?: string }): number {
   return Buffer.byteLength(body.html ?? '', 'utf8') + Buffer.byteLength(body.text ?? '', 'utf8');
+}
+
+/** Ficha de una clave tal como está ahora en la base. */
+export function apiKeyInfo(id: string): ApiKeyInfo {
+  return toInfo(db.prepare('SELECT * FROM api_keys WHERE id = ?').get(id) as ApiKeyRow);
+}
+
+/**
+ * Una clave con un remitente suspendido nacería inservible: /v1/send la
+ * rechazaría en cada envío.
+ */
+export function exigirRemitenteActivo(mailbox: Mailbox): void {
+  if (mailbox.status !== 'suspended') return;
+  throw badRequest(
+    `El buzón remitente ${mailbox.email} está suspendido. Reactívalo o selecciona otro buzón.`,
+    'sender_suspended',
+  );
 }
 
 function toInfo(row: ApiKeyRow): ApiKeyInfo {
@@ -500,14 +517,7 @@ export function registerApiKeyRoutes(app: FastifyInstance): void {
     if (domain.client_id !== clientId) {
       throw badRequest('El buzón remitente debe pertenecer al mismo cliente que la clave.');
     }
-    // Una clave con un remitente suspendido nacería inservible: /v1/send la
-    // rechazaría en cada envío.
-    if (mailbox.status === 'suspended') {
-      throw badRequest(
-        `El buzón remitente ${mailbox.email} está suspendido. Reactívalo o selecciona otro buzón.`,
-        'sender_suspended',
-      );
-    }
+    exigirRemitenteActivo(mailbox);
 
     // Un límite por clave solo puede ACOTAR el del plan, nunca ampliarlo:
     // si no, un usuario cliente esquivaría el antiabuso de su propio plan.
@@ -559,7 +569,7 @@ export function registerApiKeyRoutes(app: FastifyInstance): void {
     reply.header('Cache-Control', 'no-store');
     return {
       key,
-      info: toInfo(db.prepare('SELECT * FROM api_keys WHERE id = ?').get(id) as ApiKeyRow),
+      info: apiKeyInfo(id),
       snippets: bloquesClaveApi({ apiUrl: publicBaseUrl(req), key, from: mailbox.email, name: body.name }),
     };
   });

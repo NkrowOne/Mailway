@@ -365,6 +365,8 @@ Las claves se crean en el panel o con un token de gestión.
 | `GET /api/apikeys?clientId=` | Claves del cliente (`{ keys }`). Un usuario de cliente solo ve las suyas. |
 | `POST /api/apikeys` | Crea una clave. Cuerpo: `{ name, senderMailboxId, dailyLimit?, clientId? }` (`clientId` solo para la administración). Respuesta: `{ key, info, snippets }` con `Cache-Control: no-store`; **`key` y `snippets` solo aparecen aquí**. |
 | `DELETE /api/apikeys/:id` | Revoca la clave al instante y retira su credencial del motor. `409` si ya estaba revocada. |
+| `POST /api/apikeys/:id/regenerar` | Cambia el secreto de la clave y conserva su nombre, buzón, límite e historial. La anterior deja de funcionar al instante; una revocada vuelve a estar activa. Responde como el alta (`{ key, info, snippets }`). Si el motor no responde, no cambia nada. `409 key_changed` si la clave se ha modificado a la vez. |
+| `DELETE /api/apikeys/:id/revocada` | Elimina de la lista una clave ya revocada. `409 credential_not_revoked` si sigue activa. Los envíos hechos con ella se conservan (con `apiKeyId: null`). |
 
 Reglas:
 

@@ -25,6 +25,7 @@ import { Cargando, Dialogo, Escala, Hoja, Marca, MarcaFondo, Muestra, Vacio } fr
 import { useToast } from '../../ui/toast';
 import { BotonWebmail, GuiasDispositivo } from './GuiasDispositivo';
 import { AvisoAtencion, AvisoError, AvisoHecho, BotonCopiarTactil, MarcoPortal, Nota, PaginaEstado, TACTIL } from './comun';
+import { DialogoEliminarRevocadas, PieRevocadas } from '../../components/Revocadas';
 import { VariablesIntegracion } from '../../components/VariablesIntegracion';
 import { AvatarBuzon } from '../../components/FotoBuzon';
 import { HojaPerfil } from './Perfil';
@@ -594,15 +595,33 @@ function HojaContrasenasAplicacion() {
     onError: (err) => toast('error', mensajeError(err, 'No se ha podido revocar la contraseña. Vuelve a intentarlo.')),
   });
 
+  const [aEliminar, setAEliminar] = useState<ContrasenaAplicacion[] | null>(null);
+  const eliminar = useMutation({
+    mutationFn: async (lista: ContrasenaAplicacion[]) => {
+      for (const app of lista) await api.delete(`/api/portal/app-passwords/${app.id}/revocada`);
+    },
+    onSuccess: (_data, lista) =>
+      toast(
+        'ok',
+        lista.length === 1 ? 'Se ha eliminado la contraseña revocada.' : 'Se han eliminado las contraseñas revocadas.',
+      ),
+    onError: (err) => toast('error', mensajeError(err, 'No se han podido eliminar las contraseñas.')),
+    // También tras un fallo: las anteriores a él ya no están.
+    onSettled: async () => {
+      setAEliminar(null);
+      await queryClient.invalidateQueries({ queryKey: ['portal-app-passwords'] });
+    },
+  });
+
   function enviar(e: FormEvent) {
     e.preventDefault();
     crear.mutate(nombre);
   }
 
   const todas = lista.data?.appPasswords ?? [];
-  // Las revocadas se conservan como referencia, plegadas: la lista crecía sin
-  // límite y enterraba las que siguen en uso.
-  const revocadas = todas.filter((app) => app.revokedAt).length;
+  // Las revocadas, plegadas: enterraban las que siguen en uso. Se quitan de la
+  // lista a mano.
+  const revocadas = todas.filter((app) => app.revokedAt);
   const apps = verRevocadas ? todas : todas.filter((app) => !app.revokedAt);
 
   return (
@@ -732,7 +751,11 @@ function HojaContrasenasAplicacion() {
                 )}
               </div>
               <div className="flex w-full justify-end sm:w-24">
-                {!app.revokedAt && (
+                {app.revokedAt ? (
+                  <Button variant="peligro" className={TACTIL} onClick={() => setAEliminar([app])}>
+                    Eliminar
+                  </Button>
+                ) : (
                   <Button variant="peligro" className={TACTIL} onClick={() => setARevocar(app)}>
                     Revocar
                   </Button>
@@ -742,18 +765,29 @@ function HojaContrasenasAplicacion() {
           ))}
         </div>
       )}
-      {revocadas > 0 && (
-        <div className="border-t border-regla px-4 py-2.5">
-          <Button
-            variant="plano"
-            className={TACTIL}
-            aria-expanded={verRevocadas}
-            onClick={() => setVerRevocadas((v) => !v)}
-          >
-            {verRevocadas ? 'Ocultar las revocadas' : `Mostrar las revocadas (${revocadas})`}
-          </Button>
-        </div>
+      {revocadas.length > 0 && (
+        <PieRevocadas
+          genero="f"
+          total={revocadas.length}
+          abierto={verRevocadas}
+          onAlternar={() => setVerRevocadas((v) => !v)}
+          onEliminarTodas={() => setAEliminar(revocadas)}
+          claseBoton={TACTIL}
+        />
       )}
+
+      <DialogoEliminarRevocadas
+        elementos={aEliminar}
+        titulo={(n) => (n === 1 ? 'Eliminar contraseña revocada' : 'Eliminar contraseñas revocadas')}
+        texto={(n) =>
+          n === 1
+            ? 'La contraseña ya no funciona y desaparecerá de la lista.'
+            : `Las ${n} contraseñas ya no funcionan y desaparecerán de la lista.`
+        }
+        ocupado={eliminar.isPending}
+        onCancelar={() => setAEliminar(null)}
+        onEliminar={(lista) => eliminar.mutate(lista)}
+      />
 
       <Dialogo open={aRevocar !== null} onClose={() => setARevocar(null)} title="Revocar contraseña">
         {aRevocar && (

@@ -15,6 +15,7 @@ import { Input, Select } from '../../ui/Field';
 import { AvisoError, Dialogo, Hoja, MarcaFondo, Cargando, Muestra, Vacio, type Veredicto } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
 import { useDireccionPanel } from '../gestion/consultas';
+import { DialogoEliminarRevocadas, PieRevocadas } from '../Revocadas';
 
 /** El nombre dice que el token es para Skyway («Skyway», «Skyway producción»…). */
 function esParaSkyway(nombre: string): boolean {
@@ -42,6 +43,7 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
   const [errorAlta, setErrorAlta] = useState('');
   const [creado, setCreado] = useState<TokenCreado | null>(null);
   const [aRevocar, setARevocar] = useState<TokenGestion | null>(null);
+  const [aEliminar, setAEliminar] = useState<TokenGestion[] | null>(null);
 
   const todos = isAdmin && verTodos;
   const tokens = useQuery({
@@ -76,6 +78,20 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
     onError: (err) => {
       setARevocar(null);
       toast('error', err instanceof ApiError ? err.message : 'No se ha podido revocar el token.');
+    },
+  });
+
+  const eliminar = useMutation({
+    mutationFn: async (lista: TokenGestion[]) => {
+      for (const token of lista) await api.delete(`/api/tokens/${token.id}/revocado`);
+    },
+    onSuccess: (_data, lista) =>
+      toast('ok', lista.length === 1 ? 'Se ha eliminado el token revocado.' : 'Se han eliminado los tokens revocados.'),
+    onError: (err) => toast('error', err instanceof ApiError ? err.message : 'No se han podido eliminar los tokens.'),
+    // También tras un fallo: los anteriores a él ya no están.
+    onSettled: async () => {
+      setAEliminar(null);
+      await queryClient.invalidateQueries({ queryKey: ['tokens'] });
     },
   });
 
@@ -168,7 +184,7 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
           <>
             {vigentes.length === 0 ? (
               <p className="px-4 py-3 text-base text-tinta-2">
-                No hay tokens vigentes. Los revocados se conservan como referencia.
+                No hay tokens vigentes.
               </p>
             ) : (
               <>
@@ -196,13 +212,13 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
             )}
 
             {revocados.length > 0 && (
-              <div className="border-t border-regla px-4 py-2.5">
-                <Button variant="plano" onClick={() => setVerRevocados((v) => !v)} aria-expanded={verRevocados}>
-                  {verRevocados
-                    ? 'Ocultar los tokens revocados'
-                    : `Mostrar los tokens revocados (${revocados.length})`}
-                </Button>
-              </div>
+              <PieRevocadas
+                genero="m"
+                total={revocados.length}
+                abierto={verRevocados}
+                onAlternar={() => setVerRevocados((v) => !v)}
+                onEliminarTodas={() => setAEliminar(revocados)}
+              />
             )}
             {verRevocados && revocados.length > 0 && (
               <ul className="border-t border-regla">
@@ -213,6 +229,7 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
                     veredicto="sin-dato"
                     estado="Revocado"
                     mostrarTitular={todos}
+                    onEliminar={() => setAEliminar([token])}
                   />
                 ))}
               </ul>
@@ -289,6 +306,17 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
         {creado && <TokenRecienCreado creado={creado} origen={origen} isAdmin={isAdmin} />}
       </Dialogo>
 
+      <DialogoEliminarRevocadas
+        elementos={aEliminar}
+        titulo={(n) => (n === 1 ? 'Eliminar token revocado' : 'Eliminar tokens revocados')}
+        texto={(n) =>
+          `${n === 1 ? 'El token ya no funciona y desaparecerá de la lista.' : `Los ${n} tokens ya no funcionan y desaparecerán de la lista.`} Lo que se hizo con ${n === 1 ? 'él' : 'ellos'} sigue en la actividad.`
+        }
+        ocupado={eliminar.isPending}
+        onCancelar={() => setAEliminar(null)}
+        onEliminar={(lista) => eliminar.mutate(lista)}
+      />
+
       {/* Revocar */}
       <Dialogo open={aRevocar !== null} onClose={() => setARevocar(null)} title="Revocar token">
         {aRevocar && (
@@ -327,12 +355,14 @@ function FilaToken({
   estado,
   mostrarTitular,
   onRevocar,
+  onEliminar,
 }: {
   token: TokenGestion;
   veredicto: Veredicto;
   estado: string;
   mostrarTitular: boolean;
   onRevocar?: () => void;
+  onEliminar?: () => void;
 }) {
   const tinte = veredicto === 'fuera' ? 'fila-fuera' : veredicto === 'vigilar' ? 'fila-vigilar' : '';
   return (
@@ -386,6 +416,11 @@ function FilaToken({
         {onRevocar && (
           <Button variant="peligro" onClick={onRevocar}>
             Revocar
+          </Button>
+        )}
+        {onEliminar && (
+          <Button variant="peligro" onClick={onEliminar}>
+            Eliminar
           </Button>
         )}
       </span>

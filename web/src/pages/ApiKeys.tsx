@@ -26,6 +26,7 @@ import {
 } from '../ui/kit';
 import { Pestanas } from '../ui/Pestanas';
 import { useToast } from '../ui/toast';
+import { DialogoEliminarRevocadas, PieRevocadas } from '../components/Revocadas';
 import { VariablesIntegracion } from '../components/VariablesIntegracion';
 import { formatDate } from '../lib/format';
 import { useDireccionPanel } from '../components/gestion/consultas';
@@ -180,8 +181,11 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
   const [clientId, setClientId] = useState('');
   const [limite, setLimite] = useState('');
   const [error, setError] = useState('');
-  const [revealed, setRevealed] = useState<{ key: string; snippets: BloqueVariables[] } | null>(null);
+  const [revealed, setRevealed] = useState<{ key: string; snippets: BloqueVariables[]; regenerada?: boolean } | null>(null);
   const [toRevoke, setToRevoke] = useState<ApiKeyInfo | null>(null);
+  const [aRegenerar, setARegenerar] = useState<ApiKeyInfo | null>(null);
+  const [aEliminar, setAEliminar] = useState<ApiKeyInfo[] | null>(null);
+  const [verRevocadas, setVerRevocadas] = useState(false);
   const [lenguaje, setLenguaje] = useState<Lenguaje>('curl');
 
   const keys = useQuery({
@@ -256,9 +260,46 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
     },
   });
 
-  const keyList = [...(keys.data?.keys ?? [])].sort(
-    (a, b) => Number(a.revokedAt !== null) - Number(b.revokedAt !== null),
-  );
+  const refrescarClaves = () =>
+    Promise.all(
+      [['apikeys'], ['messages'], ['client-dashboard'], ['admin-dashboard'], ['client']].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+
+  const regenerar = useMutation({
+    mutationFn: (key: ApiKeyInfo) =>
+      api.post<{ key: string; info: ApiKeyInfo; snippets?: BloqueVariables[] }>(`/api/apikeys/${key.id}/regenerar`),
+    onSuccess: async (data) => {
+      // Primero la clave: solo existe en esta respuesta.
+      setARegenerar(null);
+      setRevealed({ key: data.key, snippets: data.snippets ?? [], regenerada: true });
+      await refrescarClaves();
+    },
+    onError: (err) => {
+      setARegenerar(null);
+      toast('error', err instanceof ApiError ? err.message : 'No se ha podido regenerar la clave.');
+    },
+  });
+
+  const eliminar = useMutation({
+    mutationFn: async (claves: ApiKeyInfo[]) => {
+      for (const clave of claves) await api.delete(`/api/apikeys/${clave.id}/revocada`);
+    },
+    onSuccess: (_data, claves) =>
+      toast('ok', claves.length === 1 ? 'Se ha eliminado la clave revocada.' : 'Se han eliminado las claves revocadas.'),
+    onError: (err) => toast('error', err instanceof ApiError ? err.message : 'No se han podido eliminar las claves.'),
+    // También tras un fallo: las anteriores a él ya no están.
+    onSettled: async () => {
+      setAEliminar(null);
+      await refrescarClaves();
+    },
+  });
+
+  const todas = keys.data?.keys ?? [];
+  const revocadas = todas.filter((k) => k.revokedAt !== null);
+  // Las revocadas, plegadas: ya no abren nada y enterraban las que están en uso.
+  const keyList = [...todas.filter((k) => k.revokedAt === null), ...(verRevocadas ? revocadas : [])];
   const mailboxList = mailboxes.data?.mailboxes ?? [];
   const activos = mailboxList.filter((m) => m.status === 'active');
   const messageList = messages.data?.messages ?? [];
@@ -331,7 +372,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
           <AvisoError onRetry={() => void keys.refetch()} retrying={keys.isFetching}>
             No se han podido cargar las claves de API.
           </AvisoError>
-        ) : keyList.length === 0 ? (
+        ) : todas.length === 0 ? (
           <Hoja>
             <Vacio icono={KeyRound}
               title="Todavía no hay claves de API"
@@ -360,9 +401,12 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
             <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-1.5 sm:flex">
               <span className="rotulo min-w-0 flex-1">Clave y remitente</span>
               <span className="rotulo shrink-0 basis-52">Envíos de hoy</span>
-              <span className="rotulo shrink-0 basis-20 text-right">Acción</span>
+              <span className="rotulo shrink-0 basis-48 text-right">Acción</span>
             </div>
 
+            {keyList.length === 0 && (
+              <p className="px-4 py-3 text-base text-tinta-2">No hay claves activas.</p>
+            )}
             <ul>
               {keyList.map((key) => (
                 <li
@@ -403,8 +447,15 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                     </p>
                   </div>
 
-                  <div className="ml-auto shrink-0 sm:ml-0 sm:basis-20 sm:text-right">
-                    {!key.revokedAt && (
+                  <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2 sm:ml-0 sm:basis-48">
+                    <Button variant="plano" onClick={() => setARegenerar(key)}>
+                      Regenerar
+                    </Button>
+                    {key.revokedAt ? (
+                      <Button variant="peligro" onClick={() => setAEliminar([key])}>
+                        Eliminar
+                      </Button>
+                    ) : (
                       <Button variant="peligro" onClick={() => setToRevoke(key)}>
                         Revocar
                       </Button>
@@ -413,6 +464,15 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                 </li>
               ))}
             </ul>
+            {revocadas.length > 0 && (
+              <PieRevocadas
+                genero="f"
+                total={revocadas.length}
+                abierto={verRevocadas}
+                onAlternar={() => setVerRevocadas((v) => !v)}
+                onEliminarTodas={() => setAEliminar(revocadas)}
+              />
+            )}
           </Hoja>
         )}
 
@@ -681,7 +741,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
       <Dialogo
         open={revealed !== null}
         onClose={() => setRevealed(null)}
-        title="Clave de API creada"
+        title={revealed?.regenerada ? 'Clave de API regenerada' : 'Clave de API creada'}
         ancho={revealed && revealed.snippets.length > 0 ? 'amplio' : 'normal'}
         confirmarCierre={{ pregunta: '¿Has guardado la clave?', detalle: 'No se podrá volver a ver.' }}
         pie={
@@ -714,6 +774,40 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
           </div>
         )}
       </Dialogo>
+
+      {/* Regenerar */}
+      <Dialogo open={aRegenerar !== null} onClose={() => setARegenerar(null)} title="Regenerar clave">
+        {aRegenerar && (
+          <div className="flex flex-col gap-4">
+            <p className="text-base text-tinta-2">
+              Se creará un secreto nuevo para la clave <strong className="text-tinta">{aRegenerar.name}</strong>, con
+              el mismo buzón y el mismo límite.{' '}
+              {aRegenerar.revokedAt
+                ? 'La clave volverá a estar activa.'
+                : 'El actual dejará de funcionar de inmediato: las aplicaciones que lo utilicen no podrán enviar hasta que se configure el nuevo.'}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="plano" onClick={() => setARegenerar(null)}>
+                Cancelar
+              </Button>
+              <Button variant="principal" busy={regenerar.isPending} onClick={() => regenerar.mutate(aRegenerar)}>
+                Regenerar clave
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialogo>
+
+      <DialogoEliminarRevocadas
+        elementos={aEliminar}
+        titulo={(n) => (n === 1 ? 'Eliminar clave revocada' : 'Eliminar claves revocadas')}
+        texto={(n) =>
+          `${n === 1 ? 'La clave ya no funciona y desaparecerá de la lista.' : `Las ${n} claves ya no funcionan y desaparecerán de la lista.`} El historial de envíos se conserva.`
+        }
+        ocupado={eliminar.isPending}
+        onCancelar={() => setAEliminar(null)}
+        onEliminar={(claves) => eliminar.mutate(claves)}
+      />
 
       {/* Revocar */}
       <Dialogo open={toRevoke !== null} onClose={() => setToRevoke(null)} title="Revocar clave">
