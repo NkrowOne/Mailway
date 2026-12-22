@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import { leerSesionInicial } from './lib/sesioninicial';
 import { ToastProvider } from './ui/toast';
 import './styles.css';
 
@@ -15,6 +16,12 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+const sesionInicial = leerSesionInicial();
+if (sesionInicial) {
+  queryClient.setQueryData(['setup'], sesionInicial.setup);
+  queryClient.setQueryData(['me'], sesionInicial.me);
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

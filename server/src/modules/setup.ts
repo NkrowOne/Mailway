@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
 import { lookupA, lookupPtr } from '../core/dns';
@@ -367,56 +367,60 @@ function hostOfUrl(url: string): string | null {
   }
 }
 
-export function registerSetupRoutes(app: FastifyInstance): void {
-  /**
-   * Estado del asistente: la web decide qué paso mostrar. Con la puesta en
-   * marcha terminada, quien no es administrador (la pantalla de inicio de
-   * sesión, el portal del titular, cualquiera en Internet) solo recibe lo
-   * que esas pantallas usan: ni la IP pública ni los nombres internos.
-   */
-  app.get('/api/setup/status', async (req) => {
-    const setupComplete = isSetupComplete();
-    if (setupComplete && req.user?.role !== 'admin') {
-      return {
-        setupComplete,
-        hasAdmin: countUsers() > 0,
-        requiresSetupToken: Boolean(config.setupToken),
-        instance: { brandName: getInstanceSettings().brandName },
-        // Adónde lleva «Acceder con tu cuenta…» en la pantalla de acceso.
-        cuentaNubimio: cuentaNubimioPublica(),
-        // Con sesión, el cliente sabe si la instancia es de demostración: la
-        // ficha del dominio le ofrece entonces simular la propiedad.
-        ...(req.user ? { demoMode: config.demoMode } : {}),
-      };
-    }
-    const fromEnv = engineFromEnv();
+/**
+ * Estado del asistente: la web decide qué paso mostrar. Con la puesta en
+ * marcha terminada, quien no es administrador (la pantalla de inicio de
+ * sesión, el portal del titular, cualquiera en Internet) solo recibe lo
+ * que esas pantallas usan: ni la IP pública ni los nombres internos.
+ *
+ * La usan `GET /api/setup/status` y la página del panel (`core/sesioninicial.ts`).
+ */
+export function estadoDePuestaEnMarcha(req: FastifyRequest) {
+  const setupComplete = isSetupComplete();
+  if (setupComplete && req.user?.role !== 'admin') {
     return {
       setupComplete,
       hasAdmin: countUsers() > 0,
-      engineConfigured: engineConfigured(),
-      // Qué motor quedó conectado (el asistente exige el nombre del servidor
-      // solo con Stalwart) y si la identidad ya se guardó: al recargar en la
-      // comprobación final no se vuelve al paso de la identidad.
-      engineKind: getEngineSettings()?.kind ?? null,
-      instanceSaved: getJsonSetting('instance') !== null,
-      demoMode: config.demoMode,
-      // El instalador fija un token para que el primer visitante de un panel
-      // recién publicado no pueda quedarse con la instancia.
       requiresSetupToken: Boolean(config.setupToken),
-      // Hay motor en el entorno: la web ofrece conectarlo con un clic. La
-      // contraseña se queda en el servidor; aquí solo viaja si existe.
-      engineFromEnv: Boolean(fromEnv),
-      engineDefaults: {
-        url: config.engineDefaults.url,
-        adminUser: config.engineDefaults.adminUser,
-        hasPassword: Boolean(config.engineDefaults.adminPassword),
-        smtpHost: config.engineDefaults.smtpHost,
-        smtpPort: config.engineDefaults.smtpPort,
-      },
-      instance: getInstanceSettings(),
+      instance: { brandName: getInstanceSettings().brandName },
+      // Adónde lleva «Acceder con tu cuenta…» en la pantalla de acceso.
       cuentaNubimio: cuentaNubimioPublica(),
+      // Con sesión, el cliente sabe si la instancia es de demostración: la
+      // ficha del dominio le ofrece entonces simular la propiedad.
+      ...(req.user ? { demoMode: config.demoMode } : {}),
     };
-  });
+  }
+  const fromEnv = engineFromEnv();
+  return {
+    setupComplete,
+    hasAdmin: countUsers() > 0,
+    engineConfigured: engineConfigured(),
+    // Qué motor quedó conectado (el asistente exige el nombre del servidor
+    // solo con Stalwart) y si la identidad ya se guardó: al recargar en la
+    // comprobación final no se vuelve al paso de la identidad.
+    engineKind: getEngineSettings()?.kind ?? null,
+    instanceSaved: getJsonSetting('instance') !== null,
+    demoMode: config.demoMode,
+    // El instalador fija un token para que el primer visitante de un panel
+    // recién publicado no pueda quedarse con la instancia.
+    requiresSetupToken: Boolean(config.setupToken),
+    // Hay motor en el entorno: la web ofrece conectarlo con un clic. La
+    // contraseña se queda en el servidor; aquí solo viaja si existe.
+    engineFromEnv: Boolean(fromEnv),
+    engineDefaults: {
+      url: config.engineDefaults.url,
+      adminUser: config.engineDefaults.adminUser,
+      hasPassword: Boolean(config.engineDefaults.adminPassword),
+      smtpHost: config.engineDefaults.smtpHost,
+      smtpPort: config.engineDefaults.smtpPort,
+    },
+    instance: getInstanceSettings(),
+    cuentaNubimio: cuentaNubimioPublica(),
+  };
+}
+
+export function registerSetupRoutes(app: FastifyInstance): void {
+  app.get('/api/setup/status', async (req) => estadoDePuestaEnMarcha(req));
 
   /** Paso 1: crear la cuenta de administrador (solo si no existe ninguna). */
   app.post('/api/setup/admin', async (req, reply) => {
