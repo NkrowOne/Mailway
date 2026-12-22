@@ -61,6 +61,61 @@ export function Hoja({
   );
 }
 
+/**
+ * La misma tarjeta, plegada: solo se ve su título (y su recuento en `meta`)
+ * hasta pulsarla. Con `ancla`, un enlace a `#ancla` o llegar a la página con
+ * ese fragmento la abre: nadie va a parar a una tarjeta cerrada.
+ */
+export function HojaPlegable({
+  title,
+  meta,
+  children,
+  flush = false,
+  ancla,
+}: {
+  title: string;
+  meta?: ReactNode;
+  children: ReactNode;
+  flush?: boolean;
+  ancla?: string;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!ancla) return;
+    const abrir = () => {
+      if (ref.current) ref.current.open = true;
+    };
+    const alCambiar = () => {
+      if (window.location.hash === `#${ancla}`) abrir();
+    };
+    // Si el fragmento ya está en la dirección, el enlace no lanza `hashchange`.
+    const alPulsar = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest(`a[href$="#${ancla}"]`)) abrir();
+    };
+    alCambiar();
+    window.addEventListener('hashchange', alCambiar);
+    document.addEventListener('click', alPulsar);
+    return () => {
+      window.removeEventListener('hashchange', alCambiar);
+      document.removeEventListener('click', alPulsar);
+    };
+  }, [ancla]);
+  return (
+    <details ref={ref} className="hoja-panel group min-w-0 overflow-hidden rounded-xl border border-regla bg-hoja">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 marker:hidden">
+        <h2 className="flex min-w-0 grow flex-wrap items-baseline gap-x-3 text-md font-semibold text-tinta">
+          {title}
+          {meta && <span className="text-sm font-normal text-tinta-3">{meta}</span>}
+        </h2>
+        <span aria-hidden className="text-tinta-3 transition-transform duration-150 group-open:rotate-180">
+          ▾
+        </span>
+      </summary>
+      <div className={`border-t border-regla ${flush ? '' : 'p-4'}`}>{children}</div>
+    </details>
+  );
+}
+
 /* ------------------------------ Veredicto --------------------------------- */
 
 export type Veredicto = 'normal' | 'vigilar' | 'fuera' | 'sin-dato';

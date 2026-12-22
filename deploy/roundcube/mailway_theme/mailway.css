@@ -5131,6 +5131,32 @@ html.mailway #mailway-ofrecido-menu {
   }
 }
 
+/* «Instalar como aplicación»: en los ajustes rápidos y, en el teléfono, en el
+   cajón. Oculto hasta que el navegador lo permite (instalar.js). */
+html.mailway #mw-barra button.mw-instalar {
+  width: 100%;
+  margin-top: 8px;
+  background: none;
+}
+
+html.mailway #mailway-instalar-menu {
+  display: none;
+}
+
+@media screen and (max-width: 480px) {
+  html.mailway.layout-phone #mailway-instalar-menu {
+    display: block;
+    flex: none;
+  }
+
+  html.mailway #mailway-instalar-menu button:not([hidden]) {
+    display: block;
+    width: calc(100% - 56px);
+    min-height: 44px;
+    margin: 0 28px 12px;
+  }
+}
+
 /* En «Acerca de»: arriba, separado de los datos de Roundcube. */
 html.mailway #mailway-acerca {
   display: flex;

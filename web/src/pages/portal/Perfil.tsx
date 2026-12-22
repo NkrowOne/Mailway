@@ -106,7 +106,7 @@ export function HojaPerfil({
             nombre={displayName}
             tactil
             rotulo="Su foto"
-            ayuda="Se recorta en cuadrado. La verán las personas de su organización cuando usen el correo en el navegador."
+            ayuda="Visible para las personas de su organización en el correo web."
             onCambio={onCambio}
           />
         </div>

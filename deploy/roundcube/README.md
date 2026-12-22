@@ -72,6 +72,13 @@ Qué cambia:
 - El icono de la pestaña es el de Nubimio (`favicon.ico`, `favicon.svg` y
   `apple-touch-icon.png`, los del kit de marca), salvo que el operador haya
   configurado el suyo (`skin_logo` con `[favicon]` o `favicon`).
+- El correo web se instala como aplicación en el móvil y en el ordenador:
+  `aplicacion.json` es su ficha (nombre «Correo», iconos de Nubimio, ventana
+  propia) y se abre en la raíz del dominio. Donde el navegador lo permite
+  (Chrome y Edge), los ajustes rápidos y el cajón del teléfono muestran
+  «Instalar como aplicación» (`instalar.js`); en el iPhone se añade desde
+  Compartir. Con iconos del operador no se declara. Dentro de Bulwark vale lo
+  mismo: abre la última opción elegida.
 - El logotipo es el avatar de Nubimio (`logo.svg`, la «n» con el cursor) en
   el menú, solo y sin recuadro; en el carril, encima de las apps. En el cajón del teléfono, a su lado, el
   nombre del titular (el de su identidad principal) y su dirección; sin
