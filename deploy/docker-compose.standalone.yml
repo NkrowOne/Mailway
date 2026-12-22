@@ -64,6 +64,9 @@ services:
       MAILWAY_SETUP_TOKEN: ${MAILWAY_SETUP_TOKEN:-}
       MAILWAY_TRAEFIK_TOKEN: ${MAILWAY_TRAEFIK_TOKEN:-}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
+      # Traslado del correo de otro proveedor (perfil `traslado`): deploy/.env
+      # solo guarda el secreto mientras está activado; vacío, el panel no lo ofrece.
+      MAILWAY_TRASLADO_TOKEN: ${MAILWAY_TRASLADO_TOKEN:-}
       MAILWAY_MAIL_HOSTNAME: ${MAIL_HOSTNAME:?Define MAIL_HOSTNAME en deploy/.env}
       MAILWAY_PUBLIC_IP: ${MAILWAY_PUBLIC_IP:-}
       MAILWAY_PANEL_URL: ${MAILWAY_PANEL_URL:-https://${PANEL_HOSTNAME}}
@@ -477,6 +480,88 @@ services:
       timeout: 5s
       retries: 3
 
+  # --------------------------------------------------------------------------
+  # OPCIONAL (perfil `traslado`, MAILWAY_TRASLADO=1): copia el correo de otro
+  # proveedor al buzón de quien lo pide en «Mi buzón». Ver traslado/README.md.
+  # --------------------------------------------------------------------------
+  mailway-traslado:
+    # imapsync 2.326. Con digest: el autor no publica una etiqueta por versión.
+    image: gilleslamiral/imapsync@sha256:ece980cb0fd2806369975d2989a3e8d9fbf28d632cdd45a05961a1e511612ed5
+    container_name: mailway-traslado
+    restart: unless-stopped
+    profiles: ['traslado']
+    command: ['/usr/bin/perl', '/opt/traslado/copiar.pl']
+    init: true
+    user: '65534:65534'
+    read_only: true
+    # Sin red: solo alcanza los tres sockets de mailway-traslado-salida.
+    network_mode: none
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      - /var/tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    # Lo que escribe no lleva datos del titular; aun así, poco y con tope.
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: '2' }
+    environment:
+      MAILWAY_TRASLADO_TOKEN: ${MAILWAY_TRASLADO_TOKEN:-}
+    volumes:
+      - ./traslado:/opt/traslado:ro
+      - mailway-traslado-enlace:/run/traslado
+    labels:
+      - mailway.traslado-config=${MAILWAY_TRASLADO_HASH:-}
+    depends_on:
+      - mailway-traslado-salida
+    healthcheck:
+      # copiar.pl renueva este fichero mientras espera y mientras copia.
+      test: ['CMD', '/usr/bin/perl', '-e', 'exit( -e "/tmp/vivo" && time - ( stat _ )[9] < 180 ? 0 : 1 )']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # La única salida del anterior: el panel, el IMAP del motor y direcciones
+  # públicas por el puerto 993 (traslado/salida.py). No ve las contraseñas de
+  # correo: el TLS va de extremo a extremo.
+  mailway-traslado-salida:
+    image: python:3.14.11-alpine
+    container_name: mailway-traslado-salida
+    restart: unless-stopped
+    profiles: ['traslado']
+    command: ['python', '-I', '/opt/traslado/salida.py']
+    init: true
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    environment:
+      PANEL_URL: http://mailway-panel:4100
+      IP_PUBLICA: ${MAILWAY_PUBLIC_IP:-}
+    extra_hosts:
+      # Siempre por la subred interna, la exenta del bloqueo automático.
+      - mailway-mail:${MAILWAY_MAIL_INTERNAL_IP:-10.203.53.10}
+    volumes:
+      - ./traslado:/opt/traslado:ro
+      - mailway-traslado-enlace:/run/traslado
+    networks:
+      - mailway-internal
+    labels:
+      - mailway.traslado-config=${MAILWAY_TRASLADO_HASH:-}
+    healthcheck:
+      test: ['CMD', 'python', '-I', '-c', 'import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/run/traslado/internet.sock")']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 networks:
   # Subred fija y poco común: el motor exime de su bloqueo automático solo
   # este rango (webmail y panel). La red del proxy (mailway-edge) no se
@@ -490,6 +575,13 @@ networks:
     name: mailway-edge
 
 volumes:
+  # Los sockets con los que mailway-traslado habla con su salida: en memoria.
+  mailway-traslado-enlace:
+    name: mailway-traslado-enlace
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=65534,gid=65534,mode=0700
   mailway-panel-data:
     name: ${MAILWAY_PANEL_VOLUME:-mailway-panel-data}
   # Stalwart 0.15 (se conserva intacto tras migrar a la 0.16), Stalwart 0.16

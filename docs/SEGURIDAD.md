@@ -1534,8 +1534,9 @@ cuenta ni con las actualizaciones.
 El titular puede traer a su buzón el correo de otro proveedor, desde «Mi
 buzón». Solo se ofrece con `MAILWAY_TRASLADO_TOKEN` (32 caracteres como
 mínimo), el secreto del contenedor que hace la copia; sin él, las rutas
-responden `404 traslado_no_disponible`. **Hoy solo existen los datos, las
-reglas y la página: ningún proceso se conecta todavía a otro servidor.**
+responden `404 traslado_no_disponible`. Está desactivado de serie; lo activa
+`sudo mailway traslado on` (piezas y funcionamiento, en
+[deploy/traslado/README.md](../deploy/traslado/README.md)).
 
 - **La contraseña del proveedor anterior la escribe el titular**, con su
   sesión. Ni la administración ni un token de gestión pueden pedir, cambiar o
@@ -1552,13 +1553,42 @@ reglas y la página: ningún proceso se conecta todavía a otro servidor.**
   dirección privada, de Docker, reservada o del propio servidor entre las
   suyas para rechazarlo. La respuesta es la misma que para un nombre que no
   existe, para que no sirva para explorar la red interna. La conexión tiene
-  que ir a la dirección comprobada, no al nombre.
+  que ir a la dirección comprobada, no al nombre. Se vuelve a resolver y a
+  comprobar justo antes de cada copia, también al repetirla, y el certificado
+  se valida con el nombre antes de enviar la contraseña.
 - Google y Microsoft no se admiten hasta tener su acceso propio.
 - **Al panel y a la API de gestión solo salen el estado y las cifras**: nunca
   el servidor, el usuario, asuntos, remitentes ni nombres de carpetas. Los
   fallos son una lista cerrada: el texto que devuelve el otro servidor no se
   guarda, porque puede repetir la contraseña recibida.
-- Un traslado abierto por buzón y 10 peticiones al día.
+- Un traslado abierto por buzón, 10 peticiones guardadas al día y 30 intentos
+  al día, que cuentan también los de un servidor no válido.
+- **Quien copia no tiene red.** El contenedor `mailway-traslado` va con
+  `network_mode: none`, sin capacidades, sin privilegios y con la raíz en solo
+  lectura; no tiene el socket de Docker ni los datos del panel. Solo alcanza
+  tres sockets de `mailway-traslado-salida`: el panel, el IMAP interno del
+  motor y una dirección pública por el puerto 993, que esa salida comprueba
+  otra vez. Aunque el servidor de origen lograra ejecutar algo en él, no
+  llegaría a la red interna ni a otros contenedores.
+- **Las contraseñas no salen de la memoria del contenedor**: no van en los
+  argumentos de una orden, en variables de entorno ni en registros. En el buzón
+  de destino se entra con una contraseña de aplicación temporal, que se revoca
+  al acabar cada copia, no con la del titular.
+- **En el origen solo se lee**: nada se borra ni se marca como leído.
+- **Rutas internas** (`/api/interno/traslado/*`): exigen el secreto en
+  `X-Mailway-Token`, comparado en tiempo constante, y responden 404 a lo que
+  llega por el proxy. Cada copia lleva un turno, y toda actualización exige que
+  ese turno siga abierto: si el traslado se cancela, se suspende o vence, la
+  copia se detiene (en unos 15 segundos, o 90 si el panel no responde) y un
+  resultado tardío no reabre nada.
+- **Copias de seguridad.** La contraseña del proveedor anterior se elimina de
+  `mailway.db` al cerrar el traslado, pero una copia de seguridad hecha mientras
+  estaba abierto la conserva, cifrada con la clave maestra, hasta que esa copia
+  caduca, más de 30 días después. La copia incluye también esa clave: quien
+  pudiera abrir la copia entera podría leer la contraseña. Por eso se pide una
+  contraseña de aplicación creada solo para el traslado, y «Mi buzón» indica
+  que se elimine en el proveedor anterior al terminar: desde ese momento, la
+  que quede en una copia no sirve.
 
 ## 13. Recomendaciones operativas
 

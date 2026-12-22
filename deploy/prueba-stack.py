@@ -1520,7 +1520,7 @@ print(json.dumps({
         for motor in (MOTOR_1, MOTOR_016, MOTOR_015):
             subprocess.run(['docker', 'compose', '--env-file', str(self.env), '-f',
                             str(DEPLOY / 'docker-compose.mail.yml'), '-f', str(self.extra), '--profile', 'tls',
-                            '--profile', 'bulwark', 'down', '-v', '--remove-orphans', '--timeout', '5'],
+                            '--profile', 'bulwark', '--profile', 'traslado', 'down', '-v', '--remove-orphans', '--timeout', '5'],
                            capture_output=True, env={**os.environ, 'MAILWAY_MOTOR': motor})
         if PANEL_REAL:
             r = docker('logs', '--tail', '40', PANEL, comprobar=False)
@@ -1605,6 +1605,42 @@ def prueba_jmap(pila: Pila) -> None:
     pila.comprobar_imap_y_smtp_directos()
     registrar(f'OK: una actualización sobre {NOMBRE_SERIE[pila.motor]} instalada no repite el primer arranque ni '
               'reinicia el motor.')
+    comprobar_traslado(pila)
+
+
+def comprobar_traslado(pila: Pila) -> None:
+    """El instalador activa y retira el traslado del correo de otro proveedor.
+
+    La copia en sí, de un servidor a otro, la prueba deploy/prueba-traslado.py.
+    """
+    contenedores = ('mailway-traslado', 'mailway-traslado-salida')
+
+    def existentes() -> list:
+        return [c for c in contenedores if docker('inspect', '--type', 'container', c, comprobar=False).returncode == 0]
+
+    assert not existentes(), 'el traslado está en marcha sin haberlo activado'
+    salida = pila.instalador('--activar-traslado')
+    entorno = pila.leer_env()
+    secreto = entorno.get('MAILWAY_TRASLADO_TOKEN', '')
+    assert entorno.get('MAILWAY_TRASLADO') == '1' and len(secreto) == 48, 'deploy/.env no lleva el traslado activo'
+    assert secreto not in salida, 'el instalador enseña el secreto del traslado'
+    ocultar(secreto)
+    for contenedor in contenedores:
+        esperar(lambda c=contenedor: docker('inspect', '-f', '{{.State.Health.Status}}', c).stdout.strip() == 'healthy',
+                f'que {contenedor} esté sano', 150)
+    red = docker('inspect', '-f', '{{.HostConfig.NetworkMode}}', 'mailway-traslado').stdout.strip()
+    assert red == 'none', f'mailway-traslado tiene red ({red})'
+    antes = docker('inspect', '-f', '{{.Id}}', *contenedores).stdout
+    pila.instalar()
+    assert docker('inspect', '-f', '{{.Id}}', *contenedores).stdout == antes, 'una actualización recrea el traslado'
+    assert pila.leer_env().get('MAILWAY_TRASLADO_TOKEN') == secreto, 'una actualización cambia el secreto del traslado'
+    pila.instalador('--desactivar-traslado')
+    entorno = pila.leer_env()
+    assert not existentes(), 'desactivar el traslado no retira sus contenedores'
+    assert 'MAILWAY_TRASLADO' not in entorno and 'MAILWAY_TRASLADO_TOKEN' not in entorno, \
+        'desactivar el traslado deja su secreto en deploy/.env'
+    registrar('OK: --activar-traslado levanta sus dos contenedores (el que copia, sin red) con un secreto que no se '
+              'enseña; una actualización no los toca y --desactivar-traslado lo retira todo.')
 
 
 def prueba_bulwark(pila: Pila) -> None:
