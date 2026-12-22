@@ -30,30 +30,8 @@ name: Pila de correo
 # de los compose sin su regla en deploy/copias.sh.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'deploy/**'
-      - 'server/src/engine/**'
-      - 'server/src/tools/motor.ts'
-      - 'server/src/modules/cambiomotor.ts'
-      - 'server/src/modules/engineops.ts'
-      - 'server/src/modules/limiteenvio.ts'
-      - 'server/src/modules/trafico.ts'
-      - 'server/src/modules/domainmigrations.ts'
-      - 'server/src/modules/direcciones.ts'
-      - 'server/test/motor01*'
-      - 'server/test/panel-motor-real.test.ts'
-      - 'server/test/protocolos-correo.ts'
-      - 'server/src/modules/bulwark.ts'
-      - 'deploy/prueba-cambio-dominio.py'
-      - 'deploy/roundcube/mailway_cuentas/**'
-      - 'deploy/roundcube/mailway_llave/**'
-      - 'deploy/roundcube/mailway_acceso/**'
-      - 'deploy/roundcube/mailway_sesion/**'
-      - 'deploy/roundcube/traspaso/**'
-      - 'deploy/roundcube/pruebas/**'
-      - '.github/workflows/stack.yml'
+  # No al fusionar en `main`: el PR ya la ha pasado unida a `main`. El cruce de
+  # varios PR lo prueba de noche pila-noche.yml, que lanza este workflow.
   # Incluye los PR de Dependabot que suben una imagen de los compose
   # (deploy/docker-compose*.yml y deploy/motor/*/compose.yml, también los
   # parches de Stalwart 0.15.x y 0.16.x): parches-automaticos.yml no los

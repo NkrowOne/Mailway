@@ -2735,10 +2735,12 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 Además de `ci.yml` (compilación y pruebas del panel, y la imagen del panel
 construida con su `Dockerfile` y arrancada hasta que responde en
 `/api/health`), el workflow `.github/workflows/stack.yml` prueba el despliegue
-cuando cambia `deploy/` (también en los PR de Dependabot que suben una imagen
-de los compose o de un motor), el driver del motor o la herramienta del motor
-del panel, a mano y cada semana (una misma etiqueta puede volver a publicarse
-con arreglos de su sistema base). `parches-automaticos.yml` solo fusiona un
+en cada PR que cambia `deploy/` (también en los de Dependabot que suben una
+imagen de los compose o de un motor), el driver del motor o la herramienta del
+motor del panel, a mano y cada semana (una misma etiqueta puede volver a
+publicarse con arreglos de su sistema base). Al fusionar no se repite:
+`pila-noche.yml` la lanza sobre `main` de noche, antes de la actualización del
+servidor, solo si hay cambios sin probar. `parches-automaticos.yml` solo fusiona un
 parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
 8.1):
 
