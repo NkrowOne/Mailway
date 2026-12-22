@@ -5,6 +5,7 @@ import { db, now } from '../core/db';
 import { clientLockKey, withLock } from '../core/locks';
 import { randomId } from '../core/crypto';
 import { badRequest, conflict, HttpError, isUniqueViolation, notFound } from '../core/errors';
+import { esProveedorDeCorreo } from '../core/proveedorescorreo';
 import { getEngine } from '../engine';
 import type { EngineDnsRecord } from '../engine/types';
 import { resolveAlert } from './alerts';
@@ -354,6 +355,28 @@ async function comprobarPropiedad(
   });
 }
 
+/** Un dominio de Gmail, Outlook… nunca se da de alta (ver `core/proveedorescorreo.ts`). 400 domain_public_provider. */
+export function assertNoEsProveedor(domain: string): void {
+  if (!esProveedorDeCorreo(domain)) return;
+  throw badRequest(
+    `${domain} es un servicio de correo público y no se puede dar de alta. Introduce un dominio propio, por ejemplo: miempresa.com`,
+    'domain_public_provider',
+  );
+}
+
+/**
+ * La prueba de propiedad de un dominio que todavía no está dado de alta. Quien
+ * integra (Skyway) la pide antes de crearlo: así un dominio escrito por error
+ * nunca llega al motor. Es el mismo TXT que tendrá después, o un MX que ya
+ * apunte a este servidor. `verified: null` = el DNS no ha contestado.
+ */
+export async function propiedadSinAlta(domain: string): Promise<{ domain: string; record: OwnershipRecord; verified: boolean | null }> {
+  assertNoEsProveedor(domain);
+  const record = ownershipRecord(domain);
+  const [mx, txt] = await Promise.all([lookupMx(domain), lookupTxt(record.name)]);
+  return { domain, record, verified: evaluarPropiedad({ mx, txt, hosts: hostsDelServidor(domain, []), esperado: record.content }) };
+}
+
 /**
  * ¿Recibe el dominio su correo en otro servidor? Sí si tiene MX y ninguno es
  * de este servidor (el nombre de Ajustes o el destino MX que propone el
@@ -539,6 +562,8 @@ export async function altaDeDominioSinCerrojo(input: {
   avisar?: (err: unknown) => void;
 }): Promise<string> {
   const { clientId, domain } = input;
+  // A todos, también a la administración: el motor pasaría a tratarlo como local.
+  assertNoEsProveedor(domain);
   assertWithinLimit(clientId, 'domains', 1, input.esAdministrador);
   const existing = db.prepare('SELECT 1 FROM domains WHERE domain = ?').get(domain);
   if (existing) throw conflict('Ese dominio ya está dado de alta en esta instancia.', 'domain_exists');

@@ -428,12 +428,12 @@ test('el alta crea el dominio en el motor; buzones y alias exigen la propiedad y
       method: 'POST',
       url: '/api/domains',
       headers: { cookie: cliente.userCookie! },
-      payload: { domain: 'gmail.com' },
+      payload: { domain: 'empresa-ajena.example.com' },
     });
     assert.equal(alta.statusCode, 200, alta.body);
     const { domain } = alta.json() as { domain: DomainRecord };
     assert.equal(domain.ownershipVerifiedAt, null);
-    assert.deepEqual(creados, ['gmail.com'], 'el alta crea el dominio en el motor');
+    assert.deepEqual(creados, ['empresa-ajena.example.com'], 'el alta crea el dominio en el motor');
 
     // Sin propiedad, ni buzones ni alias: el motor sigue sin recibir nada.
     const buzon = await ctx.app.inject({
@@ -443,7 +443,7 @@ test('el alta crea el dominio en el motor; buzones y alias exigen la propiedad y
       payload: { domainId: domain.id, localPart: 'ana' },
     });
     assert.equal(buzon.statusCode, 409);
-    assert.deepEqual(creados, ['gmail.com']);
+    assert.deepEqual(creados, ['empresa-ajena.example.com']);
 
     // Con la propiedad comprobada, el primer buzón lo vuelve a asegurar (idempotente).
     db.prepare('UPDATE domains SET owner_verified_at = ? WHERE id = ?').run(Date.now(), domain.id);
@@ -454,17 +454,17 @@ test('el alta crea el dominio en el motor; buzones y alias exigen la propiedad y
       payload: { domainId: domain.id, localPart: 'ana' },
     });
     assert.equal(ana.statusCode, 200, ana.body);
-    assert.deepEqual(creados, ['gmail.com', 'gmail.com']);
+    assert.deepEqual(creados, ['empresa-ajena.example.com', 'empresa-ajena.example.com']);
 
     // Un alias también lo asegura (es idempotente en el motor).
     const alias = await ctx.app.inject({
       method: 'POST',
       url: '/api/aliases',
       headers: { cookie: cliente.userCookie! },
-      payload: { domainId: domain.id, localPart: 'info', destinations: ['ana@gmail.com'] },
+      payload: { domainId: domain.id, localPart: 'info', destinations: ['ana@empresa-ajena.example.com'] },
     });
     assert.equal(alias.statusCode, 200, alias.body);
-    assert.deepEqual(creados, ['gmail.com', 'gmail.com', 'gmail.com']);
+    assert.deepEqual(creados, ['empresa-ajena.example.com', 'empresa-ajena.example.com', 'empresa-ajena.example.com']);
   } finally {
     engine.createDomain = crear;
   }

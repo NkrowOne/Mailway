@@ -12,7 +12,7 @@ import { borradoReal } from './borradoreal';
 import { getClient, getClientUsage, getPlan } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
 import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
-import { listDomains } from './domains';
+import { listDomains, normalizeDomain, propiedadSinAlta } from './domains';
 import { listMailboxes } from './mailboxes';
 import { getInstanceSettings } from './settings';
 import { caducidadDelToken } from './tokens';
@@ -379,6 +379,9 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // JPEG o GIF en línea, para `<img src="cid:…">`): Skyway solo
         // incrusta el logotipo de sus correos si lo ve.
         inlineImages: true,
+        // Prueba de propiedad antes del alta (GET /api/integrations/propiedad):
+        // Skyway no crea el dominio de un cliente hasta que la supera.
+        propiedadPrevia: true,
         // `borradoReal` dice cuándo dejó de estar en los ficheros lo
         // eliminado: Skyway no envía un certificado de supresión sin él.
         borradoReal: true,
@@ -401,6 +404,16 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
    * cual (sin modificarlo: su nombre o plan pueden haberse cambiado a mano en
    * Mailway); si no, se crea. Repetir la llamada nunca duplica clientes.
    */
+  /**
+   * El TXT que demuestra la propiedad de un dominio que aún no está dado de alta
+   * y si ya está publicado. No crea nada.
+   */
+  app.get('/api/integrations/propiedad', async (req) => {
+    requireAdmin(req);
+    const { domain } = z.object({ domain: z.string().min(3, 'Introduce el dominio.').max(253) }).parse(req.query ?? {});
+    return propiedadSinAlta(normalizeDomain(domain));
+  });
+
   app.post('/api/integrations/clients/ensure', async (req) => {
     requireAdmin(req);
     const body = ensureSchema.parse(req.body ?? {});
