@@ -287,12 +287,12 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
                   </span>
 
                   {verCliente && (
-                    <span className="min-w-0 shrink-0 sm:basis-40">
+                    <span className="min-w-0 max-w-full sm:shrink-0 sm:basis-40">
                       <span className="rotulo mr-1.5 sm:hidden">Cliente</span>
                       {/* A los dominios de su ficha: se sigue en la misma tarea, con su contexto. */}
                       <Link
                         to={rutaCliente(domain.clientId, 'dominios')}
-                        className="break-words text-sm text-tinta-2 hover:text-marca hover:underline"
+                        className="text-sm text-tinta-2 [overflow-wrap:anywhere] hover:text-marca hover:underline"
                       >
                         {nombreCliente.get(domain.clientId) ?? '—'}
                       </Link>

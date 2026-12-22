@@ -180,6 +180,7 @@ npm run typecheck            # SIEMPRE antes de dar por terminado un cambio
 npm run lint                 # reglas de hooks de React en la web
 npm test                     # pruebas del servidor (node:test + app.inject)
 npm run build                # compila web y servidor
+npm run pantallas            # cada pantalla en el móvil y la tableta (tras el build; Chromium)
 npm run reset-password -w server -- correo@ejemplo.com NuevaContraseña
 ```
 
@@ -189,6 +190,13 @@ comprueba la sintaxis de `deploy/*.sh` (`bash -n`) y construye y arranca la
 imagen del panel. Si tocas `deploy/`, ejecuta también sus `prueba-*.sh`
 (`bash deploy/prueba-actualizacion.sh`…), que corren en
 `.github/workflows/stack.yml` con `shellcheck` y la pila de correo real.
+
+Si tocas `web/`, pasa también **`npm run pantallas`** (`scripts/pantallas/`): arranca Mailway en
+demostración con un cliente normal y otro de nombres muy largos, abre cada pantalla a 320, 390,
+430 y 768 px y falla si algo se superpone, se corta, se sale o desplaza la página en horizontal.
+Las pantallas salen de los enlaces y de las pestañas; si una nueva necesita datos, se crean en
+`index.mjs`. `PANTALLAS_CAPTURAS=<carpeta>` guarda una captura de cada fallo. `defectos.mjs` es la
+misma comprobación que la de Nubimio (`scripts/uniones/pantallas.mjs`): se cambian a la vez.
 
 Las pruebas viven en `server/test/*.test.ts` y se ejecutan con `node --test`.
 `test/env.ts` da a cada fichero una carpeta de datos temporal propia, activa
