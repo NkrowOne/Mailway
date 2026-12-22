@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Forward, Globe, Pencil, SearchX, Trash2 } from 'lucide-react';
+import { Forward, Globe, SearchX } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type Alias as AliasType, type DomainRecord, type Mailbox } from '../lib/api';
@@ -21,6 +21,7 @@ import {
   useBusqueda,
   useOrden,
 } from '../ui/listas';
+import { accionesDeFila, MenuFila } from '../ui/MenuFila';
 import { useToast } from '../ui/toast';
 import {
   BandaAviso,
@@ -273,9 +274,9 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
             <>
               <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
                 <ColumnaOrden orden={orden} clave="alias" onChange={setOrden} className="min-w-0 grow basis-0" />
-                {verCliente && <ColumnaOrden orden={orden} clave="cliente" onChange={setOrden} className="w-32 shrink-0" />}
+                {verCliente && <ColumnaOrden orden={orden} clave="cliente" onChange={setOrden} className="w-48 shrink-0" />}
                 <span className="rotulo min-w-0 grow-[1.4] basis-0">Reenvía a</span>
-                <span className="rotulo w-40 shrink-0 text-right">Acciones</span>
+                <span className="-mr-2 w-9 shrink-0" />
               </div>
 
               {filtrados.map((alias) => {
@@ -283,16 +284,23 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                 return (
                   <div
                     key={alias.id}
-                    className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-2.5 transition-colors
-                      duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-start xl:gap-x-4"
+                    className="regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-4 py-2.5
+                      transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-baseline xl:gap-x-4"
                   >
-                    {/* La dirección identifica la fila: línea propia en pantalla estrecha, sin truncar. */}
-                    <p className="valor col-span-2 min-w-0 text-base text-tinta xl:grow xl:basis-0">
-                      <Direccion>{alias.email}</Direccion>
-                    </p>
+                    {/* La dirección identifica la fila, sin truncar. Pulsar la fila la edita. */}
+                    <div className="min-w-0 xl:grow xl:basis-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditor({ modo: 'editar', alias })}
+                        className="valor text-left text-base font-medium text-tinta after:absolute after:inset-0
+                          after:content-[''] group-hover:underline"
+                      >
+                        <Direccion>{alias.email}</Direccion>
+                      </button>
+                    </div>
 
                     {verCliente && (
-                      <div className="hidden w-32 shrink-0 xl:block">
+                      <div className="relative z-10 hidden w-48 shrink-0 xl:block">
                         {alias.clientId ? (
                           // A los alias de su ficha: se sigue en la misma tarea, con su contexto.
                           <Link
@@ -325,20 +333,14 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                       )}
                     </div>
 
-                    <div className="col-start-2 row-start-2 flex justify-end gap-1 xl:w-40">
-                      <Button variant="perfil" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setEditor({ modo: 'editar', alias })}>
-                        <Pencil className="h-4 w-4 xl:hidden" aria-hidden />
-                        <span className="max-xl:sr-only">
-                          Editar<span className="sr-only"> {alias.email}</span>
-                        </span>
-                      </Button>
-                      <Button variant="peligro" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setToDelete(alias)}>
-                        <Trash2 className="h-4 w-4 xl:hidden" aria-hidden />
-                        <span className="max-xl:sr-only">
-                          Eliminar<span className="sr-only"> {alias.email}</span>
-                        </span>
-                      </Button>
-                    </div>
+                    <MenuFila
+                      de={alias.email}
+                      acciones={accionesDeFila({
+                        editar: () => setEditor({ modo: 'editar', alias }),
+                        eliminar: () => setToDelete(alias),
+                      })}
+                      className="relative z-10 col-start-2 row-span-2 row-start-1 -mr-2 self-center"
+                    />
                   </div>
                 );
               })}

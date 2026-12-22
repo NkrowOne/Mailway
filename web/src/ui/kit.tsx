@@ -134,11 +134,9 @@ const veredictoColor: Record<Veredicto, string> = {
   'sin-dato': 'text-tinta-3',
 };
 
-const veredictoFondo: Record<Veredicto, string> = {
-  normal: 'bg-normal-fondo text-normal',
+const veredictoFondo: Record<'vigilar' | 'fuera', string> = {
   vigilar: 'bg-vigilar-fondo text-vigilar',
   fuera: 'bg-fuera-fondo text-fuera',
-  'sin-dato': 'bg-hoja-3 text-tinta-3',
 };
 
 /**
@@ -157,8 +155,21 @@ export function Marca({ veredicto, children }: { veredicto: Veredicto; children?
   );
 }
 
-/** Igual que la marca, pero sobre fondo teñido para listados densos. */
+/**
+ * Estado de una fila o de una ficha. El fondo de color queda para lo que pide
+ * una acción o va mal: el estado normal, que es el de casi todas las filas, y
+ * el que no se conoce o ya no cuenta son un punto y su nombre en gris.
+ */
 export function MarcaFondo({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
+  if (veredicto === 'normal' || veredicto === 'sin-dato') {
+    const normal = veredicto === 'normal';
+    return (
+      <span className={`inline-flex items-center gap-2 whitespace-nowrap py-1 text-sm ${normal ? 'text-tinta-2' : 'text-tinta-3'}`}>
+        <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${normal ? 'bg-normal' : 'ring-1 ring-inset ring-tinta-3'}`} />
+        {children ?? veredictoTexto[veredicto]}
+      </span>
+    );
+  }
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1

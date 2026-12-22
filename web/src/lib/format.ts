@@ -39,6 +39,13 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${i === 0 ? Math.round(valor) : numeroEs.format(valor)} ${unidades[i]}`;
 }
 
+const cifraEs = new Intl.NumberFormat('es-ES', { useGrouping: 'always' });
+
+/** Cifra con punto de millar también en las de cuatro dígitos («5.000»), para que una columna se lea de un vistazo. */
+export function formatCifra(n: number): string {
+  return cifraEs.format(n);
+}
+
 export function plural(n: number, singular: string, pluralForm: string): string {
   return `${n} ${n === 1 ? singular : pluralForm}`;
 }

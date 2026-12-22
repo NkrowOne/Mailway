@@ -44,7 +44,7 @@ export function PestanasRuta({ pestanas, etiqueta }: { pestanas: PestanaRuta[]; 
               to={p.to}
               end
               className={({ isActive }) =>
-                `relative flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-base transition-colors duration-150 ${
+                `relative flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-base transition-colors duration-150 ${
                   isActive
                     ? 'bg-marca-claro font-semibold text-marca'
                     : 'text-tinta-2 hover:bg-hoja-3 hover:text-tinta'
@@ -57,13 +57,7 @@ export function PestanasRuta({ pestanas, etiqueta }: { pestanas: PestanaRuta[]; 
                   {isActive && <span aria-hidden className="absolute inset-x-2.5 bottom-0 h-[3px] bg-cursor" />}
                   {p.label}
                   {p.cuenta !== undefined && (
-                    <span
-                      className={`valor min-w-[1.5rem] rounded-full px-1.5 text-center text-sm font-medium leading-5 ${
-                        isActive ? 'bg-hoja text-marca' : 'bg-hoja-3 text-tinta-2'
-                      }`}
-                    >
-                      {p.cuenta}
-                    </span>
+                    <span className="valor text-sm font-normal text-tinta-3">{p.cuenta}</span>
                   )}
                 </>
               )}

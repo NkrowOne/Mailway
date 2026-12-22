@@ -1,19 +1,29 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, CircleHelp, ArrowRight, SearchX } from 'lucide-react';
+import { ArrowRight, SearchX } from 'lucide-react';
 import { api, type Client, type DomainRecord, type Mailbox, type User } from '../lib/api';
 import { AvisoError, Dialogo, Cargando, Vacio } from '../ui/kit';
 import { rutaCliente } from '../components/gestion/comun';
 
+/** Se abren desde el menú y, en el móvil, desde la barra superior: los botones son del marco. */
+export type Herramienta = 'buscar' | 'ayuda';
+
 /**
- * Búsqueda y ayuda del panel. La búsqueda usa los mismos recursos (y la misma
+ * Diálogos de búsqueda y de ayuda. La búsqueda usa los mismos recursos (y la misma
  * caché) que las páginas de gestión, así que solo ve lo que el servidor ya
  * deja ver a quien ha iniciado sesión.
  */
-export function PanelTools({ user }: { user: User }) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+export function PanelTools({
+  user,
+  abierta,
+  onCerrar,
+}: {
+  user: User;
+  abierta: Herramienta | null;
+  onCerrar: () => void;
+}) {
+  const searchOpen = abierta === 'buscar';
   const [term, setTerm] = useState('');
   const esAdmin = user.role === 'admin';
   const domains = useQuery({
@@ -70,33 +80,7 @@ export function PanelTools({ user }: { user: User }) {
 
   return (
     <>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          className="flex min-h-10 w-full min-w-0 max-w-lg items-center gap-3 rounded-lg border border-regla-fuerte bg-hoja px-3
-            text-left text-base text-tinta-3 shadow-boton hover:border-[rgb(var(--tinta)/0.32)]"
-        >
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate">
-            Buscar<span className="hidden sm:inline"> {esAdmin ? 'clientes, ' : ''}dominios o buzones</span>…
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setHelpOpen(true)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-2 text-base text-tinta-2 hover:text-marca"
-        >
-          <CircleHelp className="h-4 w-4" aria-hidden />
-          Ayuda
-        </button>
-        <Link to="/cuenta" className="hidden shrink-0 text-right text-sm text-tinta-2 md:block">
-          <span className="block font-semibold text-tinta">{user.name || user.email}</span>
-          {esAdmin ? 'Administrador' : 'Mi cuenta'}
-        </Link>
-      </div>
-
-      <Dialogo open={searchOpen} onClose={() => setSearchOpen(false)} title="Buscar en el panel">
+      <Dialogo open={searchOpen} onClose={onCerrar} title="Buscar en el panel">
         <input
           data-autofocus
           type="search"
@@ -124,7 +108,7 @@ export function PanelTools({ user }: { user: User }) {
                 <li key={r.key}>
                   <Link
                     to={r.to}
-                    onClick={() => setSearchOpen(false)}
+                    onClick={onCerrar}
                     className="flex items-center gap-3 border-b border-regla py-3 text-tinta hover:text-marca"
                   >
                     {/* Un identificador largo parte de línea, no se recorta. */}
@@ -141,7 +125,7 @@ export function PanelTools({ user }: { user: User }) {
         </div>
       </Dialogo>
 
-      <Dialogo open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda">
+      <Dialogo open={abierta === 'ayuda'} onClose={onCerrar} title="Ayuda">
         <ul className="space-y-4">
           {[
             {
@@ -168,7 +152,7 @@ export function PanelTools({ user }: { user: User }) {
             <li key={item.to}>
               <Link
                 to={item.to}
-                onClick={() => setHelpOpen(false)}
+                onClick={onCerrar}
                 className="font-semibold text-marca hover:underline"
               >
                 {item.title} →

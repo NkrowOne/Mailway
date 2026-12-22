@@ -396,17 +396,17 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
               return (
                 <li
                   key={domain.id}
-                  className={`regla-fila relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5
+                  className={`regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5
                     transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:gap-x-4
                     ${veredicto === 'fuera' ? 'fila-fuera' : veredicto === 'vigilar' ? 'fila-vigilar' : ''}`}
                 >
                   <div className="min-w-0 xl:grow xl:basis-0">
-                    {/* En pantalla estrecha, pulsar la fila abre la ficha. */}
+                    {/* Pulsar la fila abre la ficha. */}
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <Link
                         to={`/dominios/${domain.id}`}
-                        className="valor min-w-0 text-base text-tinta [overflow-wrap:anywhere] after:absolute after:inset-0
-                          after:content-[''] hover:text-marca hover:underline xl:after:hidden"
+                        className="valor min-w-0 text-base font-medium text-tinta [overflow-wrap:anywhere] after:absolute
+                          after:inset-0 after:content-[''] group-hover:underline"
                       >
                         {visible}
                       </Link>
@@ -430,7 +430,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
                   </div>
 
                   {verCliente && (
-                    <span className="hidden min-w-0 shrink-0 basis-40 xl:block">
+                    <span className="relative z-10 hidden min-w-0 shrink-0 basis-40 xl:block">
                       {/* A los dominios de su ficha: se sigue en la misma tarea, con su contexto. */}
                       <Link
                         to={rutaCliente(domain.clientId, 'dominios')}

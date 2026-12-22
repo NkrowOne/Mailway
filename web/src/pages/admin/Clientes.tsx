@@ -185,8 +185,8 @@ export default function Clientes() {
                 <div className="min-w-0 xl:grow xl:basis-0">
                   <Link
                     to={rutaCliente(client.id)}
-                    className="text-md font-medium text-tinta [overflow-wrap:anywhere] after:absolute after:inset-0
-                      after:content-[''] hover:text-marca group-hover:text-marca group-hover:underline"
+                    className="text-base font-medium text-tinta [overflow-wrap:anywhere] after:absolute after:inset-0
+                      after:content-[''] group-hover:underline"
                   >
                     {client.name}
                   </Link>

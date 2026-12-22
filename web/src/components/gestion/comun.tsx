@@ -69,6 +69,7 @@ export function CabeceraVista({
   enPestana?: boolean;
 }) {
   if (!enPestana) return <Membrete title={title} meta={meta} actions={actions} />;
+  if (!meta && !actions) return <h2 className="sr-only">{title}</h2>;
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl">
