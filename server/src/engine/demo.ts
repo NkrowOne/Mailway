@@ -528,6 +528,10 @@ export class DemoEngine implements MailEngine {
 
   async reloadCertificates(): Promise<void> {}
 
+  async purgeDeletedData(): Promise<void> {
+    this.fallo('purgeDeletedData', '');
+  }
+
   async getQueueSummary(): Promise<QueueSummary> {
     return { pending: 0, oldestSeconds: null };
   }

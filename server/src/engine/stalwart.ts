@@ -702,6 +702,10 @@ export class Stalwart015Engine implements MailEngine {
     await this.updatePrincipal(email, [{ action: 'removeItem', field: 'secrets', value: ref }]);
   }
 
+  async purgeDeletedData(): Promise<void> {
+    throw motorNoAdmite('El borrado completo del correo eliminado necesita Stalwart 1.x.');
+  }
+
   async getQueueSummary(): Promise<QueueSummary> {
     // Los elementos vienen en orden ascendente: el primero es el más antiguo.
     const result = await this.request<{ items?: { created?: string }[]; total?: number }>(

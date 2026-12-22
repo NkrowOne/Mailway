@@ -8,6 +8,7 @@ import { badRequest, conflict, HttpError, isUniqueViolation, notFound } from '..
 import { getEngine } from '../engine';
 import type { EngineDnsRecord } from '../engine/types';
 import { resolveAlert } from './alerts';
+import { anotarBuzonEnWebmail } from './borradowebmail';
 import { audit } from './audit';
 import { refreshAutoconfigForDomain } from './autoconfig';
 import { requireAuth, requireClientAccess, type AuthedUser } from './auth';
@@ -952,6 +953,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         // su dirección. Con un cambio de usuario a medias responde 409 y el
         // buzón queda para el reintento, cuando se sepa con qué nombre está.
         await engine.deleteMailbox(loginParaMotor(mailbox.id));
+        anotarBuzonEnWebmail(mailbox.id);
         db.prepare('DELETE FROM mailboxes WHERE id = ?').run(mailbox.id);
       } catch (err) {
         req.log.warn({ err, email }, 'No se ha podido eliminar el buzón en el motor');

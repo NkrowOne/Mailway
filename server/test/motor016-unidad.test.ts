@@ -554,9 +554,25 @@ class MotorFalso {
     for (const [clave, tarea] of Object.entries<any>(a.create ?? {})) {
       const d = this.dominios.get(tarea.domainId);
       if (tarea['@type'] === 'DkimManagement' && d?.dkimManagement['@type'] === 'Automatic') d.dkimPendiente = this.pasosDkim;
-      (r.created ??= {})[clave] = { id: this.nuevoId('t').id };
+      const id = this.nuevoId('t').id;
+      if (tarea['@type'] === 'StoreMaintenance') this.limpiezas.set(id, { tipo: tarea.maintenanceType, lecturas: 0 });
+      (r.created ??= {})[clave] = { id };
     }
     return r;
+  }
+
+  /** Limpiezas del almacén: el motor quita la tarea de la lista al completarla. */
+  limpiezas = new Map<string, { tipo: string; lecturas: number }>();
+  estadoLimpieza: 'termina' | 'falla' | 'atascada' = 'termina';
+  getTask(a: any): any {
+    const list: any[] = [];
+    const notFound: string[] = [];
+    for (const id of a.ids as string[]) {
+      const t = this.limpiezas.get(id);
+      if (!t || (this.estadoLimpieza === 'termina' && t.lecturas++ > 0)) notFound.push(id);
+      else list.push({ id, status: { '@type': this.estadoLimpieza === 'falla' ? 'Retry' : 'Pending' } });
+    }
+    return { list, notFound };
   }
 
   // Account
@@ -941,7 +957,7 @@ function ajustes(extra: Partial<EngineSettings> = {}): EngineSettings {
 }
 
 /** Esperas cortas: el falso crea las claves DKIM en unas pocas consultas. */
-const RAPIDOS = { esperaDkim: 500, esperaTareaEnCurso: 150, intervaloDkim: 20, esperaTrasLimite: 10 };
+const RAPIDOS = { esperaDkim: 500, esperaTareaEnCurso: 150, intervaloDkim: 20, esperaTrasLimite: 10, esperaPurga: 400, intervaloPurga: 20 };
 
 function crearMotor(extra: Partial<EngineSettings> = {}): Stalwart016Engine {
   return new Stalwart016Engine(ajustes(extra), { tiempos: RAPIDOS });
@@ -2078,6 +2094,23 @@ describe('Stalwart 1.x: la misma API con los cuatro nombres que cambian', () => 
     assert.deepEqual((await motor.applyRecommended(recomendados)).errors, []);
     assert.equal(motorFalso.http.clientIpSource, 'xForwardedFor');
     assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES })).forwardedHeaders, true);
+  });
+
+  test('limpieza del correo eliminado: las dos tareas, en orden, y espera a que terminen', async () => {
+    const motor = await nuevoMotor('1');
+    await motor.purgeDeletedData();
+    assert.deepEqual([...motorFalso.limpiezas.values()].map((t) => t.tipo), ['purgeData', 'purgeBlob']);
+    assert.ok([...motorFalso.limpiezas.values()].every((t) => t.lecturas === 2));
+  });
+
+  test('limpieza del correo eliminado: falla si el motor no la completa, si no acaba a tiempo o si no es 1.x', async () => {
+    const motor = await nuevoMotor('1');
+    motorFalso.estadoLimpieza = 'falla';
+    await assert.rejects(motor.purgeDeletedData(), codigo('engine_error'));
+    motorFalso.estadoLimpieza = 'atascada';
+    await assert.rejects(motor.purgeDeletedData(), codigo('engine_error'));
+    await assert.rejects((await nuevoMotor('0.16')).purgeDeletedData(), codigo('engine_unsupported'));
+    assert.equal(motorFalso.limpiezas.size, 0);
   });
 
   test('el falso, como el motor real, rechaza los nombres de la otra serie', async () => {

@@ -192,6 +192,10 @@ case "$*" in
   "inspect --type container -f {{.State.Running}} "*) echo "${PRUEBA_PANEL_EN_MARCHA:-true}" ;;
   "exec -u node "*" node server/dist/tools/motor.js estado")
     printf '{"ok":true,"api":"jmap","mantenimiento":{"activo":%s,"hasta":null}}\n' "${PRUEBA_MANTENIMIENTO_ACTIVO:-false}" ;;
+  "exec -u node "*" node server/dist/tools/motor.js almacen webmail") echo '{"ok":true,"inicio":1700000000000,"borrados":[]}' ;;
+  "exec -u node "*" node server/dist/tools/motor.js almacen preparar "*)
+    printf '{"ok":true,"necesario":%s,"inicio":1700000000000,"motivo":""}\n' "${PRUEBA_ALMACEN_NECESARIO:-false}" ;;
+  "exec -u node "*" node server/dist/tools/motor.js almacen "*) exit 0 ;;
   "exec -u node "*" node server/dist/tools/motor.js mantenimiento "*) exit "${PRUEBA_MOTOR_CODIGO:-0}" ;;
   "inspect --type container -f {{range .Mounts}}"*" mailway-mail") echo "${PRUEBA_MONTAJES_MOTOR:-}" ;;
   "compose "*" config --services")
@@ -850,6 +854,31 @@ comprobar "si el panel falla: termina con 1" igual "$CODIGO" 1
 rm -f "$MARCA"
 ejecutar PRUEBA_DOCKER=1 mantenimiento
 comprobar "sin on ni off: termina con 2" igual "$CODIGO" 2
+
+echo "# almacen: cuándo no se toca nada (con el motor real, deploy/prueba-almacen.py)"
+MARCA="$RAIZ/deploy/.almacen-pendiente"
+ejecutar PRUEBA_DOCKER=1 almacen
+comprobar "sin paso: termina con 2" igual "$CODIGO" 2
+ejecutar PRUEBA_DOCKER=1 almacen borrar
+comprobar "con un paso que no existe: termina con 2" igual "$CODIGO" 2
+ejecutar PRUEBA_DOCKER=1 almacen preparar
+comprobar "con Stalwart 0.16: termina con 0 sin preguntar al panel" igual "$CODIGO/$(grep -c 'motor.js almacen' "$REGISTRO")" "0/0"
+escribir_env "MAILWAY_INSTALACION='autonoma'" "MAILWAY_MOTOR='stalwart-1'"
+ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" \
+  PRUEBA_VOLUMENES="mailway-stalwart1-data mailway-stalwart1-etc mailway-stalwart-data" almacen preparar
+comprobar "si no toca: termina con 0" igual "$CODIGO" 0
+comprobar "y sin marca" test ! -e "$MARCA"
+comprobar "dice al panel que queda el volumen de un motor anterior" contiene "$REGISTRO" "motor.js almacen preparar --motores-anteriores 1"
+comprobar "y que el correo web está limpio" contiene "$REGISTRO" "motor.js almacen webmail-limpio --inicio 1700000000000"
+ejecutar PRUEBA_DOCKER=1 PRUEBA_ALMACEN_NECESARIO=true PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen preparar
+comprobar "si toca: deja la marca con su inicio" igual "$CODIGO/$(cat "$MARCA")" "0/1700000000000"
+ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen rehacer
+comprobar "rehacer con el motor en marcha: termina con 1" igual "$CODIGO" 1
+rm -f "$MARCA"
+for paso in rehacer terminar; do
+  ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen "$paso"
+  comprobar "$paso sin marca: termina con 0 sin hacer nada" igual "$CODIGO/$(grep -c 'docker run\|motor.js' "$REGISTRO")" "0/0"
+done
 
 # --------------------------------------------------------------- cobertura --
 

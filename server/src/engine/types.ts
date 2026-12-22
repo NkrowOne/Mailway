@@ -173,6 +173,15 @@ export interface MailEngine {
    */
   removeAppPassword(login: string, ref: string): Promise<void>;
 
+  /**
+   * Purga lo que queda suelto en el almacén tras borrar buzones: el motor quita
+   * la cuenta al momento, pero el contenido de sus mensajes sigue guardado
+   * hasta su propia limpieza. Espera a que termine y falla si no puede: rehacer
+   * el almacén antes conservaría esos mensajes. Solo Stalwart 1.x; en los
+   * demás responde engine_unsupported.
+   */
+  purgeDeletedData(): Promise<void>;
+
   /** Resumen de la cola de salida, para el panel de administración. */
   getQueueSummary(): Promise<QueueSummary>;
 

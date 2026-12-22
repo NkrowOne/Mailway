@@ -51,6 +51,8 @@ on:
       - 'server/test/panel-motor-real.test.ts'
       - 'server/test/protocolos-correo.ts'
       - 'server/src/modules/bulwark.ts'
+      - 'server/src/modules/borrado*'
+      - 'server/src/modules/reconstruccion.ts'
       - 'deploy/prueba-cambio-dominio.py'
       - 'deploy/roundcube/mailway_cuentas/**'
       - 'deploy/roundcube/mailway_llave/**'
@@ -93,8 +95,10 @@ jobs:
         run: |
           python3 -m py_compile deploy/tls/extractor.py deploy/tls/laboratorio.py \
             deploy/tls/test_extractor.py deploy/motor/migracion.py deploy/motor/test_migracion.py \
-            deploy/prueba-stack.py deploy/prueba-cambio-dominio.py
+            deploy/prueba-stack.py deploy/prueba-cambio-dominio.py deploy/prueba-almacen.py
           php -l deploy/roundcube/diagnostico/comprobar.php
+          php -l deploy/roundcube/diagnostico/borrar-usuarios.php
+          node --check deploy/bulwark/borrar-ajustes.js
           php -l deploy/roundcube/mailway.php
           php -l deploy/roundcube/mailway_cuentas/mailway_cuentas.php
           php -l deploy/roundcube/mailway_cuentas/datos.php
@@ -465,6 +469,20 @@ jobs:
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_remitente.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_spam.php || estado=1
           exit "$estado"
+
+  # Borrado real: el almacén de Stalwart 1.x se rehace sin el correo eliminado
+  # y vuelve al anterior si el motor no arranca; Roundcube y Bulwark dejan de
+  # guardar datos de los buzones eliminados (deploy/prueba-almacen.py).
+  borrado-real:
+    name: Borrado real del correo eliminado con Stalwart 1.x, Roundcube y Bulwark
+    needs: estatica
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 deploy/prueba-almacen.py
 
   # La pila de la 1.x y de la 0.16 con Bulwark: la instalación lo activa sola
   # (activo por defecto con las dos) y «instalar.sh --activar-bulwark» lo deja igual
