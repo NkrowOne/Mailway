@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { nombreCookie } from '../core/cookies';
 import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import {
@@ -112,9 +113,8 @@ import {
  * enseñan el usuario y toda llamada al motor usa loginParaMotor().
  */
 
-const COOKIE_BUZON = 'mailway_buzon';
-/** La cookie del titular solo viaja a las rutas del portal: nada más la necesita. */
-const RUTA_COOKIE = '/api/portal';
+const COOKIE_BUZON = nombreCookie('mailway_buzon');
+const RUTA_PORTAL = '/api/portal';
 const SESION_HORAS = 12;
 
 /** Prefijo de las contraseñas de aplicación que crea Skyway (ver appsSkywayDe). */
@@ -895,7 +895,9 @@ function crearSesionBuzon(req: FastifyRequest, reply: FastifyReply, mailboxId: s
     String(req.headers['user-agent'] || '').slice(0, 300),
   );
   reply.setCookie(COOKIE_BUZON, token, {
-    path: RUTA_COOKIE,
+    // El prefijo `__Host-` exige la raíz. Solo la recibe este servidor: el
+    // correo web de cada cliente vive en otro nombre.
+    path: '/',
     httpOnly: true,
     sameSite: 'lax',
     secure: config.isProduction,
@@ -1618,7 +1620,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
   app.post('/api/portal/logout', async (req, reply) => {
     const token = req.cookies?.[COOKIE_BUZON];
     if (token) db.prepare('DELETE FROM mailbox_sessions WHERE token_hash = ?').run(hashToken(token));
-    reply.clearCookie(COOKIE_BUZON, { path: RUTA_COOKIE });
+    reply.clearCookie(COOKIE_BUZON, { path: '/', secure: config.isProduction });
     return { ok: true };
   });
 
@@ -1643,8 +1645,8 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       webmailUrl: settings.webmailUrl,
       // Relativa a propósito: la cookie del titular es del host desde el que
       // entró, que puede no ser la URL pública configurada del panel.
-      appleProfileUrl: `${RUTA_COOKIE}/mobileconfig`,
-      photoUrl: urlFoto(`${RUTA_COOKIE}/photo`, titular.id),
+      appleProfileUrl: `${RUTA_PORTAL}/mobileconfig`,
+      photoUrl: urlFoto(`${RUTA_PORTAL}/photo`, titular.id),
       thunderbirdAndroidQr: qrDelTitular(titular, settings),
       // Contraseñas de aplicación que dejaron de funcionar al actualizar el
       // servidor de correo: «Mi buzón» avisa arriba para que cree otras.
@@ -1717,7 +1719,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     const body = fotoSchema.parse(req.body ?? {});
     const photoUpdatedAt = guardarFoto(titular.id, body.photo);
     auditTitular(req, titular.clientId, 'portal.photo_updated', { email: titular.email, via: 'portal' });
-    return { photoUrl: urlFoto(`${RUTA_COOKIE}/photo`, titular.id), photoUpdatedAt };
+    return { photoUrl: urlFoto(`${RUTA_PORTAL}/photo`, titular.id), photoUpdatedAt };
   });
 
   app.delete('/api/portal/photo', async (req) => {

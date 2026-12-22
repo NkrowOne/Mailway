@@ -1606,7 +1606,7 @@ aplicación.
 
 | Método y ruta | Descripción |
 |---|---|
-| `POST /api/portal/login` | `{ email, password }` → `{ ok, email }`. Cookie `mailway_buzon` (httpOnly, `SameSite=Lax`, `Path=/api/portal`, 12 horas). Marca el buzón como configurado. |
+| `POST /api/portal/login` | `{ email, password }` → `{ ok, email }`. Cookie `__Host-mailway_buzon` (httpOnly, `Secure`, `SameSite=Lax`, 12 horas). Marca el buzón como configurado. |
 | `GET /api/portal/me` | Datos del buzón, conexión, ocupación, webmail y `photoUrl` (relativa o `null`). `newWebmail: true` si el buzón entra por Bulwark (sección 7.4). |
 | `PATCH /api/portal/profile` | `{ displayName (≤ 80) }` → `{ displayName }`. |
 | `GET\|PUT\|DELETE /api/portal/photo` | Foto del buzón (sección 2.5). `PUT { photo }` → `{ photoUrl, photoUpdatedAt }`. |

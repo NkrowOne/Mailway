@@ -401,7 +401,7 @@ test('«Mi buzón»: entrar, consultar los datos y salir', async () => {
   assert.equal(ok.statusCode, 200, ok.body);
   const setCookie = String(ok.headers['set-cookie']);
   assert.match(setCookie, /^mailway_buzon=/);
-  assert.match(setCookie, /Path=\/api\/portal/);
+  assert.match(setCookie, /Path=\/(;|$)/);
   assert.match(setCookie, /HttpOnly/);
   assert.match(setCookie, /SameSite=Lax/);
   const cookie = cookieFrom(ok);

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { nombreCookie } from '../core/cookies';
 import { hashPassword, hashToken, newSessionToken, randomId, verifyPassword } from '../core/crypto';
 import { db, now } from '../core/db';
 import { HttpError, badRequest, forbidden, tooMany, unauthorized } from '../core/errors';
@@ -52,7 +53,7 @@ declare module 'fastify' {
   }
 }
 
-const COOKIE = 'mailway_session';
+const COOKIE = nombreCookie('mailway_session');
 const MAX_ATTEMPTS_PER_IP = 8;
 const MAX_ATTEMPTS_PER_EMAIL = 10;
 const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
@@ -516,7 +517,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
       if (req.authVia?.kind === 'session') audit(req, 'auth.logout');
     }
-    reply.clearCookie(COOKIE, { path: '/' });
+    reply.clearCookie(COOKIE, { path: '/', secure: config.isProduction });
     return { ok: true };
   });
 
