@@ -70,7 +70,7 @@ export function MarcoPortal({
             </div>
             <div>
               <h1 className="titular text-2xl text-white sm:text-3xl">{titulo}</h1>
-              {meta && <div className="mt-1.5 max-w-2xl text-base text-white/75">{meta}</div>}
+              {meta && <div className="mt-1.5 max-w-2xl text-base text-white/75 [overflow-wrap:anywhere]">{meta}</div>}
             </div>
           </div>
         </header>
@@ -96,7 +96,7 @@ export function MarcoPortal({
       <main tabIndex={-1} className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 focus:outline-none sm:px-6 sm:py-8">
         <div className="mb-2">
           <h1 className="titular text-2xl text-tinta sm:text-3xl">{titulo}</h1>
-          {meta && <div className="mt-1.5 max-w-2xl text-base text-tinta-2">{meta}</div>}
+          {meta && <div className="mt-1.5 max-w-2xl text-base text-tinta-2 [overflow-wrap:anywhere]">{meta}</div>}
         </div>
         {children}
       </main>

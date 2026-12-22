@@ -49,7 +49,7 @@ export function Hoja({
             ) : (
               title
             )}
-            {meta && <span className="text-sm text-tinta-3">{meta}</span>}
+            {meta && <span className="min-w-0 text-sm text-tinta-3 [overflow-wrap:anywhere]">{meta}</span>}
           </div>
           {/* Sin shrink-0: en el móvil, si las acciones no caben en una línea,
               se reparten en varias en vez de salirse de la tarjeta. */}
@@ -105,7 +105,7 @@ export function HojaPlegable({
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 marker:hidden">
         <h2 className="flex min-w-0 grow flex-wrap items-baseline gap-x-3 text-md font-semibold text-tinta">
           {title}
-          {meta && <span className="text-sm font-normal text-tinta-3">{meta}</span>}
+          {meta && <span className="min-w-0 text-sm font-normal text-tinta-3 [overflow-wrap:anywhere]">{meta}</span>}
         </h2>
         <span aria-hidden className="text-tinta-3 transition-transform duration-150 group-open:rotate-180">
           ▾
@@ -1009,7 +1009,7 @@ export function Membrete({
       <div className="min-w-0 max-w-3xl">
         {/* Un dominio largo en el título parte en lugar de desbordar en móvil. */}
         <h1 className="titular text-2xl text-tinta [overflow-wrap:anywhere] sm:text-3xl">{title}</h1>
-        {meta && <div className="mt-1.5 text-base text-tinta-2">{meta}</div>}
+        {meta && <div className="mt-1.5 text-base text-tinta-2 [overflow-wrap:anywhere]">{meta}</div>}
       </div>
       {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>

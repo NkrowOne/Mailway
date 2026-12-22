@@ -269,13 +269,13 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                     </p>
 
                     {verCliente && (
-                      <div className="flex min-w-0 shrink-0 items-baseline gap-1.5 lg:w-32">
+                      <div className="flex min-w-0 items-baseline gap-1.5 lg:w-32 lg:shrink-0">
                         <span className="rotulo lg:hidden">Cliente</span>
                         {alias.clientId ? (
                           // A los alias de su ficha: se sigue en la misma tarea, con su contexto.
                           <Link
                             to={rutaCliente(alias.clientId, 'alias')}
-                            className="min-w-0 break-words text-sm text-tinta-2 hover:text-marca hover:underline"
+                            className="min-w-0 text-sm text-tinta-2 [overflow-wrap:anywhere] hover:text-marca hover:underline"
                           >
                             {alias.clientName}
                           </Link>
