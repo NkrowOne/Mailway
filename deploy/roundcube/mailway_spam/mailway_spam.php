@@ -34,7 +34,7 @@ class mailway_spam extends rcube_plugin
     /** Textos de Roundcube y de markasjunk que se sustituyen (solo en español). */
     private const TEXTOS_ES = [
         'junk' => 'Spam',
-        'purgefolderconfirm' => '¿Seguro que quieres eliminar todos los mensajes de esta carpeta? No se pueden recuperar.',
+        'purgefolderconfirm' => '¿Seguro que quiere eliminar todos los mensajes de esta carpeta? No se pueden recuperar.',
         'folderpurged' => 'Carpeta vaciada.',
         'markasjunk.buttonjunk' => 'Marcar como spam',
         'markasjunk.markasjunk' => 'Marcar como spam',

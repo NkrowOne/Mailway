@@ -1,8 +1,8 @@
 <?php
 
 $labels = [];
-$labels['ayudaidentidad'] = 'Todas tus identidades envían desde tu dirección de correo. Puedes cambiar el nombre, la firma, «Responder a» y «Cco».';
+$labels['ayudaidentidad'] = 'Todas sus identidades envían desde su dirección de correo. Puede cambiar el nombre, la firma, «Responder a» y «Cco».';
 
 $messages = [];
-$messages['ajeno'] = 'Solo puedes enviar desde tu propia dirección de correo. Elige una de tus identidades en «De» y vuelve a enviarlo.';
-$messages['redirigir'] = 'Redirigir no está disponible porque conserva el remitente original. Usa «Reenviar».';
+$messages['ajeno'] = 'Solo puede enviar desde su propia dirección de correo. Elija una de sus identidades en «De» y vuelva a enviarlo.';
+$messages['redirigir'] = 'Redirigir no está disponible porque conserva el remitente original. Use «Reenviar».';

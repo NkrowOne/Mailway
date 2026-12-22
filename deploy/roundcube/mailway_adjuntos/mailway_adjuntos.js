@@ -5,7 +5,7 @@
  *   varios a la vez, en todas las pantallas (en el móvil, también en la barra
  *   inferior).
  * - Arrastrar archivos a cualquier parte de la redacción muestra una zona
- *   «Suelta los archivos aquí»; con el editor HTML, otra para insertar las
+ *   «Suelte los archivos aquí»; con el editor HTML, otra para insertar las
  *   imágenes en el texto.
  * - Pegar una imagen: en el editor HTML entra en el texto; en texto plano (o
  *   fuera de un campo de texto) se adjunta.
