@@ -715,10 +715,10 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   assert.match(con.text, /Enviado por Acme\.\n$/);
   assert.match(con.html, /Configurar mi correo<\/a>/);
   assert.match(con.text, /Configurar mi correo:\nhttps:\/\/panel\.acme\.test\/conectar\/abc_DEF-123\n/);
-  // La plantilla de marca: logotipo incrustado y el tipo de correo sobre el título.
+  // La plantilla de marca: logotipo incrustado y el tipo de correo en la cabecera.
   assert.ok(con.html.includes('src="cid:logo-marca@correo"'));
-  assert.equal(con.attachments.length, 1);
-  assert.match(con.html, />Configuración<\/p>/);
+  assert.equal(con.attachments.length, 3);
+  assert.match(con.html, /alt="Configuración"/);
   // La paleta de Nubimio: botón de tinta con texto blanco, sin el petróleo de antes.
   assert.match(con.html, /bgcolor="#131928"/);
   assert.doesNotMatch(con.html, /#0d5c5e/i);
@@ -731,7 +731,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   const base = { email: 'ana@acme.test', displayName: 'Ana', url: 'https://panel.acme.test/conectar/x', expiresAt: caduca, hasPassword: false, clientName: 'Acme' };
   const nubimio = componerCorreoConfiguracion({ ...base, brandName: ' Nubimio ' });
   assert.match(nubimio.text, /Enviado por Acme\.\n\nOfrecido por Nubimio\.\n$/);
-  assert.ok(nubimio.html.includes('Enviado por Acme.<br>Ofrecido por Nubimio.</td>'));
+  assert.match(nubimio.html, /Enviado por Acme\.<br>Ofrecido por <img [^>]*alt="Nubimio"[^>]*><\/td>/);
   for (const brandName of ['Mailway', 'acme', '']) {
     const sinPie = componerCorreoConfiguracion({ ...base, brandName });
     assert.doesNotMatch(sinPie.text + sinPie.html, /Ofrecido por/, brandName);
@@ -739,7 +739,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   // Sin nombre de cliente no queda un «Enviado por» suelto: solo lo que existe.
   const sinCliente = componerCorreoConfiguracion({ ...base, clientName: ' ', brandName: 'Nubimio' });
   assert.doesNotMatch(sinCliente.text + sinCliente.html, /Enviado por/);
-  assert.ok(sinCliente.html.includes('color:#4b5264;">Ofrecido por Nubimio.</td>'));
+  assert.match(sinCliente.html, /color:#4b5264;">Ofrecido por <img [^>]*alt="Nubimio"/);
 
   const sin = componerCorreoConfiguracion({
     email: 'eva@acme.test',
@@ -779,7 +779,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   });
   assert.ok(nombreRaro.html.includes('Hola, &lt;img:'));
   assert.ok(!nombreRaro.html.includes('<img src=x'));
-  assert.equal(nombreRaro.html.match(/<img /g)?.length, 1, 'solo el logotipo');
+  assert.ok(nombreRaro.html.match(/<img [^>]*>/g)!.every((i) => i.startsWith('<img src="cid:')), 'solo las imágenes de la marca');
   // Firma el cliente, nunca una persona.
   assert.match(nombreRaro.text, /Enviado por Acme\.\n$/);
 });
