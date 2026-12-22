@@ -217,7 +217,8 @@ conectada, ese botón es la primera opción de la pantalla; la contraseña de la
 cuenta se recupera en la pantalla de acceso de Skyway, no aquí. Si además se
 exige a los clientes (por defecto, sí), el acceso propio del panel deja de
 servir a quien administra un cliente vinculado y la pantalla lo pliega como
-«Acceso de la administración de Mailway»: ver «Cuenta obligatoria», debajo.
+«Acceso con la contraseña de este panel», o no lo enseña si ya no lo usa nadie:
+ver «Cuenta obligatoria», debajo.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
@@ -241,7 +242,9 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
   sesión abierta con contraseña o llave; la de un cliente que entra con el
   acceso de un solo uso lleva `origen: 'nubimio'` y conserva todo lo suyo).
 - `GET /api/setup/status` devuelve `cuentaNubimio: { url, nombre,
-  exigeClientes }` (o `null`), también sin sesión: es lo que necesita la
+  exigeClientes, accesoLocal }` (o `null`), también sin sesión (`accesoLocal:
+  false` cuando ningún usuario habilitado accede ya con una contraseña o una
+  llave de este panel): es lo que necesita la
   pantalla de acceso, cuyo botón lleva a `<url>/cuenta/mailway`.
 - **Una sola llave de acceso.** La llave de acceso de la cuenta Nubimio se
   registra solo en Skyway: cada navegador la ata al nombre de ese panel, así
@@ -251,9 +254,8 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
   usuario accede con la cuenta (`403 nubimio_account_required`), la pantalla
   lleva al navegador a `<url>/cuenta/mailway`, la dirección fija que Skyway dio
   al conectar la cuenta, nunca una que llegue en la petición. Mailway no llama
-  a Skyway, y las llaves locales siguen para la administración del servicio
-  (también como acceso de emergencia si Skyway no responde), los clientes sin
-  vincular y los titulares de los buzones.
+  a Skyway, y las llaves locales siguen para los administradores que aún no
+  han accedido con la cuenta, los clientes sin vincular y los titulares de los buzones.
 - En la Actividad: `cuenta_nubimio.configurada`, `cuenta_nubimio.administracion`,
   `cuenta_nubimio.clientes`, `cuenta_nubimio.acceso_emitido` y
   `cuenta_nubimio.salida`; el canje, como `auth.login` con
@@ -269,7 +271,7 @@ y todas las vías locales la consultan.
 
 | Quién | Accede con | Depende de Skyway |
 |---|---|---|
-| Administración del servicio | Contraseña o llave de acceso de este panel (acceso local, también de emergencia) y, si `adminSso` está activo, su cuenta Nubimio con una sesión delegada | No |
+| Administración del servicio | Hasta su primer acceso con la cuenta, contraseña o llave de acceso de este panel. Después, y mientras `adminSso` esté activo, solo su cuenta Nubimio, con una sesión delegada | Sí, salvo con un acceso de emergencia (`mailway acceso <correo>` en el servidor) |
 | Administración de un cliente vinculado | Solo su cuenta Nubimio (acceso de un solo uso). Sin contraseña, llaves de acceso, enlace de bienvenida ni restablecimiento en este panel | Sí |
 | Administración de un cliente sin vincular | Contraseña o llave de acceso de este panel, enlace de bienvenida y restablecimiento, como siempre | No |
 | Titular de un buzón | «Mi buzón» y el webmail, con su dirección y su contraseña (o su llave). No cambia | No |
@@ -298,6 +300,14 @@ Lo que responde cada vía local a un usuario al que se le exige la cuenta:
   vincular su cliente. Al desactivarla o desconectar la cuenta, las vías
   locales vuelven a funcionar con lo que cada usuario tuviera.
 - El texto del error nombra la cuenta con su `nombre` configurado.
+- **Acceso de emergencia de la administración**: `mailway acceso <correo>` en el
+  servidor muestra un enlace de un solo uso (10 minutos) que abre una sesión
+  local de 2 horas. Sirve si Skyway no responde y para lo que una sesión
+  delegada no puede hacer: crear tokens de gestión, cambiar la conexión con el
+  motor y los dos interruptores de la cuenta, reiniciar la puesta en marcha de
+  un cliente (`POST /api/clients/:id/onboarding-reset`) y consultar o entregar
+  los datos de tráfico a una autoridad judicial (`GET /api/trafico` y
+  `POST /api/trafico/entregas`). No lo emite ninguna ruta de la API.
 
 | Código | Cuándo |
 |---|---|

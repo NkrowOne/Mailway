@@ -19,6 +19,7 @@ import { hashPassword } from '../core/crypto';
 import { db } from '../core/db';
 import { correoConContrasenaDelEntorno } from '../modules/adminenv';
 import { auditSystem } from '../modules/audit';
+import { exigeCuentaNubimio, nombreCuentaNubimio } from '../modules/cuentaobligatoria';
 
 const USO =
   'Uso: node server/dist/tools/reset-password.js <correo> (genera una contraseña) o, para elegirla, ' +
@@ -63,7 +64,9 @@ export function restablecerContrasena(correo: string, password: string, generada
     throw new ErrorRestablecer('La contraseña no puede contener saltos de línea ni caracteres de control.');
   }
   return db.transaction(() => {
-    const usuario = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: string } | undefined;
+    const usuario = db.prepare('SELECT id, role FROM users WHERE email = ?').get(email) as
+      | { id: string; role: 'admin' | 'client' }
+      | undefined;
     // Su contraseña la fija la variable del panel: cambiarla aquí duraría
     // hasta el próximo arranque.
     if (usuario && correoConContrasenaDelEntorno() === email) {
@@ -76,6 +79,12 @@ export function restablecerContrasena(correo: string, password: string, generada
       throw new ErrorRestablecer(
         `No existe ningún usuario con el correo ${email}.` +
           (admins.length > 0 ? ` Correos de administración: ${admins.join(', ')}.` : ''),
+      );
+    }
+    // Una contraseña nueva no le abriría el panel.
+    if (usuario.role === 'admin' && exigeCuentaNubimio({ id: usuario.id, role: 'admin', clientId: null })) {
+      throw new ErrorRestablecer(
+        `${email} accede con su cuenta ${nombreCuentaNubimio()}: su contraseña se recupera en la pantalla de acceso de la cuenta. Para acceder ahora desde el servidor, ejecuta «mailway acceso ${email}».`,
       );
     }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), usuario.id);

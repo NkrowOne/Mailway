@@ -1185,6 +1185,27 @@ const migrations: Migracion[] = [
       ALTER TABLE traslados_correo ADD COLUMN interrupciones INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    // La cuenta Nubimio como único acceso también de la administración
+    // (modules/cuentaobligatoria.ts). `cuenta_at` es la última vez que un
+    // administrador accedió con ella: solo entonces se le retira el acceso
+    // local, para que nadie se quede fuera sin haber comprobado que la cuenta
+    // le abre el panel. Se rellena con los accesos ya anotados en la
+    // Actividad, y a quien pasa a acceder así se le cierran las sesiones
+    // locales. `emergencia` distingue los accesos que se emiten desde la
+    // terminal del servidor (tools/acceso-emergencia.ts).
+    id: '037-cuenta-obligatoria-administracion',
+    sql: `
+      ALTER TABLE users ADD COLUMN cuenta_at INTEGER;
+      ALTER TABLE cuenta_accesos ADD COLUMN emergencia INTEGER NOT NULL DEFAULT 0;
+      UPDATE users SET cuenta_at = (
+        SELECT MAX(a.created_at) FROM audit_log a
+        WHERE a.user_id = users.id AND a.action = 'auth.login' AND a.detail LIKE '%"via":"cuenta-nubimio"%'
+      ) WHERE role = 'admin';
+      DELETE FROM sessions WHERE origen = 'local'
+        AND user_id IN (SELECT id FROM users WHERE role = 'admin' AND cuenta_at IS NOT NULL);
+    `,
+  },
 ];
 
 /**

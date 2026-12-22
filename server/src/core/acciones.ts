@@ -18,6 +18,7 @@ const ACCIONES = {
   'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
   'cuenta_nubimio.clientes': 'Exigencia de la cuenta Nubimio a los clientes cambiada',
   'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
+  'cuenta_nubimio.emergencia_emitida': 'Acceso de emergencia emitido desde el servidor',
   'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
   // Puesta en marcha y ajustes
   'setup.admin_created': 'Administrador creado',
