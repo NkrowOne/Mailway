@@ -13,7 +13,7 @@ import {
   motivoSinLlaves,
   registrarLlave,
   renombrarLlave,
-  textosLlaves,
+  TEXTOS_LLAVES,
   type BaseLlaves,
   type ListaLlaves,
   type Llave,
@@ -92,7 +92,7 @@ export function HojaLlavesAcceso({
   const [aEliminar, setAEliminar] = useState<Llave | null>(null);
   const alto = tactil ? TACTIL : '';
   const clave = claveLlaves(base);
-  const t = textosLlaves(base);
+  const t = TEXTOS_LLAVES;
 
   const lista = useQuery({
     queryKey: clave,
@@ -363,7 +363,7 @@ function FilaRenombrar({
       onTerminar();
     },
     onError: (err) =>
-      setError(err instanceof ApiError ? err.message : textosLlaves(base).errorNombre),
+      setError(err instanceof ApiError ? err.message : TEXTOS_LLAVES.errorNombre),
   });
 
   const limpio = valor.trim();

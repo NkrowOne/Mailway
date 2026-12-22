@@ -4,7 +4,7 @@ import { BotonCopiarTactil } from '../pages/portal/comun';
 
 /*
   Datos para la configuración manual en el panel de quien administra el
-  correo (de tú). Lo que ve el titular, de usted, está en
+  correo. Lo que ve el titular está en
   pages/portal/dispositivos/.
 */
 

@@ -629,7 +629,7 @@ comprobar(
 );
 [$http, , $html] = pedir($rec, $destino);
 comprobar(
-    $http === 200 && str_contains($html, 'id="rcmloginuser"') && in_array('Su sesión ha caducado. Vuelva a acceder.', avisos($html), true),
+    $http === 200 && str_contains($html, 'id="rcmloginuser"') && in_array('Tu sesión ha caducado. Vuelve a acceder.', avisos($html), true),
     'la pantalla de acceso explica que la sesión ha caducado',
     json_encode(avisos($html))
 );
@@ -639,7 +639,7 @@ cambiarSesion($rec, static fn (array $s): array => [mailway_sesion::SESION_RECOR
 [$http, $cuerpo] = ajax($rec, 'refresh');
 comprobar(
     $http === 200 && str_contains($cuerpo, 'session_error') && str_contains($cuerpo, '_mwcaducada=1')
-        && str_contains($cuerpo, 'Su sesión ha caducado') && empty(sesion($rec)['user_id']),
+        && str_contains($cuerpo, 'Tu sesión ha caducado') && empty(sesion($rec)['user_id']),
     'por AJAX, a los 7 días se cierra y se ordena al navegador ir al acceso con el aviso',
     "{$http} " . substr($cuerpo, 0, 300)
 );
@@ -691,7 +691,7 @@ foreach ([false => 'sin', true => 'con'] as $recordar => $nombre) {
     [, , $html] = pedir($n, (string) $destino);
     comprobar(
         $http === 302 && preg_match('#^/?\?_task=login&_mwclave=1$#D', (string) $destino) && empty(sesion($n)['user_id'])
-            && in_array('Su contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelva a acceder.', avisos($html), true),
+            && in_array('Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.', avisos($html), true),
         "{$nombre} «Recordarme», una contraseña cambiada cierra la sesión con su aviso",
         "{$http} {$destino}"
     );

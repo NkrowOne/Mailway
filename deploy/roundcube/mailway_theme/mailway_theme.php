@@ -74,34 +74,34 @@ class mailway_theme extends rcube_plugin
     private const RUTA_USAR_BULWARK = '/_mailway/usar-bulwark';
 
     /**
-     * Avisos en español con la guía de estilo: de usted, sin exclamaciones, qué
+     * Avisos en español con la guía de estilo: de tú, sin exclamaciones, qué
      * ha pasado y qué hacer. Los de Roundcube dicen «nombre de usuario» donde
-     * se pide la dirección de correo o gritan
+     * se pide la dirección de correo, tratan de usted o gritan
      * («¡Error de conexión (fallo al intentar alcanzar el servidor)!»). Solo
      * los que ve un titular en el uso normal.
      */
     private const AVISOS_ES = [
         // Acceso y sesión.
         'loginfailed' => 'La dirección de correo o la contraseña no son correctas.',
-        'cookiesdisabled' => 'Su navegador no acepta cookies. Actívelas para acceder.',
-        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Elimínelas y vuelva a acceder.',
-        'sessionerror' => 'Su sesión ha caducado. Vuelva a acceder.',
+        'cookiesdisabled' => 'Tu navegador no acepta cookies. Actívalas para acceder.',
+        'cookiesmismatch' => 'Las cookies del navegador no coinciden. Elimínalas y vuelve a acceder.',
+        'sessionerror' => 'Tu sesión ha caducado. Vuelve a acceder.',
         'loggedout' => 'Se ha cerrado la sesión.',
-        'noscriptwarning' => 'Este correo web necesita JavaScript. Actívelo en su navegador.',
+        'noscriptwarning' => 'Este correo web necesita JavaScript. Actívalo en tu navegador.',
         // Errores generales.
         'errortitle' => 'Ha ocurrido un error.',
-        'servererror' => 'Error del servidor. Inténtelo de nuevo.',
-        'connerror' => 'No se ha podido conectar con el servidor. Compruebe su conexión.',
-        'internalerror' => 'Ha ocurrido un error interno. Inténtelo de nuevo.',
+        'servererror' => 'Error del servidor. Inténtalo de nuevo.',
+        'connerror' => 'No se ha podido conectar con el servidor. Comprueba tu conexión.',
+        'internalerror' => 'Ha ocurrido un error interno. Inténtalo de nuevo.',
         'invalidrequest' => 'La petición no es válida y no se han guardado los datos.',
         'opnotpermitted' => 'Esta operación no está permitida.',
         // Redacción y contactos.
-        'norecipientwarning' => 'Añada al menos un destinatario.',
-        'nosenderwarning' => 'Indique la dirección de correo del remitente.',
-        'noemailwarning' => 'Introduzca una dirección de correo válida.',
-        'nonamewarning' => 'Introduzca un nombre.',
-        'notuploadedwarning' => 'Aún se están subiendo adjuntos. Espere o cancele la subida.',
-        'senttooquickly' => 'Espere $sec segundos antes de enviar este mensaje.',
+        'norecipientwarning' => 'Añade al menos un destinatario.',
+        'nosenderwarning' => 'Indica la dirección de correo del remitente.',
+        'noemailwarning' => 'Introduce una dirección de correo válida.',
+        'nonamewarning' => 'Introduce un nombre.',
+        'notuploadedwarning' => 'Aún se están subiendo adjuntos. Espera o cancela la subida.',
+        'senttooquickly' => 'Espera $sec segundos antes de enviar este mensaje.',
     ];
 
     public function init()
@@ -190,7 +190,7 @@ class mailway_theme extends rcube_plugin
             $this->add_hook('unauthenticated', [$this, 'textos_de_acceso']);
         }
         // Los avisos, con las mismas palabras que el formulario y «Mi buzón»,
-        // de usted y sin exclamaciones. En cualquier tarea: el cierre
+        // de tú y sin exclamaciones. En cualquier tarea: el cierre
         // de sesión llega con la tarea «logout» y la sesión caducada, también
         // en las peticiones del correo.
         if ($espanol) {
@@ -316,7 +316,7 @@ class mailway_theme extends rcube_plugin
             'name' => rcube::Q('Guía'),
             'options' => [
                 'mailway_guia' => [
-                    'title' => rcube::Q('Lo esencial de su correo, paso a paso'),
+                    'title' => rcube::Q('Lo esencial de tu correo, paso a paso'),
                     'content' => $this->enlace_guia(),
                 ],
             ],
@@ -327,7 +327,7 @@ class mailway_theme extends rcube_plugin
                 'name' => rcube::Q('Correo web'),
                 'options' => [
                     'mailway_bulwark' => [
-                        'title' => rcube::Q('Su correo en Bulwark'),
+                        'title' => rcube::Q('Tu correo en Bulwark'),
                         'content' => $this->enlace_bulwark('btn btn-secondary mw-usar-bulwark-boton'),
                     ],
                 ],
@@ -584,7 +584,7 @@ class mailway_theme extends rcube_plugin
         $iniciales = rcube::Q($this->iniciales($nombre, $correo));
         $avatar = static fn (string $clase): string => '<span class="mw-avatar' . $clase . '" aria-hidden="true">'
             . '<span class="mw-iniciales">' . $iniciales . '</span></span>';
-        $titulo = 'Su cuenta';
+        $titulo = 'Tu cuenta';
         $ficha = ($nombre !== '' ? '<span class="mw-ficha-nombre">' . rcube::Q($nombre) . '</span>' : '')
             . ($correo !== '' ? '<span class="mw-ficha-correo">' . rcube::Q($correo) . '</span>' : '');
 

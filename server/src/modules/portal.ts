@@ -139,7 +139,7 @@ const RETENCION_ENLACES_MS = 30 * 24 * 3600_000;
 function enlaceNoValido(): HttpError {
   return new HttpError(
     404,
-    'Este enlace de configuración no es válido o ha caducado. Solicite uno nuevo a la persona que administra su correo.',
+    'Este enlace de configuración no es válido o ha caducado. Solicita uno nuevo a la persona que administra tu correo.',
     'setup_link_invalid',
   );
 }
@@ -147,7 +147,7 @@ function enlaceNoValido(): HttpError {
 function buzonSuspendido(): HttpError {
   return new HttpError(
     403,
-    'Este buzón está suspendido. Póngase en contacto con la persona que administra su correo.',
+    'Este buzón está suspendido. Ponte en contacto con la persona que administra tu correo.',
     'mailbox_suspended',
   );
 }
@@ -155,7 +155,7 @@ function buzonSuspendido(): HttpError {
 function sinComprobacion(): HttpError {
   return new HttpError(
     503,
-    'No se ha podido comprobar la contraseña en este momento. Vuelva a intentarlo en unos minutos.',
+    'No se ha podido comprobar la contraseña en este momento. Vuelve a intentarlo en unos minutos.',
     'engine_unreachable',
   );
 }
@@ -167,7 +167,7 @@ function sinComprobacion(): HttpError {
 function sinCopia(): HttpError {
   return new HttpError(
     409,
-    'No se puede comprobar la contraseña de este buzón. Solicite a la persona que administra su correo que la restablezca.',
+    'No se puede comprobar la contraseña de este buzón. Solicita a la persona que administra tu correo que la restablezca.',
     'password_unverifiable',
   );
 }
@@ -194,7 +194,7 @@ function errorUsadoPorAppTitular(apps: string[]): HttpError {
   const nombres = [...new Set(apps.map((a) => a.slice(PREFIJO_SKYWAY.length)).filter(Boolean))];
   const cuales = nombres.length > 0 ? ` (${nombres.join(', ')})` : '';
   return conflict(
-    `Este buzón lo usa una aplicación para enviar${cuales}. Solicite a quien gestiona la web que lo actualice desde Skyway.`,
+    `Este buzón lo usa una aplicación para enviar${cuales}. Solicita a quien gestiona la web que lo actualice desde Skyway.`,
     'mailbox_used_by_app',
   );
 }
@@ -207,7 +207,7 @@ function errorUsadoPorAppTitular(apps: string[]): HttpError {
  */
 function nombreReservado(): HttpError {
   return badRequest(
-    'Los nombres que empiezan por «skyway:» están reservados para las aplicaciones de Skyway. Elija otro nombre.',
+    'Los nombres que empiezan por «skyway:» están reservados para las aplicaciones de Skyway. Elige otro nombre.',
     'app_password_name_reserved',
   );
 }
@@ -248,7 +248,7 @@ const ERRORES_ALTA_WEBMAIL: OtrosErroresContrasena = {
 
 function altaNoValida(): HttpError {
   return notFound(
-    'El enlace para añadir la llave ha caducado o ya se ha usado. Vuelva a su correo y pulse de nuevo «Añadir llave de acceso».',
+    'El enlace para añadir la llave ha caducado o ya se ha usado. Vuelve a tu correo y pulsa de nuevo «Añadir llave de acceso».',
     'passkey_enrol_invalid',
   );
 }
@@ -904,19 +904,19 @@ function crearSesionBuzon(req: FastifyRequest, reply: FastifyReply, mailboxId: s
 
 export function sesionBuzon(req: FastifyRequest): { titular: Titular; tokenHash: string } {
   const token = req.cookies?.[COOKIE_BUZON];
-  if (!token) throw unauthorized('Acceda a «Mi buzón» para continuar.', 'portal_unauthorized');
+  if (!token) throw unauthorized('Accede a «Mi buzón» para continuar.', 'portal_unauthorized');
   const tokenHash = hashToken(token);
   const row = db
     .prepare('SELECT mailbox_id, expires_at FROM mailbox_sessions WHERE token_hash = ?')
     .get(tokenHash) as { mailbox_id: string; expires_at: number } | undefined;
   if (!row || row.expires_at <= now()) {
     if (row) db.prepare('DELETE FROM mailbox_sessions WHERE token_hash = ?').run(tokenHash);
-    throw unauthorized('Su sesión ha caducado. Vuelva a acceder.', 'portal_unauthorized');
+    throw unauthorized('Tu sesión ha caducado. Vuelve a acceder.', 'portal_unauthorized');
   }
   const titular = buzonPorId(row.mailbox_id);
   if (!titular) {
     db.prepare('DELETE FROM mailbox_sessions WHERE token_hash = ?').run(tokenHash);
-    throw unauthorized('Su sesión ha caducado. Vuelva a acceder.', 'portal_unauthorized');
+    throw unauthorized('Tu sesión ha caducado. Vuelve a acceder.', 'portal_unauthorized');
   }
   // Suspender el buzón o el cliente corta también las sesiones ya abiertas.
   if (!titular.activo) {
@@ -1007,12 +1007,12 @@ const reinicioClienteSchema = z.object({
 });
 
 const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email('Introduzca una dirección de correo válida.'),
-  password: z.string().min(1, 'Introduzca la contraseña.').max(200),
+  email: z.string().trim().toLowerCase().email('Introduce una dirección de correo válida.'),
+  password: z.string().min(1, 'Introduce la contraseña.').max(200),
 });
 
 const cambioSchema = z.object({
-  current: z.string().min(1, 'Introduzca la contraseña actual.').max(200),
+  current: z.string().min(1, 'Introduce la contraseña actual.').max(200),
   next: z
     .string()
     .min(MIN_CONTRASENA, `La nueva contraseña debe tener al menos ${MIN_CONTRASENA} caracteres.`)
@@ -1075,7 +1075,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
   const limitePublico = crearLimitador(60, 60_000);
   function limitarPublico(req: FastifyRequest): void {
     if (!limitePublico(req.ip || '')) {
-      throw tooMany('Se han realizado demasiadas peticiones. Espere un minuto y vuelva a intentarlo.');
+      throw tooMany('Se han realizado demasiadas peticiones. Espera un minuto y vuelve a intentarlo.');
     }
   }
 
@@ -1483,7 +1483,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     // acabaría en un enlace que cualquiera podría haber preparado.
     if (cuerpo.webmail !== undefined && !(cuerpo.estado && ESTADO_RE.test(cuerpo.estado))) {
       throw badRequest(
-        'Vuelva a la pantalla de acceso de su correo y pulse de nuevo «Usar llave de acceso».',
+        'Vuelve a la pantalla de acceso de tu correo y pulsa de nuevo «Usar llave de acceso».',
         'passkey_state',
       );
     }
@@ -1571,7 +1571,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     }
     if (origenWebauthn(req).rpId !== alta.portalHost) {
       throw badRequest(
-        `Este enlace solo sirve en https://${alta.portalHost}. Vuelva a su correo y pulse de nuevo «Añadir llave de acceso».`,
+        `Este enlace solo sirve en https://${alta.portalHost}. Vuelve a tu correo y pulsa de nuevo «Añadir llave de acceso».`,
         'passkey_host',
       );
     }

@@ -167,14 +167,14 @@ function llaveDesconocida(tipo: Propietario, deLaOtra: boolean): HttpError {
     return unauthorized(
       tipo === 'panel'
         ? 'Esa llave es la de «Mi buzón». Para el panel de gestión, elige la llave de tu usuario del panel.'
-        : 'Esa llave es la del panel de gestión. Para «Mi buzón», elija la llave de su buzón.',
+        : 'Esa llave es la del panel de gestión. Para «Mi buzón», elige la llave de tu buzón.',
       'passkey_unknown',
     );
   }
   return unauthorized(
     tipo === 'panel'
       ? 'Esta llave de acceso no está registrada aquí. Accede con tu contraseña y añádela desde tu cuenta.'
-      : 'Esta llave de acceso no está registrada aquí. Acceda con su contraseña y añádala desde «Mi buzón».',
+      : 'Esta llave de acceso no está registrada aquí. Accede con tu contraseña y añádela desde «Mi buzón».',
     'passkey_unknown',
   );
 }

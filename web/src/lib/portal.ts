@@ -169,7 +169,7 @@ export function esUsadoPorApp(err: unknown): boolean {
 
 /** Lo que ve el titular cuando una aplicación envía con su buzón (§3.15). */
 export const TEXTO_USADO_POR_APP =
-  'Este buzón lo usa una aplicación para enviar. Solicite a quien gestiona la web que lo actualice desde Skyway.';
+  'Este buzón lo usa una aplicación para enviar. Solicita a quien gestiona la web que lo actualice desde Skyway.';
 
 /**
  * Copia al portapapeles con alternativa: la API moderna solo funciona en

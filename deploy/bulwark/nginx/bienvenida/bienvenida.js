@@ -387,43 +387,43 @@
         ? {
           titulo: 'Guía de la bandeja',
           texto: function () {
-            return ['Lo básico de su correo, paso a paso.'];
+            return ['Lo básico de tu correo, paso a paso.'];
           },
           secundario: 'Cerrar',
           principal: 'Empezar la guía',
         }
         : {
-          titulo: 'Hemos cambiado su bandeja de correo',
+          titulo: 'Hemos cambiado tu bandeja de correo',
           texto: function () {
-            return ['Su correo ahora usa Bulwark' + extras + '. Sus mensajes y carpetas siguen igual.'];
+            return ['Tu correo ahora usa Bulwark' + extras + '. Tus mensajes y carpetas siguen igual.'];
           },
           secundario: 'Omitir',
           principal: 'Ver lo básico',
         },
       {
-        titulo: 'Escribir un mensaje',
+        titulo: 'Escribe un mensaje',
         texto: function (movil) {
           return [movil || tactil()
-            ? 'Pulse el botón del lápiz para escribir un mensaje nuevo.'
-            : 'Pulse «Redactar» (el lápiz) o la tecla C para escribir un mensaje nuevo.'];
+            ? 'Pulsa el botón del lápiz para escribir un mensaje nuevo.'
+            : 'Pulsa «Redactar» (el lápiz) o la tecla C para escribir un mensaje nuevo.'];
         },
         objetivo: [['[data-tour="compose-button"]']],
       },
       {
-        titulo: 'Buscar en su correo',
+        titulo: 'Busca en tu correo',
         texto: function (movil) {
           return [movil || tactil()
-            ? 'Busque mensajes por remitente, asunto o contenido.'
-            : 'Busque mensajes por remitente, asunto o contenido. Atajo: tecla /.'];
+            ? 'Busca mensajes por remitente, asunto o contenido.'
+            : 'Busca mensajes por remitente, asunto o contenido. Atajo: tecla /.'];
         },
         objetivo: [['[data-tour="search-input"]', '[data-mobile-mail-search]', '[data-tour="nav-search"]']],
       },
       {
-        titulo: 'Organizar sus mensajes',
+        titulo: 'Organiza tus mensajes',
         texto: function (movil) {
           return [movil
-            ? 'Las carpetas están en el menú. Deslice un mensaje para archivarlo o eliminarlo; manténgalo pulsado para ver más opciones.'
-            : 'Las carpetas están en la barra lateral. Arrastre un mensaje a una carpeta o pulse con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
+            ? 'Las carpetas están en el menú. Desliza un mensaje para archivarlo o eliminarlo; mantenlo pulsado para ver más opciones.'
+            : 'Las carpetas están en la barra lateral. Arrastra un mensaje a una carpeta o pulsa con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
         },
         objetivo: [['[data-tour="sidebar"]', '[data-sidebar-toggle]']],
       },
@@ -435,13 +435,13 @@
       // En Mountain View los dos están en el mismo menú: se resalta una vez.
       grupos[0].push(MENU_APPS);
       pasos.push({
-        titulo: ambos ? 'Calendario y contactos' : f.calendario ? 'Su calendario' : 'Sus contactos',
+        titulo: ambos ? 'Calendario y contactos' : f.calendario ? 'Tu calendario' : 'Tus contactos',
         texto: function (movil) {
           var lineas = [(ambos ? 'Están' : 'Está') + (!movil && conBarraSuperior()
             ? ' en el menú «Apps», arriba a la derecha, junto a «Configuración».'
-            : ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a su correo.')];
+            : ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.')];
           if (f.contactos) {
-            lineas.push('Sus contactos y grupos de Roundcube se importarán en «Contactos».');
+            lineas.push('Tus contactos y grupos de Roundcube se importarán en «Contactos».');
           }
           return lineas;
         },
@@ -449,14 +449,14 @@
       });
     }
     pasos.push({
-      titulo: 'Personalizar su correo',
+      titulo: 'Personaliza tu correo',
       texto: function () {
         return [
           'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
-          'Sus firmas de Roundcube se importarán en «Configuración».',
+          'Tus firmas de Roundcube se importarán en «Configuración».',
         ];
       },
-      enlace: datos.miBuzonUrl ? { antes: 'Su contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
+      enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
       objetivo: [['[data-tour="nav-settings"]', enBarra('settings'), AJUSTES_ARRIBA]],
       principal: 'Empezar',
       final: true,
@@ -1236,8 +1236,8 @@
 
   function mostrarAvisoAcceso() {
     mostrarAviso(
-      'No puede acceder desde aquí',
-      'Su buzón no pertenece a la empresa de esta página. Acceda a su correo desde la dirección de su empresa.',
+      'No puedes acceder desde aquí',
+      'Tu buzón no pertenece a la empresa de esta página. Accede a tu correo desde la dirección de tu empresa.',
     );
   }
 
@@ -1280,8 +1280,8 @@
   // Como mucho una escritura de la actividad cada 15 s: el ratón da muchos eventos.
   var ANOTAR_CADA_MS = 15 * 1000;
   var TEXTOS_SESION = {
-    clave: 'Su contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelva a acceder.',
-    inactividad: 'Su sesión ha caducado por inactividad. Vuelva a acceder.',
+    clave: 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.',
+    inactividad: 'Tu sesión ha caducado por inactividad. Vuelve a acceder.',
   };
   // Lo que Bulwark 1.17 borra del navegador al cerrar sesión (stores/auth-store.ts,
   // performFullLogout, y lib/sign-out-cleanup.ts): nada de las cuentas se queda
@@ -1784,7 +1784,7 @@
   /*
    * Bulwark pone en el texto las imágenes que se pegan o se arrastran, pero
    * su barra solo ofrece «Adjuntar» (y la imagen desde una dirección web).
-   * Como «Insertar imagen» → «Desde su ordenador» de Roundcube: junto a
+   * Como «Insertar imagen» → «Desde tu ordenador» de Roundcube: junto a
    * «Adjuntar», un botón que abre el selector de imágenes y las pone en el
    * texto por el mismo camino que una imagen pegada (un evento «paste» con
    * los archivos, que Bulwark sube y convierte en cid: al enviar). Solo con
@@ -1889,11 +1889,12 @@
   }
 
   /*
-   * La traducción de Bulwark dice «Ingrese su contraseña»: con el verbo que
-   * usa el resto del correo, y de usted, como Roundcube. Es un atributo que
-   * React no vuelve a escribir mientras no cambie el suyo.
+   * La traducción de Bulwark trata de usted al pedir la contraseña («Ingrese
+   * su contraseña») y de tú en el resto («Inicia sesión en tu cuenta»): de
+   * tú, como Roundcube. Es un atributo que React no vuelve a escribir
+   * mientras no cambie el suyo.
    */
-  var MARCADORES = { 'Ingrese su contraseña': 'Escriba su contraseña' };
+  var MARCADORES = { 'Ingrese su contraseña': 'Escribe tu contraseña' };
 
   function marcadoresDeAcceso() {
     var campo = document.querySelector('input#password');
@@ -1914,7 +1915,7 @@
     // La vuelta de la llave con un fallo: aviso junto al acceso, una vez.
     if (!avisoLlaveMostrado && /(?:^|[?&])mwllave=error(?:&|$)/.test(location.search)) {
       avisoLlaveMostrado = true;
-      mostrarAviso('No se ha podido acceder con su llave', 'Vuelva a intentarlo o acceda con su contraseña.');
+      mostrarAviso('No se ha podido acceder con tu llave', 'Vuelve a intentarlo o accede con tu contraseña.');
       try {
         var limpia = new URL(location.href);
         limpia.searchParams.delete('mwllave');

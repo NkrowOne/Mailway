@@ -830,8 +830,8 @@ test('script de la pasarela: Roundcube por su nombre y la guía sin promesas de 
   assert.ok(script.includes("var USAR_ROUNDCUBE_URL = '/_mailway/usar-roundcube';"));
   // El mismo enlace en la pantalla de acceso y en Configuración.
   assert.equal(script.match(/texto: 'Usar Roundcube'/g)?.length, 2);
-  assert.ok(script.includes('Sus contactos y grupos de Roundcube se importarán en «Contactos».'));
-  assert.ok(script.includes('Sus firmas de Roundcube se importarán en «Configuración».'));
+  assert.ok(script.includes('Tus contactos y grupos de Roundcube se importarán en «Contactos».'));
+  assert.ok(script.includes('Tus firmas de Roundcube se importarán en «Configuración».'));
   assert.doesNotMatch(script, /se copian/);
   // Bulwark y Roundcube son dos opciones: ninguno es el «nuevo» ni el «anterior».
   const textos = [...script.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!);

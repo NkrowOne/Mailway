@@ -12,11 +12,10 @@ import { AvisoError, AvisoHecho, TACTIL } from './comun';
 const MAXIMO_NOMBRE = 80;
 
 /**
- * «Su nombre y foto»: nombre visible y foto del titular. La comparten la página del
+ * «Tu nombre y foto»: nombre visible y foto del titular. La comparten la página del
  * enlace de configuración y «Mi buzón»; cada una pasa sus rutas y qué volver
  * a pedir después (el nombre va dentro del perfil de Apple y del QR de
- * Thunderbird, que el servidor genera con el nombre guardado). Al titular se
- * le trata de usted (docs/ESTILO-TEXTOS.md).
+ * Thunderbird, que el servidor genera con el nombre guardado).
  */
 export function HojaPerfil({
   displayName,
@@ -59,13 +58,13 @@ export function HojaPerfil({
   }
 
   return (
-    <Hoja title="Su nombre y foto">
+    <Hoja title="Tu nombre y foto">
       <div className="flex flex-col gap-4">
         <div className="max-w-[70ch] text-base text-tinta-2">{explicacion}</div>
         <form onSubmit={enviar} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="grow">
             <Input
-              label="Su nombre"
+              label="Tu nombre"
               autoComplete="name"
               autoCapitalize="words"
               maxLength={MAXIMO_NOMBRE}
@@ -92,12 +91,12 @@ export function HojaPerfil({
         {guardado !== null && (
           <AvisoHecho>
             {guardado
-              ? 'Se ha guardado su nombre.'
-              : 'Se ha eliminado su nombre: quienes reciban sus correos solo verán su dirección.'}
+              ? 'Se ha guardado tu nombre.'
+              : 'Se ha eliminado tu nombre: quienes reciban tus correos solo verán tu dirección.'}
           </AvisoHecho>
         )}
         {guardar.isError && (
-          <AvisoError>{mensajeError(guardar.error, 'No se ha podido guardar su nombre. Vuelva a intentarlo.')}</AvisoError>
+          <AvisoError>{mensajeError(guardar.error, 'No se ha podido guardar tu nombre. Vuelve a intentarlo.')}</AvisoError>
         )}
         <div className="border-t border-regla pt-4">
           <FotoBuzon
@@ -105,8 +104,8 @@ export function HojaPerfil({
             url={urlFoto}
             nombre={displayName}
             tactil
-            rotulo="Su foto"
-            ayuda="Visible para las personas de su organización en el correo web."
+            rotulo="Tu foto"
+            ayuda="Visible para las personas de tu organización en el correo web."
             onCambio={onCambio}
           />
         </div>

@@ -92,12 +92,12 @@ Qué cambia:
   sobre un cielo que baja de la noche al papel, sin corte (el único
   degradado de la marca, ver `DESIGN.md`, «Webmail»; con «más contraste» o
   colores forzados vuelve la franja lisa). Con la interfaz en español, sus
-  avisos usan las mismas palabras y tratan de usted: «La dirección de correo o
-  la contraseña no son correctas.», «Su sesión ha caducado. Vuelva a
-  acceder.», «Su navegador no acepta cookies. Actívelas para acceder.» y «Se
+  avisos usan las mismas palabras y tratan de tú: «La dirección de correo o
+  la contraseña no son correctas.», «Tu sesión ha caducado. Vuelve a
+  acceder.», «Tu navegador no acepta cookies. Actívalas para acceder.» y «Se
   ha cerrado la sesión.». Lo mismo con los avisos generales que ve un
   titular (conexión, servidor, destinatarios, adjuntos que aún se suben…):
-  «No se ha podido conectar con el servidor. Compruebe su conexión.» en vez
+  «No se ha podido conectar con el servidor. Comprueba tu conexión.» en vez
   de «¡Error de conexión (fallo al intentar alcanzar el servidor)!»
   (`AVISOS_ES` en `mailway_theme.php`).
 - El enlace de soporte, que `mailway.php` apunta a «Mi buzón», se llama
@@ -152,7 +152,7 @@ ya es el de Nubimio (`mailway_webmail_general` en `mailway.php`). Dentro de
 Bulwark sale siempre.
 
 **Guía del correo.** La primera vez que un buzón abre la bandeja, una
-presentación centrada («Aprenda a usar su correo») y cinco pasos sobre la
+presentación centrada («Aprende a usar tu correo») y cinco pasos sobre la
 interfaz real: redactar, buscar, ordenar (arrastrar a una carpeta), correo no
 deseado y Configuración. Funciona en escritorio, tableta y teléfono, en claro
 y en oscuro, con teclado (Esc la cierra, las flechas cambian de paso, el foco
@@ -221,8 +221,8 @@ restablece, la administración reinicia la configuración…), cada refresco
 fallaba con errores de conexión confusos. Con este complemento, cuando IMAP
 rechaza las credenciales de una sesión ya iniciada (respuesta `NO` sin código
 o con `AUTHENTICATIONFAILED`, `AUTHORIZATIONFAILED` o `EXPIRED`), se cierra la
-sesión y se vuelve a la pantalla de acceso con el aviso «Su contraseña ya no es
-válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelva a acceder.»,
+sesión y se vuelve a la pantalla de acceso con el aviso «Tu contraseña ya no es
+válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.»,
 también desde las peticiones AJAX y los marcos (refresco de la bandeja, vista
 previa), por el mismo camino que una sesión caducada; en la redacción,
 Roundcube guarda antes el borrador en el navegador. Un fallo de red, de TLS o
@@ -243,7 +243,7 @@ compartido no debe quedarse con el correo abierto).
 - **Marcada**, la sesión dura **7 días desde el acceso** (no 7 días sin
   usarla: una vez por semana se vuelve a escribir la contraseña), también con
   el navegador cerrado. Pasado el plazo, se cierra y la pantalla de acceso
-  dice «Su sesión ha caducado. Vuelva a acceder.», también desde las
+  dice «Tu sesión ha caducado. Vuelve a acceder.», también desde las
   peticiones AJAX y los marcos. Salir la cierra, y una contraseña cambiada o
   un buzón suspendido la cierran en la siguiente petición, como sin la
   casilla.
@@ -298,7 +298,7 @@ camino de siempre.
 - **Pegar**: una imagen pegada en el editor HTML va al texto (y aparece como
   ficha «En el texto»); en texto sin formato, y cualquier otro archivo, se
   adjunta. Las imágenes pegadas se llaman «imagen-1.png», «imagen-2.png»…
-- **«Insertar imagen»** en la barra del editor: «Desde su ordenador» abre el
+- **«Insertar imagen»** en la barra del editor: «Desde tu ordenador» abre el
   selector sin pasar por el diálogo de la dirección; «Desde una dirección
   web» abre el de Roundcube. Las imágenes del texto no pasan de 640 px de
   ancho.
@@ -519,20 +519,20 @@ del panel, que es quien conoce las llaves del titular.
   contesta, caduca sola. Una sesión que Roundcube olvida por inactividad (30
   minutos) no pasa por aquí: su contraseña temporal dura hasta que caduca.
 - **Caducidad**: un minuto antes de que caduque la contraseña temporal, la
-  sesión se cierra y la pantalla de acceso dice «La sesión que inició con
-  su llave de acceso ha caducado. Vuelva a acceder.», también desde las
+  sesión se cierra y la pantalla de acceso dice «La sesión que iniciaste con
+  tu llave de acceso ha caducado. Vuelve a acceder.», también desde las
   peticiones AJAX y los marcos. Si el panel la retira antes (se borra la
   llave, se cambia la contraseña del buzón o se abren demasiadas sesiones), el
   IMAP la rechaza y `mailway_sesion` cierra la sesión; una cookie breve
   (`mailway_llave_fin`) permite a `mailway_llave` cambiar el aviso de
-  contraseña cambiada por «La sesión que inició con su llave de acceso ya
-  no es válida y se ha cerrado. Vuelva a acceder.». En una petición AJAX el
+  contraseña cambiada por «La sesión que iniciaste con tu llave de acceso ya
+  no es válida y se ha cerrado. Vuelve a acceder.». En una petición AJAX el
   aviso de `mailway_sesion` se ve un instante antes de ir al acceso.
 - **Fallos**: un código caducado, gastado o con un estado que no coincide
-  vuelve al acceso con «El enlace para acceder con su llave de acceso ha
-  caducado o ya se ha usado. Vuelva a intentarlo.»; si el panel falla o el IMAP
+  vuelve al acceso con «El enlace para acceder con tu llave de acceso ha
+  caducado o ya se ha usado. Vuelve a intentarlo.»; si el panel falla o el IMAP
   no acepta la contraseña temporal (que entonces se retira), con «No se ha
-  podido acceder con su llave de acceso…».
+  podido acceder con tu llave de acceso…».
 
 ### Añadir una llave desde el correo
 
@@ -540,7 +540,7 @@ El titular que entra con su contraseña puede añadir una llave sin ir antes a
 «Mi buzón»: el webmail le pide al panel un enlace de un solo uso y lo lleva
 allí ya identificado.
 
-- **Aviso en la bandeja** (gancho `ready`): una tarjeta «Acceda sin
+- **Aviso en la bandeja** (gancho `ready`): una tarjeta «Accede sin
   contraseña» que entra deslizando desde arriba a la derecha (a lo ancho en
   el móvil), con «Añadir llave de acceso» y «Ahora no». Solo en la página
   completa de la bandeja (nunca en un marco ni en la ventana aparte) y solo
@@ -576,8 +576,8 @@ allí ya identificado.
   preparado no da una confirmación falsa). El parámetro se quita de la barra
   de direcciones.
 - **Configuración > Preferencias > Llaves de acceso** (ganchos
-  `preferences_sections_list` y `preferences_list`): «Acceda a su correo con
-  la huella, la cara o el PIN de su dispositivo, sin escribir la
+  `preferences_sections_list` y `preferences_list`): «Accede a tu correo con
+  la huella, la cara o el PIN de tu dispositivo, sin escribir la
   contraseña.» y «Añadir llave de acceso», o «Ya tienes una llave de acceso
   para este correo.» y «Añadir otra llave». En una sesión abierta con llave
   (o con contraseña de aplicación) explica que hace falta la contraseña
@@ -663,7 +663,7 @@ panel anota que usa Roundcube para copiar después a Bulwark lo que cambie aquí
   acceso ya aceptadas, pregunta por el nombre por el que se ha llegado y el
   usuario de la sesión. Si el panel responde `"permitido": false`, la sesión
   se cierra y la pantalla de acceso dice «Esta dirección no puede acceder a
-  este correo web. Acceda a su correo desde el de su empresa.».
+  este correo web. Accede a tu correo desde el de tu empresa.».
 - **Sesiones ya abiertas** (las de antes de desplegar el complemento, o una
   abierta por otro nombre si se comparte la cookie entre nombres): se
   comprueban una vez, en la primera petición (gancho `ready`, con la sesión

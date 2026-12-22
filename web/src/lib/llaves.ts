@@ -80,38 +80,19 @@ export function motivoSinLlaves(): string {
   return 'Este navegador no admite llaves de acceso. Es necesario uno actualizado para añadirlas o usarlas.';
 }
 
-/**
- * Textos de las llaves según a quién se habla: al usuario del panel, de tú;
- * al titular del buzón en «Mi buzón», de usted (docs/ESTILO-TEXTOS.md).
- */
-export function textosLlaves(base: BaseLlaves) {
-  if (base === '/api/portal') {
-    return {
-      explicacion:
-        'Acceda con la huella, la cara o el PIN de su dispositivo, sin escribir la contraseña. Cada llave funciona solo en la dirección desde la que se añade',
-      limite: `Ha alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Elimine una para añadir otra.`,
-      trasEliminar:
-        'Si sigue guardada en su gestor de contraseñas, elimínela también allí para que no se la vuelva a ofrecer.',
-      errorEliminar: 'No se ha podido eliminar la llave de acceso. Vuelva a intentarlo.',
-      errorCargar: 'No se han podido cargar las llaves de acceso. Compruebe la conexión.',
-      errorNombre: 'No se ha podido cambiar el nombre. Vuelva a intentarlo.',
-      avisoTitulo: 'Acceda sin contraseña',
-      avisoTexto: 'Añada una llave de acceso y acceda con la huella, la cara o el PIN de su dispositivo.',
-    };
-  }
-  return {
-    explicacion:
-      'Accede con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña. Cada llave funciona solo en la dirección desde la que se añade',
-    limite: `Has alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.`,
-    trasEliminar:
-      'Si sigue guardada en tu gestor de contraseñas, elimínala también allí para que no te la vuelva a ofrecer.',
-    errorEliminar: 'No se ha podido eliminar la llave de acceso. Vuelve a intentarlo.',
-    errorCargar: 'No se han podido cargar las llaves de acceso. Comprueba la conexión.',
-    errorNombre: 'No se ha podido cambiar el nombre. Vuelve a intentarlo.',
-    avisoTitulo: 'Accede sin contraseña',
-    avisoTexto: 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
-  };
-}
+/** Textos de las llaves, los mismos en el panel y en «Mi buzón». */
+export const TEXTOS_LLAVES = {
+  explicacion:
+    'Accede con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña. Cada llave funciona solo en la dirección desde la que se añade',
+  limite: `Has alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.`,
+  trasEliminar:
+    'Si sigue guardada en tu gestor de contraseñas, elimínala también allí para que no te la vuelva a ofrecer.',
+  errorEliminar: 'No se ha podido eliminar la llave de acceso. Vuelve a intentarlo.',
+  errorCargar: 'No se han podido cargar las llaves de acceso. Comprueba la conexión.',
+  errorNombre: 'No se ha podido cambiar el nombre. Vuelve a intentarlo.',
+  avisoTitulo: 'Accede sin contraseña',
+  avisoTexto: 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
+} as const;
 
 export const TEXTO_LLAVE_CANCELADA = 'Se ha cancelado la solicitud de la llave de acceso o ha caducado. Se puede volver a intentar.';
 

@@ -7,10 +7,10 @@ $labels['adjuntar'] = 'Adjuntar';
 $labels['adjuntar_archivos'] = 'Adjuntar archivos';
 $labels['adjuntos'] = 'Adjuntos';
 $labels['insertar_imagen'] = 'Insertar imagen';
-$labels['desde_ordenador'] = 'Desde su ordenador';
+$labels['desde_ordenador'] = 'Desde tu ordenador';
 $labels['desde_web'] = 'Desde una dirección web';
 // Zona que aparece al arrastrar archivos sobre la redacción.
-$labels['soltar'] = 'Suelte los archivos aquí';
+$labels['soltar'] = 'Suelta los archivos aquí';
 $labels['soltar_detalle'] = 'Se adjuntan al mensaje. Hasta $limite por archivo.';
 $labels['soltar_texto'] = 'Insertar en el texto';
 $labels['soltar_texto_detalle'] = 'Imágenes PNG, JPEG, GIF o WebP. El resto se adjunta.';
@@ -31,8 +31,8 @@ $labels['imagen'] = 'imagen';
 $labels['error_tamano'] = 'El archivo supera el límite de $limite.';
 $labels['error_total'] = 'Los adjuntos de un mensaje no pueden superar $limite en total.';
 $labels['error_vacio'] = 'El archivo está vacío.';
-$labels['error_carpeta'] = 'No se puede adjuntar una carpeta. Comprímala o elija sus archivos.';
-$labels['error_red'] = 'No se ha podido subir el archivo. Compruebe la conexión.';
+$labels['error_carpeta'] = 'No se puede adjuntar una carpeta. Comprímela o elige sus archivos.';
+$labels['error_red'] = 'No se ha podido subir el archivo. Comprueba la conexión.';
 $labels['error_servidor'] = 'No se ha podido adjuntar el archivo.';
 // Error de un archivo concreto, en los avisos del editor y para lectores de
 // pantalla: «captura.png: El archivo supera el límite de 25 MB.»

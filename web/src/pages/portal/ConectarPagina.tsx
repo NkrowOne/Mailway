@@ -75,7 +75,7 @@ export default function ConectarPagina() {
   });
 
   useEffect(() => {
-    document.title = 'Configure su correo';
+    document.title = 'Configura tu correo';
   }, []);
 
   if (consulta.isPending) {
@@ -102,9 +102,9 @@ export default function ConectarPagina() {
             {caducado
               ? mensajeError(
                   err,
-                  'Este enlace de configuración no es válido o ha caducado. Solicite uno nuevo a quien administra su correo.',
+                  'Este enlace de configuración no es válido o ha caducado. Solicita uno nuevo a quien administra tu correo.',
                 )
-              : mensajeError(err, 'Compruebe la conexión a Internet y vuelva a intentarlo.')}
+              : mensajeError(err, 'Comprueba la conexión a Internet y vuelve a intentarlo.')}
           </p>
           {!definitivo && (
             <Button
@@ -117,14 +117,14 @@ export default function ConectarPagina() {
             </Button>
           )}
           <Nota>
-            Si ya tiene la contraseña de su buzón, también puede acceder a{' '}
+            Si ya tienes la contraseña de tu buzón, también puedes acceder a{' '}
             <a
               href="/mi-buzon"
               className="font-medium text-marca underline underline-offset-2 hover:text-tinta"
             >
               «Mi buzón»
             </a>{' '}
-            para configurar sus dispositivos.
+            para configurar tus dispositivos.
           </Nota>
         </div>
       </PaginaEstado>
@@ -156,12 +156,12 @@ export default function ConectarPagina() {
         <Hoja
           title={
             <h2 className="text-md font-semibold text-tinta [overflow-wrap:anywhere]">
-              Su dirección ahora es {datos.email}
+              Tu dirección ahora es {datos.email}
             </h2>
           }
         >
           <div className="flex flex-col gap-3">
-            <p className="max-w-[70ch] text-base text-tinta-2">Ya recibe el correo en las dos direcciones.</p>
+            <p className="max-w-[70ch] text-base text-tinta-2">Ya recibes el correo en las dos direcciones.</p>
             <Nota>{TEXTO_USADO_POR_APP}</Nota>
           </div>
         </Hoja>
@@ -170,18 +170,18 @@ export default function ConectarPagina() {
         <Hoja
           title={
             <h2 className="text-md font-semibold text-tinta [overflow-wrap:anywhere]">
-              Antes de configurar, actualice su usuario a {datos.email}
+              Antes de configurar, actualiza tu usuario a {datos.email}
             </h2>
           }
         >
           <div className="flex flex-col gap-3">
             <p className="max-w-[70ch] text-base text-tinta-2 [overflow-wrap:anywhere]">
               Los dispositivos que sigan configurados con {datos.login || usuario} dejarán de conectarse hasta que los
-              actualice.
+              actualices.
             </p>
             {actualizar.isError && (
               <AvisoError>
-                {mensajeError(actualizar.error, 'No se ha podido actualizar el usuario. Vuelva a intentarlo.')}
+                {mensajeError(actualizar.error, 'No se ha podido actualizar el usuario. Vuelve a intentarlo.')}
               </AvisoError>
             )}
             <Button
@@ -195,7 +195,7 @@ export default function ConectarPagina() {
           </div>
         </Hoja>
       )}
-      {actualizado && <AvisoHecho>Se ha actualizado su usuario. Ahora es {actualizado}.</AvisoHecho>}
+      {actualizado && <AvisoHecho>Se ha actualizado tu usuario. Ahora es {actualizado}.</AvisoHecho>}
       {confirmado && (
         <AvisoHecho>
           Contraseña eliminada de este enlace; las instrucciones siguen disponibles.
@@ -224,12 +224,12 @@ export default function ConectarPagina() {
             <div className="flex flex-col gap-2">
               <ContrasenaRevelable password={datos.password} />
               <span>
-                Se eliminará de este enlace cuando lo marque como configurado o cuando caduque. Si quiere conservarla,
-                guárdela en un lugar seguro.
+                Se eliminará de este enlace cuando lo marques como configurado o cuando caduque. Si quieres conservarla,
+                guárdala en un lugar seguro.
               </span>
             </div>
           ) : (
-            'Este enlace no incluye la contraseña. Use la actual de su buzón; si no la conoce, solicítela a quien administra su correo.'
+            'Este enlace no incluye la contraseña. Usa la actual de tu buzón; si no la conoces, solicítala a quien administra tu correo.'
           )
         }
       />
@@ -244,7 +244,7 @@ export default function ConectarPagina() {
         urlFoto={`/api/public/setup/${encodeURIComponent(token)}/photo`}
         explicacion={
           <p>
-            Opcional. Así le verán quienes reciban sus correos. Puede cambiarlo más adelante en «Mi buzón».
+            Opcional. Así te verán quienes reciban tus correos. Puedes cambiarlo más adelante en «Mi buzón».
           </p>
         }
         onCambio={() => queryClient.invalidateQueries({ queryKey: clave })}
@@ -253,11 +253,11 @@ export default function ConectarPagina() {
       <Hoja title="Contraseña y otros dispositivos">
         <div className="flex flex-col gap-3">
           <p className="max-w-[70ch] text-base text-tinta-2">
-            En «Mi buzón» puede cambiar la contraseña y crear una distinta para cada dispositivo, de modo que perder el
+            En «Mi buzón» puedes cambiar la contraseña y crear una distinta para cada dispositivo, de modo que perder el
             móvil no obligue a cambiar la de todos los demás.
           </p>
           <a href={datos.portalUrl || '/mi-buzon'} className={`${claseEnlaceBoton('perfil')} self-stretch sm:self-start`}>
-            Acceda a «Mi buzón»
+            Accede a «Mi buzón»
           </a>
         </div>
       </Hoja>
@@ -268,7 +268,7 @@ export default function ConectarPagina() {
         <Hoja title="¿Ya funciona?">
           <div className="flex flex-col gap-3">
             <p className="max-w-[70ch] text-base text-tinta-2">
-              Cuando el correo funcione en sus dispositivos, márquelo como configurado para eliminar la contraseña de
+              Cuando el correo funcione en tus dispositivos, márcalo como configurado para eliminar la contraseña de
               este enlace. Las instrucciones seguirán disponibles.
             </p>
             <Button
@@ -290,12 +290,12 @@ export default function ConectarPagina() {
       <Dialogo open={preguntando} onClose={() => setPreguntando(false)} title="Eliminar la contraseña del enlace">
         <div className="flex flex-col gap-4">
           <p className="text-base text-tinta-2">
-            Se eliminará la contraseña de este enlace. Antes, compruebe que el correo funciona en su dispositivo o guarde
+            Se eliminará la contraseña de este enlace. Antes, comprueba que el correo funciona en tu dispositivo o guarda
             la contraseña en un lugar seguro.
           </p>
           {hecho.isError && (
             <AvisoError>
-              {mensajeError(hecho.error, 'No se ha podido marcar como configurado. Vuelva a intentarlo.')}
+              {mensajeError(hecho.error, 'No se ha podido marcar como configurado. Vuelve a intentarlo.')}
             </AvisoError>
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
