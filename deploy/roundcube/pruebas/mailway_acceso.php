@@ -606,8 +606,8 @@ $accesos = accesosDesde($antes);
 comprobar(
     dentro($r, $a) && count($accesos) === 1 && $accesos[0]['metodo'] === 'POST' && $accesos[0]['token'] === TOKEN
         && str_starts_with((string) $accesos[0]['tipo'], 'application/json')
-        && $accesos[0]['cuerpo'] === ['host' => '127.0.0.1', 'user' => 'olga@b.test', 'webmail' => 'roundcube'],
-    'en la dirección general se accede; pregunta al panel POST /api/webmail/acceso {host, user, webmail} con X-Mailway-Token',
+        && $accesos[0]['cuerpo'] === ['host' => '127.0.0.1', 'user' => 'olga@b.test', 'webmail' => 'roundcube', 'ip' => '127.0.0.1'],
+    'en la dirección general se accede; pregunta al panel POST /api/webmail/acceso {host, user, webmail, ip} con X-Mailway-Token',
     "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
 );
 comprobar((sesion($a)[mailway_acceso::SESION] ?? null) === '127.0.0.1', 'y anota en la sesión el nombre ya comprobado');
@@ -618,7 +618,7 @@ $antes = count(peticionesPanel());
 $r = acceder($b, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
 $accesos = accesosDesde($antes);
 comprobar(
-    dentro($r, $b) && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube'],
+    dentro($r, $b) && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube', 'ip' => '127.0.0.1'],
     'el buzón del cliente accede a su webmail de marca',
     "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
 );
@@ -651,7 +651,7 @@ $tras = array_slice(peticionesPanel(), $antes);
 $posAcceso = array_search('/api/webmail/acceso', array_column($tras, 'ruta'), true);
 comprobar(
     $r[0] === 302 && alAviso($r[1]) && ultimoLoginImap() === ['usuario' => 'olga@b.test', 'valida' => true]
-        && $posAcceso !== false && $tras[$posAcceso]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test', 'webmail' => 'roundcube'],
+        && $posAcceso !== false && $tras[$posAcceso]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test', 'webmail' => 'roundcube', 'ip' => '127.0.0.1'],
     'el buzón de otro cliente, tras aceptar el IMAP su contraseña, vuelve a la pantalla de acceso con el aviso',
     "{$r[0]} {$r[1]} " . json_encode($tras) . ' ' . registros()
 );
@@ -781,7 +781,7 @@ $antes = count(peticionesPanel());
 $accesos = accesosDesde($antes);
 comprobar(
     $abierta && $http === 302 && alAviso($destino) && count($accesos) === 1
-        && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test', 'webmail' => 'roundcube']
+        && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'olga@b.test', 'webmail' => 'roundcube', 'ip' => '127.0.0.1']
         && empty(sesion($i)['user_id']) && cookie($i, 'roundcube_sessauth') === null,
     'una sesión ya abierta del buzón de otro cliente se cierra en su primera petición y va al acceso con el aviso',
     "{$http} {$destino} " . json_encode($accesos) . ' ' . registros()
@@ -956,7 +956,7 @@ $accesos = accesosDesde($antes);
 comprobar(
     $r[0] === 302 && str_starts_with($r[1], '/roundcube/?_task=mail') && !empty(sesion($v)['user_id'])
         && preg_match('/roundcube_sessauth=[^;]+;.*path=\/roundcube\//i', $r[3])
-        && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube'],
+        && count($accesos) === 1 && $accesos[0]['cuerpo'] === ['host' => 'webmail.a.test', 'user' => 'ana@a.test', 'webmail' => 'roundcube', 'ip' => '127.0.0.1'],
     'el buzón del cliente accede a Roundcube dentro de Bulwark: vuelve a /roundcube/ y el panel comprueba el nombre como siempre',
     "{$r[0]} {$r[1]} " . json_encode($accesos) . ' ' . registros()
 );
