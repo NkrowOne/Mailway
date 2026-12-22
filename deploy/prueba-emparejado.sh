@@ -758,6 +758,30 @@ for escenario in "stalwart-0.15 1" "stalwart-0.16 0"; do
   rm -f "$ENV_FILE"
 done
 
+echo "# Traslado del correo de otro proveedor: su secreto llega al panel solo mientras está activo"
+for activo in 1 ""; do
+  reiniciar_panel
+  detectar_respondiendo s >/dev/null 2>&1
+  datos_instalacion
+  ENV_FILE="$TMP/env-traslado"
+  if [ -n "$activo" ]; then
+    printf "MAILWAY_TRASLADO='1'\nMAILWAY_TRASLADO_TOKEN='secreto-del-traslado-0123456789abcdef'\n" >"$ENV_FILE"
+  else
+    : >"$ENV_FILE"
+  fi
+  FAKE_ENV_PANEL='{"vars":{"MI_VARIABLE":"se-conserva","MAILWAY_TRASLADO_TOKEN":"antiguo"}}'
+  (MOTOR=stalwart-1 && desplegar_en_skyway) >"$SALIDA" 2>&1
+  comprobar "termina bien" contiene "$SALIDA" "Panel desplegado (skyway-correo-mailway)"
+  if [ -n "$activo" ]; then
+    comprobar "activo: el panel recibe el secreto" contiene <(cuerpo_put) '"MAILWAY_TRASLADO_TOKEN":"secreto-del-traslado-0123456789abcdef"'
+    comprobar "sin mostrarlo" no_contiene "$SALIDA" "secreto-del-traslado"
+  else
+    comprobar "desactivado: el panel deja de tenerlo" no_contiene <(cuerpo_put) "MAILWAY_TRASLADO_TOKEN"
+    comprobar "y conserva las demás" contiene <(cuerpo_put) '"MI_VARIABLE":"se-conserva"'
+  fi
+  rm -f "$ENV_FILE"
+done
+
 echo "# Sin contenedor (parado y retirado): se encuentra por el repositorio y se confirma"
 reiniciar_panel
 FAKE_CONTENEDORES="skyway-web-app"

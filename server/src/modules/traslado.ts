@@ -15,7 +15,8 @@ import { conflict, isUniqueViolation, notFound, tooMany } from '../core/errors';
  * cerrado.
  *
  * Este módulo solo depende de la base: lo usan los buzones, los clientes y el
- * vigilante. Las rutas están en trasladorutas.ts.
+ * vigilante. Las rutas del titular están en trasladorutas.ts y lo que hace el
+ * contenedor que copia, en trasladocopia.ts.
  */
 
 const DIA = 86_400_000;
@@ -44,7 +45,7 @@ export type EstadoTraslado =
  */
 export type FalloTraslado = 'credenciales' | 'conexion' | 'certificado' | 'espacio' | 'otro';
 
-interface FilaTraslado {
+export interface FilaTraslado {
   id: string;
   mailbox_id: string;
   estado: EstadoTraslado;
@@ -59,6 +60,9 @@ interface FilaTraslado {
   creado_at: number;
   ultima_pasada_at: number | null;
   cerrado_at: number | null;
+  turno: string | null;
+  latido_at: number | null;
+  interrupciones: number;
 }
 
 /** Lo que ven la administración, el cliente y Skyway: el estado y las cifras. */
@@ -152,7 +156,7 @@ function cerrar(id: string, estado: 'terminado' | 'cancelado' | 'caducado'): boo
     db
       .prepare(
         `UPDATE traslados_correo
-         SET estado = ?, servidor = NULL, usuario = NULL, clave_cifrada = NULL, cerrado_at = ?
+         SET estado = ?, servidor = NULL, usuario = NULL, clave_cifrada = NULL, turno = NULL, cerrado_at = ?
          WHERE id = ? AND estado IN ${ABIERTOS}`,
       )
       .run(estado, now(), id).changes > 0
@@ -198,7 +202,7 @@ export function repetirTraslado(mailboxId: string): TrasladoTitular {
   const fila = filaAbierta(mailboxId);
   const cambiada = db
     .prepare(
-      "UPDATE traslados_correo SET estado = 'pendiente', fallo = NULL WHERE id = ? AND estado IN ('copiado', 'fallo')",
+      "UPDATE traslados_correo SET estado = 'pendiente', fallo = NULL, interrupciones = 0 WHERE id = ? AND estado IN ('copiado', 'fallo')",
     )
     .run(fila.id).changes;
   if (cambiada === 0) {
