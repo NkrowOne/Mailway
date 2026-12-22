@@ -23,6 +23,8 @@ name: Pila de correo
 #     complemento mailway_cuentas con la imagen real de Roundcube;
 #   - la entrada en el webmail con llave de acceso (complemento
 #     mailway_llave) con la imagen real de Roundcube;
+#   - el traslado del correo de otro proveedor (deploy/prueba-traslado.py), de
+#     un Dovecot a Stalwart 1.x, con el panel y los contenedores de verdad;
 #   - cada webmail de marca, solo para los buzones de su cliente (complemento
 #     mailway_acceso) con la imagen real de Roundcube.
 # En «estatica», sin contenedores, las pruebas de los scripts con dobles
@@ -50,6 +52,8 @@ on:
       - 'server/test/motor01*'
       - 'server/test/panel-motor-real.test.ts'
       - 'server/test/protocolos-correo.ts'
+      - 'server/src/modules/traslado*.ts'
+      - 'server/src/core/servidorimap.ts'
       - 'server/src/modules/bulwark.ts'
       - 'server/src/modules/borrado*'
       - 'server/src/modules/reconstruccion.ts'
@@ -95,7 +99,8 @@ jobs:
         run: |
           python3 -m py_compile deploy/tls/extractor.py deploy/tls/laboratorio.py \
             deploy/tls/test_extractor.py deploy/motor/migracion.py deploy/motor/test_migracion.py \
-            deploy/prueba-stack.py deploy/prueba-cambio-dominio.py deploy/prueba-almacen.py
+            deploy/prueba-stack.py deploy/prueba-cambio-dominio.py deploy/prueba-almacen.py \
+            deploy/prueba-traslado.py deploy/traslado/salida.py
           php -l deploy/roundcube/diagnostico/comprobar.php
           php -l deploy/roundcube/diagnostico/borrar-usuarios.php
           node --check deploy/bulwark/borrar-ajustes.js
@@ -232,6 +237,12 @@ jobs:
                 exit 1
               fi
               [ "$(MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" --profile bulwark config --services | grep -c bulwark)" = 2 ]
+              # El traslado, igual.
+              if MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" config --services | grep -q traslado; then
+                echo "$f ($motor): el traslado sin su perfil" >&2
+                exit 1
+              fi
+              [ "$(MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" --profile traslado config --services | grep -c traslado)" = 2 ]
               # El motor no debe recibir la cabecera Forwarded del cliente: la
               # lee antes que X-Forwarded-For y Traefik la deja pasar (ver los
               # compose de cada motor). Con cualquier motor, en todos sus routers.
@@ -392,6 +403,23 @@ jobs:
             echo "::group::Registro del motor"; docker logs --tail 300 "$MOTOR016_CONTENEDOR" 2>&1; echo "::endgroup::"
             exit 1
           }
+
+  traslado:
+    name: Traslado del correo de otro proveedor (Dovecot a Stalwart 1.x)
+    needs: estatica
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: MAILWAY_PRUEBA_DESECHABLE=1 python3 deploy/prueba-traslado.py
 
   # Monta la pila con deploy/instalar.sh --actualizar y un Skyway simulado,
   # comprueba TLS en 993/465 (y 587 con STARTTLS en la 0.16), IMAP (webmail y

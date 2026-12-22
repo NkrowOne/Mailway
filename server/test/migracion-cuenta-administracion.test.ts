@@ -4,12 +4,12 @@ import Database from 'better-sqlite3';
 import { ejecutarMigraciones } from '../src/core/db';
 
 /*
- * 036: al actualizar, la cuenta Nubimio se le exige a quien ya había accedido
+ * 037: al actualizar, la cuenta Nubimio se le exige a quien ya había accedido
  * con ella (según la Actividad), no a un administrador que nunca lo ha hecho.
  */
-test('036: rellena el último acceso con la cuenta y cierra solo las sesiones locales de esos administradores', () => {
+test('037: rellena el último acceso con la cuenta y cierra solo las sesiones locales de esos administradores', () => {
   const base = new Database(':memory:');
-  ejecutarMigraciones(base, { hasta: '035-traslados-de-correo' });
+  ejecutarMigraciones(base, { hasta: '036-turnos-de-traslado' });
   const usuario = base.prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES (?, ?, 'x', 'x', 'admin', 1)");
   usuario.run('usr_cuenta', 'cuenta@mailway.test');
   usuario.run('usr_local', 'local@mailway.test');

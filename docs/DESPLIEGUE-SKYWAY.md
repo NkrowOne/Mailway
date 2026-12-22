@@ -2177,6 +2177,39 @@ Pasarela, marca, política, riesgos conocidos y cómo se actualiza, en
 [deploy/bulwark/README.md](../deploy/bulwark/README.md); su modelo de
 seguridad, en [SEGURIDAD.md](SEGURIDAD.md#bulwark).
 
+### 11.2 Traslado del correo de otro proveedor
+
+Los titulares pueden traer desde «Mi buzón» el correo de su proveedor
+anterior. Está **desactivado de serie** y las actualizaciones no lo activan:
+
+```bash
+sudo mailway traslado on       # o: sudo bash deploy/instalar.sh --activar-traslado
+sudo mailway traslado status   # o: --estado-traslado (no cambia nada)
+sudo mailway traslado off      # o: --desactivar-traslado
+```
+
+- **`on`** deja `MAILWAY_TRASLADO=1` en `deploy/.env`, genera el secreto
+  `MAILWAY_TRASLADO_TOKEN` (nunca se muestra), se lo da al panel y levanta
+  `mailway-traslado` y `mailway-traslado-salida` (perfil `traslado`), sin puertos
+  publicados. Aplica como `--actualizar`. Si el instalador no despliega el panel
+  (Skyway en otro servidor, o sin su API), pon esa variable a mano en el panel
+  con el valor de `deploy/.env`.
+- **`off`** quita el secreto de los dos sitios y retira los contenedores. Los
+  mensajes ya copiados se quedan. Los traslados abiertos vencen en su plazo, y
+  entonces se elimina la contraseña guardada. Si después se vuelve a activar,
+  el secreto es nuevo.
+- **Una copia cada vez**, con 1 GB de memoria y un núcleo como máximo. No empieza
+  ninguna durante una copia de seguridad externa ni con el motor en
+  mantenimiento.
+- **Salida a Internet**: el servidor tiene que poder abrir conexiones al puerto
+  993 de otros servidores.
+- **Diagnóstico**: `--comprobar` revisa los dos contenedores;
+  `docker logs mailway-traslado` muestra el inicio, el resultado y las cifras
+  de cada copia, sin datos del titular.
+
+Cómo funciona, en [deploy/traslado/README.md](../deploy/traslado/README.md); su
+modelo de seguridad, en [SEGURIDAD.md](SEGURIDAD.md), sección 12 ter.
+
 ---
 
 ## 12. Entregabilidad
@@ -2677,6 +2710,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `MAILWAY_PANEL_BACKEND_URL` | `http://skyway-<SKYWAY_PROJECT>-<SKYWAY_SERVICE>:<PORT>` | Contenedor del panel para Traefik (autoconfiguración y dominios de tipo panel). |
 | `MAILWAY_WEBMAIL_BACKEND_URL` | `http://mailway-webmail:80` | Contenedor del webmail para Traefik (marca blanca). |
 | `MAILWAY_BULWARK_URL`, `MAILWAY_BULWARK_ADMIN_PASSWORD`, `MAILWAY_BULWARK_BACKEND_URL` | — | Bulwark (sección 11.1): su API de administración (`http://mailway-bulwark:3000`), su contraseña de administración (la `BULWARK_ADMIN_PASSWORD` de `deploy/.env`) y el destino de Traefik para sus webmail (`http://mailway-bulwark-gw:8080`). Hacen falta las tres; las pone y las quita el instalador. |
+| `MAILWAY_TRASLADO_TOKEN` | — | Secreto compartido con el contenedor que copia el correo de otro proveedor (sección 11.2; 32 caracteres como mínimo). Lo pone `mailway traslado on`. Sin él no se ofrece el traslado. |
 | `MAILWAY_TRAEFIK_CERTRESOLVER` | `le` | Nombre del emisor de certificados de Traefik. |
 | `MAILWAY_WEBMAIL_AUTOMATICO` | — | Valor inicial del interruptor general del webmail de marca automático de cada dominio (`webmail.<dominio>`); `0` lo deja apagado. Después manda lo que se elija en **Ajustes** (docs/INTEGRACIONES.md, sección 7.1). |
 | `MAILWAY_ENGINE_TRUSTED_NETWORK` | `10.203.53.0/24` | Rangos que el motor exime de su bloqueo automático (separados por comas; vacío lo desactiva). Debe coincidir con `MAILWAY_INTERNAL_SUBNET`. |
@@ -2931,6 +2965,9 @@ parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
    cambian `deploy/bulwark/`, sus compose o `server/src/modules/bulwark.ts`,
    además, el ensayo `deploy/bulwark/prueba.sh` (el correo web de verdad
    contra una 0.16, con su pasarela, la marca, la política y el panel).
+   El traslado del correo de otro proveedor tiene su prueba,
+   `deploy/prueba-traslado.py`: de un Dovecot a un Stalwart 1.x, con el panel y
+   sus dos contenedores de verdad.
 6. **La pasarela del motor** (`deploy/prueba-pasarela.sh --motor
    stalwart-1`, `--motor stalwart-0.16` y `--motor stalwart-0.15`): con un Traefik real que confía
    en los rangos de Cloudflare y una red que hace de Cloudflare, comprueba la

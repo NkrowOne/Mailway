@@ -85,7 +85,7 @@ SELLO_RE='[0-9]{8}-[0-9]{6}'
 # servicios): primero el motor, del que dependen los demás, su pasarela y su
 # resolutor DNS (mailway-dns), como en la comprobación del instalador.
 ORDEN_CONTENEDORES=(mailway-mail mailway-mail-gw mailway-dns mailway-webmail mailway-certs-dumper
-  mailway-bulwark mailway-bulwark-gw mailway-panel mailway-proxy)
+  mailway-bulwark mailway-bulwark-gw mailway-traslado-salida mailway-traslado mailway-panel mailway-proxy)
 
 # Estado de la ejecución (ver cargar_configuracion).
 CON_DOCKER=0
@@ -706,6 +706,9 @@ regla_volumen() {
         ignorar "$nombre" "Bulwark no se ha activado nunca en este servidor: no hay datos."
       fi
       ;;
+    mailway-traslado-enlace)
+      ignorar "$nombre" "Está en memoria: solo tiene los sockets entre los dos contenedores del traslado."
+      ;;
     traefik-letsencrypt)
       # Junto a Skyway: el volumen externo (TRAEFIK_ACME_VOLUME) de su Traefik.
       ignorar "$nombre" "Lo copia Skyway: son los certificados de su Traefik."
@@ -795,6 +798,7 @@ contenedores_pila() {
   printf '%s\n' mailway-mail mailway-mail-gw mailway-dns mailway-webmail
   if motor_jmap; then printf '%s\n' mailway-certs-dumper; fi
   if [ "$BULWARK_ACTIVO" = 1 ]; then printf '%s\n' mailway-bulwark mailway-bulwark-gw; fi
+  if [ "$(leer_env MAILWAY_TRASLADO)" = 1 ]; then printf '%s\n' mailway-traslado-salida mailway-traslado; fi
   if [ "$MODO" = autonoma ]; then printf '%s\n' mailway-panel mailway-proxy; fi
 }
 
@@ -880,11 +884,11 @@ orden_inventario() {
 # (nunca uno que llegue exportado: elige motor/<motor>/compose.yml) y sin la
 # LETSENCRYPT_EMAIL del entorno, que ganaría a la de deploy/.env. Con todos
 # los perfiles: «stop» y «start» solo ven los servicios de los perfiles
-# activos, y así llegan también al extractor (tls), a Bulwark y al Traefik
+# activos, y así llegan también al extractor (tls), a Bulwark, al traslado y al Traefik
 # propio (proxy), que el instalador levanta con el suyo. Un servicio sin
 # contenedor no cuenta.
 compose_pila() {
-  local ficheros=(-f "$COMPOSE") perfiles=(--profile tls --profile bulwark)
+  local ficheros=(-f "$COMPOSE") perfiles=(--profile tls --profile bulwark --profile traslado)
   if [ -n "${MAILWAY_COMPOSE_EXTRA:-}" ]; then ficheros+=(-f "$MAILWAY_COMPOSE_EXTRA"); fi
   if [ "$MODO" = autonoma ]; then perfiles+=(--profile proxy); fi
   env -u LETSENCRYPT_EMAIL MAILWAY_MOTOR="$MOTOR" docker compose --env-file "$ENV_FILE" "${ficheros[@]}" "${perfiles[@]}" "$@"

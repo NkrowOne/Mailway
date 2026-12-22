@@ -1175,6 +1175,17 @@ const migrations: Migracion[] = [
     `,
   },
   {
+    // Turno del contenedor que copia (modules/trasladocopia.ts): quién tiene
+    // el traslado, cuándo dio señal por última vez y cuántas veces seguidas se
+    // ha quedado a medias.
+    id: '036-turnos-de-traslado',
+    sql: `
+      ALTER TABLE traslados_correo ADD COLUMN turno TEXT;
+      ALTER TABLE traslados_correo ADD COLUMN latido_at INTEGER;
+      ALTER TABLE traslados_correo ADD COLUMN interrupciones INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
+  {
     // La cuenta Nubimio como único acceso también de la administración
     // (modules/cuentaobligatoria.ts). `cuenta_at` es la última vez que un
     // administrador accedió con ella: solo entonces se le retira el acceso
@@ -1183,7 +1194,7 @@ const migrations: Migracion[] = [
     // Actividad, y a quien pasa a acceder así se le cierran las sesiones
     // locales. `emergencia` distingue los accesos que se emiten desde la
     // terminal del servidor (tools/acceso-emergencia.ts).
-    id: '036-cuenta-obligatoria-administracion',
+    id: '037-cuenta-obligatoria-administracion',
     sql: `
       ALTER TABLE users ADD COLUMN cuenta_at INTEGER;
       ALTER TABLE cuenta_accesos ADD COLUMN emergencia INTEGER NOT NULL DEFAULT 0;

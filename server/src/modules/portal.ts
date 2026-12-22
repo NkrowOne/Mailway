@@ -496,7 +496,7 @@ function registrarFallo(clave: string, ip: string | null): void {
  * 256 bits, así que no protege de adivinarlo, sino de que alguien use la
  * ruta para cargar el servidor.
  */
-function crearLimitador(max: number, ventanaMs: number): (clave: string) => boolean {
+export function crearLimitador(max: number, ventanaMs: number): (clave: string) => boolean {
   const cuentas = new Map<string, { desde: number; n: number }>();
   return (clave) => {
     const t = now();

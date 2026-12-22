@@ -53,6 +53,17 @@ export function hashToken(token: string): string {
 }
 
 /**
+ * Compara un secreto recibido con el esperado en tiempo constante (también en
+ * longitud, gracias al hash). Sin secreto configurado, siempre falso.
+ */
+export function mismoSecreto(recibido: unknown, esperado: string): boolean {
+  if (typeof recibido !== 'string' || !esperado) return false;
+  const a = crypto.createHash('sha256').update(recibido).digest();
+  const b = crypto.createHash('sha256').update(esperado).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
  * Clave de API transaccional: `mw_<prefijo>_<secreto>`. El prefijo viaja en
  * claro para poder localizar la clave; el secreto solo se guarda hasheado.
  */

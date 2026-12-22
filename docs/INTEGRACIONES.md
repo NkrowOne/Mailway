@@ -1637,7 +1637,8 @@ aplicación.
   `409 traslado_en_curso`, `409 traslado_sin_copiar`, `429 traslado_limite`,
   `502 traslado_dns`. El panel y un token de gestión leen
   `GET /api/mailboxes/:id/traslado` → `{ traslado }` solo con el estado, las
-  cifras y las fechas.
+  cifras y las fechas. `/api/interno/traslado/*` no es parte de la API: es
+  solo para el contenedor que copia.
 - Límite: 5 fallos por buzón y 20 por IP cada 15 minutos (`429 rate_limited`).
 - Mismo `401 bad_credentials` y mismo mensaje («La dirección de correo o la
   contraseña no son correctas.») para una dirección inexistente que para una
