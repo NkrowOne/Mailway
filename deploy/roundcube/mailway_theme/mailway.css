@@ -5,7 +5,8 @@
    con fondo de papel, paneles blancos de esquinas suaves, tinta para el
    texto y el botón principal, el cian solo como cursor, iconos de línea
    (Lucide, en iconos.css) y letra del sistema. Plano: se separa por tono y
-   espacio, sin degradados.
+   espacio, sin degradados (la única excepción es el cielo de la pantalla
+   de acceso hasta tableta, ver «Pantalla de acceso»).
 
    Cómo está hecho:
    - Todas las reglas cuelgan de html.mailway (la clase la pone
@@ -160,12 +161,18 @@ html.mailway a:hover {
   color: var(--mw-acento-hondo);
 }
 
+/* Texto seleccionado: el rastro del cursor, en su cian. Colores opacos y con
+   el del texto puesto a mano, para que se vea sobre cualquier fondo: un velo
+   translúcido desaparecía sobre los mensajes HTML, que traen su propio fondo
+   (en oscuro era blanco sobre blanco). */
 html.mailway ::selection {
-  background-color: rgb(19 25 40 / 0.16);
+  background-color: #a6e2f0;
+  color: #131928;
 }
 
 html.mailway.dark-mode ::selection {
-  background-color: rgb(244 244 247 / 0.24);
+  background-color: #0e7f99;
+  color: #ffffff;
 }
 
 html.mailway input,
@@ -645,6 +652,16 @@ html.mailway .header > .toolbar a:not(.disabled):hover {
 
 html.mailway #layout > div > .header .menu.toolbar a.selected,
 html.mailway #layout > div > .header .menu.toolbar a.pressed {
+  color: var(--mw-acento);
+  background-color: var(--mw-acento-tenue);
+}
+
+/* Lo mismo en las barras que no están en una cabecera: en móvil y tableta
+   Elastic las saca a un menú emergente o al pie, y su botón pulsado
+   («selected») es verde (#41b849). Al tocar, ese estado puede quedarse
+   puesto: sin esto, la opción seguía en verde. */
+html.mailway .menu.toolbar a.selected,
+html.mailway.dark-mode .menu.toolbar a.selected {
   color: var(--mw-acento);
   background-color: var(--mw-acento-tenue);
 }
@@ -2788,11 +2805,43 @@ html.mailway.dark-mode .message-part blockquote span.blockquote-link {
   padding: 3px 10px;
 }
 
+/* Enlaces del cuerpo: van en tinta, como el texto, así que se subrayan (un
+   enlace no se distingue solo por el color). El remitente que da estilo a
+   los suyos manda: sus reglas llegan con el identificador del mensaje. */
+html.mailway .message-part a,
+html.mailway .message-htmlpart a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 /* Los mensajes HTML se ven como los diseñó el remitente (sobre blanco),
-   también en modo oscuro, pero dentro de una tarjeta. */
+   también en modo oscuro, pero dentro de una tarjeta. Dentro de esa hoja
+   blanca vale la paleta clara: con la del modo oscuro, los enlaces sin
+   color propio salían en blanco sobre blanco y las citas, en gris claro. */
 html.mailway.dark-mode .message-htmlpart {
+  --mw-hoja: #ffffff;
+  --mw-hoja-2: #f8f8fa;
+  --mw-hoja-3: #e9eaf0;
+  --mw-tinta: #131928;
+  --mw-tinta-2: #4b5264;
+  --mw-tinta-3: #5f6676;
+  --mw-acento: #131928;
+  --mw-acento-hondo: #2a3349;
+  --mw-acento-tenue: #e9eaf0;
+  --mw-regla: #dcdfe6;
+  --mw-regla-suave: rgb(19 25 40 / 0.07);
+  --mw-regla-fuerte: rgb(19 25 40 / 0.2);
+
   border-radius: var(--mw-radio-tarjeta);
   padding: 12px;
+  color: var(--mw-tinta);
+  color-scheme: light;
+}
+
+html.mailway.dark-mode .message-htmlpart ::selection {
+  background-color: #a6e2f0;
+  color: #131928;
 }
 
 html.mailway .message-partheaders,
@@ -3038,10 +3087,23 @@ html.mailway .custom-switch .custom-control-input:focus ~ .custom-control-label:
   box-shadow: 0 0 0 3px var(--mw-anillo);
 }
 
+/* Casillas sin marcar: fondo y borde de campo. Bootstrap las deja en
+   blanco, y en modo oscuro una casilla vacía parecía marcada. */
+html.mailway .custom-checkbox .custom-control-label::before {
+  border-color: var(--mw-borde-campo);
+  background-color: var(--mw-campo);
+}
+
 html.mailway .custom-control-input:checked ~ .custom-control-label::before,
 html.mailway .custom-checkbox .custom-control-input:checked ~ .custom-control-label::before {
   border-color: var(--mw-relleno);
   background-color: var(--mw-relleno);
+}
+
+/* En oscuro el relleno es claro: la marca va en tinta (la de Bootstrap es
+   blanca y no se vería). */
+html.mailway.dark-mode .custom-checkbox .custom-control-input:checked ~ .custom-control-label::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Cpath fill='%23131928' d='M6.564.75l-3.59 3.612-1.538-1.55L0 4.26l2.974 2.99L8 2.193z'/%3E%3C/svg%3E");
 }
 
 /* Formularios de ajustes: secciones con título, etiquetas en tinta-2 y
@@ -4353,55 +4415,138 @@ html.mailway.dark-mode body.mailway-portada #login-form {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
 }
 
-/* Hasta tableta: el panel pasa a ser una franja de cabecera con la marca;
-   la tarjeta sube sobre ella. */
+/* Hasta tableta, una sola columna: la marca arriba y la tarjeta debajo,
+   sobre un cielo que baja de la noche de la portada al papel. Es la única
+   pantalla con degradado (DESIGN.md, «Webmail»): antes la noche se cortaba
+   en una franja recta con la tarjeta montada encima, y ese corte es lo que
+   envejecía el acceso en el teléfono.
+
+   --mw-acceso-arriba es el aire sobre la marca; el cielo se mide desde ahí
+   para que la transición quede siempre detrás de la tarjeta y lo que va
+   bajo ella (el pie, «Ofrecido por») caiga ya sobre el papel. */
 @media screen and (max-width: 960px) {
+  html.mailway body.mailway-portada {
+    --mw-acceso-arriba: clamp(48px, 16vh, 220px);
+    background-color: var(--mw-mesa);
+  }
+
   html.mailway body.mailway-portada #layout {
     flex-direction: column;
     height: auto;
     min-height: 100%;
     overflow-y: auto;
+    background-color: var(--mw-mesa);
+    /* De arriba abajo: una luz suave tras la marca, en el mismo azul de la
+       noche (el cian es solo el cursor: nunca va en un degradado), y la
+       caída de la noche al papel. */
+    background-image:
+      radial-gradient(90% calc(var(--mw-acceso-arriba) + 360px) at 0 0, rgb(74 96 180 / 0.36), rgb(74 96 180 / 0.12) 50%, rgb(74 96 180 / 0)),
+      linear-gradient(
+        180deg,
+        #131928 0,
+        #131928 calc(var(--mw-acceso-arriba) + 40px),
+        #1c2540 calc(var(--mw-acceso-arriba) + 120px),
+        #33416b calc(var(--mw-acceso-arriba) + 200px),
+        #6877a6 calc(var(--mw-acceso-arriba) + 280px),
+        #aab4d1 calc(var(--mw-acceso-arriba) + 350px),
+        #dfe3ee calc(var(--mw-acceso-arriba) + 410px),
+        #f4f4f7 calc(var(--mw-acceso-arriba) + 470px)
+      );
+    background-repeat: no-repeat;
+    background-attachment: local;
+  }
+
+  /* En oscuro no hay papel al que llegar: la luz de arriba se apaga en la
+     mesa de la noche. */
+  html.mailway.dark-mode body.mailway-portada #layout {
+    background-image:
+      radial-gradient(90% calc(var(--mw-acceso-arriba) + 360px) at 0 0, rgb(74 96 180 / 0.3), rgb(74 96 180 / 0.1) 50%, rgb(74 96 180 / 0)),
+      linear-gradient(
+        180deg,
+        #242c41 0,
+        #1b2234 calc(var(--mw-acceso-arriba) + 200px),
+        #131928 calc(var(--mw-acceso-arriba) + 470px)
+      );
   }
 
   html.mailway .mw-escena {
     display: none;
   }
 
+  html.mailway .mw-portada-centro {
+    gap: 0;
+  }
+
   html.mailway .mw-portada-marca {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 12px;
-    font-size: 17px;
+    gap: 10px;
+    font-size: 15px;
   }
 
   html.mailway .mw-portada-marca .mw-portada-logo {
-    width: 132px;
+    width: 152px;
   }
 
   html.mailway #mailway-portada,
   html.mailway.dark-mode #mailway-portada {
     flex: 0 0 auto;
-    padding: 56px 20px 96px;
+    padding: calc(var(--mw-acceso-arriba) + env(safe-area-inset-top, 0px)) 24px 32px;
+    background-color: transparent;
   }
 
   html.mailway body.mailway-portada #layout-content,
   html.mailway.dark-mode body.mailway-portada #layout-content {
     justify-content: flex-start;
     min-height: 0;
-    margin-top: -40px;
-    padding: 0 16px 32px;
+    padding: 0 16px calc(32px + env(safe-area-inset-bottom, 0px));
     overflow: visible;
     background-color: transparent;
   }
 
-  html.mailway body.mailway-portada {
-    background-color: var(--mw-mesa);
+  /* La tarjeta flota sobre el cielo: sin filo (lo dibujaría contra la
+     noche), esquinas más amplias y una sombra larga y blanda. */
+  html.mailway body.mailway-portada #login-form {
+    padding: 32px 28px 24px;
+    border-color: transparent;
+    border-radius: 24px;
+    box-shadow: 0 1px 2px rgb(19 25 40 / 0.06), 0 24px 48px -16px rgb(19 25 40 / 0.38);
+  }
+
+  html.mailway.dark-mode body.mailway-portada #login-form {
+    border-color: var(--mw-regla);
+    box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.55);
   }
 }
 
 @media screen and (max-width: 480px) {
+  html.mailway body.mailway-portada {
+    --mw-acceso-arriba: clamp(32px, 7vh, 64px);
+  }
+
   html.mailway body.mailway-portada #login-form {
-    padding: 24px 20px 20px;
+    padding: 26px 22px 20px;
+  }
+}
+
+/* Más contraste o colores forzados: sin cielo, el papel liso y la marca en
+   su franja de noche. */
+@media screen and (max-width: 960px) and (prefers-contrast: more), screen and (max-width: 960px) and (forced-colors: active) {
+  html.mailway body.mailway-portada #layout,
+  html.mailway.dark-mode body.mailway-portada #layout {
+    background-image: none;
+  }
+
+  html.mailway #mailway-portada {
+    padding-bottom: 28px;
+    margin-bottom: 20px;
+    background-color: #131928;
+  }
+
+  html.mailway.dark-mode #mailway-portada {
+    background-color: #1b2234;
+  }
+
+  html.mailway body.mailway-portada #login-form {
+    border-color: var(--mw-regla);
   }
 }
 

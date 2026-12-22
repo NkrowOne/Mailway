@@ -1636,9 +1636,11 @@
     '.imagen:hover{background:var(--color-accent,#eef);color:var(--color-accent-foreground,inherit)}',
     '@media (max-width:767px){.imagen{width:44px;height:44px}}',
     // «Usar llave de acceso», debajo de «Iniciar sesión».
-    '.llave{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;',
-    'padding:8px 16px;border-radius:6px;border:1px solid var(--color-border,rgba(0,0,0,.15));',
-    'background:var(--color-background,#fff);color:var(--color-foreground,#111);font-size:14px;font-weight:500}',
+    // De la altura, las esquinas y la letra del botón de arriba (tema.css,
+    // «Pantalla de acceso»).
+    '.llave{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;',
+    'padding:8px 16px;border-radius:10px;border:1px solid var(--color-border,rgba(0,0,0,.15));',
+    'background:var(--color-background,#fff);color:var(--color-foreground,#111);font-size:15px;font-weight:600}',
     '.llave:hover{background:var(--color-muted,#f1f5f9)}',
     '.llave svg{flex:none}',
     '@media (forced-colors:active){.volver,.llave{border-color:ButtonText}}',
