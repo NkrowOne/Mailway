@@ -212,6 +212,9 @@ el motor de demostración, desactiva el vigilante y activa el modo sin red
 `test/helpers.ts` crea la app, el administrador, clientes, dominios y buzones
 para probar rutas reales con `app.inject()`. Si arreglas un fallo, añade la
 prueba que lo reproduce.
+`test/aislamiento-rutas.test.ts` pide cada ruta con las credenciales de un
+cliente y los identificadores de otro: una ruta nueva se prueba sin añadirla,
+pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
 
 ## Convenciones
 
