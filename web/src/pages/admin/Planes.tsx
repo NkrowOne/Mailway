@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { ClipboardList, Pencil, Trash2 } from 'lucide-react';
+import { ClipboardList } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, type Client, type Plan } from '../../lib/api';
-import { plural } from '../../lib/format';
+import { formatCifra, plural } from '../../lib/format';
 import { formatQuota, mensajeDe } from '../../lib/gestion';
 import { Button } from '../../ui/Button';
 import { Input, Textarea } from '../../ui/Field';
 import { Dialogo, Hoja, Membrete, Cargando, Vacio } from '../../ui/kit';
+import { accionesDeFila, MenuFila } from '../../ui/MenuFila';
 import { useToast } from '../../ui/toast';
 import { BandaAviso, BandaError, Botonera } from '../../components/gestion/comun';
 
@@ -81,49 +82,43 @@ export default function Planes() {
         </Hoja>
       ) : (
         <Hoja flush>
-          <div className="regla-cabecera hidden items-baseline gap-x-4 px-4 py-2 xl:flex">
+          <div className="regla-cabecera hidden items-baseline gap-x-6 bg-hoja-2 px-4 py-2 xl:flex">
             <span className="rotulo min-w-0 grow basis-0">Plan</span>
             <span className="rotulo w-16 shrink-0 text-right">Dominios</span>
             <span className="rotulo w-16 shrink-0 text-right">Buzones</span>
-            <span className="rotulo w-14 shrink-0 text-right">Alias</span>
-            <span className="rotulo w-20 shrink-0 text-right">Cuota</span>
-            <span className="rotulo w-24 shrink-0 text-right">API/día</span>
-            <span className="rotulo w-16 shrink-0 text-right">API/min</span>
-            <span className="rotulo w-20 shrink-0 text-right">Buzón/día</span>
-            <span className="rotulo w-16 shrink-0 text-right">Clientes</span>
-            <span className="rotulo w-40 shrink-0 text-right">Acciones</span>
+            <span className="rotulo w-12 shrink-0 text-right">Alias</span>
+            <span className="rotulo w-28 shrink-0 text-right">Cuota por buzón</span>
+            <span className="rotulo w-52 shrink-0 text-right">Envíos al día</span>
+            <span className="rotulo w-14 shrink-0 text-right">Clientes</span>
+            <span className="-mr-2 w-9 shrink-0" />
           </div>
           {list.map((plan) => {
-            const alDia = plan.apiDailyLimit === 0 ? 'Sin límite' : plan.apiDailyLimit.toLocaleString('es-ES');
-            const buzonAlDia = plan.smtpDailyLimit.toLocaleString('es-ES');
+            const porBuzon = `${formatCifra(plan.smtpDailyLimit)} por buzón`;
+            const porApi = `${plan.apiDailyLimit === 0 ? 'sin límite' : formatCifra(plan.apiDailyLimit)} por API`;
+            const porMinuto = `${formatCifra(plan.apiPerMinuteLimit)} por minuto`;
+            const editar = () => setEditor({ modo: 'editar', plan });
             return (
               <div
                 key={plan.id}
-                className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
-                  transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:gap-x-4"
+                className="regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
+                  transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-baseline xl:gap-x-6"
               >
                 <div className="min-w-0 xl:grow xl:basis-0">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-md font-medium text-tinta [overflow-wrap:anywhere]">
-                    {plan.name}
-                    <span className="text-sm font-normal text-tinta-3 xl:hidden">
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    {/* Pulsar la fila la edita. */}
+                    <button
+                      type="button"
+                      onClick={editar}
+                      className="min-w-0 text-left text-base font-medium text-tinta [overflow-wrap:anywhere] after:absolute
+                        after:inset-0 after:content-[''] group-hover:underline"
+                    >
+                      {plan.name}
+                    </button>
+                    <span className="text-sm text-tinta-3 xl:hidden">
                       {plural(plan.clientCount ?? 0, 'cliente', 'clientes')}
                     </span>
                   </p>
                   {plan.notes && <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">{plan.notes}</p>}
-                </div>
-                <div className="flex justify-end gap-1 xl:order-last xl:w-40">
-                  <Button variant="perfil" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setEditor({ modo: 'editar', plan })}>
-                    <Pencil className="h-4 w-4 xl:hidden" aria-hidden />
-                    <span className="max-xl:sr-only">
-                      Editar<span className="sr-only"> el plan {plan.name}</span>
-                    </span>
-                  </Button>
-                  <Button variant="peligro" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setToDelete(plan)}>
-                    <Trash2 className="h-4 w-4 xl:hidden" aria-hidden />
-                    <span className="max-xl:sr-only">
-                      Eliminar<span className="sr-only"> el plan {plan.name}</span>
-                    </span>
-                  </Button>
                 </div>
                 <div className="col-span-2 text-sm text-tinta-2 xl:hidden">
                   <p>
@@ -131,17 +126,20 @@ export default function Planes() {
                     {plan.maxAliases} alias · <span className="whitespace-nowrap">{formatQuota(plan.mailboxQuotaMb)} por buzón</span>
                   </p>
                   <p className="text-tinta-3">
-                    Envíos al día: {buzonAlDia} por buzón y {alDia.toLowerCase()} por API ({plan.apiPerMinuteLimit} por minuto)
+                    Envíos al día: {porBuzon} y {porApi} ({porMinuto})
                   </p>
                 </div>
                 <Celda ancho="w-16" valor={plan.maxDomains} />
                 <Celda ancho="w-16" valor={plan.maxMailboxes} />
-                <Celda ancho="w-14" valor={plan.maxAliases} />
-                <Celda ancho="w-20" valor={formatQuota(plan.mailboxQuotaMb)} />
-                <Celda ancho="w-24" valor={alDia} />
-                <Celda ancho="w-16" valor={plan.apiPerMinuteLimit} />
-                <Celda ancho="w-20" valor={buzonAlDia} />
-                <Celda ancho="w-16" valor={plan.clientCount ?? '—'} />
+                <Celda ancho="w-12" valor={plan.maxAliases} />
+                <Celda ancho="w-28" valor={formatQuota(plan.mailboxQuotaMb)} />
+                <Celda ancho="w-52" valor={porBuzon} detalle={`${porApi}, ${porMinuto}`} />
+                <Celda ancho="w-14" valor={plan.clientCount ?? '—'} />
+                <MenuFila
+                  de={`el plan ${plan.name}`}
+                  acciones={accionesDeFila({ editar, eliminar: () => setToDelete(plan) })}
+                  className="relative z-10 col-start-2 row-start-1 -mr-2 self-center xl:order-last"
+                />
               </div>
             );
           })}
@@ -204,8 +202,13 @@ export default function Planes() {
 }
 
 /** Un límite en su columna; por debajo de 1280 px van todos seguidos en una línea. */
-function Celda({ ancho, valor }: { ancho: string; valor: string | number }) {
-  return <span className={`valor hidden shrink-0 text-right text-sm text-tinta xl:block ${ancho}`}>{valor}</span>;
+function Celda({ ancho, valor, detalle }: { ancho: string; valor: string | number; detalle?: string }) {
+  return (
+    <span className={`valor hidden shrink-0 text-right text-sm text-tinta xl:block ${ancho}`}>
+      {valor}
+      {detalle && <span className="block text-tinta-3">{detalle}</span>}
+    </span>
+  );
 }
 
 /* ----------------------------- Crear / editar ----------------------------- */
@@ -242,8 +245,7 @@ function errorLimite(clave: keyof typeof RANGOS, valor: string): string | undefi
   const n = Number(valor);
   if (valor.trim() === '' || !Number.isInteger(n)) return 'Indica un número entero.';
   if (n < min || n > max) {
-    const formato = (x: number) => x.toLocaleString('es-ES');
-    return `Indica un valor entre ${formato(min)} y ${formato(max)}.`;
+    return `Indica un valor entre ${formatCifra(min)} y ${formatCifra(max)}.`;
   }
   return undefined;
 }

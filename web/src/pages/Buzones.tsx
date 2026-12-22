@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Globe, Inbox, SearchX } from 'lucide-react';
+import { ChevronRight, Globe, Inbox, SearchX } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type Alias, type DomainRecord, type Mailbox } from '../lib/api';
@@ -350,7 +350,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
           {(all.length >= FILAS_CON_BARRA || hayFiltros) && (
             <BarraLista
               puestos={puestos}
-              busqueda={<Buscador valor={q} onChange={setQ} etiqueta="Buscar buzones" marcador={verCliente ? 'Dirección, nombre o cliente' : 'Dirección o nombre'} />}
+              busqueda={<Buscador valor={q} onChange={setQ} etiqueta="Buscar buzones" marcador={verCliente ? 'Dirección o cliente' : 'Dirección o nombre'} />}
             >
               {verCliente && (
                 <SelectorFiltro
@@ -388,25 +388,30 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
               {/* Cabecera de columnas: en pantalla estrecha cada dato lleva su rótulo. */}
               <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
                 <ColumnaOrden orden={orden} clave="buzon" onChange={setOrden} className="min-w-0 grow basis-0" />
-                {verCliente && <ColumnaOrden orden={orden} clave="cliente" onChange={setOrden} className="w-28 shrink-0" />}
+                {/* Por dominio, el cliente está en el encabezado de su grupo. */}
+                {verCliente && !agrupados && (
+                  <ColumnaOrden orden={orden} clave="cliente" onChange={setOrden} className="w-48 shrink-0" />
+                )}
                 <ColumnaOrden orden={orden} clave="ocupacion" onChange={setOrden} className="w-32 shrink-0" />
                 <ColumnaOrden orden={orden} clave="estado" onChange={setOrden} className="w-32 shrink-0" />
-                <span className="rotulo w-44 shrink-0 text-right">Acciones</span>
+                <span className="w-32 shrink-0" />
               </div>
 
               {grouped.map(([domainName, group]) => (
                 <div key={domainName}>
                   {domainName && (
-                    <div className="regla-fila flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 bg-hoja-3 px-4 py-1.5">
-                      <span className="valor text-sm font-medium text-tinta [overflow-wrap:anywhere]">{domainName}</span>
-                      <span className="rotulo">{plural(group.length, 'buzón', 'buzones')}</span>
-                    </div>
+                    <EncabezadoDominio
+                      dominio={domainName}
+                      cliente={verCliente ? group[0]!.clientName : undefined}
+                      clientId={group[0]!.clientId}
+                      buzones={group.length}
+                    />
                   )}
                   {group.map((mailbox) => (
                     <FilaBuzon
                       key={mailbox.id}
                       mailbox={mailbox}
-                      verCliente={verCliente}
+                      verCliente={verCliente && !agrupados}
                       clienteSuspendido={mailbox.clientId ? clientes.get(mailbox.clientId)?.suspended : undefined}
                       onAbrir={(vista) => abrirFicha(mailbox, vista)}
                     />
@@ -486,6 +491,40 @@ const rellenoUso = {
   'sin-dato': 'bg-tinta-3',
 } as const;
 
+/** Encabezado de los buzones de un dominio: de quién es, y cuántos hay. */
+function EncabezadoDominio({
+  dominio,
+  cliente,
+  clientId,
+  buzones,
+}: {
+  dominio: string;
+  cliente?: string;
+  clientId?: string;
+  buzones: number;
+}) {
+  return (
+    <div className="regla-fila flex items-baseline justify-between gap-x-4 bg-hoja-2 px-4 pb-1.5 pt-4">
+      <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="font-semibold text-tinta [overflow-wrap:anywhere]">{dominio}</span>
+        {cliente && clientId && (
+          // A los buzones de su ficha: se sigue en la misma tarea, con su contexto.
+          <Link
+            to={rutaCliente(clientId, 'buzones')}
+            className="text-tinta-2 [overflow-wrap:anywhere] hover:text-marca hover:underline"
+          >
+            {cliente}
+          </Link>
+        )}
+      </h2>
+      <span className="valor shrink-0 text-sm text-tinta-3">
+        {buzones}
+        <span className="sr-only"> {buzones === 1 ? 'buzón' : 'buzones'}</span>
+      </span>
+    </div>
+  );
+}
+
 function FilaBuzon({
   mailbox,
   verCliente,
@@ -504,16 +543,16 @@ function FilaBuzon({
   const tinte = veredicto === 'fuera' ? 'fila-fuera' : veredicto === 'vigilar' ? 'fila-vigilar' : '';
   return (
     <div
-      className={`regla-fila relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
+      className={`regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
         transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:gap-x-4 ${tinte}`}
     >
-      {/* El dato que identifica la fila, nunca truncado. En pantalla estrecha, pulsar la fila abre su ficha. */}
+      {/* El dato que identifica la fila, nunca truncado. Pulsar la fila abre su ficha. */}
       <div className="contents xl:block xl:min-w-0 xl:grow xl:basis-0">
         <button
           type="button"
           onClick={() => onAbrir('resumen')}
-          className="valor col-span-2 text-left text-base text-tinta after:absolute after:inset-0 after:content-['']
-            hover:text-marca hover:underline xl:after:hidden"
+          className="valor col-span-2 text-left text-base font-medium text-tinta after:absolute after:inset-0
+            after:content-[''] group-hover:underline"
         >
           <Direccion>{mailbox.email}</Direccion>
         </button>
@@ -529,7 +568,7 @@ function FilaBuzon({
       </div>
 
       {verCliente && (
-        <div className="hidden w-28 shrink-0 xl:block">
+        <div className="relative z-10 hidden w-48 shrink-0 xl:block">
           {mailbox.clientId ? (
             // A los buzones de su ficha: se sigue en la misma tarea, con su contexto.
             <Link
@@ -568,13 +607,12 @@ function FilaBuzon({
         {suspendido ? <MarcaFondo veredicto="fuera">{suspendido}</MarcaFondo> : <MarcaFondo veredicto="normal">Activo</MarcaFondo>}
       </div>
 
-      <div className="relative z-10 col-start-2 row-span-2 row-start-2 flex items-center gap-1 xl:w-44 xl:justify-end">
-        <Button variant="perfil" className="px-2.5 xl:border-transparent xl:bg-transparent xl:shadow-none" onClick={() => onAbrir('conectar')}>
-          Conectar
+      <div className="col-start-2 row-span-2 row-start-2 flex items-center justify-end gap-2 xl:w-32">
+        <Button variant="plano" className="zona-tactil relative z-10 px-2.5" onClick={() => onAbrir('conectar')}>
+          Conectar<span className="sr-only"> {mailbox.email}</span>
         </Button>
-        <Button variant="perfil" className="hidden px-2 xl:inline-flex" onClick={() => onAbrir('resumen')}>
-          Gestionar
-        </Button>
+        {/* La fila entera lleva a la ficha. */}
+        <ChevronRight className="h-4 w-4 shrink-0 text-tinta-3 transition-colors duration-100 group-hover:text-tinta" aria-hidden />
       </div>
     </div>
   );
@@ -719,7 +757,7 @@ function CrearBuzon({
           />
         )}
         <p className="text-sm text-tinta-3">
-          La cuota es la máxima del plan; se puede reducir después desde «Gestionar».
+          La cuota es la máxima del plan; se puede reducir después en la ficha del buzón.
         </p>
         <button type="button" onClick={onVarios} className="self-start text-sm text-tinta-2 underline hover:text-tinta sm:hidden">
           Crear varios a la vez

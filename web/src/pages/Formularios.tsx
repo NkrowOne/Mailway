@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { FormInput, Forward, Pencil, SearchX, Trash2 } from 'lucide-react';
+import { FormInput, Forward, SearchX } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Client, type FormInfo, type Mailbox, type User } from '../lib/api';
@@ -21,6 +21,7 @@ import {
   useOrden,
   useParametro,
 } from '../ui/listas';
+import { accionesDeFila, MenuFila } from '../ui/MenuFila';
 import { useToast } from '../ui/toast';
 import { Botonera, CabeceraVista, Casilla, rutaCliente } from '../components/gestion/comun';
 
@@ -388,7 +389,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
               <ColumnaOrden orden={orden} clave="nombre" onChange={setOrden} className="min-w-0 grow-[1.4] basis-0" />
               <span className="rotulo min-w-0 grow basis-0">Webs permitidas</span>
               <ColumnaOrden orden={orden} clave="mensajes" onChange={setOrden} className="shrink-0 basis-36" />
-              <span className="rotulo shrink-0 basis-60 text-right">Acciones</span>
+              <span className="-mr-2 shrink-0 basis-32" />
             </div>
             {filtrados.length === 0 && (
               <Vacio
@@ -405,14 +406,22 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
               {filtrados.map(({ form, cliente }) => (
                 <li
                   key={form.id}
-                  className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
-                    last:border-b-0 xl:flex xl:items-start xl:gap-x-4"
+                  className="regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
+                    transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-start xl:gap-x-4"
                 >
                   <div className="min-w-0 max-sm:col-span-2 xl:grow-[1.4] xl:basis-0">
-                    <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-base font-medium text-tinta">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{form.name}</span>
+                    {/* Pulsar la fila la edita. */}
+                    <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                      <button
+                        type="button"
+                        onClick={() => abrirEdicion(form)}
+                        className="min-w-0 text-left text-base font-medium text-tinta [overflow-wrap:anywhere] after:absolute
+                          after:inset-0 after:content-[''] group-hover:underline"
+                      >
+                        {form.name}
+                      </button>
                       {!form.enabled && <MarcaFondo veredicto="sin-dato">Desactivado</MarcaFondo>}
-                      {form.turnstile && <MarcaFondo veredicto="normal">Turnstile</MarcaFondo>}
+                      {form.turnstile && <span className="rotulo">Turnstile</span>}
                     </p>
                     <p className="relative pl-5 text-sm">
                       <Forward className="absolute left-0 top-1 h-3.5 w-3.5 text-tinta-3" aria-hidden />
@@ -431,25 +440,20 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
                     ))}
                   </ul>
                   <div className="col-start-1 min-w-0 text-sm text-tinta-3 xl:shrink-0 xl:basis-36">
-                    <p className="xl:text-base xl:text-tinta">{plural(form.submissionsCount, 'mensaje', 'mensajes')}</p>
+                    <p className="valor xl:text-base xl:text-tinta">
+                      {form.submissionsCount}
+                      <span className="xl:sr-only"> {form.submissionsCount === 1 ? 'mensaje' : 'mensajes'}</span>
+                    </p>
                     {form.lastSubmissionAt && <p>Último: {formatDate(form.lastSubmissionAt)}</p>}
                   </div>
-                  <div className="col-start-2 flex items-center justify-end gap-1 sm:row-span-2 sm:row-start-1 xl:shrink-0 xl:basis-60">
-                    <Button variant="perfil" onClick={() => setCodigo({ form, recienCreado: false })}>
+                  <div className="relative z-10 col-start-2 -mr-2 flex items-center justify-end gap-1 sm:row-span-2 sm:row-start-1 xl:shrink-0 xl:basis-32">
+                    <Button variant="perfil" className="zona-tactil" onClick={() => setCodigo({ form, recienCreado: false })}>
                       Código<span className="sr-only"> de {form.name}</span>
                     </Button>
-                    <Button variant="perfil" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => abrirEdicion(form)}>
-                      <Pencil className="h-4 w-4 xl:hidden" aria-hidden />
-                      <span className="max-xl:sr-only">
-                        Editar<span className="sr-only"> {form.name}</span>
-                      </span>
-                    </Button>
-                    <Button variant="peligro" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setAEliminar(form)}>
-                      <Trash2 className="h-4 w-4 xl:hidden" aria-hidden />
-                      <span className="max-xl:sr-only">
-                        Eliminar<span className="sr-only"> {form.name}</span>
-                      </span>
-                    </Button>
+                    <MenuFila
+                      de={form.name}
+                      acciones={accionesDeFila({ editar: () => abrirEdicion(form), eliminar: () => setAEliminar(form) })}
+                    />
                   </div>
                 </li>
               ))}

@@ -26,7 +26,8 @@ export const FILAS_CON_BARRA = 10;
 /**
  * Barra de una lista. La búsqueda queda siempre a la vista; hasta 1280 px, los
  * desplegables (`children`) se guardan detrás de «Filtros», que dice cuántos
- * hay puestos: junto al menú lateral no caben con su texto entero.
+ * hay puestos: junto al menú lateral no caben con su texto entero. Un filtro
+ * puesto no se guarda: se ve qué recorta la lista y se quita ahí mismo.
  */
 export function BarraLista({ busqueda, puestos, children }: { busqueda: ReactNode; puestos: number; children: ReactNode }) {
   const [abierta, setAbierta] = useState(false);
@@ -52,8 +53,9 @@ export function BarraLista({ busqueda, puestos, children }: { busqueda: ReactNod
       </button>
       <div
         id={id}
-        className={`${abierta ? 'grid' : 'hidden'} basis-full gap-3 pt-1 sm:auto-cols-fr sm:grid-flow-col xl:flex
-          xl:shrink-0 xl:basis-auto xl:gap-2 xl:pt-0`}
+        data-abierta={abierta}
+        className={`group/filtros ${abierta || puestos > 0 ? 'grid' : 'hidden'} basis-full gap-3 sm:auto-cols-fr sm:grid-flow-col
+          xl:flex xl:shrink-0 xl:basis-auto xl:gap-2`}
       >
         {children}
       </div>
@@ -90,6 +92,9 @@ export function Buscador({
   );
 }
 
+/** Un desplegable sin nada puesto: hasta 1280 px solo se ve al pulsar «Filtros». */
+const PLEGADO = 'max-xl:group-data-[abierta=false]/filtros:hidden';
+
 /** Un filtro en un desplegable. Su etiqueta se ve al desplegar «Filtros»; en la barra basta con «Todos los clientes». */
 export function SelectorFiltro({
   etiqueta,
@@ -105,7 +110,7 @@ export function SelectorFiltro({
   onChange: (valor: string) => void;
 }) {
   return (
-    <div className="min-w-0 xl:w-48">
+    <div className={`min-w-0 xl:w-48 ${valor ? '' : PLEGADO}`}>
       <Select label={etiqueta} ocultarEtiqueta="escritorio" className="truncate" value={valor} onChange={(e) => onChange(e.target.value)}>
         <option value="">{todos}</option>
         {opciones.map((o) => (
@@ -129,7 +134,7 @@ export function SelectorOrden<T>({
   soloEstrecha?: boolean;
 }) {
   return (
-    <div className={`min-w-0 xl:w-52 ${soloEstrecha ? 'xl:hidden' : ''}`}>
+    <div className={`min-w-0 xl:w-60 ${PLEGADO} ${soloEstrecha ? 'xl:hidden' : ''}`}>
       <Select label="Ordenar por" ocultarEtiqueta="escritorio" className="truncate" value={opcionActual(orden)} onChange={(e) => onChange(e.target.value)}>
         {opcionesDeOrden(orden).map((o) => (
           <option key={o.valor} value={o.valor}>
@@ -166,7 +171,7 @@ export function ColumnaOrden<T>({
         type="button"
         onClick={() => onChange(siguiente)}
         title={destino}
-        aria-label={destino}
+        aria-label={sentido ? `Ordenado por ${textoDeOrden(orden, opcionActual(orden))}. ${destino}` : destino}
         className={`rotulo inline-flex items-center gap-1 rounded hover:text-tinta ${sentido ? '!text-tinta' : ''}`}
       >
         {columna.texto}

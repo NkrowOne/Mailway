@@ -7,6 +7,7 @@ import {
   BellRing,
   Building2,
   Cable,
+  CircleHelp,
   ClipboardList,
   FormInput,
   Gauge,
@@ -16,6 +17,7 @@ import {
   LogOut,
   Menu,
   Radar,
+  Search,
   Settings,
   Split,
   Tag,
@@ -27,7 +29,14 @@ import { plural } from '../lib/format';
 import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
 import { useToast } from '../ui/toast';
 import { AvisoLlaveAcceso } from '../components/AvisoLlaveAcceso';
-import { PanelTools } from './PanelTools';
+import { PanelTools, type Herramienta } from './PanelTools';
+
+/** Botones de icono de la barra superior del móvil. */
+const ICONO_BARRA =
+  'zona-tactil flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-tinta-2 hover:bg-hoja-3 hover:text-tinta';
+
+/** Atajo de la búsqueda, con la tecla de cada sistema. */
+const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
 /** Color de la barra del navegador móvil: el mismo blanco que la barra superior. */
 const COLOR_BARRA = '#ffffff';
@@ -200,6 +209,7 @@ export function AppShell({
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const [herramienta, setHerramienta] = useState<Herramienta | null>(null);
   const [tituloPropio, setTituloPropio] = useState<string | null>(null);
   const nav = buildNav(user);
   const esAdmin = user.role === 'admin';
@@ -330,6 +340,18 @@ export function AppShell({
     };
   }, [open]);
 
+  // Ctrl K (⌘ K) abre la búsqueda, salvo con otro diálogo delante.
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      setHerramienta('buscar');
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, []);
+
   async function logout() {
     setSaliendo(true);
     try {
@@ -383,9 +405,26 @@ export function AppShell({
             ) : undefined
           }
         />
+        {/* En el móvil, la búsqueda está en la barra superior. */}
+        {!enCajon && (
+          <div className="px-3 pb-4">
+            <button
+              type="button"
+              onClick={() => setHerramienta('buscar')}
+              className="flex h-9 w-full items-center gap-3 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
+                text-tinta-3 transition-colors duration-150 hover:border-[rgb(var(--tinta)/0.32)] hover:text-tinta"
+            >
+              <Search className="h-4 w-4" aria-hidden />
+              Buscar
+              <kbd aria-hidden className="ml-auto font-ui text-micro">
+                {ATAJO}
+              </kbd>
+            </button>
+          </div>
+        )}
         <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-3 pb-5 pt-1">
           {nav.map((group) => (
-            <div key={group.section} className="mt-5 first:mt-0">
+            <div key={group.section} className="mt-4 first:mt-0">
               <p className="px-3 pb-1.5 text-sm font-medium text-tinta-3">{group.section}</p>
               <ul className="flex flex-col gap-0.5">
                 {group.items.map((item) => (
@@ -395,7 +434,7 @@ export function AppShell({
                       end={item.end}
                       onClick={() => setOpen(false)}
                       className={({ isActive }) =>
-                        `relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-base transition-colors duration-150 ${
+                        `flex min-h-10 items-center gap-3 rounded-lg px-3 py-1 text-base transition-colors lg:min-h-8 duration-150 ${
                           isActive
                             ? 'bg-marca-claro font-semibold text-marca'
                             : 'text-tinta-2 hover:bg-mesa hover:text-tinta'
@@ -404,12 +443,15 @@ export function AppShell({
                     >
                       {({ isActive }) => (
                         <>
-                          {/* «Aquí estás»: el cursor de la marca, sin radio. El fondo y el peso ya lo dicen; el cian no es la única señal. */}
-                          {isActive && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] bg-cursor" />}
                           <span aria-hidden className={isActive ? 'text-marca' : 'text-tinta-3'}>
                             {item.icon}
                           </span>
-                          {item.label}
+                          {/* «Aquí estás»: el cursor de la marca tras el nombre, como en el panel de Nubimio. El fondo
+                              y el peso ya lo dicen: el cian no es la única señal. */}
+                          <span className="flex min-w-0 items-end gap-0.5">
+                            {item.label}
+                            {isActive && <span aria-hidden className="mb-[5px] h-[3px] w-[9px] shrink-0 bg-cursor" />}
+                          </span>
                           {item.badge === 'alerts' && avisosAbiertos > 0 && (
                             <>
                               <span
@@ -451,7 +493,7 @@ export function AppShell({
           </div>
         )}
 
-        <div className="flex items-center gap-2.5 border-t border-regla px-4 py-3.5">
+        <div className="flex items-center gap-2 border-t border-regla px-4 py-3">
           <span
             aria-hidden
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hoja-3
@@ -465,6 +507,17 @@ export function AppShell({
             </p>
             <p className="text-sm text-tinta-3">{esAdmin ? 'Administrador' : 'Cliente'}</p>
           </div>
+          {!enCajon && (
+            <button
+              type="button"
+              onClick={() => setHerramienta('ayuda')}
+              aria-label="Ayuda"
+              title="Ayuda"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 hover:bg-hoja-3 hover:text-tinta"
+            >
+              <CircleHelp className="h-4 w-4" aria-hidden />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void logout()}
@@ -531,22 +584,26 @@ export function AppShell({
             aria-label="Abrir menú"
             aria-expanded={open}
             aria-haspopup="dialog"
-            className="-ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-tinta-2
-              hover:bg-hoja-3 hover:text-tinta"
+            className={`-ml-1.5 ${ICONO_BARRA}`}
           >
             <Menu className="h-5 w-5" aria-hidden />
           </button>
           <Logotipo />
+          <div className="-mr-1.5 ml-auto flex shrink-0">
+            <button type="button" onClick={() => setHerramienta('buscar')} aria-label="Buscar en el panel" className={ICONO_BARRA}>
+              <Search className="h-5 w-5" aria-hidden />
+            </button>
+            <button type="button" onClick={() => setHerramienta('ayuda')} aria-label="Ayuda" className={ICONO_BARRA}>
+              <CircleHelp className="h-5 w-5" aria-hidden />
+            </button>
+          </div>
         </header>
 
         <div className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8 xl:px-12">
           <div className="mx-auto max-w-6xl">
-            {/* Búsqueda y ayuda fuera de <main>: no se repiten al cambiar de
-                vista, y el foco y «Ir al contenido» van directos a la página. */}
-            <PanelTools user={user} />
-            {/* Bajo la barra de búsqueda y antes de la vista: se abre hueco
-                en lugar de tapar la acción principal, que está arriba. */}
-            {conSesion && (
+            {/* Solo en «Resumen»: en una lista estorba, y «Mi cuenta» ya tiene su tarjeta.
+                Se abre hueco en lugar de tapar la acción principal, que está arriba. */}
+            {conSesion && location.pathname === '/' && (
               <AvisoLlaveAcceso
                 key={user.id}
                 base="/api/auth"
@@ -567,6 +624,7 @@ export function AppShell({
           </div>
         </div>
       </div>
+      <PanelTools user={user} abierta={herramienta} onCerrar={() => setHerramienta(null)} />
     </div>
   );
 }
