@@ -317,6 +317,18 @@ Tarjeta blanca con cabecera opcional (título de 16 px, contexto en `tinta-3`
 y acciones a la derecha) separada por una línea `regla`. `flush` quita el
 relleno para listas que van de borde a borde.
 
+### Listas — `BarraLista` y `ColumnaOrden`
+
+Toda lista (`ui/listas.tsx`) lleva dentro de su `Hoja` la barra, desde diez
+filas: la búsqueda siempre a la vista y, a su derecha, los filtros y el orden,
+que hasta 1280 px se guardan detrás de «Filtros» con el número de los que hay
+puestos. La cabecera de columnas sale desde 1280 px y ordena al pulsarla. Por
+debajo, cada fila se compone en dos o tres líneas: lo que la identifica, lo
+que la sitúa y, a la derecha, su estado o su acción; editar y eliminar, con
+icono de 36 px y nombre accesible. El filtro, la búsqueda y el orden van en la
+dirección (`?q=`, `?orden=-alta`). La cabecera de la página solo dice cuántos
+hay: la explicación se queda en el estado vacío.
+
 ### Inputs / Fields
 
 `Input`, `Select` y `Textarea` (`ui/Field.tsx`): etiqueta `.rotulo` encima,

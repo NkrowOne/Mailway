@@ -620,7 +620,7 @@ function pasoCloudflare(cuentas: CuentaCloudflare[] | undefined): string {
 
 const PASOS_SIGUIENTES = [
   '«Ajustes» → «Servidor de correo»: emite el certificado de Let’s Encrypt si aún es autofirmado.',
-  '«Clientes» → «Dar de alta un cliente»: crea el primer cliente, su dominio y sus buzones.',
+  '«Clientes» → «Añadir cliente»: crea el primer cliente, su dominio y sus buzones.',
   '«Entregabilidad»: revisa el PTR y las listas negras antes de enviar en volumen.',
 ];
 

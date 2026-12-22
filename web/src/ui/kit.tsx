@@ -297,12 +297,15 @@ export function Escala({
   maximo,
   unidad = '',
   limiteEsFuera = false,
+  soloCifra = false,
 }: {
   label: string;
   usado: number;
   maximo: number;
   unidad?: string;
   limiteEsFuera?: boolean;
+  /** Sin el nombre a la vista: en una columna ya lo dice la cabecera. */
+  soloCifra?: boolean;
 }) {
   const ratio = maximo > 0 ? Math.min(1, usado / maximo) : 0;
   const bruto = maximo > 0 ? usado / maximo : 0;
@@ -314,8 +317,8 @@ export function Escala({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="min-w-0 text-base text-tinta">{label}</span>
-        <span className="valor shrink-0 text-base text-tinta">
+        {!soloCifra && <span className="min-w-0 text-base text-tinta">{label}</span>}
+        <span className={`valor shrink-0 text-tinta ${soloCifra ? 'text-sm' : 'text-base'}`}>
           {usado}
           <span className="text-tinta-3">
             /{maximo}

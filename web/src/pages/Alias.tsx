@@ -1,13 +1,26 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Forward, Globe, SearchX } from 'lucide-react';
+import { Forward, Globe, Pencil, SearchX, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type Alias as AliasType, type DomainRecord, type Mailbox } from '../lib/api';
+import { coincide } from '../lib/busqueda';
 import { plural } from '../lib/format';
 import { errorNombreBuzon, esCorreoValido, mensajeDe } from '../lib/gestion';
+import { ordenarPor, type Columna } from '../lib/orden';
 import { Button, estiloBoton } from '../ui/Button';
-import { Input, Select } from '../ui/Field';
+import { Input } from '../ui/Field';
 import { Dialogo, Hoja, Cargando, Vacio } from '../ui/kit';
+import {
+  BarraLista,
+  Buscador,
+  ColumnaOrden,
+  Direccion,
+  FILAS_CON_BARRA,
+  SelectorFiltro,
+  SelectorOrden,
+  useBusqueda,
+  useOrden,
+} from '../ui/listas';
 import { useToast } from '../ui/toast';
 import {
   BandaAviso,
@@ -20,11 +33,20 @@ import {
   SelectorDominio,
   type MotivoBloqueoDominio,
 } from '../components/gestion/comun';
-import { useClientes, useUsuario, type FichaCliente } from '../components/gestion/consultas';
+import { opcionesCliente, useClientes, useUsuario, type FichaCliente } from '../components/gestion/consultas';
 import { motivoAltaBloqueada } from '../lib/cambioDominio';
 import { esPropiedadPendiente } from '../lib/dominios';
 
 const MAX_DESTINOS = 20;
+
+const dominioDe = (a: AliasType): string => a.domain ?? a.email.split('@')[1] ?? '';
+const COLUMNAS: readonly Columna<AliasType>[] = [
+  { clave: 'dominio', texto: 'Dominio', tipo: 'texto', valor: dominioDe },
+  { clave: 'alias', texto: 'Alias', tipo: 'texto', valor: (a) => a.email },
+  { clave: 'cliente', texto: 'Cliente', tipo: 'texto', valor: (a) => a.clientName },
+  { clave: 'alta', texto: 'Alta', tipo: 'fecha', valor: (a) => a.createdAt },
+];
+const COLUMNAS_SIN_CLIENTE = COLUMNAS.filter((c) => c.clave !== 'cliente');
 
 type Editor = { modo: 'crear' } | { modo: 'editar'; alias: AliasType };
 
@@ -44,9 +66,11 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
   const isAdmin = user?.role === 'admin';
   const { clientes } = useClientes(user);
   const [params, setParams] = useSearchParams();
-  const q = params.get('q') ?? '';
+  const [q, setQ] = useBusqueda();
   const filtroCliente = clienteFijo ?? (isAdmin ? (params.get('cliente') ?? '') : '');
+  const filtroDominio = params.get('dominio') ?? '';
   const verCliente = isAdmin && !clienteFijo;
+  const [orden, setOrden] = useOrden(verCliente ? COLUMNAS : COLUMNAS_SIN_CLIENTE, 'dominio');
   const sufijo = clienteFijo ? `?clientId=${encodeURIComponent(clienteFijo)}` : '';
   const [editor, setEditor] = useState<Editor | null>(null);
   const [toDelete, setToDelete] = useState<AliasType | null>(null);
@@ -81,10 +105,12 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
     onError: (err) => toast('error', mensajeDe(err, 'No se ha podido eliminar el alias.')),
   });
 
-  function setFiltro(clave: 'q' | 'cliente', valor: string) {
+  function setFiltro(clave: 'cliente' | 'dominio', valor: string) {
     const next = new URLSearchParams(params);
     if (valor) next.set(clave, valor);
     else next.delete(clave);
+    // Al cambiar de cliente, el dominio elegido puede no ser suyo.
+    if (clave === 'cliente') next.delete('dominio');
     setParams(next, { replace: true });
   }
 
@@ -94,14 +120,23 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
     [todosLosDominios, clienteFijo],
   );
   const all = useMemo(() => aliases.data?.aliases ?? [], [aliases.data]);
+  const dominiosVisibles = useMemo(
+    () => (filtroCliente ? domainList.filter((d) => d.clientId === filtroCliente) : domainList),
+    [domainList, filtroCliente],
+  );
   const filtrados = useMemo(() => {
-    const texto = q.trim().toLowerCase();
-    return all.filter(
-      (a) =>
-        (!filtroCliente || a.clientId === filtroCliente) &&
-        (!texto || a.email.includes(texto) || a.destinations.some((d) => d.includes(texto))),
-    );
-  }, [all, q, filtroCliente]);
+    const lista = all
+      .filter(
+        (a) =>
+          (!filtroCliente || a.clientId === filtroCliente) &&
+          (!filtroDominio || a.domainId === filtroDominio) &&
+          coincide([a.email, ...a.destinations, verCliente ? a.clientName : ''], q),
+      )
+      .sort((a, b) => a.localPart.localeCompare(b.localPart, 'es'));
+    return ordenarPor(lista, orden);
+  }, [all, q, filtroCliente, filtroDominio, verCliente, orden]);
+  const puestos = Number(Boolean(filtroCliente && !clienteFijo)) + Number(Boolean(filtroDominio));
+  const hayFiltros = Boolean(q.trim()) || puestos > 0;
 
   // El cliente cuyo plan y estado mandan: el propio o el fijado en la ficha.
   const clienteContexto = clienteFijo
@@ -114,8 +149,10 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
   const error = aliases.error ?? domains.error;
   const recuento =
     !cargando && (clienteContexto || all.length > 0)
-      ? clienteContexto
-        ? `${clienteContexto.usage.aliases} de ${clienteContexto.plan.maxAliases} alias del plan`
+      ? hayFiltros
+        ? `${filtrados.length} de ${all.length} alias`
+        : clienteContexto
+        ? `${clienteContexto.usage.aliases} de ${clienteContexto.plan.maxAliases} alias`
         : plural(all.length, 'alias', 'alias')
       : null;
 
@@ -124,26 +161,7 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
       <CabeceraVista
         title="Alias"
         enPestana={Boolean(clienteFijo)}
-        meta={
-          clienteFijo ? (
-            <>
-              {recuento && <span className="block">{recuento}</span>}
-              <span className="block text-sm text-tinta-3">
-                Reciben correo y lo reenvían a buzones del cliente o a direcciones externas. Para enviar se
-                usa un buzón.
-              </span>
-            </>
-          ) : (
-            <>
-              <p>
-                {isAdmin ? 'Alias de todos los clientes: direcciones' : 'Direcciones'} que reciben correo y lo
-                reenvían a buzones o a direcciones externas. Los alias solo reciben; para enviar se usa un
-                buzón.
-              </p>
-              {recuento && <p className="mt-1 text-sm text-tinta-3">{recuento}</p>}
-            </>
-          )
-        }
+        meta={recuento && <span role="status">{recuento}</span>}
         actions={
           <Button
             variant="principal"
@@ -210,36 +228,41 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
             }
           >
             Un alias como ventas@{domainList[0]?.domain} reenvía el correo a uno o varios buzones, o a una
-            dirección externa, sin ocupar un buzón del plan.
+            dirección externa, sin ocupar un buzón del plan. Para enviar se usa un buzón.
           </Vacio>
         </Hoja>
       ) : (
-        <Hoja title="Registro de alias" meta={filtrados.length !== all.length ? `${filtrados.length} de ${all.length}` : undefined} flush>
-          <div className={`regla-fila grid gap-3 px-4 py-3 ${verCliente ? 'sm:grid-cols-2' : ''}`}>
-            <Input
-              label="Buscar"
-              type="search"
-              value={q}
-              onChange={(e) => setFiltro('q', e.target.value)}
-              placeholder="Alias o destino"
-            />
-            {verCliente && (
-              <Select label="Cliente" value={filtroCliente} onChange={(e) => setFiltro('cliente', e.target.value)}>
-                <option value="">Todos los clientes</option>
-                {[...clientes.values()]
-                  .sort((a, b) => a.name.localeCompare(b.name))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </Select>
-            )}
-          </div>
+        <Hoja flush>
+          {(all.length >= FILAS_CON_BARRA || hayFiltros) && (
+            <BarraLista
+              puestos={puestos}
+              busqueda={<Buscador valor={q} onChange={setQ} etiqueta="Buscar alias" marcador={verCliente ? 'Alias, destino o cliente' : 'Alias o destino'} />}
+            >
+              {verCliente && (
+                <SelectorFiltro
+                  etiqueta="Cliente"
+                  todos="Todos los clientes"
+                  valor={filtroCliente}
+                  opciones={opcionesCliente(clientes)}
+                  onChange={(v) => setFiltro('cliente', v)}
+                />
+              )}
+              {dominiosVisibles.length > 1 && (
+                <SelectorFiltro
+                  etiqueta="Dominio"
+                  todos="Todos los dominios"
+                  valor={filtroDominio}
+                  opciones={dominiosVisibles.map((d) => ({ valor: d.id, texto: d.domain }))}
+                  onChange={(v) => setFiltro('dominio', v)}
+                />
+              )}
+              <SelectorOrden orden={orden} onChange={setOrden} />
+            </BarraLista>
+          )}
 
           {filtrados.length === 0 ? (
             <Vacio icono={SearchX}
-              title="Ningún alias coincide con la búsqueda"
+              title="Ningún alias coincide"
               action={
                 <Button variant="perfil" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
                   Restablecer filtros
@@ -248,9 +271,9 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
             />
           ) : (
             <>
-              <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 lg:flex">
-                <span className="rotulo min-w-0 grow basis-0">Alias</span>
-                {verCliente && <span className="rotulo w-32 shrink-0">Cliente</span>}
+              <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
+                <ColumnaOrden orden={orden} clave="alias" onChange={setOrden} className="min-w-0 grow basis-0" />
+                {verCliente && <ColumnaOrden orden={orden} clave="cliente" onChange={setOrden} className="w-32 shrink-0" />}
                 <span className="rotulo min-w-0 grow-[1.4] basis-0">Reenvía a</span>
                 <span className="rotulo w-40 shrink-0 text-right">Acciones</span>
               </div>
@@ -260,22 +283,21 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                 return (
                   <div
                     key={alias.id}
-                    className="regla-fila flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-2.5
-                      transition-colors duration-100 last:border-b-0 hover:bg-hoja-2"
+                    className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-2.5 transition-colors
+                      duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-start xl:gap-x-4"
                   >
-                    {/* La dirección identifica la fila: línea propia en móvil, sin truncar. */}
-                    <p className="valor min-w-0 grow basis-full break-all text-base text-tinta lg:basis-0">
-                      {alias.email}
+                    {/* La dirección identifica la fila: línea propia en pantalla estrecha, sin truncar. */}
+                    <p className="valor col-span-2 min-w-0 text-base text-tinta xl:grow xl:basis-0">
+                      <Direccion>{alias.email}</Direccion>
                     </p>
 
                     {verCliente && (
-                      <div className="flex min-w-0 items-baseline gap-1.5 lg:w-32 lg:shrink-0">
-                        <span className="rotulo lg:hidden">Cliente</span>
+                      <div className="hidden w-32 shrink-0 xl:block">
                         {alias.clientId ? (
                           // A los alias de su ficha: se sigue en la misma tarea, con su contexto.
                           <Link
                             to={rutaCliente(alias.clientId, 'alias')}
-                            className="min-w-0 text-sm text-tinta-2 [overflow-wrap:anywhere] hover:text-marca hover:underline"
+                            className="line-clamp-2 text-sm text-tinta-2 [overflow-wrap:anywhere] hover:text-marca hover:underline"
                           >
                             {alias.clientName}
                           </Link>
@@ -285,24 +307,36 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                       </div>
                     )}
 
-                    <div className="min-w-0 grow-[1.4] basis-full lg:basis-0">
-                      <span className="rotulo lg:hidden">Reenvía a</span>
+                    <div className="relative col-start-1 min-w-0 xl:grow-[1.4] xl:basis-0">
+                      <span className="sr-only">Reenvía a</span>
                       <ul>
                         {alias.destinations.map((destination) => (
-                          <li key={destination} className="flex flex-wrap items-baseline gap-x-2">
-                            <span className="valor text-sm text-tinta-2 [overflow-wrap:anywhere]">{destination}</span>
+                          <li key={destination} className="flex flex-wrap items-baseline gap-x-2 max-xl:pl-5">
+                            <Forward className="absolute left-0 mt-0.5 h-3.5 w-3.5 text-tinta-3 xl:hidden" aria-hidden />
+                            <span className="valor text-sm text-tinta-2">
+                              <Direccion>{destination}</Direccion>
+                            </span>
                             {externos.has(destination) && <span className="rotulo">externa</span>}
                           </li>
                         ))}
                       </ul>
+                      {verCliente && alias.clientName && (
+                        <p className="mt-0.5 text-sm text-tinta-3 [overflow-wrap:anywhere] xl:hidden">{alias.clientName}</p>
+                      )}
                     </div>
 
-                    <div className="flex w-full justify-end gap-1 lg:w-40">
-                      <Button variant="perfil" className="px-2" onClick={() => setEditor({ modo: 'editar', alias })}>
-                        Editar
+                    <div className="col-start-2 row-start-2 flex justify-end gap-1 xl:w-40">
+                      <Button variant="perfil" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setEditor({ modo: 'editar', alias })}>
+                        <Pencil className="h-4 w-4 xl:hidden" aria-hidden />
+                        <span className="max-xl:sr-only">
+                          Editar<span className="sr-only"> {alias.email}</span>
+                        </span>
                       </Button>
-                      <Button variant="peligro" className="px-2" onClick={() => setToDelete(alias)}>
-                        Eliminar
+                      <Button variant="peligro" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setToDelete(alias)}>
+                        <Trash2 className="h-4 w-4 xl:hidden" aria-hidden />
+                        <span className="max-xl:sr-only">
+                          Eliminar<span className="sr-only"> {alias.email}</span>
+                        </span>
                       </Button>
                     </div>
                   </div>

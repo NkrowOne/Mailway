@@ -8,20 +8,27 @@ import {
 } from 'react';
 import { Button } from './Button';
 
+/** Para una barra de filtros, donde el propio control ya dice qué es: la etiqueta queda para lectores de pantalla. */
+type OcultarEtiqueta = 'siempre' | 'escritorio';
+
 interface FieldWrapProps {
   label: string;
+  ocultarEtiqueta?: OcultarEtiqueta;
   help?: string;
   error?: string;
   children: (id: string, describedBy: string | undefined) => ReactNode;
 }
 
 /** Etiqueta + control + ayuda/error, con ids accesibles enlazados. */
-export function FieldWrap({ label, help, error, children }: FieldWrapProps) {
+export function FieldWrap({ label, ocultarEtiqueta, help, error, children }: FieldWrapProps) {
   const id = useId();
   const helpId = help || error ? `${id}-help` : undefined;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="rotulo">
+      <label
+        htmlFor={id}
+        className={ocultarEtiqueta === 'siempre' ? 'sr-only' : `rotulo ${ocultarEtiqueta ? 'xl:sr-only' : ''}`}
+      >
         {label}
       </label>
       {children(id, helpId)}
@@ -50,17 +57,18 @@ const controlBase =
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  ocultarEtiqueta?: OcultarEtiqueta;
   help?: string;
   error?: string;
   mono?: boolean;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, help, error, mono = false, className = '', ...rest },
+  { label, ocultarEtiqueta, help, error, mono = false, className = '', ...rest },
   ref,
 ) {
   return (
-    <FieldWrap label={label} help={help} error={error}>
+    <FieldWrap label={label} ocultarEtiqueta={ocultarEtiqueta} help={help} error={error}>
       {(id, describedBy) => (
         <input
           ref={ref}
@@ -77,16 +85,17 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
+  ocultarEtiqueta?: OcultarEtiqueta;
   help?: string;
   error?: string;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { label, help, error, className = '', children, ...rest },
+  { label, ocultarEtiqueta, help, error, className = '', children, ...rest },
   ref,
 ) {
   return (
-    <FieldWrap label={label} help={help} error={error}>
+    <FieldWrap label={label} ocultarEtiqueta={ocultarEtiqueta} help={help} error={error}>
       {(id, describedBy) => (
         <div className="relative">
           <select

@@ -91,7 +91,7 @@ export const TEXTOS_LLAVES = {
   errorCargar: 'No se han podido cargar las llaves de acceso. Comprueba la conexión.',
   errorNombre: 'No se ha podido cambiar el nombre. Vuelve a intentarlo.',
   avisoTitulo: 'Accede sin contraseña',
-  avisoTexto: 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
+  avisoTexto: 'Con la huella, la cara o el PIN de tu dispositivo.',
 } as const;
 
 export const TEXTO_LLAVE_CANCELADA = 'Se ha cancelado la solicitud de la llave de acceso o ha caducado. Se puede volver a intentar.';

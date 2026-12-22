@@ -1,12 +1,26 @@
-import { useState, type FormEvent } from 'react';
-import { FormInput } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useMemo, useState, type FormEvent } from 'react';
+import { FormInput, Forward, Pencil, SearchX, Trash2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Client, type FormInfo, type Mailbox, type User } from '../lib/api';
+import { coincide } from '../lib/busqueda';
 import { formatDate, plural } from '../lib/format';
+import { ordenarPor, type Columna } from '../lib/orden';
 import { Button, estiloBoton } from '../ui/Button';
 import { Input, Select, Textarea } from '../ui/Field';
-import { AvisoError, Dialogo, Hoja, MarcaFondo, Cargando, Muestra, Vacio } from '../ui/kit';
+import { AvisoError, Dialogo, Hoja, HojaPlegable, MarcaFondo, Cargando, Muestra, Vacio } from '../ui/kit';
+import {
+  BarraLista,
+  Buscador,
+  ColumnaOrden,
+  Direccion,
+  FILAS_CON_BARRA,
+  SelectorFiltro,
+  SelectorOrden,
+  useBusqueda,
+  useOrden,
+  useParametro,
+} from '../ui/listas';
 import { useToast } from '../ui/toast';
 import { Botonera, CabeceraVista, Casilla, rutaCliente } from '../components/gestion/comun';
 
@@ -20,6 +34,18 @@ import { Botonera, CabeceraVista, Casilla, rutaCliente } from '../components/ges
 const LIMITE_IP = 5;
 const LIMITE_HORA = 30;
 const LIMITE_DIA = 200;
+
+interface Fila {
+  form: FormInfo;
+  cliente: string;
+}
+const COLUMNAS: readonly Columna<Fila>[] = [
+  { clave: 'nombre', texto: 'Formulario', tipo: 'texto', valor: (f) => f.form.name },
+  { clave: 'cliente', texto: 'Cliente', tipo: 'texto', valor: (f) => f.cliente },
+  { clave: 'mensajes', texto: 'Mensajes', tipo: 'numero', valor: (f) => f.form.submissionsCount },
+  { clave: 'ultimo', texto: 'Último mensaje', tipo: 'fecha', valor: (f) => f.form.lastSubmissionAt },
+];
+const COLUMNAS_SIN_CLIENTE = COLUMNAS.filter((c) => c.clave !== 'cliente');
 
 interface Borrador {
   clientId: string;
@@ -138,7 +164,27 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
   const todosLosBuzones = mailboxes.data?.mailboxes ?? [];
   const activos = todosLosBuzones.filter((m) => m.status === 'active');
   const clientList = clients.data?.clients ?? [];
-  const nombreCliente = new Map(clientList.map((c) => [c.id, c.name]));
+
+  const [, setParams] = useSearchParams();
+  const [q, setQ] = useBusqueda();
+  const [pedido, setFiltroCliente] = useParametro('cliente');
+  const filtroCliente = elegible ? pedido : '';
+  const [orden, setOrden] = useOrden(elegible ? COLUMNAS : COLUMNAS_SIN_CLIENTE, 'nombre');
+  const filtrados = useMemo(() => {
+    const nombres = new Map((clients.data?.clients ?? []).map((c) => [c.id, c.name]));
+    const filas = (forms.data?.forms ?? [])
+      .map((form): Fila => ({ form, cliente: nombres.get(form.clientId) ?? '' }))
+      .filter(
+        ({ form, cliente }) =>
+          (!filtroCliente || form.clientId === filtroCliente) &&
+          coincide([form.name, form.recipientEmail, form.publicKey, ...form.allowedOrigins, cliente], q),
+      );
+    // Muchos se llaman «Contacto»: a igual nombre, por cliente.
+    filas.sort((a, b) => a.cliente.localeCompare(b.cliente, 'es'));
+    return ordenarPor(filas, orden);
+  }, [forms.data, clients.data, filtroCliente, q, orden]);
+  const hayFiltros = Boolean(q.trim()) || Boolean(filtroCliente);
+
   const candidatos = elegible
     ? borrador.clientId
       ? (buzonesCliente.data?.mailboxes ?? []).filter((m) => m.status === 'active')
@@ -265,9 +311,13 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
         title="Formularios"
         enPestana={Boolean(clienteFijo)}
         meta={
-          clienteFijo
-            ? 'Formularios de contacto para las webs del cliente: los mensajes llegan a su buzón sin claves secretas en la web.'
-            : 'Formularios de contacto para webs estáticas: los mensajes llegan a tu buzón sin claves secretas en la web.'
+          lista.length > 0 && (
+            <span role="status">
+              {hayFiltros
+                ? `${filtrados.length} de ${plural(lista.length, 'formulario', 'formularios')}`
+                : plural(lista.length, 'formulario', 'formularios')}
+            </span>
+          )
         }
         actions={
           <Button variant="principal" disabled={activos.length === 0} onClick={abrirNuevo}>
@@ -317,59 +367,88 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
           </Hoja>
         ) : (
           <Hoja flush>
-            <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-1.5 md:flex">
-              <span className="rotulo min-w-0 flex-1">Formulario y destino</span>
-              <span className="rotulo min-w-0 flex-1">Webs permitidas</span>
-              <span className="rotulo shrink-0 basis-36">Mensajes</span>
-              <span className="rotulo shrink-0 basis-64 text-right">Acciones</span>
+            {(lista.length >= FILAS_CON_BARRA || hayFiltros) && (
+              <BarraLista
+                puestos={Number(Boolean(filtroCliente))}
+                busqueda={<Buscador valor={q} onChange={setQ} etiqueta="Buscar formularios" marcador="Nombre, buzón o web" />}
+              >
+                {elegible && (
+                  <SelectorFiltro
+                    etiqueta="Cliente"
+                    todos="Todos los clientes"
+                    valor={filtroCliente}
+                    opciones={clientList.map((c) => ({ valor: c.id, texto: c.name })).sort((a, b) => a.texto.localeCompare(b.texto, 'es'))}
+                    onChange={setFiltroCliente}
+                  />
+                )}
+                <SelectorOrden orden={orden} onChange={setOrden} />
+              </BarraLista>
+            )}
+            <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
+              <ColumnaOrden orden={orden} clave="nombre" onChange={setOrden} className="min-w-0 grow-[1.4] basis-0" />
+              <span className="rotulo min-w-0 grow basis-0">Webs permitidas</span>
+              <ColumnaOrden orden={orden} clave="mensajes" onChange={setOrden} className="shrink-0 basis-36" />
+              <span className="rotulo shrink-0 basis-60 text-right">Acciones</span>
             </div>
+            {filtrados.length === 0 && (
+              <Vacio
+                icono={SearchX}
+                title="Ningún formulario coincide"
+                action={
+                  <Button variant="perfil" onClick={() => setParams({}, { replace: true })}>
+                    Restablecer filtros
+                  </Button>
+                }
+              />
+            )}
             <ul>
-              {lista.map((form) => (
+              {filtrados.map(({ form, cliente }) => (
                 <li
                   key={form.id}
-                  className="regla-fila flex flex-wrap items-start gap-x-4 gap-y-2.5 px-4 py-3 last:border-b-0"
+                  className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
+                    last:border-b-0 xl:flex xl:items-start xl:gap-x-4"
                 >
-                  <div className="min-w-0 basis-full md:basis-0 md:grow">
+                  <div className="min-w-0 max-sm:col-span-2 xl:grow-[1.4] xl:basis-0">
                     <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-base font-medium text-tinta">
                       <span className="min-w-0 [overflow-wrap:anywhere]">{form.name}</span>
                       {!form.enabled && <MarcaFondo veredicto="sin-dato">Desactivado</MarcaFondo>}
                       {form.turnstile && <MarcaFondo veredicto="normal">Turnstile</MarcaFondo>}
                     </p>
-                    <p className="mt-0.5 text-sm text-tinta-3 [overflow-wrap:anywhere]">
-                      <span className="codigo text-tinta-2">{form.publicKey}</span>
-                      {' · llega a '}
-                      <span className="valor text-tinta-2">{form.recipientEmail}</span>
-                      {elegible && nombreCliente.get(form.clientId) && <> · {nombreCliente.get(form.clientId)}</>}
+                    <p className="relative pl-5 text-sm">
+                      <Forward className="absolute left-0 top-1 h-3.5 w-3.5 text-tinta-3" aria-hidden />
+                      <span className="sr-only">Llega a </span>
+                      <span className="valor text-tinta-2">
+                        <Direccion>{form.recipientEmail}</Direccion>
+                      </span>
                     </p>
+                    {cliente && <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">{cliente}</p>}
                   </div>
-                  <div className="min-w-0 basis-full md:basis-0 md:grow">
-                    <span className="rotulo md:hidden">Webs permitidas</span>
-                    <ul className="text-sm text-tinta-2">
-                      {form.allowedOrigins.map((o) => (
-                        <li key={o} className="valor [overflow-wrap:anywhere]">
-                          {o}
-                        </li>
-                      ))}
-                    </ul>
+                  <ul className="hidden min-w-0 grow basis-0 text-sm text-tinta-2 xl:block">
+                    {form.allowedOrigins.map((o) => (
+                      <li key={o} className="valor [overflow-wrap:anywhere]">
+                        {o.replace('https://', '')}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="col-start-1 min-w-0 text-sm text-tinta-3 xl:shrink-0 xl:basis-36">
+                    <p className="xl:text-base xl:text-tinta">{plural(form.submissionsCount, 'mensaje', 'mensajes')}</p>
+                    {form.lastSubmissionAt && <p>Último: {formatDate(form.lastSubmissionAt)}</p>}
                   </div>
-                  <div className="min-w-0 basis-full md:shrink-0 md:basis-36">
-                    <p className="text-base text-tinta">
-                      <span className="valor">{form.submissionsCount}</span>{' '}
-                      {form.submissionsCount === 1 ? 'mensaje' : 'mensajes'}
-                    </p>
-                    <p className="text-sm text-tinta-3">
-                      {form.lastSubmissionAt ? `Último: ${formatDate(form.lastSubmissionAt)}` : 'Sin mensajes todavía'}
-                    </p>
-                  </div>
-                  <div className="flex basis-full flex-wrap justify-end gap-1.5 md:shrink-0 md:basis-64">
+                  <div className="col-start-2 flex items-center justify-end gap-1 sm:row-span-2 sm:row-start-1 xl:shrink-0 xl:basis-60">
                     <Button variant="perfil" onClick={() => setCodigo({ form, recienCreado: false })}>
-                      Código
+                      Código<span className="sr-only"> de {form.name}</span>
                     </Button>
-                    <Button variant="plano" onClick={() => abrirEdicion(form)}>
-                      Editar
+                    <Button variant="perfil" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => abrirEdicion(form)}>
+                      <Pencil className="h-4 w-4 xl:hidden" aria-hidden />
+                      <span className="max-xl:sr-only">
+                        Editar<span className="sr-only"> {form.name}</span>
+                      </span>
                     </Button>
-                    <Button variant="peligro" onClick={() => setAEliminar(form)}>
-                      Eliminar
+                    <Button variant="peligro" className="max-xl:w-9 max-xl:px-0 xl:px-2" onClick={() => setAEliminar(form)}>
+                      <Trash2 className="h-4 w-4 xl:hidden" aria-hidden />
+                      <span className="max-xl:sr-only">
+                        Eliminar<span className="sr-only"> {form.name}</span>
+                      </span>
                     </Button>
                   </div>
                 </li>
@@ -378,7 +457,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
           </Hoja>
         )}
 
-        <Hoja title="Funcionamiento" meta="Sin claves secretas en la web">
+        <HojaPlegable title="Funcionamiento">
           <div className="grid gap-4 lg:grid-cols-2">
             <ol className="flex max-w-[75ch] list-decimal flex-col gap-2 pl-5 text-base text-tinta-2">
               <li>Crea un formulario: elige el buzón que recibirá los mensajes y las webs desde las que se enviará.</li>
@@ -407,7 +486,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
               </ul>
             </div>
           </div>
-        </Hoja>
+        </HojaPlegable>
       </div>
 
       {/* Crear o editar */}
