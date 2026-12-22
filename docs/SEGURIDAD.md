@@ -1448,10 +1448,42 @@ calendario:
 
 La purga solo toca las tablas del panel: nunca los registros del motor.
 
-**Pendiente**: el tráfico SMTP de los buzones (usuario, IP, destinatario,
-fecha y hora) no pasa por el panel; lo registra el motor. Conservarlo 12 meses
-exactos (Legal confirma que Nubimio es sujeto obligado de la Ley 25/2007) va
-en un almacén propio del panel, igual en las tres series: en un PR aparte.
+### Datos de tráfico del correo
+
+La Ley 25/2007 obliga a conservar 12 meses quién se conecta y quién envía. Va en
+`modules/trafico.ts`, con Stalwart 0.16 y 1.x (la 0.15 no tiene este registro:
+hay que migrar el motor).
+
+- **Qué se guarda.** De cada conexión: usuario, IP, protocolo, primera y última
+  hora. De cada envío: usuario, remitente, destinatarios, IP y hora. Nunca el
+  asunto ni el contenido: el motor no los manda (`engine/trafico.ts`).
+- **Agrupación.** Las conexiones del mismo usuario, IP y protocolo con menos de 15
+  minutos entre una y otra son una fila con su número de veces. Roundcube abre
+  una por clic.
+- **IP real.** Desde Roundcube y desde la API, el motor solo ve una IP interna: la
+  de la persona (o la de la aplicación) la anota el panel, como `webmail` y `api`.
+- **Cómo llega.** El motor llama a `POST /api/motor/trafico` por la red interna,
+  con la firma HMAC-SHA256 del cuerpo. La clave la genera el panel y se guarda
+  cifrada. Un aviso no confirmado se repite durante un día, y uno repetido no se
+  anota dos veces.
+- **Dónde.** En su propio fichero, `/data/trafico.db` (permisos `600`), separado de
+  `mailway.db`. Entra en las copias con el resto de `/data`.
+- **Plazo.** 12 meses exactos, con purga diaria y borrado que sobrescribe. La baja
+  de un buzón o de un cliente no lo borra antes. La constancia de las entregas
+  dura 60 meses.
+- **Quién.** `GET /api/trafico` y `POST /api/trafico/entregas` exigen
+  `requireAdminSession`: ni un token de gestión (Skyway) ni una sesión delegada.
+  Una entrega pide un buzón o una IP, las fechas, quién lo pide y la referencia de
+  la autorización judicial. Queda apuntada en el almacén. En la actividad general
+  solo sale que ha habido una entrega, sin decir de quién: un token la puede leer
+  y al cliente no se le avisa.
+- **Si deja de funcionar.** Un aviso crítico (`traffic_log`) salta si el motor
+  rechaza la configuración o si un buzón ha usado el motor y a los 10 minutos no
+  ha llegado nada.
+
+El registro en fichero que traen algunos motores (`x:Tracer` de tipo `Log`), que
+no caduca, se apaga cuando el motor ya escribe por la salida estándar. Ese
+registro del contenedor lo acota Docker y Skyway lo recorta a los 90 días.
 
 ## 13. Recomendaciones operativas
 

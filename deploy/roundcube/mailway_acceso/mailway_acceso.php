@@ -201,7 +201,7 @@ class mailway_acceso extends rcube_plugin
             ]);
             $respuesta = $cliente->request('POST', $this->panel . '/api/webmail/acceso', [
                 'headers' => ['X-Mailway-Token' => $this->token, 'Accept' => 'application/json'],
-                'json' => ['host' => $host, 'user' => $usuario, 'webmail' => 'roundcube'],
+                'json' => ['host' => $host, 'user' => $usuario, 'webmail' => 'roundcube', 'ip' => rcube_utils::remote_addr()],
             ]);
             $cuerpo = (string) $respuesta->getBody();
         } catch (Throwable $e) {

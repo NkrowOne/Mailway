@@ -24,6 +24,7 @@ import type {
   UpdateMailboxPatch,
 } from './types';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
  * Guardián del modo mantenimiento (modules/mantenimiento.ts): delante del
@@ -167,6 +168,10 @@ export class MotorProtegido implements MailEngine {
   async applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult> {
     exigirSinMantenimiento();
     return this.motor.applySendLimits(input, opts);
+  }
+  async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
+    exigirSinMantenimiento();
+    return this.motor.applyTrafficHook(input);
   }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();

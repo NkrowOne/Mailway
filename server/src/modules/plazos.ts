@@ -16,6 +16,9 @@
  *   (RGPD arts. 5.1.c y 5.1.e) y la fila sigue. Criterio de Legal.
  * - Contadores diarios de la API (`api_usage`): 12 meses.
  *
+ * El tráfico de los buzones (conexiones y envíos por SMTP) tiene su propio
+ * almacén y su propia purga, también a los 12 meses: `modules/trafico.ts`.
+ *
  * Lo que caduca antes por su cuenta (sesiones, intentos de acceso, enlaces)
  * ya lo limpia su módulo. El correo de los buzones no está aquí: lo decide el
  * cliente (contrato de encargo).

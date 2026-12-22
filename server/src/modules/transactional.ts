@@ -24,6 +24,7 @@ import { assertClientActive, getClient, getPlan } from './clients';
 import { esDeOtroMotor } from './credenciales';
 import { loginParaMotor } from './direcciones';
 import { exigirSinMantenimiento } from './mantenimiento';
+import { anotarUsoConocido } from './trafico';
 import { getMailbox, type Mailbox } from './mailboxes';
 import { bloquesClaveApi, publicBaseUrl } from './connection';
 
@@ -1229,6 +1230,7 @@ export function registerSendRoutes(app: FastifyInstance): void {
 
       try {
         const respuesta = await enviar(req, keyRow, mailbox, usuario, body, adjuntos, unidades);
+        if (respuesta.status === 'sent') anotarUsoConocido(usuario, req.ip, 'api');
         reserva?.completar(200, respuesta);
         return respuesta;
       } finally {

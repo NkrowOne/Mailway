@@ -1,4 +1,5 @@
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
  * Contrato que debe cumplir cualquier motor de correo gestionado por Mailway.
@@ -216,6 +217,16 @@ export interface MailEngine {
    * anterior se escribió y la recarga falló (lo guardado aún no se aplica).
    */
   applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult>;
+
+  /* ---------------------------- Datos de tráfico ---------------------------- */
+
+  /**
+   * Deja en el motor el aviso con el que cuenta al panel quién se conecta y
+   * quién envía (engine/trafico.ts) y apaga sus registros en fichero, que no
+   * caducan, si ya escribe por la salida estándar. Solo escribe lo que difiere.
+   * Con Stalwart 0.15 no hace nada (`supported: false`).
+   */
+  applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult>;
 
   /* ----------------------------- Cambio de dominio ---------------------------- */
 

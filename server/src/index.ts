@@ -11,6 +11,7 @@ import { adoptarEntornoAlArrancar } from './modules/entorno';
 import { liberarIdempotenciaInterrumpida } from './modules/transactional';
 import { startWatchdog } from './modules/watchdog';
 import { programarLimiteEnvio } from './modules/limiteenvio';
+import { aplicarAvisoTrafico } from './modules/trafico';
 
 async function main(): Promise<void> {
   const app = await buildApp();
@@ -82,6 +83,10 @@ async function main(): Promise<void> {
   // Límite de envío por buzón de cada plan, en el motor: ya, sin esperar a la
   // primera vuelta del vigilante (que lo repite si el motor aún no responde).
   programarLimiteEnvio();
+
+  // Aviso de tráfico del motor (Ley 25/2007): ya, no en la primera vuelta del
+  // vigilante. Si el motor aún no responde, el vigilante lo repite.
+  void aplicarAvisoTrafico().catch(() => undefined);
 
   startWatchdog({ warn: (msg) => app.log.warn(msg) });
 

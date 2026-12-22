@@ -8,6 +8,7 @@ import { ajustesCorreoWeb, motorCorreoWebEnServicio } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
 import { logoServicioComoDataUrl } from './marcaservicio';
 import { getInstanceSettings } from './settings';
+import { anotarUsoConocido } from './trafico';
 import { anotarDisenoAnterior } from './traspasoroundcube';
 
 /*
@@ -52,6 +53,8 @@ const consultaSchema = z.object({
     .transform((v) => v.replace(/:\d*$/, '').replace(/\.+$/, ''))
     .refine((v) => NOMBRE_HOST_RE.test(v), 'El nombre del webmail no es válido.'),
   user: z.string().trim().min(1).max(320),
+  /** IP de quien usa el correo web (la manda Roundcube; el motor solo ve la suya). */
+  ip: z.string().trim().max(64).optional(),
   /** Bienvenida: verla otra vez a petición del titular (Configuración → «Guía de la bandeja»). */
   repaso: z.boolean().optional(),
   /** Quién pregunta por el acceso: «roundcube» (mailway_acceso). Un valor desconocido no es un error. */
@@ -210,11 +213,14 @@ export function registerWebmailAccesoRoutes(app: FastifyInstance): void {
    */
   app.post('/api/webmail/acceso', async (req, reply) => {
     exigirTokenWebmail(req.headers['x-mailway-token']);
-    const { host, user, webmail } = consultaSchema.parse(req.body ?? {});
+    const { host, user, webmail, ip } = consultaSchema.parse(req.body ?? {});
     reply.header('Cache-Control', 'no-store');
     const permitido = accesoWebmailPermitido(host, user);
     // Solo anota (nunca lanza ni habla con el motor): el acceso no espera a nada.
-    if (permitido && webmail === 'roundcube') anotarDisenoAnterior(user);
+    if (permitido && webmail === 'roundcube') {
+      anotarDisenoAnterior(user);
+      anotarUsoConocido(user, ip, 'webmail');
+    }
     return { permitido };
   });
 

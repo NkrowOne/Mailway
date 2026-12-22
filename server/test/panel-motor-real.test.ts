@@ -2,6 +2,7 @@ import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import type { LightMyRequestResponse } from 'fastify';
 import { config } from '../src/config';
 import { db } from '../src/core/db';
@@ -19,6 +20,8 @@ import {
   limiteEnvioAlDia,
   limitesDeseados,
 } from '../src/modules/limiteenvio';
+import { dbTrafico } from '../src/core/dbtrafico';
+import { aplicarAvisoTrafico, avisoAlDia } from '../src/modules/trafico';
 import { forgetApiKey, forgetTransport, parseSmtpCredentials } from '../src/modules/transactional';
 import { runWatchdogOnce } from '../src/modules/watchdog';
 import { instalarDnsFalso } from './dns-falso';
@@ -258,10 +261,19 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
       await admin('DELETE', `/api/domains/${domainId}?confirm=${DOMINIO}`).catch(() => undefined);
     }
     for (const id of dominiosCreados) forgetTransport(`config:${id}`);
+    await ctx?.app.close();
   });
 
   test('detección: el panel guarda el motor de Ajustes y averigua su API', async () => {
     ctx = await adminContext();
+    // El motor avisa al panel de cada conexión y de cada envío (datos de
+    // tráfico): aquí el panel escucha de verdad y se le nombra por la IP del
+    // anfitrión en la red del contenedor.
+    await ctx.app.listen({ host: '0.0.0.0', port: 0 });
+    const puerta = CONTENEDOR
+      ? execFileSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}', CONTENEDOR]).toString().trim()
+      : '127.0.0.1';
+    config.traefik.panelBackend = `http://${puerta}:${(ctx.app.server.address() as AddressInfo).port}`;
     esperarOk(await admin('PUT', '/api/settings/instance', { mailHostname: NOMBRE_SERVIDOR }), 'identidad');
     // La misma ruta que Ajustes → Servidor de correo: prueba el motor y lo guarda.
     esperarOk(
@@ -757,6 +769,49 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     assert.equal(await correo.smtpLogin(587, ana.email, interna), 'ok');
     esperarOk(await admin('DELETE', `/api/apikeys/${apiKeyId}`), 'revocar la clave');
     assert.equal(await correo.smtpLogin(587, ana.email, interna), 'rechazado');
+  });
+
+  test('datos de tráfico: el motor cuenta quién se conecta y quién envía, sin el asunto', { timeout: 120_000 }, async () => {
+    const aviso = await aplicarAvisoTrafico();
+    assert.deepEqual(aviso?.errors, []);
+    assert.equal(aviso?.supported, es016);
+    if (!es016) return;
+    assert.equal(avisoAlDia(), true);
+    assert.equal((await aplicarAvisoTrafico())?.changed, false, 'repetirlo no escribe nada');
+
+    const asunto = `Trafico ${sufijo}`;
+    dbTrafico.exec('DELETE FROM envios; DELETE FROM conexiones');
+    const salida = await correo.smtpEnviarComo({
+      usuario: ana.email,
+      clave: ana.password,
+      mailFrom: ana.email,
+      remitente: [`From: <${ana.email}>`],
+      para: beto.email,
+      asunto,
+    });
+    assert.equal(salida.codigo, 250, salida.texto);
+    assert.equal(await correo.imapLogin(beto.email, beto.password), 'ok');
+    const envio = await hasta(
+      async () =>
+        dbTrafico.prepare('SELECT * FROM envios WHERE usuario = ? ORDER BY fecha DESC').get(ana.email) as Record<string, unknown> | undefined,
+      Boolean,
+    );
+    assert.equal(envio?.remitente, ana.email);
+    assert.deepEqual(JSON.parse(String(envio?.destinatarios)), [beto.email]);
+    assert.ok(envio?.ip);
+    // La desconexión llega después: cierra la conexión abierta.
+    const deBeto = await hasta(
+      async () => ({
+        fila: dbTrafico.prepare("SELECT * FROM conexiones WHERE usuario = ? AND protocolo = 'imap'").get(beto.email) as Record<string, number> | undefined,
+        abiertas: (dbTrafico.prepare('SELECT COUNT(*) AS n FROM abiertas').get() as { n: number }).n,
+      }),
+      (v) => Boolean(v.fila) && v.abiertas === 0,
+    );
+    assert.ok(deBeto.fila!.fin! >= deBeto.fila!.inicio!);
+    assert.equal(deBeto.abiertas, 0);
+    for (const tabla of ['conexiones', 'envios', 'abiertas', 'vistos']) {
+      assert.doesNotMatch(JSON.stringify(dbTrafico.prepare(`SELECT * FROM ${tabla}`).all()), new RegExp(asunto));
+    }
   });
 
   test('límite de envío por buzón: el motor corta al llegar al tope del plan, por SMTP, JMAP y la API', { timeout: 300_000 }, async (t) => {
