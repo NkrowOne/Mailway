@@ -1582,7 +1582,8 @@ responden `404 traslado_no_disponible`. Está desactivado de serie; lo activa
   repetir un traslado. Se guarda cifrada (sección 6), ninguna ruta la devuelve
   y no se registra.
 - **Se elimina con el servidor y el usuario** al terminar, al cancelar, al
-  suspender el buzón o su cliente, al eliminar el buzón y al vencer el plazo: 7
+  suspender el buzón o su cliente, al eliminar el buzón, al desactivar el
+  traslado (`mailway traslado off`) y al vencer el plazo: 7
   días desde la última copia o 30 desde la entrega, lo que llegue antes. El
   plazo se comprueba en cada vuelta del vigilante y antes de cada lectura o
   cambio. Un `CHECK` de la tabla impide conservar esos datos en un traslado

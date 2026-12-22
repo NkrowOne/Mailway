@@ -149,6 +149,7 @@ jobs:
           node --check deploy/roundcube/mailway_spam/mailway_spam.js
           node --check deploy/roundcube/mailway_llave/mailway_llave.js
           node --check deploy/prueba-panel-motor.js
+          node --check deploy/prueba-panel-traslado.js
           node --check deploy/bulwark/prueba-navegador.cjs
           shopt -s globstar nullglob
           for f in deploy/**/*.sh; do bash -n "$f"; done
