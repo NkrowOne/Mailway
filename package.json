@@ -16,7 +16,8 @@
     "start": "node server/dist/index.js",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "test": "npm run test -w server",
-    "lint": "npm run lint -w web"
+    "lint": "npm run lint -w web",
+    "version:poner": "node scripts/version.mjs poner"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

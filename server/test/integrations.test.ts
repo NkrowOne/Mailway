@@ -1,5 +1,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { getEngine } from '../src/engine';
 import { createAppPassword } from '../src/modules/apppasswords';
@@ -70,7 +71,7 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   });
   assert.equal(res.statusCode, 200, res.body);
   const info = res.json() as Record<string, any>;
-  assert.equal(info.version, '1.17.1');
+  assert.equal(info.version, config.version);
   assert.equal(info.user.role, 'admin');
   assert.equal(info.imap.port, 993);
   assert.equal(info.smtp.port, 465);

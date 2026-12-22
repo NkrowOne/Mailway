@@ -321,10 +321,12 @@ prueba que lo reproduce.
   edita una publicada. Las que deben tolerar un esquema que ya tenga parte de
   lo que añaden (016 y 017, que la rama del cambio de dominio publicó con
   otros ids) usan `aplicar` en vez de `sql`.
-- **Versión**: `config.version`, los tres `package.json`,
-  `VERSION_INSTALADOR` de `deploy/instalar.sh`, la cabecera de
-  `docs/PLAN.md` y la versión que espera `server/test/integrations.test.ts`
-  van sincronizados.
+- **Versión**: **un PR no la cambia** (la CI lo rechaza): si cada uno la sube,
+  los PR abiertos chocan siempre en las mismas líneas. Se pone al publicar, con
+  todo lo del lote ya en `main`, en un PR que no lleva nada más: `npm run
+  version:poner -- siguiente`, que la cambia en todos los sitios
+  (`scripts/version.mjs`). Para decir desde cuándo existe algo, el número del
+  PR («desde #227»), nunca la versión que se espera.
 - **Dependencias e imágenes**: versión exacta siempre (`Dockerfile` y
   compose, nunca `1.7.x` ni `22-alpine`). Dependabot (`.github/dependabot.yml`)
   propone las nuevas y `parches-automaticos.yml` fusiona solo los parches
