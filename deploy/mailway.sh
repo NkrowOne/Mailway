@@ -12,6 +12,7 @@
 #   mailway auto-update on      # «update --auto» cada noche (temporizador de systemd)
 #   mailway reiniciar           # para y arranca la pila de correo y la comprueba (-y, sin preguntar)
 #   mailway comprobar           # diagnóstico de solo lectura (instalar.sh --comprobar)
+#   mailway acceso <correo>     # enlace de un solo uso para la administración, sin Skyway
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
 #   mailway migrar-motor        # Stalwart 0.16 → 1.x (o 0.15 → 0.16), con vuelta atrás (instalar.sh --migrar-motor)
 #   mailway bulwark on|off|status  # Bulwark (instalar.sh --activar-bulwark…)
@@ -145,6 +146,10 @@ Uso: mailway <orden> [opciones]
                              --auto es la que lanza Skyway cuando se pide desde su
                              panel: no pregunta.
   comprobar                  Diagnóstico de solo lectura (instalar.sh --comprobar).
+  acceso <correo>            Acceso de emergencia de un administrador al panel: muestra
+                             un enlace de un solo uso (10 minutos) que abre una
+                             sesión de 2 horas. Para cuando Skyway no responde y
+                             para crear tokens o cambiar la conexión del motor.
   probar-acceso              Prueba el acceso a un buzón desde el webmail
                              (instalar.sh --probar-acceso).
   migrar-motor [-y]          Pasa el motor a la serie siguiente: de Stalwart
@@ -410,6 +415,15 @@ notificar() {
     info "No se ha podido avisar en el panel: ${salida:-sin respuesta}"
   fi
   return 0
+}
+
+# Acceso de emergencia de la administración (tools/acceso-emergencia.js). El
+# enlace solo sale por esta terminal: no se guarda en ningún registro.
+acceso_emergencia() {
+  local panel
+  panel=$(contenedor_panel)
+  en_marcha "$panel" || fallo "El contenedor del panel ($panel) no está en marcha."
+  docker exec -u node "$panel" node server/dist/tools/acceso-emergencia.js "$1" </dev/null
 }
 
 # ------------------------------------------------------------- comprobación --
@@ -1088,6 +1102,11 @@ main() {
     comprobar|check|status)
       como_root comprobar "$@"
       exec bash "$RAIZ/deploy/instalar.sh" --comprobar
+      ;;
+    acceso)
+      [ "$#" -eq 1 ] || fallo "Uso: mailway acceso <correo del administrador>"
+      como_root acceso "$@"
+      acceso_emergencia "$1"
       ;;
     probar-acceso)
       como_root probar-acceso "$@"

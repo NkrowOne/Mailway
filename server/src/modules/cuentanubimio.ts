@@ -4,14 +4,17 @@ import { z } from 'zod';
 import { db, now } from '../core/db';
 import { hashToken, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../core/errors';
-import { audit } from './audit';
-import { createSession, requireAdmin, requireAdminSession } from './auth';
+import { audit, auditSystem } from './audit';
+import { createSession, requireAdmin, requireAdminSession, sesionActual } from './auth';
 import { publicBaseUrl } from './connection';
 import {
   CLAVE_CUENTA_NUBIMIO as CLAVE,
+  anotarAccesoConCuenta,
+  cerrarSesionesLocalesDeAdministracion,
   cerrarSesionesLocalesExigidas,
   cuentaNubimioObligatoria,
   getCuentaNubimio,
+  hayAccesoLocal,
   type CuentaNubimio,
 } from './cuentaobligatoria';
 import { setJsonSetting } from './settings';
@@ -37,8 +40,11 @@ import { setJsonSetting } from './settings';
  * La sesión de administración que se abre así es **delegada**: puede lo mismo
  * que el token de gestión que la pidió y nada más. Lo reservado a la sesión
  * local (crear tokens, cambiar la contraseña, las llaves de acceso, la
- * conexión con el motor) sigue pidiendo la contraseña o la llave de Mailway
- * (`requireSession` responde `403 local_session_required`). Así, abrir el
+ * conexión con el motor) sigue pidiendo una sesión local (`requireSession`
+ * responde `403 local_session_required`). Desde que un administrador accede
+ * con la cuenta, su contraseña y sus llaves de aquí dejan de abrir el panel
+ * (`cuentaobligatoria.ts`), y la sesión local la abre un acceso de emergencia
+ * que se emite en la terminal del servidor (`tools/acceso-emergencia.ts`). Así, abrir el
  * panel desde Skyway no le da a Skyway nada que su token no tuviera ya.
  *
  * Quién decide qué:
@@ -56,6 +62,8 @@ import { setJsonSetting } from './settings';
 export const CUENTA_VIDA_MS = 120_000;
 /** Accesos por administrador en una hora. */
 export const MAX_CUENTA_POR_HORA = 30;
+/** Vida del acceso de emergencia: lo que se tarda en copiarlo de la terminal al navegador. */
+export const EMERGENCIA_VIDA_MS = 600_000;
 const VENTANA_MS = 3600_000;
 
 // La configuración y la regla de a quién se le exige la cuenta están en
@@ -65,11 +73,12 @@ export { getCuentaNubimio, type CuentaNubimio };
 /**
  * Lo que ve la pantalla de acceso, sin sesión: adónde lleva el botón y si a
  * quien administra un cliente se le exige la cuenta (la pantalla ordena
- * entonces sus tres accesos). `null` si no hay cuenta conectada.
+ * entonces sus accesos), y si queda alguien que acceda con una contraseña de
+ * este panel. `null` si no hay cuenta conectada.
  */
-export function cuentaNubimioPublica(): { url: string; nombre: string; exigeClientes: boolean } | null {
+export function cuentaNubimioPublica(): { url: string; nombre: string; exigeClientes: boolean; accesoLocal: boolean } | null {
   const c = getCuentaNubimio();
-  return c.url ? { url: c.url, nombre: c.nombre, exigeClientes: c.exigirClientes } : null;
+  return c.url ? { url: c.url, nombre: c.nombre, exigeClientes: c.exigirClientes, accesoLocal: hayAccesoLocal() } : null;
 }
 
 /**
@@ -168,6 +177,30 @@ function exigirTokenDeAdministracion(req: FastifyRequest): { id: string } {
 }
 
 /**
+ * Emite un acceso de emergencia para un administrador: abre una sesión local,
+ * con Skyway caído o para lo que una sesión delegada no puede hacer. Lo pide
+ * solo la herramienta de la terminal del servidor, nunca una ruta: ni un token
+ * de gestión ni una sesión pueden conseguir así una sesión local. Uno nuevo
+ * anula el anterior sin usar.
+ */
+export function emitirAccesoDeEmergencia(email: string): { token: string; expiresAt: number; email: string } {
+  return db.transaction(() => {
+    const t = now();
+    const fila = administradorCon(email);
+    db.prepare('DELETE FROM cuenta_accesos WHERE user_id = ? AND emergencia = 1').run(fila.id);
+    const token = crypto.randomBytes(32).toString('base64url');
+    const accesoId = randomId('cta');
+    const expiresAt = t + EMERGENCIA_VIDA_MS;
+    db.prepare(
+      `INSERT INTO cuenta_accesos (id, user_id, token_hash, created_by, created_at, expires_at, emergencia)
+       VALUES (?, ?, ?, NULL, ?, ?, 1)`,
+    ).run(accesoId, fila.id, hashToken(token), t, expiresAt);
+    auditSystem('cuenta_nubimio.emergencia_emitida', { userId: fila.id, email: fila.email, accesoId, origen: 'terminal' });
+    return { token, expiresAt, email: fila.email };
+  })();
+}
+
+/**
  * Canjea un acceso de la administración. Devuelve `false` si el token no es
  * de esta tabla (o ya no sirve): quien llama responde entonces con el mismo
  * error que para cualquier acceso no válido.
@@ -179,13 +212,14 @@ export function canjearAccesoDeAdministracion(req: FastifyRequest, reply: Fastif
     .prepare(
       `UPDATE cuenta_accesos SET used_at = ?
        WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
-       RETURNING id, user_id`,
+       RETURNING id, user_id, emergencia`,
     )
-    .get(t, hashToken(token), t) as { id: string; user_id: string } | undefined;
+    .get(t, hashToken(token), t) as { id: string; user_id: string; emergencia: number } | undefined;
   if (!acceso) return false;
   // Pudo apagarse, o el usuario deshabilitarse o dejar de ser administrador,
-  // en los segundos desde la emisión.
-  if (!getCuentaNubimio().adminSso) return false;
+  // en los segundos desde la emisión. El de emergencia no depende de la cuenta.
+  const emergencia = acceso.emergencia === 1;
+  if (!emergencia && !getCuentaNubimio().adminSso) return false;
   const fila = db
     .prepare('SELECT id, email, name, role, client_id, disabled FROM users WHERE id = ?')
     .get(acceso.user_id) as FilaAdmin | undefined;
@@ -193,10 +227,12 @@ export function canjearAccesoDeAdministracion(req: FastifyRequest, reply: Fastif
 
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(t);
   db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(t, fila.id);
-  createSession(req, reply, fila.id, 'nubimio');
+  // Antes de abrir la nueva: la primera vez se cierran las sesiones locales.
+  if (!emergencia) anotarAccesoConCuenta(fila.id);
+  createSession(req, reply, fila.id, emergencia ? 'emergencia' : 'nubimio');
   req.user = { id: fila.id, email: fila.email, name: fila.name, role: 'admin', clientId: null };
-  req.authVia = { kind: 'session', origen: 'nubimio' };
-  audit(req, 'auth.login', { email: fila.email, via: 'cuenta-nubimio', accesoId: acceso.id });
+  req.authVia = { kind: 'session', origen: emergencia ? 'local' : 'nubimio' };
+  audit(req, 'auth.login', { email: fila.email, via: emergencia ? 'emergencia' : 'cuenta-nubimio', accesoId: acceso.id });
   return true;
 }
 
@@ -225,7 +261,10 @@ export function registerCuentaNubimioRoutes(app: FastifyInstance): void {
       setJsonSetting(CLAVE, siguiente);
       // Al conectarla, la regla empieza a aplicarse (si no se ha apagado): las
       // sesiones locales de quienes pasan a acceder con la cuenta se cierran.
-      const cerradas = !actual.url && siguiente.url ? cerrarSesionesLocalesExigidas() : 0;
+      const cerradas =
+        !actual.url && siguiente.url
+          ? cerrarSesionesLocalesExigidas() + cerrarSesionesLocalesDeAdministracion(sesionActual(req))
+          : 0;
       audit(req, 'cuenta_nubimio.configurada', {
         url: siguiente.url,
         nombre: siguiente.nombre,
@@ -251,7 +290,10 @@ export function registerCuentaNubimioRoutes(app: FastifyInstance): void {
             "DELETE FROM sessions WHERE origen = 'nubimio' AND user_id IN (SELECT id FROM users WHERE role = 'admin')",
           )
           .run().changes;
-        db.prepare('DELETE FROM cuenta_accesos WHERE used_at IS NULL').run();
+        db.prepare('DELETE FROM cuenta_accesos WHERE used_at IS NULL AND emergencia = 0').run();
+      } else {
+        // Al encenderlo, fuera las locales de quienes ya acceden con la cuenta, menos la de quien lo enciende.
+        cerradas = cerrarSesionesLocalesDeAdministracion(sesionActual(req));
       }
       audit(req, 'cuenta_nubimio.administracion', { adminSso: body.adminSso, ...(cerradas ? { sesionesCerradas: cerradas } : {}) });
     }
@@ -296,11 +338,11 @@ export function registerCuentaNubimioRoutes(app: FastifyInstance): void {
     const emitido = db.transaction(() => {
       const t = now();
       // Fuera lo que ya no cuenta para el tope ni sirve para entrar.
-      db.prepare('DELETE FROM cuenta_accesos WHERE created_at < ?').run(t - VENTANA_MS);
+      db.prepare('DELETE FROM cuenta_accesos WHERE emergencia = 0 AND created_at < ?').run(t - VENTANA_MS);
       const fila = administradorCon(body.email);
       const recientes = (
         db
-          .prepare('SELECT COUNT(*) AS c FROM cuenta_accesos WHERE user_id = ? AND created_at >= ?')
+          .prepare('SELECT COUNT(*) AS c FROM cuenta_accesos WHERE user_id = ? AND emergencia = 0 AND created_at >= ?')
           .get(fila.id, t - VENTANA_MS) as { c: number }
       ).c;
       if (recientes >= MAX_CUENTA_POR_HORA) {

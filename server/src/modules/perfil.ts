@@ -4,6 +4,7 @@ import { db, now } from '../core/db';
 import { badRequest, notFound } from '../core/errors';
 import { tipoDeImagen } from '../core/imagenes';
 import { buzonLockKey, withLock } from '../core/locks';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { audit } from './audit';
 import { loginParaMotor } from './direcciones';
@@ -32,7 +33,7 @@ export const fotoSchema = z.object({
 });
 
 export const nombreSchema = z.object({
-  displayName: z.string().trim().max(80, 'El nombre visible no puede superar los 80 caracteres.'),
+  displayName: nombreLimpio(z.string().max(80, 'El nombre visible no puede superar los 80 caracteres.')),
 });
 
 export interface Foto {

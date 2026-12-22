@@ -4,7 +4,8 @@ import type { TestContext as Prueba } from 'node:test';
 import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { activarMantenimiento, desactivarMantenimiento } from '../src/modules/mantenimiento';
-import { ESPERA_REINTENTO_MS, MAX_INTERRUPCIONES, NOMBRE_CLAVE_TEMPORAL, revisarCopiasDeTraslado, SIN_SENAL_MS } from '../src/modules/trasladocopia';
+import { ESPERA_REINTENTO_MS, MAX_INTERRUPCIONES, revisarCopiasDeTraslado, SIN_SENAL_MS } from '../src/modules/trasladocopia';
+import { NOMBRES_TEMPORALES } from '../src/modules/apppasswords';
 import { MAX_INTENTOS_AL_DIA } from '../src/modules/trasladorutas';
 import { instalarDnsFalso } from './dns-falso';
 import { adminContext, cookieFrom, createClient, createDomain, createMailbox, type TestContext } from './helpers';
@@ -107,7 +108,7 @@ function temporales(b: Titular): number {
   return (
     db
       .prepare('SELECT COUNT(*) AS c FROM app_passwords WHERE mailbox_id = ? AND name = ?')
-      .get(b.mailboxId, NOMBRE_CLAVE_TEMPORAL) as { c: number }
+      .get(b.mailboxId, NOMBRES_TEMPORALES.traslado) as { c: number }
   ).c;
 }
 function envejecer(b: Titular, ms: number): void {

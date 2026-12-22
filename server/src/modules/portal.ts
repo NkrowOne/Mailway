@@ -15,6 +15,7 @@ import {
 } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany, unauthorized } from '../core/errors';
 import { buzonLockKey, withLock } from '../core/locks';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { audit } from './audit';
 import {
@@ -528,7 +529,7 @@ interface OtrosErroresContrasena {
  * Comprueba la contraseña PRINCIPAL del titular, con límite de fallos.
  * Devuelve normalmente o lanza el error adecuado para la interfaz.
  */
-async function comprobarContrasenaPrincipal(
+export async function comprobarContrasenaPrincipal(
   titular: Titular,
   password: string,
   ip: string | null,
@@ -1030,11 +1031,12 @@ const cambioSchema = z.object({
 });
 
 const appPasswordSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Indica un nombre que identifique el dispositivo, por ejemplo «Móvil».')
-    .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  name: nombreLimpio(
+    z
+      .string()
+      .min(1, 'Indica un nombre que identifique el dispositivo, por ejemplo «Móvil».')
+      .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  ),
 });
 
 const webmailPerfilSchema = z.object({ user: z.string().trim().toLowerCase().min(3).max(320) });

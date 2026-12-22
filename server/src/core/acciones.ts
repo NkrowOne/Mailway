@@ -18,6 +18,7 @@ const ACCIONES = {
   'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
   'cuenta_nubimio.clientes': 'Exigencia de la cuenta Nubimio a los clientes cambiada',
   'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
+  'cuenta_nubimio.emergencia_emitida': 'Acceso de emergencia emitido desde el servidor',
   'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
   // Puesta en marcha y ajustes
   'setup.admin_created': 'Administrador creado',
@@ -128,6 +129,7 @@ const ACCIONES = {
   'portal.traslado_repetido': 'Nueva copia del correo anterior solicitada',
   'portal.traslado_terminado': 'Traslado del correo anterior terminado',
   'portal.traslado_cancelado': 'Traslado del correo anterior cancelado',
+  'portal.correo_descargado': 'Descarga del correo del buzón',
   'webmail.password_changed': 'Contraseña cambiada desde el webmail',
   'webmail.passkey_enrol_started': 'Alta de una llave de acceso iniciada desde el webmail',
   'autoconfig.hosts_checked': 'Comprobación de los nombres de autoconfiguración',

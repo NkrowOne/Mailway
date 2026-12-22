@@ -1,7 +1,9 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../src/core/db';
-import { CUENTA_VIDA_MS, MAX_CUENTA_POR_HORA } from '../src/modules/cuentanubimio';
+import { CUENTA_VIDA_MS, EMERGENCIA_VIDA_MS, MAX_CUENTA_POR_HORA, emitirAccesoDeEmergencia } from '../src/modules/cuentanubimio';
+import { enlaceDeEmergencia } from '../src/tools/acceso-emergencia';
+import { ErrorRestablecer, restablecerContrasena } from '../src/tools/reset-password';
 import { adminContext, cookieFrom, createClient, type TestContext } from './helpers';
 
 /*
@@ -48,8 +50,20 @@ async function sesionDelegada(): Promise<string> {
   assert.equal(res.statusCode, 200, res.body);
   const canje = await canjear(tokenDe(res.json().url));
   assert.equal(canje.statusCode, 200, canje.body);
+  // Con el primer acceso se cierra la sesión local de `adminContext`: los
+  // ayudantes que la usan siguen con una de emergencia.
+  ctx.adminCookie = await sesionDeEmergencia();
   return cookieFrom(canje);
 }
+/** Una sesión local abierta desde la terminal del servidor, con un acceso de emergencia. */
+async function sesionDeEmergencia(): Promise<string> {
+  const canje = await canjear(emitirAccesoDeEmergencia(ADMIN).token);
+  assert.equal(canje.statusCode, 200, canje.body);
+  return cookieFrom(canje);
+}
+const me = async (cookie: string) => (await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } })).json();
+const entrarConContrasena = () =>
+  ctx.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: ADMIN, password: 'clave-admin-segura' }, remoteAddress: nuevaIp() });
 function limpiarTope(): void {
   db.prepare('DELETE FROM cuenta_accesos').run();
 }
@@ -72,7 +86,7 @@ test('configuración: por defecto sin conectar; Skyway guarda su URL con el toke
   // Sin sesión, solo lo que usa la pantalla de acceso (adónde lleva el botón y
   // si a los clientes se les exige la cuenta): ni si la administración puede entrar así.
   estado = await ctx.app.inject({ method: 'GET', url: '/api/setup/status' });
-  assert.deepEqual(estado.json().cuentaNubimio, { url: 'https://skyway.nubimio.test', nombre: 'Nubimio', exigeClientes: true });
+  assert.deepEqual(estado.json().cuentaNubimio, { url: 'https://skyway.nubimio.test', nombre: 'Nubimio', exigeClientes: true, accesoLocal: true });
   const anotado = db.prepare("SELECT detail FROM audit_log WHERE action = 'cuenta_nubimio.configurada' ORDER BY rowid DESC LIMIT 1").get() as { detail: string };
   assert.equal(JSON.parse(anotado.detail).url, 'https://skyway.nubimio.test');
 
@@ -95,6 +109,12 @@ test('configuración: por defecto sin conectar; Skyway guarda su URL con el toke
   assert.equal(leida.statusCode, 403, leida.body);
 
   await ctx.app.inject({ method: 'PUT', url: '/api/integrations/cuenta-nubimio', headers: conToken(), payload: { url: 'https://skyway.nubimio.test' } });
+});
+
+test('antes del primer acceso con la cuenta, la administración conserva su contraseña', async () => {
+  const entrada = await entrarConContrasena();
+  assert.equal(entrada.statusCode, 200, entrada.body);
+  assert.equal((await me(cookieFrom(entrada))).user.cuentaNubimioObligatoria, false);
 });
 
 test('acceso de la administración: un uso, solo el hash en la base y una sesión delegada', async () => {
@@ -163,11 +183,100 @@ test('sesión delegada: gestiona como el token, pero no lo reservado a la sesió
   assert.equal(otro.statusCode, 403, otro.body);
   assert.equal(otro.json().code, 'token_required');
 
-  // La sesión local de siempre no cambia.
-  const local = await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: ctx.adminCookie } });
-  assert.deepEqual(local.json().via, { kind: 'session', origen: 'local', delegada: false });
-  const tokenLocal = await ctx.app.inject({ method: 'POST', url: '/api/tokens', headers: { cookie: ctx.adminCookie }, payload: { name: 'Local' } });
+  // Lo reservado se hace con un acceso de emergencia, que abre una sesión local.
+  const emergencia = await sesionDeEmergencia();
+  assert.deepEqual((await me(emergencia)).via, { kind: 'session', origen: 'local', delegada: false });
+  const tokenLocal = await ctx.app.inject({ method: 'POST', url: '/api/tokens', headers: { cookie: emergencia }, payload: { name: 'Local' } });
   assert.equal(tokenLocal.statusCode, 200, tokenLocal.body);
+});
+
+test('tras acceder con la cuenta, la contraseña de la administración deja de abrir el panel y sus sesiones locales se cierran', async () => {
+  limpiarTope();
+  db.prepare('UPDATE users SET cuenta_at = NULL WHERE email = ?').run(ADMIN);
+  const antes = await entrarConContrasena();
+  assert.equal(antes.statusCode, 200, antes.body);
+  const local = cookieFrom(antes);
+  const emergencia = await sesionDeEmergencia();
+
+  const delegada = await sesionDelegada();
+  assert.equal((await me(local)).user, null);
+  assert.equal((await me(emergencia)).via.origen, 'local', 'La de emergencia no se cierra.');
+  assert.equal((await me(delegada)).user.cuentaNubimioObligatoria, true);
+
+  const despues = await entrarConContrasena();
+  assert.equal(despues.statusCode, 403, despues.body);
+  assert.equal(despues.json().code, 'nubimio_account_required');
+  assert.equal(despues.headers['set-cookie'], undefined);
+  const rechazo = db.prepare("SELECT detail FROM audit_log WHERE action = 'auth.login_rechazado' ORDER BY rowid DESC LIMIT 1").get() as { detail: string };
+  assert.equal(JSON.parse(rechazo.detail).email, ADMIN);
+  // Con una contraseña incorrecta, la respuesta de siempre.
+  const mala = await ctx.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: ADMIN, password: 'no-es-esta' }, remoteAddress: nuevaIp() });
+  assert.equal(mala.statusCode, 401);
+  assert.equal(mala.json().code, 'bad_credentials');
+
+  // Tampoco vale la contraseña que fija el entorno del panel.
+  const { password_hash: hash } = db.prepare('SELECT password_hash FROM users WHERE email = ?').get(ADMIN) as { password_hash: string };
+  process.env.MAILWAY_ADMIN_PASSWORD = 'clave-del-entorno-larga';
+  process.env.MAILWAY_ADMIN_EMAIL = ADMIN;
+  try {
+    const entorno = await ctx.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: ADMIN, password: 'clave-del-entorno-larga' }, remoteAddress: nuevaIp() });
+    assert.equal(entorno.statusCode, 403, entorno.body);
+  } finally {
+    delete process.env.MAILWAY_ADMIN_PASSWORD;
+    delete process.env.MAILWAY_ADMIN_EMAIL;
+    db.prepare('UPDATE users SET password_hash = ? WHERE email = ?').run(hash, ADMIN);
+  }
+
+  // Ni con una sesión de emergencia se crean contraseñas o llaves que no servirían.
+  const cambio = await ctx.app.inject({ method: 'POST', url: '/api/auth/password', headers: { cookie: emergencia }, payload: { currentPassword: 'x', newPassword: 'una-clave-nueva-larga' } });
+  assert.equal(cambio.json().code, 'nubimio_account_required');
+  const llave = await ctx.app.inject({ method: 'POST', url: '/api/auth/llaves/opciones', headers: { cookie: emergencia }, payload: {} });
+  assert.equal(llave.json().code, 'nubimio_account_required');
+  assert.throws(() => restablecerContrasena(ADMIN, 'otra-clave-bien-larga', false), ErrorRestablecer);
+});
+
+test('la pantalla de acceso solo ofrece la contraseña si queda alguien que la use', async () => {
+  limpiarTope();
+  await sesionDelegada();
+  const publico = async () => (await ctx.app.inject({ method: 'GET', url: '/api/setup/status' })).json().cuentaNubimio.accesoLocal;
+  assert.equal(await publico(), true, 'Hay un usuario de un cliente sin vincular.');
+  db.prepare("UPDATE users SET disabled = 1 WHERE role = 'client'").run();
+  assert.equal(await publico(), false);
+  db.prepare("UPDATE users SET disabled = 0 WHERE role = 'client'").run();
+});
+
+test('acceso de emergencia: un uso, diez minutos, dos horas de sesión y solo para un administrador', async () => {
+  limpiarTope();
+  const { setJsonSetting, getJsonSetting } = await import('../src/modules/settings');
+  const instancia = getJsonSetting<Record<string, unknown>>('instance') ?? {};
+  setJsonSetting('instance', { ...instancia, panelUrl: 'https://mailway.nubimio.test' });
+  const { url, email } = enlaceDeEmergencia(' ADMIN@mailway.test ');
+  setJsonSetting('instance', instancia);
+  assert.equal(email, ADMIN);
+  assert.ok(url.startsWith('https://mailway.nubimio.test/acceso/'));
+  const token = tokenDe(url);
+  const fila = db.prepare('SELECT token_hash, created_at, expires_at, emergencia FROM cuenta_accesos').get() as Record<string, number | string>;
+  assert.notEqual(fila.token_hash, token);
+  assert.equal(Number(fila.expires_at) - Number(fila.created_at), EMERGENCIA_VIDA_MS);
+  const emitido = db.prepare("SELECT detail FROM audit_log WHERE action = 'cuenta_nubimio.emergencia_emitida' ORDER BY rowid DESC LIMIT 1").get() as { detail: string };
+  assert.ok(!emitido.detail.includes(token));
+
+  const canje = await canjear(token);
+  assert.equal(canje.statusCode, 200, canje.body);
+  const sesion = db.prepare("SELECT created_at, expires_at FROM sessions WHERE origen = 'emergencia' ORDER BY rowid DESC LIMIT 1").get() as { created_at: number; expires_at: number };
+  assert.equal(sesion.expires_at - sesion.created_at, 2 * 3600_000);
+  assert.equal((await canjear(token)).statusCode, 404);
+
+  // Uno nuevo anula el anterior; caducado, no abre nada.
+  const primero = emitirAccesoDeEmergencia(ADMIN).token;
+  const segundo = emitirAccesoDeEmergencia(ADMIN).token;
+  assert.equal((await canjear(primero)).statusCode, 404);
+  db.prepare('UPDATE cuenta_accesos SET expires_at = ?').run(Date.now() - 1);
+  assert.equal((await canjear(segundo)).statusCode, 404);
+
+  assert.throws(() => emitirAccesoDeEmergencia('nadie@mailway.test'), /No hay ningún administrador/);
+  const cliente = await createClient(ctx, { name: 'Emergencia Cliente', withUser: true });
+  assert.throws(() => emitirAccesoDeEmergencia(cliente.userEmail!), /No hay ningún administrador/);
 });
 
 test('acceso: caduca a los 120 s y dos canjes a la vez abren una sola sesión', async () => {
@@ -213,7 +322,8 @@ test('acceso: solo para un administrador que ya existe; nunca se crea ni vale el
 
 test('acceso: lo pide un token de administración, no un navegador ni un cliente', async () => {
   limpiarTope();
-  const conSesion = await pedirAcceso(ADMIN, { cookie: ctx.adminCookie });
+  const conSesion = await pedirAcceso(ADMIN, { cookie: await sesionDeEmergencia() });
+  limpiarTope();
   assert.equal(conSesion.statusCode, 403, conSesion.body);
   assert.equal(conSesion.json().code, 'token_required');
   const cliente = await createClient(ctx, { name: 'Cuenta Tres', withUser: true });
@@ -242,16 +352,17 @@ test(`acceso: como mucho ${MAX_CUENTA_POR_HORA} por administrador y hora`, async
 test('apagarlo es cosa de la sesión local: cierra las sesiones delegadas y un token no lo vuelve a encender', async () => {
   limpiarTope();
   const cookie = await sesionDelegada();
+  const local = await sesionDeEmergencia();
   const pendiente = await pedirAcceso(ADMIN);
   const cambiar = (headers: Record<string, string>, adminSso: boolean) =>
     ctx.app.inject({ method: 'PUT', url: '/api/integrations/cuenta-nubimio/administracion', headers, payload: { adminSso } });
 
-  const apagado = await cambiar({ cookie: ctx.adminCookie }, false);
+  const apagado = await cambiar({ cookie: local }, false);
   assert.equal(apagado.statusCode, 200, apagado.body);
   assert.equal(apagado.json().adminSso, false);
   // La sesión delegada deja de valer; la local sigue.
   assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } })).json().user, null);
-  assert.ok((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: ctx.adminCookie } })).json().user);
+  assert.ok((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: local } })).json().user);
   // El acceso que estaba sin canjear ya no abre nada, y no se emiten más.
   assert.equal((await canjear(tokenDe(pendiente.json().url))).statusCode, 404);
   const negado = await pedirAcceso(ADMIN);
@@ -267,14 +378,20 @@ test('apagarlo es cosa de la sesión local: cierra las sesiones delegadas y un t
   const reconfigurada = await ctx.app.inject({ method: 'PUT', url: '/api/integrations/cuenta-nubimio', headers: conToken(), payload: { url: 'https://skyway.nubimio.test', adminSso: true } });
   assert.equal(reconfigurada.json().adminSso, false);
 
-  const encendido = await cambiar({ cookie: ctx.adminCookie }, true);
+  // Apagado, la contraseña vuelve a valer; al encenderlo, esa sesión se cierra y la de quien lo enciende sigue.
+  const conContrasena = await entrarConContrasena();
+  assert.equal(conContrasena.statusCode, 200, conContrasena.body);
+  const encendido = await cambiar({ cookie: local }, true);
   assert.equal(encendido.json().adminSso, true);
+  assert.equal((await me(cookieFrom(conContrasena))).user, null);
+  assert.ok((await me(local)).user);
   assert.equal((await pedirAcceso(ADMIN)).statusCode, 200);
 });
 
 test('salida encadenada: al salir de Skyway se cierran las sesiones abiertas con la cuenta, no las locales', async () => {
   limpiarTope();
   const delegada = await sesionDelegada();
+  const local = await sesionDeEmergencia();
   // Un cliente que entró con el acceso de un solo uso del Área de clientes.
   const { clientId } = await createClient(ctx, { name: 'Cuenta Salida' });
   const acceso = await ctx.app.inject({ method: 'POST', url: `/api/integrations/clients/${clientId}/sso`, headers: conToken(), payload: { email: 'ana@salida.test' } });
@@ -290,7 +407,7 @@ test('salida encadenada: al salir de Skyway se cierran las sesiones abiertas con
 
   const salir = (email: string, headers: Record<string, string> = conToken()) =>
     ctx.app.inject({ method: 'POST', url: '/api/integrations/cuenta-nubimio/salida', headers, payload: { email } });
-  assert.equal((await salir(ADMIN, { cookie: ctx.adminCookie })).statusCode, 403);
+  assert.equal((await salir(ADMIN, { cookie: local })).statusCode, 403);
   let res = await salir('Ana@Salida.test');
   assert.deepEqual(res.json(), { ok: true, closed: 1 });
   assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: delCliente } })).json().user, null);
@@ -299,7 +416,7 @@ test('salida encadenada: al salir de Skyway se cierran las sesiones abiertas con
   res = await salir(ADMIN);
   assert.equal(res.json().closed, 1);
   assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: delegada } })).json().user, null);
-  assert.ok((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: ctx.adminCookie } })).json().user);
+  assert.ok((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: local } })).json().user);
   // Repetirlo, o un correo que no existe, no es un error.
   assert.deepEqual((await salir('nadie@mailway.test')).json(), { ok: true, closed: 0 });
 });

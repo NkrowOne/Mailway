@@ -36,6 +36,16 @@ export interface AuthedUser {
  */
 export type OrigenSesion = 'local' | 'nubimio';
 
+/**
+ * Cómo se guarda: la de un acceso de emergencia (tools/acceso-emergencia.ts)
+ * es una sesión local a todos los efectos, pero dura menos y no se cierra
+ * cuando a su administrador se le exige la cuenta.
+ */
+export type OrigenGuardado = OrigenSesion | 'emergencia';
+
+/** Horas que dura como mucho una sesión de emergencia: es para una tarea concreta. */
+const HORAS_EMERGENCIA = 2;
+
 export type AuthVia =
   | { kind: 'session'; origen?: OrigenSesion }
   | { kind: 'token'; tokenId: string; name: string };
@@ -105,10 +115,11 @@ export function createSession(
   req: FastifyRequest,
   reply: FastifyReply,
   userId: string,
-  origen: OrigenSesion = 'local',
+  origen: OrigenGuardado = 'local',
 ): void {
   const { token, hash } = newSessionToken();
   const createdAt = now();
+  const horas = origen === 'emergencia' ? Math.min(HORAS_EMERGENCIA, config.sessionTtlHours) : config.sessionTtlHours;
   db.prepare(
     `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ip, user_agent, origen)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -116,7 +127,7 @@ export function createSession(
     hash,
     userId,
     createdAt,
-    createdAt + config.sessionTtlHours * 3600_000,
+    createdAt + horas * 3600_000,
     req.ip || '',
     String(req.headers['user-agent'] || '').slice(0, 300),
     origen,
@@ -126,8 +137,14 @@ export function createSession(
     httpOnly: true,
     sameSite: 'lax',
     secure: config.isProduction,
-    maxAge: config.sessionTtlHours * 3600,
+    maxAge: horas * 3600,
   });
+}
+
+/** El hash de la sesión de la cookie, para no cerrar la de quien hace un cambio. */
+export function sesionActual(req: FastifyRequest): string | undefined {
+  const token = req.cookies?.[COOKIE];
+  return token && req.authVia?.kind === 'session' ? hashToken(token) : undefined;
 }
 
 /** El usuario de la sesión de la cookie y por dónde se abrió. */
@@ -271,7 +288,7 @@ export function sessionHook(req: FastifyRequest, _reply: FastifyReply, done: () 
  * Nubimio (un acceso que pidió Skyway con su token de gestión) puede lo mismo
  * que ese token y nada más: lo reservado a la sesión local (crear tokens,
  * cambiar la contraseña, las llaves de acceso, la conexión con el motor)
- * sigue pidiendo la contraseña o la llave de Mailway. Así, que Skyway pueda
+ * sigue pidiendo una sesión local. Así, que Skyway pueda
  * abrir el panel no le da nada que su token no tuviera ya.
  */
 export function esSesionDelegada(req: FastifyRequest): boolean {
@@ -320,7 +337,7 @@ export function requireSession(req: FastifyRequest): AuthedUser {
   }
   if (esSesionDelegada(req)) {
     throw forbidden(
-      'Has accedido con tu cuenta Nubimio. Para esta operación, accede a este panel con tu contraseña o con tu llave de acceso.',
+      `Has accedido con tu cuenta ${nombreCuentaNubimio()}. Esta operación está reservada a un acceso de emergencia: ejecuta «mailway acceso ${user.email}» en el servidor y abre el enlace.`,
       'local_session_required',
     );
   }
@@ -506,8 +523,8 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       recordLoginAttempt(req.ip || '', email);
       throw unauthorized('El correo electrónico o la contraseña no son correctos.', 'bad_credentials');
     }
-    // Quien administra un cliente enlazado a Skyway accede con su cuenta
-    // Nubimio. Se comprueba después de la contraseña, y solo se le dice a
+    // Quien administra un cliente enlazado a Skyway, y la administración que
+    // ya ha accedido con ella, acceden con su cuenta Nubimio. Se comprueba después de la contraseña, y solo se le dice a
     // quien la ha escrito bien: con una incorrecta, la respuesta es la de
     // siempre y no revela qué correos existen ni cuáles van con la cuenta.
     if (exigeCuentaNubimio(toAuthed(row))) {

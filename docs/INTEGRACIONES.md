@@ -140,6 +140,7 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 |---|---|---|
 | `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso, cuentaNubimio, cuentaNubimioObligatoria, inlineImages, borradoReal, traslado }, tokenExpiresAt, traefik, borradoReal }`. `borradoReal`, solo para la administración (`null` en otro caso), dice si lo eliminado sigue en los ficheros del servicio: `{ correo: { pendiente, inicioAt, terminadoAt, motoresAnteriores }, webmail: { pendiente, limpioAt }, bases: { limpiasAt } }`, en milisegundos o `null`. Un buzón eliminado en el momento T ya no está en ellos cuando `correo.inicioAt`, `webmail.limpioAt` y `bases.limpiasAt` son posteriores a T y `correo.motoresAnteriores` es 0; sin alguno de esos datos, no se puede dar por hecho (SEGURIDAD.md, «Borrado real»). `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. `features.cuentaNubimio` (siempre `true` desde la 1.11) indica que admite la cuenta Nubimio (debajo): Skyway solo se da a conocer como cuenta y pide accesos de administración a un Mailway que lo declare. `features.cuentaNubimioObligatoria` (desde la 1.12) es `true` mientras la cuenta esté conectada y se exija a los clientes: quien administra un cliente vinculado solo accede con ella, y los enlaces de bienvenida, los restablecimientos y las contraseñas de sus usuarios responden `nubimio_account_required` (debajo); que la clave exista indica que este Mailway admite la regla. `features.inlineImages` (siempre `true` desde la 1.13) indica que los adjuntos de `POST /v1/send` admiten `contentId`: imágenes PNG, JPEG o GIF incrustadas en el HTML con `<img src="cid:…">` (`docs/API.md`, sección 1.3); Skyway solo incrusta el logotipo de sus correos en un Mailway que lo declare. `features.traslado` indica si el servidor tiene el traslado del correo de otro proveedor (sección 6.2): con `false`, `GET /api/mailboxes/:id/traslado` solo devuelve los que ya hubiera; que la clave exista indica que este Mailway admite la ruta. |
 | `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
+| `GET /api/integrations/propiedad?domain=` | administración | `{ domain, record: { type, name, content }, verified }`: la prueba de propiedad de un dominio que todavía no está dado de alta, sin crearlo. `record` es el mismo TXT que tendrá después; `verified` es `true` (el TXT o un MX hacia este servidor ya están), `false` o `null` (el DNS no ha contestado). `400 domain_public_provider` si es un servicio de correo público (gmail.com…), que tampoco se puede dar de alta. Mailway lo declara con `features.propiedadPrevia: true`: Skyway no crea el dominio propio de un cliente hasta que la supera, porque un dominio dado de alta es local para el motor aunque nadie haya demostrado que es suyo. |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
 | `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. Si la cuenta Nubimio es obligatoria (debajo), al vincularlo se cierran las sesiones que sus usuarios tuvieran abiertas con contraseña o llave. |
 | `DELETE /api/integrations/clients/:id/link` | administración | Quita la referencia (no borra nada más) → `{ client }`. Con `?externalRef=<referencia>` solo la quita si sigue siendo esa (ver debajo); sin el parámetro, siempre. |
@@ -216,7 +217,8 @@ conectada, ese botón es la primera opción de la pantalla; la contraseña de la
 cuenta se recupera en la pantalla de acceso de Skyway, no aquí. Si además se
 exige a los clientes (por defecto, sí), el acceso propio del panel deja de
 servir a quien administra un cliente vinculado y la pantalla lo pliega como
-«Acceso de la administración de Mailway»: ver «Cuenta obligatoria», debajo.
+«Acceso con la contraseña de este panel», o no lo enseña si ya no lo usa nadie:
+ver «Cuenta obligatoria», debajo.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
@@ -240,7 +242,9 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
   sesión abierta con contraseña o llave; la de un cliente que entra con el
   acceso de un solo uso lleva `origen: 'nubimio'` y conserva todo lo suyo).
 - `GET /api/setup/status` devuelve `cuentaNubimio: { url, nombre,
-  exigeClientes }` (o `null`), también sin sesión: es lo que necesita la
+  exigeClientes, accesoLocal }` (o `null`), también sin sesión (`accesoLocal:
+  false` cuando ningún usuario habilitado accede ya con una contraseña o una
+  llave de este panel): es lo que necesita la
   pantalla de acceso, cuyo botón lleva a `<url>/cuenta/mailway`.
 - **Una sola llave de acceso.** La llave de acceso de la cuenta Nubimio se
   registra solo en Skyway: cada navegador la ata al nombre de ese panel, así
@@ -250,9 +254,8 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
   usuario accede con la cuenta (`403 nubimio_account_required`), la pantalla
   lleva al navegador a `<url>/cuenta/mailway`, la dirección fija que Skyway dio
   al conectar la cuenta, nunca una que llegue en la petición. Mailway no llama
-  a Skyway, y las llaves locales siguen para la administración del servicio
-  (también como acceso de emergencia si Skyway no responde), los clientes sin
-  vincular y los titulares de los buzones.
+  a Skyway, y las llaves locales siguen para los administradores que aún no
+  han accedido con la cuenta, los clientes sin vincular y los titulares de los buzones.
 - En la Actividad: `cuenta_nubimio.configurada`, `cuenta_nubimio.administracion`,
   `cuenta_nubimio.clientes`, `cuenta_nubimio.acceso_emitido` y
   `cuenta_nubimio.salida`; el canje, como `auth.login` con
@@ -268,7 +271,7 @@ y todas las vías locales la consultan.
 
 | Quién | Accede con | Depende de Skyway |
 |---|---|---|
-| Administración del servicio | Contraseña o llave de acceso de este panel (acceso local, también de emergencia) y, si `adminSso` está activo, su cuenta Nubimio con una sesión delegada | No |
+| Administración del servicio | Hasta su primer acceso con la cuenta, contraseña o llave de acceso de este panel. Después, y mientras `adminSso` esté activo, solo su cuenta Nubimio, con una sesión delegada | Sí, salvo con un acceso de emergencia (`mailway acceso <correo>` en el servidor) |
 | Administración de un cliente vinculado | Solo su cuenta Nubimio (acceso de un solo uso). Sin contraseña, llaves de acceso, enlace de bienvenida ni restablecimiento en este panel | Sí |
 | Administración de un cliente sin vincular | Contraseña o llave de acceso de este panel, enlace de bienvenida y restablecimiento, como siempre | No |
 | Titular de un buzón | «Mi buzón» y el webmail, con su dirección y su contraseña (o su llave). No cambia | No |
@@ -297,6 +300,14 @@ Lo que responde cada vía local a un usuario al que se le exige la cuenta:
   vincular su cliente. Al desactivarla o desconectar la cuenta, las vías
   locales vuelven a funcionar con lo que cada usuario tuviera.
 - El texto del error nombra la cuenta con su `nombre` configurado.
+- **Acceso de emergencia de la administración**: `mailway acceso <correo>` en el
+  servidor muestra un enlace de un solo uso (10 minutos) que abre una sesión
+  local de 2 horas. Sirve si Skyway no responde y para lo que una sesión
+  delegada no puede hacer: crear tokens de gestión, cambiar la conexión con el
+  motor y los dos interruptores de la cuenta, reiniciar la puesta en marcha de
+  un cliente (`POST /api/clients/:id/onboarding-reset`) y consultar o entregar
+  los datos de tráfico a una autoridad judicial (`GET /api/trafico` y
+  `POST /api/trafico/entregas`). No lo emite ninguna ruta de la API.
 
 | Código | Cuándo |
 |---|---|
@@ -580,7 +591,7 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/mailboxes?clientId=&domainId=` | `{ mailboxes }`, con `usedBytes` (ocupación leída del motor, en caché unos minutos; `null` = sin dato), `photoUpdatedAt` (`null` = sin foto), `configuredAt` y `setup` (ver «Buzón configurado», abajo). |
-| `POST /api/mailboxes` | `{ domainId, localPart, displayName?, password? (10–200), quotaMb? }` → `{ mailbox, password? }` (`password` solo si se generó). La cuota se acota a la del plan. |
+| `POST /api/mailboxes` | `{ domainId, localPart, displayName?, password? (10–200), quotaMb? }` → `{ mailbox, password? }` (`password` solo si se generó). La cuota se acota a la del plan. `displayName` (≤ 80) se guarda sin saltos de línea, caracteres de control ni medio emoji de un nombre recortado: el motor rechazaría el alta. |
 | `POST /api/mailboxes/bulk` | `{ domainId, entries: [{ localPart, displayName? }] (1–100), quotaMb?, dryRun? }`. Con `dryRun: true` solo valida y devuelve `{ dryRun, capacity, valid, exceedsPlan, ownershipPending, ownershipError, results }`; con la propiedad del dominio pendiente, cada línea sale con su error y no se responde `409`. Si no, exige la propiedad (`409 domain_ownership_pending`), comprueba el plan para el lote entero antes de crear ninguno y devuelve `{ results (con la contraseña de cada buzón creado), created, failed, capacity }`. Otro lote en curso: `409 bulk_in_progress`. Con `setupLinks: { ttlHours? (1–720, 72) }`, cada buzón creado lleva además `setupLink: { id, url, expiresAt, hasPassword }`: su enlace de configuración con la contraseña dentro, listo para enviar a su titular. |
 | `PATCH /api/mailboxes/:id` | `{ displayName?, quotaMb?, status?: active\|suspended }`. Un buzón suspendido no puede iniciar sesión (IMAP, SMTP ni webmail, tampoco con sus contraseñas de aplicación), pero el correo le sigue llegando, también por los alias que lo tienen de destino. Reactivar con el cliente suspendido: `409 client_suspended`. |
 | `POST /api/mailboxes/:id/password` | `{ password? }` → `{ ok, password? }`. Sin cuerpo genera una. **Desconecta los dispositivos** que usan la contraseña principal; las contraseñas de aplicación siguen valiendo. Cierra las sesiones de «Mi buzón», borra la contraseña guardada en los enlaces de configuración y **elimina las llaves de acceso del titular** (el reinicio de la configuración, sección 2.7, también). |
@@ -1616,6 +1627,9 @@ aplicación.
 | `GET\|POST /api/portal/app-passwords`, `DELETE /api/portal/app-passwords/:appId` | Contraseñas de aplicación del buzón (`POST` con `{ name }` → `{ appPassword, password, snippets }`, con las variables listas para copiar de la sección 2.6). Máximo 25 activas por buzón: `409 app_password_limit`, igual que en el panel. |
 | `GET /api/portal/traslado` | `{ traslado }`: el último traslado del correo de otro proveedor o `null`. `{ id, status, server, username, sourceMessages, copiedMessages, failedMessages, passes, failure, requestedAt, lastPassAt, closedAt, expiresAt }`. Nunca la contraseña. `status`: `pendiente`, `en_curso`, `copiado`, `fallo`, `terminado`, `cancelado` o `caducado`. |
 | `POST /api/portal/traslado` | `{ servidor, usuario, clave }` → `{ traslado }`. Sustituye al anterior si había fallado. |
+| `GET /api/portal/descarga` | `{ enCurso, ultima }`: si hay una descarga del buzón en marcha y la última (`{ at, messages, skipped, complete }` o `null`; `skipped`, los mensajes que ya no estaban en el buzón al ir a leerlos). |
+| `POST /api/portal/descarga` | `{ password }` → `{ codigo, mensajes }`. Prepara la descarga de todo el buzón (`docs/SEGURIDAD.md`, sección 12 quater). El código vale una vez, 60 segundos y en esa sesión. Errores: `400 bad_current_password`, `409 descarga_en_curso`, `429 descarga_ocupada`, `429 descarga_limite`, `503 engine_maintenance`. |
+| `POST /api/portal/descarga/fichero` | Formulario (`application/x-www-form-urlencoded`) con `codigo` → el ZIP, un MBOX por carpeta y `LEEME.txt` al final. `404 descarga_no_encontrada`. |
 | `POST /api/portal/traslado/repetir\|terminar\|cancelar` | Otra copia con los mismos datos, terminar (tras una copia completa) o cancelar → `{ traslado }`. Terminar y cancelar eliminan la contraseña. |
 
 - La contraseña se comprueba **en local** contra el hash del motor, nunca

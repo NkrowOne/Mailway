@@ -2,12 +2,16 @@ import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import type { LightMyRequestResponse } from 'fastify';
 import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { verifySha512Crypt } from '../src/core/sha512crypt';
 import { getEngine } from '../src/engine';
+import { LectorJmap } from '../src/engine/lectorbuzon';
 import type { EngineDnsRecord } from '../src/engine/types';
 import { listAlerts } from '../src/modules/alerts';
 import { aplicarAntispam } from '../src/modules/antispam';
@@ -24,9 +28,11 @@ import { dbTrafico } from '../src/core/dbtrafico';
 import { aplicarAvisoTrafico, avisoAlDia } from '../src/modules/trafico';
 import { forgetApiKey, forgetTransport, parseSmtpCredentials } from '../src/modules/transactional';
 import { runWatchdogOnce } from '../src/modules/watchdog';
+import { getEngineSettings } from '../src/modules/settings';
 import { instalarDnsFalso } from './dns-falso';
 import {
   adminContext,
+  cookieFrom,
   crearCambioDeDominio,
   createClient,
   createDomain,
@@ -1201,6 +1207,111 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
 
     esperarOk(await admin('DELETE', `/api/domains/${toId}?confirm=${NUEVO}`), 'borrar el dominio nuevo');
     esperarOk(await admin('DELETE', `/api/clients/${cliente.clientId}`), 'borrar el cliente');
+  });
+
+  test('descarga del correo: cada mensaje, por carpetas, con una contraseña temporal que después no vale', { timeout: 300_000 }, async () => {
+    const cuantos = Number(process.env.MAILWAY_TEST_DESCARGA_MENSAJES || 1_200);
+    const dana = await createMailbox(ctx, domainId, 'dana');
+    const { cuenta, llamar, subir } = await sesionJmap(dana.email, dana.password);
+    const [{ created }] = await llamar([
+      ['Mailbox/set', { accountId: cuenta, create: { c: { name: 'Clientes' }, h: { name: '2025/26', parentId: '#c' } } }, 'm'],
+    ]);
+    const [{ list }] = await llamar([['Mailbox/get', { accountId: cuenta, ids: null, properties: ['id', 'role'] }, 'g']]);
+    const entrada = (list as { id: string; role: string | null }[]).find((c) => c.role === 'inbox')!.id;
+    const raro = 'Subject: =?utf-8?B?w5E=?=\r\nX-Prueba: raro\r\n\r\nFrom aqu\u00ed\r\n>From all\u00ed\r\n';
+    // Más de 512 KB: se pide aparte y según se envía.
+    const grande = `Subject: Grande\r\nX-Prueba: grande\r\n\r\n${`${'x'.repeat(70)}\r\n`.repeat(20_000)}`;
+    const importar = async (mensajes: { texto: string; carpeta: string; keywords?: Record<string, boolean> }[]) => {
+      const emails: Record<string, unknown> = {};
+      for (const [i, m] of mensajes.entries()) {
+        emails[`e${i}`] = { blobId: await subir(m.texto), mailboxIds: { [m.carpeta]: true }, keywords: m.keywords ?? {}, receivedAt: '2025-03-04T05:06:07Z' };
+      }
+      const [r] = await llamar([['Email/import', { accountId: cuenta, emails }, 'i']]);
+      assert.equal(Object.keys(r.created ?? {}).length, mensajes.length, JSON.stringify(r.notCreated ?? r));
+    };
+    await importar([
+      { texto: raro, carpeta: created.h.id, keywords: { $seen: true, $flagged: true } },
+      { texto: grande, carpeta: created.c.id },
+    ]);
+    // Muchos con el mismo contenido subido una vez: solo importa cuántos salen.
+    const blob = await subir(`Subject: Uno de muchos\r\nX-Prueba: muchos\r\n\r\n${'Hola.\r\n'.repeat(300)}`);
+    for (let n = 0; n < cuantos; n += 100) {
+      const emails = Object.fromEntries(
+        Array.from({ length: Math.min(100, cuantos - n) }, (_, i) => [
+          `e${i}`,
+          { blobId: blob, mailboxIds: { [entrada]: true }, keywords: {}, receivedAt: new Date(1_700_000_000_000 + (n + i) * 1000).toISOString().replace('.000', '') },
+        ]),
+      );
+      const [r] = await llamar([['Email/import', { accountId: cuenta, emails }, 'i']]);
+      assert.equal(Object.keys(r.created ?? {}).length, Object.keys(emails).length, JSON.stringify(r.notCreated ?? r));
+    }
+
+    const cookie = cookieFrom(await miBuzon(dana.email, dana.password));
+    const pedida = esperarOk(
+      await ctx.app.inject({ method: 'POST', url: '/api/portal/descarga', headers: { cookie }, payload: { password: dana.password } }),
+      'preparar la descarga',
+    );
+    assert.equal(pedida.mensajes, cuantos + 2);
+    const inicio = Date.now();
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/portal/descarga/fichero',
+      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      payload: `codigo=${encodeURIComponent(pedida.codigo)}`,
+    });
+    assert.equal(res.statusCode, 200, res.body.slice(0, 300));
+    console.log(`# descarga de ${cuantos + 2} mensajes: ${Date.now() - inicio} ms`);
+    const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'descarga-'));
+    try {
+      fs.writeFileSync(path.join(carpeta, 'a.zip'), res.rawPayload);
+      // Lo abre Python, que no sabe nada de cómo se ha hecho.
+      const guion = `
+import json, mailbox, os, sys, zipfile
+os.chdir(sys.argv[1])
+z = zipfile.ZipFile('a.zip')
+assert z.testzip() is None
+z.extractall('.')
+r = {}
+for n in z.namelist():
+    if n.endswith('.mbox'):
+        ms = list(mailbox.mbox(n))
+        r[n] = {'n': len(ms), 'estado': ms[0].get_flags(), 'tipo': ms[0]['X-Prueba'], 'cuerpo': ms[0].get_payload(decode=True).decode('utf-8')[:60], 'largo': len(ms[0].get_payload())}
+print(json.dumps(r))`;
+      const leido = JSON.parse(execFileSync('python3', ['-I', '-c', guion, carpeta], { encoding: 'utf8' }));
+      assert.deepEqual(Object.keys(leido).sort(), ['Bandeja de entrada.mbox', 'Clientes - 2025 26.mbox', 'Clientes.mbox']);
+      assert.equal(leido['Bandeja de entrada.mbox'].n, cuantos);
+      assert.deepEqual(leido['Clientes - 2025 26.mbox'], { ...leido['Clientes - 2025 26.mbox'], n: 1, estado: 'ROF', tipo: 'raro' });
+      assert.match(leido['Clientes - 2025 26.mbox'].cuerpo, /^>From aquí\n>>From allí\n/);
+      assert.equal(leido['Clientes.mbox'].tipo, 'grande');
+      assert.ok(leido['Clientes.mbox'].largo >= 71 * 20_000, `el grande llega con ${leido['Clientes.mbox'].largo}`);
+    } finally {
+      fs.rmSync(carpeta, { recursive: true });
+    }
+    // Uno que se elimina con la lista ya reunida: el motor tiene que decir que no existe.
+    const lector = new LectorJmap(getEngineSettings()!.url, dana.email, dana.password, new AbortController().signal);
+    await lector.iniciar();
+    await lector.carpetas();
+    let leidos = 0;
+    let omitidos = 0;
+    for await (const m of lector.mensajes(entrada)) {
+      if (leidos + omitidos === 0) {
+        const [{ ids }] = await llamar([
+          ['Email/query', { accountId: cuenta, filter: { inMailbox: entrada }, sort: [{ property: 'receivedAt', isAscending: true }], position: 500, limit: 1 }, 'q'],
+        ]);
+        const [r] = await llamar([['Email/set', { accountId: cuenta, destroy: ids }, 's']]);
+        assert.deepEqual(r.destroyed, ids);
+      }
+      if (m) leidos += 1;
+      else omitidos += 1;
+    }
+    assert.deepEqual([leidos, omitidos], [cuantos - 1, 1]);
+
+    const lista = await hasta(
+      async () => esperarOk(await admin('GET', `/api/mailboxes/${dana.mailboxId}/app-passwords`), 'contraseñas').appPasswords as unknown[],
+      (l) => l.length === 0,
+    );
+    assert.deepEqual(lista, []);
+    esperarOk(await admin('DELETE', `/api/mailboxes/${dana.mailboxId}`), 'borrar el buzón');
   });
 
   test('borrados: alias, buzón y dominio (con lo que aún tenga) desaparecen del motor', { timeout: 120_000 }, async () => {

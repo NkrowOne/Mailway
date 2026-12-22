@@ -71,7 +71,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     `traslado` y `trasladorutas` (traer el correo de otro proveedor desde «Mi
     buzón»: datos, plazos y reglas; al panel solo salen el estado y las
     cifras), `trasladocopia` (rutas internas del contenedor que hace la copia:
-    turno, progreso y resultado; toda actualización exige el turno vigente) y
+    turno, progreso y resultado; toda actualización exige el turno vigente),
+    `descargabuzon` (el titular descarga todo su correo en un ZIP con un MBOX por
+    carpeta, que se genera al vuelo con `core/zip.ts` y `core/mbox.ts` y nunca se
+    guarda; lee con `engine/lectorbuzon.ts`, por JMAP y como el buzón) y
     `envioconfiguracion` (correo «Configura tu correo» con el enlace de cada
     titular y marca de buzón configurado),
     `connection` (datos de conexión y generadores de autoconfiguración),
@@ -184,6 +187,7 @@ npm run typecheck            # SIEMPRE antes de dar por terminado un cambio
 npm run lint                 # reglas de hooks de React en la web
 npm test                     # pruebas del servidor (node:test + app.inject)
 npm run build                # compila web y servidor
+npm run pantallas            # cada pantalla en el móvil y la tableta (tras el build; Chromium)
 npm run reset-password -w server -- correo@ejemplo.com NuevaContraseña
 ```
 
@@ -193,6 +197,13 @@ comprueba la sintaxis de `deploy/*.sh` (`bash -n`) y construye y arranca la
 imagen del panel. Si tocas `deploy/`, ejecuta también sus `prueba-*.sh`
 (`bash deploy/prueba-actualizacion.sh`…), que corren en
 `.github/workflows/stack.yml` con `shellcheck` y la pila de correo real.
+
+Si tocas `web/`, pasa también **`npm run pantallas`** (`scripts/pantallas/`): arranca Mailway en
+demostración con un cliente normal y otro de nombres muy largos, abre cada pantalla a 320, 390,
+430, 768 y 1024 px y falla si algo se superpone, se corta, se sale o desplaza la página en horizontal.
+Las pantallas salen de los enlaces y de las pestañas; si una nueva necesita datos, se crean en
+`index.mjs`. `PANTALLAS_CAPTURAS=<carpeta>` guarda una captura de cada fallo. `defectos.mjs` es la
+misma comprobación que la de Nubimio (`scripts/uniones/pantallas.mjs`): se cambian a la vez.
 
 Las pruebas viven en `server/test/*.test.ts` y se ejecutan con `node --test`.
 `test/env.ts` da a cada fichero una carpeta de datos temporal propia, activa
@@ -365,7 +376,10 @@ prueba que lo reproduce.
   vinculado accede solo con ella: toda vía local nueva (acceso, enlace,
   contraseña o llave del panel) consulta `exigeCuentaNubimio`
   (`cuentaobligatoria.ts`) y responde `nubimio_account_required`; nunca se
-  aplica a la administración del servicio ni a los titulares de los buzones.
+  aplica a los titulares de los buzones. A la administración del servicio se
+  le exige desde su primer acceso con la cuenta (`users.cuenta_at`); su sesión
+  local la abre solo `mailway acceso <correo>` en el servidor
+  (`src/tools/acceso-emergencia.ts`): nunca añadas una ruta que la emita.
 - Las cuentas de Cloudflare de la instancia solo las usa la administración
   (`soloCliente=1` lo fuerza aunque llegue un token de administración). Las
   dos excepciones son del registro del webmail de marca: la cuenta con la que

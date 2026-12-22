@@ -501,13 +501,13 @@ function FilaBuzon({
       </div>
 
       {verCliente && (
-        <div className="flex min-w-0 shrink-0 items-baseline gap-1.5 lg:w-28">
+        <div className="flex min-w-0 items-baseline gap-1.5 lg:w-28 lg:shrink-0">
           <span className="rotulo lg:hidden">Cliente</span>
           {mailbox.clientId ? (
             // A los buzones de su ficha: se sigue en la misma tarea, con su contexto.
             <Link
               to={rutaCliente(mailbox.clientId, 'buzones')}
-              className="min-w-0 break-words text-sm text-tinta-2 hover:text-marca hover:underline"
+              className="min-w-0 text-sm text-tinta-2 [overflow-wrap:anywhere] hover:text-marca hover:underline"
             >
               {mailbox.clientName}
             </Link>

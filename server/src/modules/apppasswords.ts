@@ -5,6 +5,7 @@ import { db, now } from '../core/db';
 import { randomId } from '../core/crypto';
 import { badRequest, conflict, notFound } from '../core/errors';
 import { withLock } from '../core/locks';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { audit } from './audit';
 import { assertClientActive } from './clients';
@@ -163,7 +164,25 @@ export function createAppPassword(
   createdBy: string | null,
   viewerIsAdmin?: boolean,
 ): Promise<{ appPassword: AppPasswordInfo; password: string }> {
+  // Una con el nombre de las temporales la retiraría el vigilante.
+  if (Object.values(NOMBRES_TEMPORALES).some((n) => n.toLowerCase() === name.trim().toLowerCase())) {
+    throw badRequest('Ese nombre está reservado para el servicio. Elige otro.', 'app_password_name_reserved');
+  }
   return withLock(`contrasenas-app:${mailboxId}`, () => createAppPasswordNow(mailboxId, name, createdBy, viewerIsAdmin));
+}
+
+/** Contraseñas que crea el propio panel para entrar un rato en un buzón. El titular las ve en su lista mientras existen. */
+export const NOMBRES_TEMPORALES = {
+  traslado: 'Traslado del correo (temporal)',
+  descarga: 'Descarga del correo (temporal)',
+} as const;
+export type UsoTemporal = keyof typeof NOMBRES_TEMPORALES;
+
+export async function crearTemporal(mailboxId: string, uso: UsoTemporal): Promise<string> {
+  const { password } = await withLock(`contrasenas-app:${mailboxId}`, () =>
+    createAppPasswordNow(mailboxId, NOMBRES_TEMPORALES[uso], null, true),
+  );
+  return password;
 }
 
 async function createAppPasswordNow(
@@ -208,6 +227,26 @@ async function createAppPasswordNow(
 }
 
 /**
+ * Retira del motor y de la lista las temporales de los buzones que ya no las
+ * usan. Si el motor no responde, la fila se queda: es la única referencia para
+ * retirarla, y se vuelve a intentar.
+ */
+export async function retirarTemporales(uso: UsoTemporal, enUso: (mailboxId: string) => boolean): Promise<void> {
+  const filas = db
+    .prepare('SELECT id, mailbox_id FROM app_passwords WHERE name = ?')
+    .all(NOMBRES_TEMPORALES[uso]) as { id: string; mailbox_id: string }[];
+  for (const fila of filas) {
+    if (enUso(fila.mailbox_id)) continue;
+    try {
+      await revokeAppPassword(fila.mailbox_id, fila.id);
+      db.prepare('DELETE FROM app_passwords WHERE id = ?').run(fila.id);
+    } catch {
+      // La vuelta siguiente del vigilante.
+    }
+  }
+}
+
+/**
  * Bloques listos para copiar (.env, Node, Laravel y Django) de una contraseña
  * recién creada. Solo existen en la respuesta del alta: la contraseña no se
  * guarda en claro.
@@ -249,11 +288,12 @@ export async function revokeAppPassword(mailboxId: string, appId: string): Promi
 }
 
 const createSchema = z.object({
-  name: z
-    .string({ required_error: 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' })
-    .trim()
-    .min(1, 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).')
-    .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  name: nombreLimpio(
+    z
+      .string({ required_error: 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' })
+      .min(1, 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).')
+      .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  ),
 });
 
 /** Rutas del panel (administración y usuarios del cliente dueño del buzón). */

@@ -2392,7 +2392,15 @@ de prueba:
   su registro de eventos; con la 0.15, además, `docker exec mailway-mail ls
   /opt/stalwart/logs`).
 - **Cola de salida**: visible en **Resumen → Tu servicio** (panel de administración).
-- **Contraseña de administración del panel olvidada**: en el contenedor del
+- **Acceso de la administración sin Skyway**: quien ya accede con su cuenta
+  Nubimio no usa la contraseña de este panel. Si Skyway no responde, o para
+  crear un token de gestión o cambiar la conexión con el motor:
+  ```bash
+  sudo mailway acceso correo@ejemplo.com
+  ```
+  Muestra un enlace de un solo uso (10 minutos) que abre una sesión de 2 horas.
+- **Contraseña de administración del panel olvidada** (solo si aún no accedes
+  con la cuenta Nubimio; si no, se recupera en Skyway): en el contenedor del
   panel (con Skyway, `skyway-<proyecto>-<servicio>`; en la instalación
   autónoma, `mailway-panel`), sin escribir la contraseña en la orden:
   ```bash
@@ -2690,7 +2698,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `MAILWAY_DATA_DIR` | `/data` en la imagen | Base de datos y clave maestra. |
 | `MAILWAY_SECRET` | se genera en `/data/.secret` | Clave maestra: firma sesiones, cifra secretos y deriva los TXT de verificación de propiedad. Mínimo 16 caracteres. **No la cambies** en una instalación en uso ([SEGURIDAD.md](SEGURIDAD.md#6-secretos)). |
 | `MAILWAY_SETUP_TOKEN` | — | Exige este token para crear el primer administrador. |
-| `MAILWAY_ADMIN_EMAIL`, `MAILWAY_ADMIN_PASSWORD`, `MAILWAY_ADMIN_NAME` | —, —, `Administración` | Contraseña de administración fijada en las variables del panel (10–200 caracteres). Mientras `MAILWAY_ADMIN_PASSWORD` exista, **es siempre la contraseña de esa cuenta**: se aplica en cada arranque (si cambia, se cierran sus sesiones), vale al entrar aunque la de la base se haya cambiado después (la pone al día) y ni «Mi cuenta» ni `reset-password.js` la cambian; para cambiarla se edita la variable y se vuelve a desplegar el panel. `MAILWAY_ADMIN_EMAIL` dice de qué cuenta es; sin él, se aplica al único administrador (con varios, o ninguno, hace falta). Con un correo que no existe, crea ese administrador: sirve para recuperar el acceso sin terminal. Si quitas la variable, la contraseña vuelve a gestionarse desde el panel. |
+| `MAILWAY_ADMIN_EMAIL`, `MAILWAY_ADMIN_PASSWORD`, `MAILWAY_ADMIN_NAME` | —, —, `Administración` | Contraseña de administración fijada en las variables del panel (10–200 caracteres). Mientras `MAILWAY_ADMIN_PASSWORD` exista, **es siempre la contraseña de esa cuenta**: se aplica en cada arranque (si cambia, se cierran sus sesiones), vale al entrar aunque la de la base se haya cambiado después (la pone al día) y ni «Mi cuenta» ni `reset-password.js` la cambian; para cambiarla se edita la variable y se vuelve a desplegar el panel. `MAILWAY_ADMIN_EMAIL` dice de qué cuenta es; sin él, se aplica al único administrador (con varios, o ninguno, hace falta). Con un correo que no existe, crea ese administrador: sirve para recuperar el acceso sin terminal. Si quitas la variable, la contraseña vuelve a gestionarse desde el panel. No abre el panel a quien ya accede con su cuenta Nubimio. |
 | `STALWART_URL`, `STALWART_ADMIN_USER`, `STALWART_ADMIN_PASSWORD` | —, `admin`, — | Motor que el asistente conecta con «Usar el motor configurado en el servidor», sin que la contraseña pase por el navegador. |
 | `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT` | host de `STALWART_URL`, `587` | SMTP interno de la API de envío. |
 | `MAILWAY_SMTP_ALLOW_SELF_SIGNED` | — | `1` desactiva la verificación TLS del SMTP interno (solo hasta tener certificado). |
@@ -2758,7 +2766,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | El instalador se detiene: «El panel detectado es de un proyecto de un cliente» | En Skyway, el proyecto del panel tiene asignado un cliente (workspace), y sus miembros verían sus variables | Si el cliente eres tú: `MAILWAY_PANEL_SERVICIO=<id> mailway update -y --reaplicar` (el instalador muestra la orden con el id). Si es de otra persona, quítale el cliente al proyecto en Skyway y repite. |
 | El instalador se detiene porque Skyway despliega varios paneles de Mailway | Hay más de un servicio con el panel (p. ej. una copia de prueba) | Repite con `MAILWAY_PANEL_SERVICIO=<id>` y el servicio que corresponde (el instalador los lista). |
 | El instalador avisa de que el emparejado ha quedado pendiente | Panel aún no sano, Skyway en otro servidor o versiones sin las herramientas de emparejado | Resuelve el motivo del aviso y ejecuta `sudo bash deploy/instalar.sh --emparejar`; si no es posible, conecta a mano (sección 4.1). |
-| Se ha perdido la contraseña del administrador que mostró el instalador | No se guarda en ningún sitio | Sin terminal: en las variables del servicio del panel pon `MAILWAY_ADMIN_PASSWORD` (y `MAILWAY_ADMIN_EMAIL` si hay más de un administrador) y vuelve a desplegarlo (sección 14); mientras la dejes, es la contraseña de esa cuenta. Ojo: `STALWART_ADMIN_PASSWORD` es la del motor, no la del panel. Con terminal: `docker exec -u node skyway-mailway-panel node server/dist/tools/reset-password.js <correo>` genera una nueva y la muestra una vez (sección 13; para elegirla, por la entrada estándar con `-`). |
+| Se ha perdido la contraseña del administrador que mostró el instalador | No se guarda en ningún sitio | Sin terminal: en las variables del servicio del panel pon `MAILWAY_ADMIN_PASSWORD` (y `MAILWAY_ADMIN_EMAIL` si hay más de un administrador) y vuelve a desplegarlo (sección 14); mientras la dejes, es la contraseña de esa cuenta. Ojo: `STALWART_ADMIN_PASSWORD` es la del motor, no la del panel. Con terminal: `docker exec -u node skyway-mailway-panel node server/dist/tools/reset-password.js <correo>` genera una nueva y la muestra una vez (sección 13; para elegirla, por la entrada estándar con `-`). Si ya accede con su cuenta Nubimio: `sudo mailway acceso <correo>`. |
 | No llegan los avisos | Ningún canal configurado, o token o URL incorrectos | Avisos → «Enviar aviso de prueba»; el panel indica qué canal falla. |
 | Aviso «Actualización automática detenida» o «pendiente» | Cambios hechos a mano en la copia de Mailway, sin conexión con GitHub, o el servidor ya no superaba la comprobación antes de actualizar | `sudo mailway auto-update status` muestra el motivo; resuélvelo (`git -C /ruta/a/Mailway stash`, `sudo mailway comprobar`) y la siguiente ejecución sigue sola. |
 | Aviso «Actualización automática revertida» | La versión nueva no superó la comprobación y el servidor volvió a la anterior | El detalle está en `sudo mailway auto-update status`. Se reintenta una vez más; después, cuando lo hayas revisado, `sudo mailway update -y` la aplica a mano. |

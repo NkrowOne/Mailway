@@ -693,7 +693,7 @@ function HojaAutoconfiguracion() {
           >
             <span className="min-w-0 basis-full sm:basis-0 sm:grow">
               <span className="valor text-base text-tinta [overflow-wrap:anywhere]">{d.domain}</span>
-              {d.clientName && <span className="ml-2 text-sm text-tinta-3">{d.clientName}</span>}
+              {d.clientName && <span className="ml-2 text-sm text-tinta-3 [overflow-wrap:anywhere]">{d.clientName}</span>}
             </span>
             {COLUMNAS.map((c) => (
               <CeldaHost key={c} uso={c} host={d.hosts.find((h) => h.purpose === c)} />

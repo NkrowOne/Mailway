@@ -4,6 +4,7 @@ import { db, now } from '../core/db';
 import { buzonLockKey, clientLockKey, mailboxStateLockKey, withLock } from '../core/locks';
 import { generateMailboxPassword, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, isUniqueViolation, notFound } from '../core/errors';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { audit } from './audit';
 import { anotarBuzonEnWebmail } from './borradowebmail';
@@ -352,10 +353,7 @@ const quotaSchema = z
   .min(64, 'La cuota mínima es de 64 MB.')
   .max(1048576, 'La cuota no puede superar 1 TB (1048576 MB).');
 
-const displayNameSchema = z
-  .string()
-  .trim()
-  .max(80, 'El nombre visible no puede superar los 80 caracteres.');
+const displayNameSchema = nombreLimpio(z.string().max(80, 'El nombre visible no puede superar los 80 caracteres.'));
 
 const createSchema = z.object({
   domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
