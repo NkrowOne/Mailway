@@ -479,7 +479,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
         {/* Guía de integración */}
         <Hoja
           title="Envío por API"
-          meta="Ejemplo listo para pegar"
+          meta="Ejemplo para copiar"
           actions={
             isAdmin ? (
               <a
@@ -746,7 +746,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
         confirmarCierre={{ pregunta: '¿Has guardado la clave?', detalle: 'No se podrá volver a ver.' }}
         pie={
           <Button variant="principal" onClick={() => setRevealed(null)}>
-            Ya la he guardado
+            Cerrar
           </Button>
         }
       >

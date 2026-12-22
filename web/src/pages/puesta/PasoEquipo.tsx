@@ -383,7 +383,7 @@ function Equipo({
       {ctx.buzones.length === 0 ? (
         <CabeceraPaso ref={tituloRef} titulo="Crea los buzones de tu equipo">
           Añade a cada persona que necesite correo y se creará un buzón para cada una. Después podrás enviarle su
-          configuración para que tenga el correo en el móvil y el ordenador sin ayuda.
+          configuración para usar el correo en el móvil y el ordenador.
         </CabeceraPaso>
       ) : (
         <CabeceraPaso ref={tituloRef} titulo="Tu equipo">

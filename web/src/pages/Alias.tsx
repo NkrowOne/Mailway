@@ -485,7 +485,7 @@ function FormularioAlias({
       setError(
         correosCandidatos.has(propia)
           ? `${propia} es uno de los buzones de la lista: selecciónalo en «Buzones de destino».`
-          : `${propia} pertenece a un dominio de este servidor y no es ninguno de los buzones de la lista, por lo que no puede usarse como destino.`,
+          : `${propia} pertenece a un dominio de este servidor y no figura entre los buzones de la lista, por lo que no puede usarse como destino.`,
       );
       return;
     }

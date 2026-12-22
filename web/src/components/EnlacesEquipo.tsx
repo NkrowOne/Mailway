@@ -53,7 +53,7 @@ export function mailtoEnlacePersona(persona: EnlaceDePersona, firma?: string): s
     `Ya tienes tu nuevo buzón de correo: ${persona.email}.`,
     '',
     persona.hasPassword
-      ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya está incluida, por lo que solo se tarda un par de minutos:'
+      ? 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo. La contraseña ya está incluida y la configuración dura unos dos minutos:'
       : 'Para usarlo en el móvil o en el ordenador, abre este enlace y sigue los pasos para tu dispositivo:',
     '',
     persona.url,

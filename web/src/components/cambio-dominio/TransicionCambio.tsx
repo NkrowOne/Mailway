@@ -172,7 +172,7 @@ function FilaPersona({ persona, onActualizar }: { persona: PersonaCambio; onActu
         {persona.pendiente ? (
           <MarcaFondo veredicto="vigilar">Pendiente de actualizar dispositivos</MarcaFondo>
         ) : (
-          <MarcaFondo veredicto="normal">Al día</MarcaFondo>
+          <MarcaFondo veredicto="normal">Actualizado</MarcaFondo>
         )}
       </span>
       {persona.pendiente && (

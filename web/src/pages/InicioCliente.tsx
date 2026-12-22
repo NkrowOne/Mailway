@@ -124,8 +124,7 @@ export default function InicioCliente() {
       to: '/puesta-en-marcha?paso=equipo',
       hint: (
         <>
-          En la puesta en marcha se muestra quién tiene ya su correo configurado y se envía la
-          configuración por correo a quien le falte. Cada persona también puede acceder a «Mi buzón» en{' '}
+          La puesta en marcha muestra las personas con el correo configurado y permite enviar la configuración a las demás. Cada persona también puede acceder a «Mi buzón» en{' '}
           <span className="valor text-sm text-tinta [overflow-wrap:anywhere]">{portal}</span> con su dirección y su contraseña.
         </>
       ),

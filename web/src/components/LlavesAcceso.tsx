@@ -252,7 +252,7 @@ export function HojaLlavesAcceso({
         {aEliminar && (
           <div className="flex flex-col gap-4">
             <p className="text-base text-tinta-2 [overflow-wrap:anywhere]">
-              La llave «{aEliminar.nombre}» dejará de servir para acceder.{notaEliminar ? ` ${notaEliminar}` : ''} {' '}
+              La llave «{aEliminar.nombre}» dejará de dar acceso.{notaEliminar ? ` ${notaEliminar}` : ''} {' '}
               {t.trasEliminar}
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

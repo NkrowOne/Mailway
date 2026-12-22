@@ -186,7 +186,7 @@ export function ConectarBuzon({ mailboxId, email, passwordRecienGenerada, onRein
           // aquí, donde se crea el enlace, que se puede empezar de cero.
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-regla pt-3">
             <p className="min-w-0 flex-1 basis-56 text-sm text-tinta-2">
-              Si has probado el buzón antes de entregarlo, reinícialo para que el titular empiece de cero.
+              Si has probado el buzón antes de entregarlo, reinícialo: el titular lo recibirá en su estado inicial.
             </p>
             <Button variant="perfil" onClick={onReiniciar}>
               Reiniciar configuración

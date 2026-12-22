@@ -63,7 +63,7 @@ function DispositivosDelCliente({ ctx, tituloRef }: { ctx: ContextoPuesta; titul
             </Button>
           }
         >
-          En «Tu equipo» se muestra quién lo tiene ya configurado y se envía la configuración por correo a quien le falte.
+          «Tu equipo» muestra las personas con el correo configurado y permite enviar la configuración a las demás.
         </Vacio>
       </Hoja>
       <PieDePaso

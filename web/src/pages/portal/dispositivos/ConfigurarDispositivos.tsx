@@ -127,8 +127,7 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
                 <div className="mt-3 flex flex-col items-center gap-3 text-center">
                   <QR texto={props.thunderbirdAndroidQr} etiqueta="Código QR de importación para Thunderbird en Android" />
                   <Nota>
-                    En Thunderbird, pulsa <Ui>Importar ajustes</Ui> y después <Ui>Escanear código QR</Ui>. Lleva la cuenta,
-                    sin la contraseña.
+                    En Thunderbird, pulsa <Ui>Importar ajustes</Ui> y después <Ui>Escanear código QR</Ui>. El código contiene la cuenta, sin la contraseña.
                   </Nota>
                 </div>
               </details>
@@ -311,28 +310,26 @@ function GuiaAndroid(props: PropsGuia) {
       {props.thunderbirdAndroidQr && (
         <details className="group mt-5 rounded-xl border border-regla bg-hoja-2 px-4 py-3">
           <summary className="cursor-pointer list-none text-base font-medium text-tinta marker:hidden">
-            {aqui ? 'Configurar en otro Android' : 'O importe la cuenta con un código QR'}
+            {aqui ? 'Configurar en otro Android' : 'Importar la cuenta con un código QR'}
           </summary>
           <div className="mt-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
             <QR texto={props.thunderbirdAndroidQr} etiqueta="Código QR de importación para Thunderbird en Android" />
             <Nota>
-              En Thunderbird, pulsa <Ui>Importar ajustes</Ui> y después <Ui>Escanear código QR</Ui>. El código lleva la
-              cuenta, sin la contraseña: la app se la pedirá al terminar.
+              En Thunderbird, pulsa <Ui>Importar ajustes</Ui> y después <Ui>Escanear código QR</Ui>. El código contiene la cuenta, sin la contraseña. La app te la pedirá al terminar.
             </Nota>
           </div>
         </details>
       )}
 
       <div className="mt-5 flex flex-col gap-3 rounded-xl border border-regla p-4">
-        <h3 className="text-md font-semibold text-tinta">O sin instalar nada</h3>
+        <h3 className="text-md font-semibold text-tinta">Uso sin instalar una app</h3>
         <p className="max-w-[60ch] text-base text-tinta-2">
-          Abre el correo web y, en el menú del navegador (⋮), pulsa <Ui>Añadir a pantalla de inicio</Ui>. Quedará como
-          una app más.
+          Abre el correo web y, en el menú del navegador (⋮), pulsa <Ui>Añadir a pantalla de inicio</Ui>. El correo se abrirá como una app.
         </p>
         <EnlaceCorreoWeb url={props.conexion.webmailUrl} secundario />
       </div>
       <Nota>
-        ¿Usa Gmail o Samsung Email? Estas apps requieren la «Configuración manual», disponible más abajo.
+        Gmail y Samsung Email requieren la «Configuración manual», disponible más abajo.
       </Nota>
     </>
   );
@@ -348,7 +345,7 @@ function GuiaOrdenador(props: PropsGuia) {
       />
       <div className="flex flex-col gap-4">
         <p className="max-w-[60ch] text-base text-tinta-2">
-          Gratuito para Windows, Mac y Linux. Si prefiere Outlook, también sirve, con los datos manuales.
+          Gratuito para Windows, Mac y Linux. También puedes usar Outlook con los datos manuales.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <InsigniaMicrosoftStore href={FICHAS.thunderbirdWindows} />
@@ -372,7 +369,7 @@ function GuiaOrdenador(props: PropsGuia) {
           </Paso>
         </Pasos>
         <Nota>
-          Si ya usa Thunderbird: menú → Nuevo → <Ui>Cuenta de correo existente</Ui>. Si la configuración no se detecta,
+          Si ya usas Thunderbird: menú → Nuevo → <Ui>Cuenta de correo existente</Ui>. Si la configuración no se detecta,
           pulsa «Configurar manualmente» y usa la «Configuración manual» de más abajo.
         </Nota>
       </div>
@@ -413,7 +410,7 @@ function GuiaOutlook(props: PropsGuia) {
 function GuiaCorreoWeb(props: PropsGuia) {
   return (
     <>
-      <Cabecera icono={<Icono nombre="navegador" />} contexto="Sin instalar nada" titulo="Tu correo en el navegador" />
+      <Cabecera icono={<Icono nombre="navegador" />} contexto="Sin instalación" titulo="Tu correo en el navegador" />
       <div className="flex flex-col gap-4">
         <p className="max-w-[60ch] text-base text-tinta-2">
           Lee y envía correo desde cualquier navegador con tu dirección y tu contraseña. En el móvil puedes añadirlo a la

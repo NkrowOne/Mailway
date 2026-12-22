@@ -353,7 +353,7 @@ function DnsDominio({
           registro={dominio.ownershipRecord}
           midiendo={comprobar.isPending}
           onVerificar={() => comprobar.mutate()}
-          titulo="Primero, demuestra que el dominio es tuyo"
+          titulo="Comprobación de la propiedad del dominio"
           explicacion={
             <p>
               Crea este registro TXT en el DNS de tu dominio y pulsa «Verificar». No afecta al correo que ya

@@ -95,7 +95,7 @@ export function HojaTrafico() {
     <Hoja title={titulo} meta={`Se conservan ${d.meses} meses`} className="min-w-0">
       <div className="space-y-4">
         <p className="text-sm text-tinta-2">
-          La ley obliga a guardar quién se conecta y quién envía, nunca el asunto ni el contenido. Solo se entregan con
+          La ley obliga a guardar los datos de conexión y de envío, nunca el asunto ni el contenido. Solo se entregan con
           autorización judicial.
         </p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

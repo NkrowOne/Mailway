@@ -121,8 +121,7 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
         <div className="regla-fila px-4 py-3">
           <p className="max-w-[80ch] text-base text-tinta-2">
             Conecta una cuenta de Cloudflare para que Mailway cree y corrija los registros DNS de
-            correo de {isAdmin ? 'los dominios' : 'tus dominios'} con un clic. Antes de aplicar se
-            muestran todos los cambios, los registros de correo nunca se activan con el proxy de
+            correo de {isAdmin ? 'los dominios' : 'tus dominios'} automáticamente. Antes de aplicar se muestran todos los cambios, los registros de correo nunca se activan con el proxy de
             Cloudflare y los registros que ya existen (otros proveedores, un SPF propio, un DMARC) no se modifican
             sin tu confirmación.
           </p>
