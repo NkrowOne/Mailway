@@ -1,6 +1,8 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { buildApp } from '../src/app';
 import { config } from '../src/config';
 import { db } from '../src/core/db';
@@ -78,6 +80,32 @@ describe('lo que llega del motor', () => {
       assert.equal(res.json().code, 'invalid_signature');
     }
     assert.equal(conexiones().length, 0);
+  });
+
+  test('lo que no viene del motor se rechaza sin leer el cuerpo', async () => {
+    const app = await buildApp();
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = app.server.address() as AddressInfo;
+    // Anuncia 19 MB y no los manda: si el servidor esperase el cuerpo, no contestaría.
+    const responde = (cabeceras: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          { port, host: '127.0.0.1', method: 'POST', path: RUTA_AVISO_TRAFICO, timeout: 2000, headers: { 'content-type': 'application/json', 'content-length': '19000000', ...cabeceras } },
+          (res) => {
+            resolve(res.statusCode!);
+            req.destroy();
+          },
+        );
+        req.on('timeout', () => req.destroy(new Error('esperaba el cuerpo')));
+        req.on('error', reject);
+        req.write('{');
+      });
+    const firma = crypto.createHmac('sha256', secretoDeFirma()).update('{').digest('base64');
+    assert.equal(await responde({}), 401);
+    assert.equal(await responde({ 'x-signature': 'x' }), 401);
+    assert.equal(await responde({ 'x-signature': firma, 'x-forwarded-for': '203.0.113.9' }), 404);
+    await assert.rejects(responde({ 'x-signature': firma }), /esperaba el cuerpo/, 'al motor sí se le lee');
+    await app.close();
   });
 
   test('conexión, envío y desconexión, con dos conexiones cuyo número JSON confundiría', async () => {

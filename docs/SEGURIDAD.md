@@ -1469,7 +1469,8 @@ hay que migrar el motor).
 - **Cómo llega.** El motor llama a `POST /api/motor/trafico` por la red interna,
   con la firma HMAC-SHA256 del cuerpo. La clave la genera el panel y se guarda
   cifrada. Un aviso no confirmado se repite durante un día, y uno repetido no se
-  anota dos veces.
+  anota dos veces. Lo que llega por Traefik (con `X-Forwarded-For`) o sin firma se
+  rechaza antes de leer el cuerpo.
 - **Dónde.** En su propio fichero, `/data/trafico.db` (permisos `600`), separado de
   `mailway.db`. Entra en las copias con el resto de `/data`.
 - **Plazo.** 12 meses exactos, con purga diaria y borrado que sobrescribe. La baja

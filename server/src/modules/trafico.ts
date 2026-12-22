@@ -331,8 +331,11 @@ export async function vigilarTrafico(ahora = now()): Promise<void> {
 
 /* ---------------------------------- Rutas ---------------------------------- */
 
+/** Un HMAC-SHA256 en base64: 44 caracteres. */
+const firmaPosible = (firma: unknown): firma is string => typeof firma === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(firma);
+
 function firmaValida(cuerpo: Buffer, firma: unknown): boolean {
-  if (typeof firma !== 'string') return false;
+  if (!firmaPosible(firma)) return false;
   const esperada = crypto.createHmac('sha256', secretoDeFirma()).update(cuerpo).digest();
   const recibida = Buffer.from(firma, 'base64');
   return recibida.length === esperada.length && crypto.timingSafeEqual(recibida, esperada);
@@ -358,6 +361,19 @@ export function registerTraficoRoutes(app: FastifyInstance): void {
   // Ámbito propio: la firma se comprueba sobre los bytes tal como llegan.
   void app.register(async (ambito) => {
     ambito.removeContentTypeParser('application/json');
+    // La ruta se alcanza desde internet por el dominio del panel, y el cuerpo
+    // puede ser grande: lo que no viene del motor se rechaza antes de leerlo. El
+    // motor llama por la red interna; Traefik añade siempre X-Forwarded-For.
+    ambito.addHook('onRequest', async (req, reply) => {
+      const deFuera = req.headers['x-forwarded-for'] !== undefined;
+      if (deFuera || !firmaPosible(req.headers['x-signature'])) {
+        // Sin leer el resto: la conexión se cierra.
+        return reply
+          .status(deFuera ? 404 : 401)
+          .header('connection', 'close')
+          .send(deFuera ? { error: 'No existe.', code: 'not_found' } : { error: 'La firma no es válida.', code: 'invalid_signature' });
+      }
+    });
     ambito.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, cuerpo, hecho) => hecho(null, cuerpo));
     ambito.post(RUTA_AVISO_TRAFICO, { bodyLimit: 20 * 1024 * 1024, logLevel: 'warn' }, async (req, reply) => {
       const cuerpo = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
