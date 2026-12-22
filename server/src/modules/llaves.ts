@@ -157,7 +157,7 @@ function transportesDe(fila: FilaLlave): string[] | undefined {
 /* -------------------------------- Errores --------------------------------- */
 
 function llaveNoValida(): HttpError {
-  return unauthorized('No se ha podido comprobar la llave de acceso. Vuelve a intentarlo.', 'passkey_invalid');
+  return unauthorized('No se ha podido comprobar la llave de acceso. Se puede volver a intentar.', 'passkey_invalid');
 }
 
 function llaveDesconocida(tipo: Propietario, deLaOtra: boolean): HttpError {
@@ -167,25 +167,27 @@ function llaveDesconocida(tipo: Propietario, deLaOtra: boolean): HttpError {
     return unauthorized(
       tipo === 'panel'
         ? 'Esa llave es la de «Mi buzón». Para el panel de gestión, elige la llave de tu usuario del panel.'
-        : 'Esa llave es la del panel de gestión. Para «Mi buzón», elige la llave de tu buzón.',
+        : 'Esa llave es la del panel de gestión. Para «Mi buzón», elija la llave de su buzón.',
       'passkey_unknown',
     );
   }
   return unauthorized(
-    'Esta llave de acceso no está registrada aquí. Accede con tu contraseña y añádela desde tu cuenta.',
+    tipo === 'panel'
+      ? 'Esta llave de acceso no está registrada aquí. Accede con tu contraseña y añádela desde tu cuenta.'
+      : 'Esta llave de acceso no está registrada aquí. Acceda con su contraseña y añádala desde «Mi buzón».',
     'passkey_unknown',
   );
 }
 
 function limiteDeLlaves(): HttpError {
   return conflict(
-    `Ya tienes ${MAX_LLAVES} llaves de acceso. Elimina las que ya no uses antes de añadir otra.`,
+    `Se ha alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Para añadir otra, hay que eliminar una que ya no se use.`,
     'passkey_limit',
   );
 }
 
 function desafioCaducado(): HttpError {
-  return badRequest('La comprobación ha caducado o ya se ha usado. Vuelve a intentarlo.', 'passkey_challenge');
+  return badRequest('La comprobación ha caducado o ya se ha usado. Se puede volver a intentar.', 'passkey_challenge');
 }
 
 /* ---------------------------- Nombre y origen ------------------------------ */
@@ -332,7 +334,7 @@ export function comprobarLimiteLlaves(req: FastifyRequest): void {
       .get(claveFallos(req), desde) as { c: number }
   ).c;
   if (fallos >= MAX_FALLOS_IP) {
-    throw tooMany('Se han producido demasiados intentos de acceso. Espera unos minutos y vuelve a intentarlo.');
+    throw tooMany('Se han producido demasiados intentos de acceso. Es necesario esperar unos minutos antes de volver a intentarlo.');
   }
 }
 
@@ -366,7 +368,7 @@ export const nombreLlaveSchema = z.object({
   nombre: z
     .string()
     .trim()
-    .min(1, 'Indica un nombre para la llave de acceso.')
+    .min(1, 'La llave de acceso necesita un nombre.')
     .max(60, 'El nombre no puede superar los 60 caracteres.'),
 });
 
@@ -427,12 +429,12 @@ export async function registrarLlave(
   if (!verificado.verified) throw llaveNoValida();
   const info = verificado.registrationInfo;
   if (llavesDe(tipo, ownerId).length >= MAX_LLAVES) {
-    throw conflict(`Ya tienes ${MAX_LLAVES} llaves de acceso.`, 'passkey_limit');
+    throw limiteDeLlaves();
   }
   const ya = db
     .prepare('SELECT 1 FROM user_passkeys WHERE rp_id = ? AND credential_id = ? UNION ALL SELECT 1 FROM mailbox_passkeys WHERE rp_id = ? AND credential_id = ?')
     .get(origen.rpId, info.credential.id, origen.rpId, info.credential.id);
-  if (ya) throw conflict('Ya has añadido esta llave de acceso.', 'passkey_exists');
+  if (ya) throw conflict('Esta llave de acceso ya está añadida.', 'passkey_exists');
   const proveedor = proveedorDeAaguid(info.aaguid);
   const nombre = cuerpo.nombre || proveedor || 'Llave de acceso';
   const id = randomId('psk');

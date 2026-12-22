@@ -77,10 +77,43 @@ export function motivoSinLlaves(): string {
   if (typeof window !== 'undefined' && !window.isSecureContext) {
     return 'Las llaves de acceso solo funcionan con una conexión segura (HTTPS).';
   }
-  return 'Este navegador no admite llaves de acceso. Usa uno actualizado para añadirlas o usarlas.';
+  return 'Este navegador no admite llaves de acceso. Es necesario uno actualizado para añadirlas o usarlas.';
 }
 
-export const TEXTO_LLAVE_CANCELADA = 'Se ha cancelado la solicitud de la llave de acceso o ha caducado. Vuelve a intentarlo.';
+/**
+ * Textos de las llaves según a quién se habla: al usuario del panel, de tú;
+ * al titular del buzón en «Mi buzón», de usted (docs/ESTILO-TEXTOS.md).
+ */
+export function textosLlaves(base: BaseLlaves) {
+  if (base === '/api/portal') {
+    return {
+      explicacion:
+        'Acceda con la huella, la cara o el PIN de su dispositivo, sin escribir la contraseña. Cada llave funciona solo en la dirección desde la que se añade',
+      limite: `Ha alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Elimine una para añadir otra.`,
+      trasEliminar:
+        'Si sigue guardada en su gestor de contraseñas, elimínela también allí para que no se la vuelva a ofrecer.',
+      errorEliminar: 'No se ha podido eliminar la llave de acceso. Vuelva a intentarlo.',
+      errorCargar: 'No se han podido cargar las llaves de acceso. Compruebe la conexión.',
+      errorNombre: 'No se ha podido cambiar el nombre. Vuelva a intentarlo.',
+      avisoTitulo: 'Acceda sin contraseña',
+      avisoTexto: 'Añada una llave de acceso y acceda con la huella, la cara o el PIN de su dispositivo.',
+    };
+  }
+  return {
+    explicacion:
+      'Accede con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña. Cada llave funciona solo en la dirección desde la que se añade',
+    limite: `Has alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.`,
+    trasEliminar:
+      'Si sigue guardada en tu gestor de contraseñas, elimínala también allí para que no te la vuelva a ofrecer.',
+    errorEliminar: 'No se ha podido eliminar la llave de acceso. Vuelve a intentarlo.',
+    errorCargar: 'No se han podido cargar las llaves de acceso. Comprueba la conexión.',
+    errorNombre: 'No se ha podido cambiar el nombre. Vuelve a intentarlo.',
+    avisoTitulo: 'Accede sin contraseña',
+    avisoTexto: 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
+  };
+}
+
+export const TEXTO_LLAVE_CANCELADA = 'Se ha cancelado la solicitud de la llave de acceso o ha caducado. Se puede volver a intentar.';
 
 /**
  * Texto para cualquier fallo de una operación con llave. Los errores del
@@ -93,14 +126,14 @@ export function mensajeErrorLlave(err: unknown, operacion: 'registrar' | 'entrar
   // NotAllowedError: la persona cerró el diálogo, no eligió ninguna llave o
   // se agotó el tiempo; el navegador no distingue entre los tres casos.
   if (nombre === 'NotAllowedError' || nombre === 'AbortError') return TEXTO_LLAVE_CANCELADA;
-  if (nombre === 'InvalidStateError' && operacion === 'registrar') return 'Ya has añadido esta llave de acceso.';
+  if (nombre === 'InvalidStateError' && operacion === 'registrar') return 'Esta llave de acceso ya está añadida.';
   if (nombre === 'SecurityError') return 'Esta dirección no admite llaves de acceso.';
   if (nombre === 'NotSupportedError' || nombre === 'ConstraintError') {
     return 'Este dispositivo o gestor de contraseñas no admite este tipo de llave de acceso.';
   }
   return operacion === 'registrar'
-    ? 'No se ha podido añadir la llave de acceso. Comprueba la conexión y vuelve a intentarlo.'
-    : 'No se ha podido acceder con la llave de acceso. Comprueba la conexión y vuelve a intentarlo.';
+    ? 'No se ha podido añadir la llave de acceso. Puede tratarse de un problema de conexión.'
+    : 'No se ha podido acceder con la llave de acceso. Puede tratarse de un problema de conexión.';
 }
 
 /**

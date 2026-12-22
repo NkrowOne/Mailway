@@ -23,7 +23,9 @@ import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Field';
 import { Cargando, Dialogo, Escala, Hoja, Marca, MarcaFondo, Muestra, Vacio } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
-import { BotonWebmail, GuiasDispositivo } from './GuiasDispositivo';
+import { ConfigurarDispositivos, EnlaceCorreoWeb } from './dispositivos/ConfigurarDispositivos';
+import { ConfiguracionManual } from './dispositivos/ConfiguracionManual';
+import { NotaMarcas } from './dispositivos/Marcas';
 import { AvisoAtencion, AvisoError, AvisoHecho, BotonCopiarTactil, MarcoPortal, Nota, PaginaEstado, TACTIL } from './comun';
 import { DialogoEliminarRevocadas, PieRevocadas } from '../../components/Revocadas';
 import { VariablesIntegracion } from '../../components/VariablesIntegracion';
@@ -55,7 +57,7 @@ export default function MiBuzon() {
   if (me.isPending) {
     return (
       <PaginaEstado>
-        <Cargando label="Cargando tu buzón…" />
+        <Cargando label="Cargando su buzón…" />
       </PaginaEstado>
     );
   }
@@ -72,7 +74,7 @@ export default function MiBuzon() {
           <h1 className="text-xl font-semibold text-tinta">
             No se ha podido cargar la página
           </h1>
-          <AvisoError>{mensajeError(err, 'Comprueba la conexión a Internet y vuelve a intentarlo.')}</AvisoError>
+          <AvisoError>{mensajeError(err, 'Compruebe la conexión a Internet y vuelva a intentarlo.')}</AvisoError>
           <Button variant="principal" className={TACTIL} busy={me.isFetching} onClick={() => void me.refetch()}>
             Volver a intentarlo
           </Button>
@@ -96,7 +98,7 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
   async function entrar(e: FormEvent) {
     e.preventDefault();
     if (!email.trim() || !password) {
-      setError('Introduce tu dirección de correo y la contraseña del buzón.');
+      setError('Introduzca su dirección de correo y la contraseña del buzón.');
       return;
     }
     setBusy(true);
@@ -109,7 +111,7 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
       setError(
         esCredencialIncorrecta(err)
           ? TEXTO_CREDENCIALES_INCORRECTAS
-          : mensajeError(err, 'No se ha podido acceder. Comprueba la conexión y vuelve a intentarlo.'),
+          : mensajeError(err, 'No se ha podido acceder. Compruebe la conexión y vuelva a intentarlo.'),
       );
     } finally {
       setBusy(false);
@@ -126,12 +128,12 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
     <MarcoAccesoPortal
       pie={
         <>
-          <p>Si no recuerdas tu contraseña, solicita a quien administra tu correo que la restablezca.</p>
+          <p>Si no recuerda su contraseña, solicite a quien administra su correo que la restablezca.</p>
           {/* Una cuenta del panel (administración o cliente) no entra aquí. */}
           <p>
-            ¿Gestionas el correo de tu empresa o el servicio?{' '}
+            ¿Gestiona el correo de su empresa o el servicio?{' '}
             <a href="/login" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
-              Accede al panel de gestión
+              Acceda al panel de gestión
             </a>
             .
           </p>
@@ -142,11 +144,11 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
         <div className="text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
             <Inbox className="h-4 w-4" aria-hidden />
-            Tu correo
+            Su correo
           </span>
           <h1 className="mt-3 text-2xl font-semibold text-tinta">Mi buzón</h1>
           <p className="mt-1 text-base text-tinta-2">
-            Accede con tu dirección de correo y la contraseña del buzón para configurar tus dispositivos o cambiar la
+            Acceda con su dirección de correo y la contraseña del buzón para configurar sus dispositivos o cambiar la
             contraseña.
           </p>
         </div>
@@ -192,7 +194,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
   const queryClient = useQueryClient();
   const [saliendo, setSaliendo] = useState(false);
   // Usuario recién actualizado: la tarjeta del cambio de dirección sigue a la
-  // vista con las guías aunque `me` ya no esté pendiente.
+  // vista aunque `me` ya no esté pendiente.
   const [actualizado, setActualizado] = useState<string | null>(null);
   // Tras un cambio de dominio, los dispositivos entran con el usuario anterior
   // hasta actualizarlo: las guías dan ese usuario, que es el que funciona.
@@ -213,18 +215,20 @@ function InicioBuzon({ me }: { me: PortalMe }) {
 
   return (
     <MarcoPortal
+      oscuro
+      ancho="amplio"
       titulo="Mi buzón"
       meta={
         <div className="flex items-center gap-3">
           <AvatarBuzon src={me.photoUrl} nombre={me.displayName} />
           <div className="min-w-0">
-            <p className="break-all font-medium text-tinta">{me.email}</p>
+            <p className="break-all font-medium text-white">{me.email}</p>
             {me.displayName && <p className="break-words">{me.displayName}</p>}
           </div>
         </div>
       }
       acciones={
-        <Button variant="plano" onClick={() => void salir()} disabled={saliendo} className={`shrink-0 ${TACTIL}`}>
+        <Button variant="plano" onClick={() => void salir()} disabled={saliendo} className={`shrink-0 !text-white/80 hover:!bg-white/10 hover:!text-white ${TACTIL}`}>
           Cerrar sesión
         </Button>
       }
@@ -234,6 +238,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
       {(me.loginPending || actualizado) && (
         <HojaNuevaDireccion me={me} usuario={usuario} actualizado={actualizado} onActualizado={setActualizado} />
       )}
+      {actualizado && <Dispositivos me={me} usuario={usuario} />}
 
       <HojaEspacio me={me} />
 
@@ -244,35 +249,22 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         urlFoto="/api/portal/photo"
         explicacion={
           <p>
-            Así te verán quienes reciban tus correos. En los dispositivos que ya tengas configurados, el nombre se
+            Así le verán quienes reciban sus correos. En los dispositivos que ya tenga configurados, el nombre se
             cambia en los ajustes de la cuenta de cada uno.
           </p>
         }
         onCambio={() => queryClient.invalidateQueries({ queryKey: ['portal-me'] })}
       />
 
-      {/* Tras actualizar, las guías van en la tarjeta del cambio de dirección. */}
-      {!actualizado && (
-        <Hoja title="Configurar un dispositivo">
-          <GuiasDispositivo
-            email={me.email}
-            usuario={usuario}
-            conexion={me.connection}
-            appleProfileUrl={me.appleProfileUrl}
-            perfilPublico={false}
-            perfilIncluyeContrasena={false}
-            thunderbirdAndroidQr={me.thunderbirdAndroidQr}
-            notaContrasena={NOTA_CONTRASENA}
-          />
-        </Hoja>
-      )}
+      {/* Tras actualizar el usuario, las guías van justo debajo del aviso, arriba. */}
+      {!actualizado && <Dispositivos me={me} usuario={usuario} />}
 
-      <Hoja title="Tu correo en el navegador">
+      <Hoja title="Su correo en el navegador">
         <div className="flex flex-col gap-3">
           <p className="max-w-[70ch] text-base text-tinta-2">
-            Lee y envía correo desde cualquier navegador con tu dirección y tu contraseña.
+            Lea y envíe correo desde cualquier navegador con su dirección y su contraseña.
           </p>
-          <BotonWebmail url={me.webmailUrl} />
+          <EnlaceCorreoWeb url={me.webmailUrl} secundario />
         </div>
       </Hoja>
 
@@ -286,10 +278,11 @@ function InicioBuzon({ me }: { me: PortalMe }) {
           base="/api/portal"
           tactil
           nota={(lista) => <NotaLlavesCorreoWeb lista={lista} />}
-          notaEliminar="También se cierran las sesiones de tu correo en el navegador abiertas con ella."
+          notaEliminar="También se cierran las sesiones de su correo en el navegador abiertas con ella."
         />
       </AnclaLlavesAcceso>
       <HojaCambioContrasena correoWebNuevo={me.newWebmail === true} />
+      <NotaMarcas servicio={me.brandName || 'El servicio de correo'} />
     </MarcoPortal>
   );
 }
@@ -310,14 +303,14 @@ function AvisoContrasenasInvalidadas({ cuantas }: { cuantas: number }) {
     >
       <p>
         El servidor de correo se ha actualizado y las contraseñas de aplicación creadas antes ya no sirven. Los
-        dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que tengan una nueva. Tu
+        dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que tengan una nueva. Su
         contraseña principal no ha cambiado.
       </p>
       <p className="mt-2">
         <a href="#contrasenas-aplicacion" className="font-semibold text-marca underline underline-offset-2">
-          Crea una contraseña nueva para cada dispositivo
+          Cree una contraseña nueva para cada dispositivo
         </a>{' '}
-        y escríbela en él en lugar de la anterior.
+        y escríbala en él en lugar de la anterior.
       </p>
     </AvisoAtencion>
   );
@@ -334,14 +327,14 @@ function NotaLlavesCorreoWeb({ lista }: { lista: ListaLlaves }) {
   if (correoWeb.host === lista.hostActual.toLowerCase()) {
     return (
       <Nota>
-        Con estas llaves también puedes acceder a tu correo en el navegador: pulsa «Usar llave de acceso» en su
+        Con estas llaves también puede acceder a su correo en el navegador: pulse «Usar llave de acceso» en su
         pantalla de acceso.
       </Nota>
     );
   }
   return (
     <Nota>
-      Las llaves que añadas aquí no sirven para acceder a tu correo en el navegador. Para eso, añádelas desde{' '}
+      Las llaves que añada aquí no sirven para acceder a su correo en el navegador. Para eso, añádalas desde{' '}
       <a
         href={`${correoWeb.origen}/mi-buzon`}
         className="font-medium text-marca underline underline-offset-2 [overflow-wrap:anywhere] hover:text-tinta"
@@ -354,7 +347,32 @@ function NotaLlavesCorreoWeb({ lista }: { lista: ListaLlaves }) {
 }
 
 const NOTA_CONTRASENA =
-  'La contraseña del buzón o, preferiblemente, una contraseña de aplicación creada para ese dispositivo (más abajo, en «Contraseñas de aplicación»).';
+  'La contraseña de su buzón o, preferiblemente, una contraseña de aplicación creada para ese dispositivo (más abajo, en «Contraseñas de aplicación»).';
+
+/** Las mismas guías que el enlace de configuración, con la sesión de «Mi buzón». */
+function Dispositivos({ me, usuario }: { me: PortalMe; usuario: string }) {
+  return (
+    <section aria-label="Configurar un dispositivo" className="flex flex-col gap-4">
+      <ConfigurarDispositivos
+        email={me.email}
+        usuario={usuario}
+        conexion={me.connection}
+        appleProfileUrl={me.appleProfileUrl}
+        perfilIncluyeContrasena={false}
+        thunderbirdAndroidQr={me.thunderbirdAndroidQr}
+        urlPagina={`${window.location.origin}/mi-buzon`}
+        requiereAcceso
+        notaContrasena={NOTA_CONTRASENA}
+      />
+      <ConfiguracionManual
+        email={me.email}
+        usuario={usuario}
+        conexion={me.connection}
+        contrasena={NOTA_CONTRASENA}
+      />
+    </section>
+  );
+}
 
 /* --------------------------- Cambio de dirección --------------------------- */
 
@@ -410,14 +428,14 @@ function HojaNuevaDireccion({
   const conApps = (apps.data?.appPasswords ?? []).some((app) => !app.revokedAt && !app.invalidatedAt);
 
   const titulo = (
-    <h2 className="text-md font-semibold text-tinta [overflow-wrap:anywhere]">Tu dirección ahora es {me.email}</h2>
+    <h2 className="text-md font-semibold text-tinta [overflow-wrap:anywhere]">Su dirección ahora es {me.email}</h2>
   );
 
   if (actualizado) {
     return (
       <Hoja title={titulo}>
         <div className="flex flex-col gap-4">
-          <AvisoHecho>Se ha actualizado tu usuario. Ahora es {actualizado}; cámbialo en cada dispositivo:</AvisoHecho>
+          <AvisoHecho>Se ha actualizado su usuario. Ahora es {actualizado}; cámbielo en cada dispositivo:</AvisoHecho>
           <Muestra rotulo="Usuario nuevo">
             <div className="flex flex-wrap items-center gap-2">
               <span className="codigo min-w-0 grow text-lg text-tinta [overflow-wrap:anywhere]">{actualizado}</span>
@@ -425,27 +443,16 @@ function HojaNuevaDireccion({
             </div>
           </Muestra>
           <dl className="flex flex-col gap-2.5">
-            <PasoDispositivo rotulo="iPhone o Mac">Instala el perfil de nuevo: sustituye al anterior.</PasoDispositivo>
+            <PasoDispositivo rotulo="iPhone o Mac">Instale el perfil de nuevo: sustituye al anterior.</PasoDispositivo>
             <PasoDispositivo rotulo="Configuración manual">
-              Ajustes → Mail → Cuentas → tu cuenta: cambia el usuario a{' '}
+              Ajustes → Mail → Cuentas → su cuenta: cambie el usuario a{' '}
               <span className="valor [overflow-wrap:anywhere]">{actualizado}</span> en el servidor de entrada y en el de
               salida.
             </PasoDispositivo>
             <PasoDispositivo rotulo="Android con QR">
-              Al escanear el código se crea una cuenta nueva: después, elimina la anterior.
+              Al escanear el código se crea una cuenta nueva: después, elimine la anterior.
             </PasoDispositivo>
           </dl>
-          <div className="regla-cabecera" aria-hidden />
-          <GuiasDispositivo
-            email={me.email}
-            usuario={usuario}
-            conexion={me.connection}
-            appleProfileUrl={me.appleProfileUrl}
-            perfilPublico={false}
-            perfilIncluyeContrasena={false}
-            thunderbirdAndroidQr={me.thunderbirdAndroidQr}
-            notaContrasena={NOTA_CONTRASENA}
-          />
         </div>
       </Hoja>
     );
@@ -455,7 +462,7 @@ function HojaNuevaDireccion({
     <Hoja title={titulo}>
       <div className="flex flex-col gap-3">
         <p className="max-w-[70ch] text-base text-tinta-2">
-          Ya recibes el correo en las dos direcciones. Para terminar, actualiza tus dispositivos: tu contraseña no
+          Ya recibe el correo en las dos direcciones. Para terminar, actualice sus dispositivos: su contraseña no
           cambia.
         </p>
         {usadoPorApp ? (
@@ -477,7 +484,7 @@ function HojaNuevaDireccion({
       <Dialogo open={preguntando} onClose={() => setPreguntando(false)} title="Actualizar mis dispositivos">
         <div className="flex flex-col gap-4">
           <p className="text-base text-tinta-2 [overflow-wrap:anywhere]">
-            Los dispositivos que sigan configurados con {anterior} dejarán de conectarse hasta que los actualices.
+            Los dispositivos que sigan configurados con {anterior} dejarán de conectarse hasta que los actualice.
           </p>
           {conApps && (
             <p className="text-base text-tinta-2 [overflow-wrap:anywhere]">
@@ -487,7 +494,7 @@ function HojaNuevaDireccion({
           )}
           {actualizar.isError && (
             <AvisoError>
-              {mensajeError(actualizar.error, 'No se ha podido actualizar el usuario. Vuelve a intentarlo.')}
+              {mensajeError(actualizar.error, 'No se ha podido actualizar el usuario. Vuelva a intentarlo.')}
             </AvisoError>
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -545,7 +552,7 @@ function HojaEspacio({ me }: { me: PortalMe }) {
           <Escala label="Correo guardado" usado={usado} maximo={maximo} unidad={enGb ? 'GB' : 'MB'} limiteEsFuera />
           <Nota>
             {me.usedBytes !== null && `Ocupa ${formatoBytes(me.usedBytes)}. `}
-            Si se acerca al límite, elimina mensajes antiguos o con adjuntos grandes y vacía la papelera.
+            Si se acerca al límite, elimine mensajes antiguos o con adjuntos grandes y vacíe la papelera.
           </Nota>
         </div>
       )}
@@ -592,7 +599,7 @@ function HojaContrasenasAplicacion() {
       // El aviso de arriba cuenta las que dejaron de funcionar.
       if (app.invalidatedAt) await queryClient.invalidateQueries({ queryKey: ['portal-me'] });
     },
-    onError: (err) => toast('error', mensajeError(err, 'No se ha podido revocar la contraseña. Vuelve a intentarlo.')),
+    onError: (err) => toast('error', mensajeError(err, 'No se ha podido revocar la contraseña. Vuelva a intentarlo.')),
   });
 
   const [aEliminar, setAEliminar] = useState<ContrasenaAplicacion[] | null>(null);
@@ -628,9 +635,9 @@ function HojaContrasenasAplicacion() {
     <Hoja title="Contraseñas de aplicación" flush>
       <div className="flex flex-col gap-4 p-4">
         <p className="max-w-[70ch] text-base text-tinta-2">
-          Crea una contraseña distinta para cada dispositivo o programa (por ejemplo, el móvil, el portátil u Outlook)
-          y utilízala en lugar de la contraseña principal. Si pierdes el móvil, revoca solo la suya: el resto seguirá funcionando y
-          no tendrás que cambiar la contraseña principal.
+          Cree una contraseña distinta para cada dispositivo o programa (por ejemplo, el móvil, el portátil u Outlook)
+          y utilícela en lugar de la contraseña principal. Si pierde el móvil, revoque solo la suya: el resto seguirá funcionando y
+          no tendrá que cambiar la contraseña principal.
         </p>
 
         {nueva ? (
@@ -642,7 +649,7 @@ function HojaContrasenasAplicacion() {
               </div>
             </Muestra>
             <Nota>
-              Escríbela ahora en el dispositivo, en el campo de la contraseña. Por seguridad, no se volverá a mostrar.
+              Escríbala ahora en el dispositivo, en el campo de la contraseña. Por seguridad, no se volverá a mostrar.
             </Nota>
             {nueva.snippets.length > 0 && (
               <div className="flex flex-col gap-3">
@@ -697,7 +704,7 @@ function HojaContrasenasAplicacion() {
         )}
         {crear.isError && (
           <AvisoError>
-            {mensajeError(crear.error, 'No se ha podido crear la contraseña de aplicación. Vuelve a intentarlo.')}
+            {mensajeError(crear.error, 'No se ha podido crear la contraseña de aplicación. Vuelva a intentarlo.')}
           </AvisoError>
         )}
       </div>
@@ -707,13 +714,13 @@ function HojaContrasenasAplicacion() {
       ) : lista.isError ? (
         <div className="px-4 pb-4">
           <AvisoError onRetry={() => void lista.refetch()} retrying={lista.isFetching}>
-            {mensajeError(lista.error, 'No se han podido cargar las contraseñas de aplicación. Comprueba la conexión.')}
+            {mensajeError(lista.error, 'No se han podido cargar las contraseñas de aplicación. Compruebe la conexión.')}
           </AvisoError>
         </div>
       ) : todas.length === 0 ? (
         <div className="border-t border-regla">
           <Vacio icono={Smartphone} title="Aún no hay contraseñas de aplicación">
-            Crea la primera para el dispositivo que vayas a configurar.
+            Cree la primera para el dispositivo que vaya a configurar.
           </Vacio>
         </div>
       ) : apps.length === 0 ? (
@@ -852,18 +859,18 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
       toast(
         'ok',
         conLlaves
-          ? 'Se ha cambiado la contraseña del buzón y se han eliminado tus llaves de acceso.'
+          ? 'Se ha cambiado la contraseña del buzón y se han eliminado sus llaves de acceso.'
           : 'Se ha cambiado la contraseña del buzón.',
       );
       if (conLlaves) void queryClient.invalidateQueries({ queryKey: claveLlaves('/api/portal') });
     },
-    onError: (err) => setError(mensajeError(err, 'No se ha podido cambiar la contraseña. Vuelve a intentarlo.')),
+    onError: (err) => setError(mensajeError(err, 'No se ha podido cambiar la contraseña. Vuelva a intentarlo.')),
   });
 
   function enviar(e: FormEvent) {
     e.preventDefault();
     // Las comprobaciones evidentes se hacen aquí para no gastar intentos.
-    if (!actual) return setError('Introduce la contraseña actual.');
+    if (!actual) return setError('Introduzca la contraseña actual.');
     if (nueva.length < 10) return setError('La contraseña nueva debe tener al menos 10 caracteres.');
     if (nueva !== repetida) return setError('Las dos contraseñas nuevas no coinciden.');
     if (nueva === actual) return setError('La contraseña nueva debe ser distinta de la actual.');
@@ -875,20 +882,20 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
     <Hoja title="Cambiar la contraseña">
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         {cerrarCorreoWeb && (
-          <AvisoAtencion titulo="Vuelve a acceder a tu correo en el navegador">
+          <AvisoAtencion titulo="Vuelva a acceder a su correo en el navegador">
             <p>
-              Si tienes tu correo abierto en el navegador, en alguna pestaña o dispositivo, ciérralo y vuelve a
+              Si tiene su correo abierto en el navegador, en alguna pestaña o dispositivo, ciérrelo y vuelva a
               acceder con la contraseña nueva. Mientras siga abierto, intentará conectar con la anterior y el
-              servidor de correo puede bloquear tu conexión durante una hora; en ese tiempo, desde esa red tampoco se
-              sincronizarán tu móvil ni tu ordenador.
+              servidor de correo puede bloquear su conexión durante una hora; en ese tiempo, desde esa red tampoco se
+              sincronizarán su móvil ni su ordenador.
             </p>
           </AvisoAtencion>
         )}
         <Nota>
-          Los dispositivos configurados con la contraseña principal dejarán de sincronizar hasta que introduzcas en ellos
+          Los dispositivos configurados con la contraseña principal dejarán de sincronizar hasta que introduzca en ellos
           la nueva. Los que utilizan una contraseña de aplicación no se ven afectados.
           {correoWebNuevo &&
-            ' Si tienes tu correo abierto en el navegador, después tendrás que cerrarlo y volver a acceder.'}
+            ' Si tiene su correo abierto en el navegador, después tendrá que cerrarlo y volver a acceder.'}
         </Nota>
         <CampoContrasena
           label="Contraseña actual"
@@ -915,7 +922,7 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
             }}
           />
           <CampoContrasena
-            label="Repite la contraseña nueva"
+            label="Repita la contraseña nueva"
             autoComplete="new-password"
             value={repetida}
             visible={visible}
@@ -930,7 +937,7 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
           checked={cerrarLlaves}
           onChange={setCerrarLlaves}
           label="Eliminar también mis llaves de acceso"
-          help="Hazlo si crees que otra persona conocía tu contraseña: podría haberse añadido una llave. Después puedes volver a añadir las tuyas."
+          help="Hágalo si cree que otra persona conocía su contraseña: podría haberse añadido una llave. Después puede volver a añadir las suyas."
         />
         {error && <AvisoError>{error}</AvisoError>}
         <Button type="submit" variant="perfil" busy={cambiar.isPending} className={`${TACTIL} self-stretch sm:self-start`}>

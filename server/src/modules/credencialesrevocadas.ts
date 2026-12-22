@@ -34,7 +34,7 @@ import {
 } from './transactional';
 
 function sinRevocar(que: string) {
-  return conflict(`Solo se puede eliminar ${que}. Revócala antes.`, 'credential_not_revoked');
+  return conflict(`Solo se puede eliminar ${que}. Es necesario revocarla antes.`, 'credential_not_revoked');
 }
 
 /** La fila de la clave, si quien pregunta puede verla. */

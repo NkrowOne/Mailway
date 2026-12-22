@@ -28,10 +28,10 @@ const CALIDAD_JPEG = 0.85;
  */
 const MAXIMO_ORIGINAL_MB = 25;
 
-const TEXTO_NO_ES_IMAGEN = 'El archivo elegido no es una imagen. Elige una foto en formato JPEG, PNG o WebP.';
-const TEXTO_NO_SE_ABRE = 'No se ha podido abrir la imagen. Elige una foto en formato JPEG, PNG o WebP.';
-const TEXTO_DEMASIADO_GRANDE = `La imagen ocupa más de ${MAXIMO_ORIGINAL_MB} MB. Elige una foto más pequeña.`;
-const TEXTO_SIN_LIENZO = 'El navegador no ha podido preparar la foto. Prueba con otra imagen o con otro navegador.';
+const TEXTO_NO_ES_IMAGEN = 'El archivo elegido no es una imagen. Se admiten fotos en formato JPEG, PNG o WebP.';
+const TEXTO_NO_SE_ABRE = 'No se ha podido abrir la imagen. Se admiten fotos en formato JPEG, PNG o WebP.';
+const TEXTO_DEMASIADO_GRANDE = `La imagen ocupa más del máximo de ${MAXIMO_ORIGINAL_MB} MB.`;
+const TEXTO_SIN_LIENZO = 'El navegador no ha podido preparar la foto. Es posible que funcione con otra imagen o con otro navegador.';
 
 /** Error de preparación con el texto listo para mostrar. */
 class ErrorFoto extends Error {}
@@ -248,7 +248,7 @@ export function FotoBuzon({
       await avisarCambio('subida');
     } catch (err) {
       setError(
-        err instanceof ErrorFoto ? err.message : mensajeError(err, 'No se ha podido subir la foto. Vuelve a intentarlo.'),
+        err instanceof ErrorFoto ? err.message : mensajeError(err, 'No se ha podido subir la foto. Se puede volver a intentar.'),
       );
     } finally {
       setEstado('reposo');
@@ -265,7 +265,7 @@ export function FotoBuzon({
       setAnuncio('Se ha eliminado la foto.');
       await avisarCambio('quitada');
     } catch (err) {
-      setError(mensajeError(err, 'No se ha podido eliminar la foto. Vuelve a intentarlo.'));
+      setError(mensajeError(err, 'No se ha podido eliminar la foto. Se puede volver a intentar.'));
     } finally {
       setEstado('reposo');
     }

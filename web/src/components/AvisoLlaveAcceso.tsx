@@ -8,6 +8,7 @@ import {
   MAX_LLAVES,
   mensajeErrorLlave,
   registrarLlave,
+  textosLlaves,
   type BaseLlaves,
   type ListaLlaves,
 } from '../lib/llaves';
@@ -113,6 +114,7 @@ export function AvisoLlaveAcceso({
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const t = textosLlaves(base);
   const regionRef = useRef<HTMLElement>(null);
   const tituloId = useId();
   const textoId = useId();
@@ -184,10 +186,10 @@ export function AvisoLlaveAcceso({
             <Tesela icono={FingerprintPattern} tamano="pequena" />
             <div className="min-w-0">
               <h2 id={tituloId} className="text-md font-semibold text-tinta">
-                Accede sin contraseña
+                {t.avisoTitulo}
               </h2>
               <p id={textoId} className="mt-0.5 max-w-[60ch] text-base text-tinta-2">
-                Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.
+                {t.avisoTexto}
               </p>
             </div>
           </div>

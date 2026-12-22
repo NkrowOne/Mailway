@@ -16,7 +16,7 @@ import { AvisoError, claseEnlaceBoton, TACTIL } from './comun';
 import { MarcoAccesoPortal } from './MarcoAcceso';
 
 /** Qué hacer con un enlace incompleto: empezar de nuevo desde la pantalla de acceso del webmail. */
-const TEXTO_VOLVER = 'Vuelve a la pantalla de acceso de tu correo y pulsa de nuevo «Usar llave de acceso».';
+const TEXTO_VOLVER = 'Vuelva a la pantalla de acceso de su correo y pulse de nuevo «Usar llave de acceso».';
 
 /** Respuesta de POST /api/portal/llave/entrar cuando se pide entrar en un webmail. */
 interface RespuestaEntrar {
@@ -69,7 +69,7 @@ export default function EntrarCorreoWeb() {
   // repetirlo no cambiaría nada, queda la contraseña.
   const [sinPaso, setSinPaso] = useState(false);
   useEffect(() => {
-    document.title = 'Accede a tu correo';
+    document.title = 'Acceda a su correo';
   }, []);
 
   // Al volver con «Atrás» desde el webmail, el navegador puede restaurar la
@@ -101,7 +101,7 @@ export default function EntrarCorreoWeb() {
       }
       setSinPaso(true);
       setError(
-        'Se ha comprobado la llave de acceso, pero no se ha podido acceder a tu correo con ella. Accede con tu contraseña.',
+        'Se ha comprobado la llave de acceso, pero no se ha podido acceder a su correo con ella. Acceda con su contraseña.',
       );
     } catch (err) {
       setError(mensajeErrorLlave(err, 'entrar'));
@@ -118,7 +118,7 @@ export default function EntrarCorreoWeb() {
       >
         «Mi buzón»
       </a>
-      , después de acceder con tu dirección y tu contraseña.
+      , después de acceder con su dirección y su contraseña.
     </p>
   );
 
@@ -145,11 +145,11 @@ export default function EntrarCorreoWeb() {
         <div className="text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
             <Mail className="h-4 w-4" aria-hidden />
-            Tu correo
+            Su correo
           </span>
-          <h1 className="mt-3 text-2xl font-semibold text-tinta">Accede a tu correo</h1>
+          <h1 className="mt-3 text-2xl font-semibold text-tinta">Acceda a su correo</h1>
           <p className="mt-1 text-base text-tinta-2">
-            Usa tu llave de acceso para acceder a tu correo en{' '}
+            Use su llave de acceso para acceder a su correo en{' '}
             <span className="font-medium text-tinta [overflow-wrap:anywhere]">{destino}</span> sin escribir la
             contraseña.
           </p>
@@ -178,7 +178,7 @@ export default function EntrarCorreoWeb() {
           href={enlaceContrasena}
           className={`${claseEnlaceBoton(puedeEntrar ? 'perfil' : 'principal')} w-full`}
         >
-          Accede con contraseña
+          Acceda con contraseña
         </a>
       </div>
     </MarcoAccesoPortal>

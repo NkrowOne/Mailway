@@ -29,7 +29,7 @@ import { MarcoAccesoPortal } from './MarcoAcceso';
 */
 
 /** Qué hacer con un enlace que ya no sirve: pedir otro desde el correo. */
-const TEXTO_PEDIR_OTRO = 'Vuelve a tu correo y pulsa de nuevo «Añadir llave de acceso».';
+const TEXTO_PEDIR_OTRO = 'Vuelva a su correo y pulse de nuevo «Añadir llave de acceso».';
 
 /** Entrada del estado del historial donde se guarda el código, fuera de la dirección. */
 const CLAVE_HISTORIAL = 'mailwayCodigoLlave';
@@ -114,11 +114,11 @@ export default function AnadirLlaveCorreoWeb() {
 
   const pie = (
     <p>
-      También puedes añadir llaves de acceso en{' '}
+      También puede añadir llaves de acceso en{' '}
       <a href="/mi-buzon" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
         «Mi buzón»
       </a>
-      , después de acceder con tu dirección y tu contraseña.
+      , después de acceder con su dirección y su contraseña.
     </p>
   );
 
@@ -165,7 +165,7 @@ export default function AnadirLlaveCorreoWeb() {
       <Marco pie={pie}>
         <Encabezado tituloRef={tituloRef} titulo="Añadir llave de acceso" />
         <AvisoError onRetry={() => void datos.refetch()} retrying={datos.isFetching}>
-          {mensajeError(datos.error, 'No se ha podido comprobar el enlace. Comprueba la conexión y vuelve a intentarlo.')}
+          {mensajeError(datos.error, 'No se ha podido comprobar el enlace. Compruebe la conexión y vuelva a intentarlo.')}
         </AvisoError>
       </Marco>
     );
@@ -181,11 +181,11 @@ export default function AnadirLlaveCorreoWeb() {
     return (
       <Marco pie={pie}>
         <Encabezado tituloRef={tituloRef} titulo="Se ha añadido la llave de acceso">
-          La próxima vez, pulsa «Usar llave de acceso» en la pantalla de acceso de tu correo.
+          La próxima vez, pulse «Usar llave de acceso» en la pantalla de acceso de su correo.
         </Encabezado>
         {webmailAlta && (
           <a href={webmailAlta} className={`${claseEnlaceBoton('principal')} w-full`}>
-            Volver a tu correo
+            Volver a su correo
           </a>
         )}
       </Marco>
@@ -200,7 +200,7 @@ export default function AnadirLlaveCorreoWeb() {
         </Encabezado>
         {webmailVolver && (
           <a href={webmailVolver} className={`${claseEnlaceBoton('principal')} w-full`}>
-            Volver a tu correo
+            Volver a su correo
           </a>
         )}
       </Marco>
@@ -209,10 +209,10 @@ export default function AnadirLlaveCorreoWeb() {
 
   return (
     <Marco pie={pie}>
-      <Encabezado tituloRef={tituloRef} titulo="Accede sin contraseña" distintivo>
-        Añade una llave de acceso para{' '}
-        <span className="font-medium text-tinta [overflow-wrap:anywhere]">{email}</span> y accede a tu correo con la
-        huella, la cara o el PIN de tu dispositivo.
+      <Encabezado tituloRef={tituloRef} titulo="Acceda sin contraseña" distintivo>
+        Añada una llave de acceso para{' '}
+        <span className="font-medium text-tinta [overflow-wrap:anywhere]">{email}</span> y acceda a su correo con la
+        huella, la cara o el PIN de su dispositivo.
       </Encabezado>
 
       {disponible ? (
@@ -235,7 +235,7 @@ export default function AnadirLlaveCorreoWeb() {
 
       {webmailVolver && (
         <a href={webmailVolver} className={`${claseEnlaceBoton('perfil')} w-full`}>
-          Volver a tu correo
+          Volver a su correo
         </a>
       )}
     </Marco>
@@ -260,7 +260,7 @@ function Encabezado({
 }: {
   titulo: string;
   tituloRef: RefObject<HTMLHeadingElement>;
-  /** El distintivo «Tu correo» de las pantallas de acceso del titular. */
+  /** El distintivo «Su correo» de las pantallas de acceso del titular. */
   distintivo?: boolean;
   children?: ReactNode;
 }) {
@@ -269,7 +269,7 @@ function Encabezado({
       {distintivo && (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
           <Mail className="h-4 w-4" aria-hidden />
-          Tu correo
+          Su correo
         </span>
       )}
       <h1

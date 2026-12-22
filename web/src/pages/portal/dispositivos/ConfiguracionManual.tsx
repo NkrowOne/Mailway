@@ -8,7 +8,7 @@ import { Icono } from './Marcas';
   programas) y para el calendario y los contactos. Van plegados al final de
   la página: no son lo primero que se ve, pero cada valor lleva su botón de
   copiar. De usted: es la versión del titular; el panel de quien administra
-  usa `DatosManuales` de GuiasDispositivo.tsx.
+  usa `DatosManuales` (components/DatosManuales.tsx).
 */
 
 /** El usuario de los dispositivos no es la dirección (cambio de dominio sin actualizar). */

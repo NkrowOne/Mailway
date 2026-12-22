@@ -69,6 +69,13 @@ export interface ConfigurarDispositivosProps {
   thunderbirdAndroidQr?: string;
   /** Dirección de esta página, para abrirla en el móvil con la cámara. */
   urlPagina: string;
+  /**
+   * La página y el perfil piden sesión («Mi buzón»): el QR del iPhone abre la
+   * página, no el perfil, y las guías dicen que antes hay que acceder.
+   */
+  requiereAcceso?: boolean;
+  /** Qué contraseña usar cuando la página no la lleva. */
+  notaContrasena?: ReactNode;
 }
 
 export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
@@ -106,7 +113,9 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
             <p className="rotulo">En su móvil</p>
             <h2 className="titular text-xl text-tinta">Escanee con la cámara</h2>
             <p className="max-w-[44ch] text-base text-tinta-2">
-              La página se abrirá en el móvil. Configuración con un perfil en el iPhone y en tres pasos en Android.
+              {props.requiereAcceso
+                ? 'Se abrirá «Mi buzón» en el móvil. Acceda con su dirección y su contraseña y siga las instrucciones.'
+                : 'La página se abrirá en el móvil. Configuración con un perfil en el iPhone y en tres pasos en Android.'}
             </p>
             <QR texto={props.urlPagina} etiqueta="Código QR para abrir esta página en el móvil" />
             <Nota>En el iPhone, ábrala en Safari para poder instalar el perfil.</Nota>
@@ -208,8 +217,15 @@ function GuiaIphone(props: PropsGuia) {
         </p>
         {!aqui && (
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-            <QR texto={props.appleProfileUrl} etiqueta="Código QR para instalar el correo en el iPhone o iPad" />
-            <Nota>Escanéelo con la cámara del iPhone o iPad: se abrirá Safari y descargará el perfil.</Nota>
+            <QR
+              texto={props.requiereAcceso ? props.urlPagina : props.appleProfileUrl}
+              etiqueta="Código QR para instalar el correo en el iPhone o iPad"
+            />
+            <Nota>
+              {props.requiereAcceso
+                ? 'Escanéelo con la cámara del iPhone o iPad, acceda a «Mi buzón» y pulse «Instalar en este iPhone».'
+                : 'Escanéelo con la cámara del iPhone o iPad: se abrirá Safari y descargará el perfil.'}
+            </Nota>
           </div>
         )}
         <a href={props.appleProfileUrl} className={BOTON_GRANDE}>
@@ -287,7 +303,7 @@ function GuiaAndroid(props: PropsGuia) {
           {props.contrasena ? (
             <Copiable valor={props.contrasena} oculto />
           ) : (
-            <p className="mt-1 text-sm text-tinta-2">La contraseña de su buzón.</p>
+            <p className="mt-1 text-sm text-tinta-2">{props.notaContrasena ?? 'La contraseña de su buzón.'}</p>
           )}
         </Paso>
       </Pasos>
@@ -386,7 +402,8 @@ function GuiaOutlook(props: PropsGuia) {
         </Pasos>
         <Nota>
           El nuevo Outlook accede al buzón a través de los servidores de Microsoft. Es preferible usar una contraseña de
-          aplicación solo para Outlook, que puede crear en «Mi buzón».
+          aplicación solo para Outlook, que puede crear{' '}
+          {props.requiereAcceso ? 'más abajo, en «Contraseñas de aplicación».' : 'en «Mi buzón».'}
         </Nota>
       </div>
     </>

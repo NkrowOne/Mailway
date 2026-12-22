@@ -85,7 +85,7 @@ export function desactivarMantenimiento(): EstadoMantenimiento {
 export function errorMantenimiento(): HttpError {
   return new HttpError(
     503,
-    'El servidor de correo se está actualizando y, hasta que termine, no admite cambios en dominios, buzones, alias ni contraseñas. Vuelve a intentarlo en unos minutos.',
+    'El servidor de correo se está actualizando y, hasta que termine, no admite cambios en dominios, buzones, alias ni contraseñas. Se podrá volver a intentar en unos minutos.',
     'engine_maintenance',
   );
 }
