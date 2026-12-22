@@ -61,7 +61,7 @@ contraseña. Thunderbird encuentra el resto de la configuración por sí mismo.
 
 ### Outlook
 
-Añade la cuenta con tu dirección. Si Outlook no la configura solo, elige la
+Añade la cuenta con tu dirección. Si Outlook no la configura automáticamente, elige la
 configuración manual de tipo **IMAP** y copia los datos del apartado 4.
 
 ## 3. Correo web

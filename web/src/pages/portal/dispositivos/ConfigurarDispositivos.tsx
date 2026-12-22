@@ -329,7 +329,7 @@ function GuiaOrdenador(props: PropsGuia) {
       <Cabecera
         icono={<LogoThunderbird tamano={32} />}
         contexto={props.detectado === 'ordenador' ? 'En este ordenador' : 'Windows, Mac o Linux'}
-        titulo="Thunderbird: escriba su dirección y se configura solo"
+        titulo="Thunderbird: configuración automática con su dirección"
       />
       <div className="flex flex-col gap-4">
         <p className="max-w-[60ch] text-base text-tinta-2">
