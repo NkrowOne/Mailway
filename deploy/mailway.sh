@@ -61,11 +61,20 @@ UNIDAD="mailway-auto-update"
 # Carpeta de las unidades de systemd. La variable solo existe para las
 # pruebas (deploy/prueba-actualizacion.sh).
 SYSTEMD_DIR="${MAILWAY_SYSTEMD_DIR:-/etc/systemd/system}"
-# Hora por defecto: hora y media antes de la actualización nocturna de Skyway
-# (04:30) y de sus copias de seguridad (04:00). Aplicar, comprobar y, si
-# falla, volver atrás (con Skyway, compilando el panel) cabe de sobra antes:
-# nunca coinciden, ni siquiera cuando una de las dos vuelve atrás.
-HORA_AUTO="03:00"
+# Hora por defecto: dos horas antes de la copia externa de Skyway (03:30), que
+# para el motor, y tres antes de su actualización nocturna (04:30). Aplicar,
+# comprobar y, si falla, volver atrás cabe de sobra antes. Tampoco cae entre
+# las 02:00 y las 03:00, que no existen la noche del cambio al horario de verano.
+HORA_AUTO="01:30"
+# La hora por defecto hasta la 1.15.0: una actualización larga coincidía con
+# la copia externa. Quien la tenga sin haberla elegido pasa a HORA_AUTO.
+HORA_AUTO_ANTERIOR="03:00"
+MARCA_HORA_ELEGIDA="# Hora elegida con --hora."
+# Cerrojo de las copias externas de Skyway y lo que se espera a que lo suelten
+# (cabe en el TimeoutStartSec de la unidad). La variable solo existe para las
+# pruebas.
+CERROJO_COPIAS="${MAILWAY_CERROJO_COPIAS:-/var/lib/skyway-copias/cerrojo}"
+ESPERA_COPIAS=3600
 # Fin del soporte de seguridad de Stalwart 0.15 (fechas ISO: se comparan
 # como texto).
 FIN_SOPORTE_015="2026-12-01"
@@ -122,7 +131,8 @@ Uso: mailway <orden> [opciones]
                              2: la vuelta atrás también ha fallado.
   auto-update on [--hora HH:MM]
                              Ejecuta «update --auto» cada día con un temporizador de
-                             systemd (por defecto a las 03:00, antes del de Skyway).
+                             systemd (por defecto a las 01:30, antes de la copia
+                             externa de Skyway). Sin --hora conserva la elegida.
   auto-update off            Retira el temporizador.
   auto-update status         Si está activo, la próxima ejecución, el último
                              resultado y el registro (journalctl).
@@ -308,6 +318,23 @@ tomar_cerrojo() {
   command -v flock >/dev/null 2>&1 || return 0
   { exec 9>>"$CERROJO"; } 2>/dev/null || return 0
   flock -n 9
+}
+
+# Espera a que termine una copia externa o una restauración de Skyway: tienen
+# contenedores parados a propósito y aplicar una versión los arrancaría a
+# medias. Suelta el cerrojo enseguida, porque la copia previa lo necesita.
+# Devuelve 1 si sigue ocupado tras ESPERA_COPIAS segundos.
+esperar_copias_externas() {
+  local codigo=0
+  command -v flock >/dev/null 2>&1 || return 0
+  [ -f "$CERROJO_COPIAS" ] || return 0
+  { exec 8<"$CERROJO_COPIAS"; } 2>/dev/null || return 0
+  if ! flock -n 8; then
+    info "Hay una copia externa en curso: se espera a que termine (hasta $((ESPERA_COPIAS / 60)) minutos)…"
+    flock -w "$ESPERA_COPIAS" 8 || codigo=1
+  fi
+  exec 8<&-
+  return "$codigo"
 }
 
 # ------------------------------------------------------------- contenedores --
@@ -560,7 +587,10 @@ actualizar() {
   if [ "$MODO_AUTO" = 1 ] && [ "$reaplicar" = 1 ]; then
     fallo "--auto no se combina con --reaplicar: la actualización automática solo aplica versiones nuevas."
   fi
-  if [ "$MODO_AUTO" = 1 ]; then info "Actualización automática de Mailway ($(date '+%Y-%m-%d %H:%M %Z'))."; fi
+  if [ "$MODO_AUTO" = 1 ]; then
+    info "Actualización automática de Mailway ($(date '+%Y-%m-%d %H:%M %Z'))."
+    trasladar_hora_auto
+  fi
   local fin_soporte
   fin_soporte=$(texto_fin_soporte_015)
   if [ -n "$fin_soporte" ]; then aviso "$fin_soporte"; fi
@@ -710,6 +740,9 @@ actualizar_auto() {
     info "Se intentará con la próxima versión que llegue; para aplicarla ya manualmente: sudo mailway update -y"
     exit 0
   fi
+  esperar_copias_externas ||
+    parar copia-externa "La copia externa de Skyway sigue en curso tras $((ESPERA_COPIAS / 60)) minutos: no se aplica la versión nueva."
+
   # Antes de tocar nada, el servidor debe estar sano: con un fallo que ya
   # estaba, la comprobación de después no diría nada de la versión nueva. Al
   # retomar una actualización interrumpida no se exige (puede haberla dejado
@@ -853,8 +886,29 @@ reiniciar() {
 
 # ----------------------------------------------------- auto-update (systemd) --
 
+# Hora del temporizador instalado, o nada.
+hora_programada() {
+  sed -n -E 's/^OnCalendar=\*-\*-\* ([0-9]{2}:[0-9]{2}):00$/\1/p' "$SYSTEMD_DIR/$UNIDAD.timer" 2>/dev/null || true
+}
+
+hora_es_elegida() { grep -qxF -- "$MARCA_HORA_ELEGIDA" "$SYSTEMD_DIR/$UNIDAD.timer" 2>/dev/null; }
+
+# Pasa a la hora nueva un temporizador que sigue en la antigua por defecto. Si
+# no se puede, la actualización sigue igual: la hora no debe frenar un parche.
+trasladar_hora_auto() {
+  [ "$(hora_programada)" = "$HORA_AUTO_ANTERIOR" ] || return 0
+  if hora_es_elegida || ! command -v systemctl >/dev/null 2>&1; then return 0; fi
+  if escribir_unidades "$HORA_AUTO" 0 && systemctl daemon-reload && systemctl restart "$UNIDAD.timer"; then
+    info "La actualización automática pasa de las $HORA_AUTO_ANTERIOR a las $HORA_AUTO, para no coincidir con la copia externa de Skyway (03:30)."
+  else
+    aviso "No se ha podido cambiar la hora de la actualización automática: sudo mailway auto-update on --hora $HORA_AUTO"
+  fi
+}
+
+#   escribir_unidades <hora> <la ha elegido quien administra: 0|1>
 escribir_unidades() {
-  local hora=$1
+  local hora=$1 marca="# Hora por defecto."
+  if [ "$2" = 1 ]; then marca=$MARCA_HORA_ELEGIDA; fi
   cat >"$SYSTEMD_DIR/$UNIDAD.service" <<UNIDAD_SERVICIO
 # Lo crea «mailway auto-update on» (deploy/mailway.sh). Para quitarlo:
 #   sudo mailway auto-update off
@@ -880,8 +934,9 @@ UNIDAD_SERVICIO
 Description=Actualización automática diaria de Mailway
 
 [Timer]
-# Por defecto a las $HORA_AUTO, con margen antes de la actualización nocturna
-# de Skyway (04:30): nunca a la vez. Si el servidor estaba apagado, al arrancar.
+$marca
+# Por defecto a las $HORA_AUTO, con margen antes de la copia externa de Skyway
+# (03:30) y de su actualización (04:30). Si el servidor estaba apagado, al arrancar.
 OnCalendar=*-*-* $hora:00
 RandomizedDelaySec=5min
 Persistent=true
@@ -898,22 +953,32 @@ proxima_ejecucion() {
 }
 
 activar_auto() {
-  local hora=$HORA_AUTO
+  local hora="" pedida=0 elegida=1
   while [ $# -gt 0 ]; do
     case "$1" in
       --hora)
         [ $# -ge 2 ] || fallo "Falta la hora: mailway auto-update on --hora HH:MM"
         hora=$2
+        pedida=1
         shift
         ;;
-      --hora=*) hora=${1#--hora=} ;;
+      --hora=*)
+        hora=${1#--hora=}
+        pedida=1
+        ;;
       *) fallo "Opción desconocida para auto-update on: $1 (consulta «mailway ayuda»)." ;;
     esac
     shift
   done
+  # Sin --hora se conserva la elegida antes: repetir «on» no debe cambiarla.
+  if [ "$pedida" = 0 ]; then
+    hora=$(hora_programada)
+    if [ -z "$hora" ] || { ! hora_es_elegida && [ "$hora" = "$HORA_AUTO_ANTERIOR" ]; }; then hora=$HORA_AUTO; fi
+    if [ "$hora" = "$HORA_AUTO" ] && ! hora_es_elegida; then elegida=0; fi
+  fi
   [[ $hora =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fallo "Hora no válida: «$hora». Usa HH:MM en 24 horas (p. ej. $HORA_AUTO)."
   command -v systemctl >/dev/null 2>&1 ||
-    fallo "Este servidor no usa systemd. Programa «$ENLACE update --auto» con cron (p. ej. en /etc/cron.d/mailway: 0 3 * * * root $ENLACE update --auto)."
+    fallo "Este servidor no usa systemd. Programa «$ENLACE update --auto» con cron (p. ej. en /etc/cron.d/mailway: 30 1 * * * root $ENLACE update --auto)."
   if ! command -v git >/dev/null 2>&1 || ! git_mw rev-parse --git-dir >/dev/null 2>&1; then
     fallo "$RAIZ no es una copia de git de Mailway: la actualización automática trae las versiones nuevas con git."
   fi
@@ -922,7 +987,7 @@ activar_auto() {
   [ "$(readlink -f "$ENLACE" 2>/dev/null || true)" = "$SCRIPT" ] ||
     fallo "No se ha podido dejar la orden en $ENLACE (apunta a otro sitio o falta la carpeta)."
   mkdir -p "$SYSTEMD_DIR"
-  escribir_unidades "$hora"
+  escribir_unidades "$hora" "$elegida"
   systemctl daemon-reload || fallo "systemd no ha cargado las unidades nuevas (systemctl daemon-reload)."
   systemctl enable --now "$UNIDAD.timer" || fallo "No se ha podido activar el temporizador $UNIDAD.timer."
   # Si ya estaba en marcha con otra hora, la toma ahora.
@@ -964,7 +1029,7 @@ texto_resultado() {
 estado_auto() {
   local temporizador="$SYSTEMD_DIR/$UNIDAD.timer" hora habilitado activo resultado fallida
   if [ -f "$temporizador" ]; then
-    hora=$(sed -n -E 's/^OnCalendar=\*-\*-\* ([0-9]{2}:[0-9]{2}):00$/\1/p' "$temporizador")
+    hora=$(hora_programada)
     habilitado=$(systemctl is-enabled "$UNIDAD.timer" 2>/dev/null || true)
     activo=$(systemctl is-active "$UNIDAD.timer" 2>/dev/null || true)
     ok "Actualización automática activada: cada día a las ${hora:-?} (temporizador ${habilitado:-desconocido}, ${activo:-desconocido})."
