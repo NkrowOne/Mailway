@@ -1,0 +1,61 @@
+name: Pila de correo (noche)
+
+# Lanza la pila de correo (stack.yml) sobre `main` solo si ha cambiado algo de
+# lo que prueba desde su última ejecución allí. Cada PR ya la pasa entera
+# unido a `main`: repetirla en cada fusión costaba 48 minutos de GitHub y casi
+# siempre probaba lo mismo. Queda sin probar el cruce de dos PR fusionados el
+# mismo día, y de eso se ocupa esta ejecución, antes de la actualización
+# nocturna del servidor (03:00 de Madrid).
+#
+# Va aparte y no como un trabajo previo de stack.yml: un trabajo omitido omite
+# también los que dependen de los que dependen de él, y parches-automaticos.yml
+# daría por buena una pila que no se ha ejecutado.
+on:
+  schedule:
+    - cron: '47 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # lanzar stack.yml
+
+concurrency:
+  group: pila-noche
+  cancel-in-progress: false
+
+jobs:
+  lanzar:
+    name: ¿Hay cambios que probar?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comparar con la última ejecución y lanzar la pila
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HASTA: ${{ github.sha }}
+        run: |
+          # La última terminada en `main`, bien o mal: si falló y nadie ha
+          # cambiado nada, repetirla da el mismo resultado.
+          desde=$(gh api "repos/$GH_REPO/actions/workflows/stack.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request" and (.conclusion == "success" or .conclusion == "failure"))][0].head_sha // ""')
+          if [ "$desde" = "$HASTA" ]; then
+            echo "Ya se ha probado $HASTA."
+            exit 0
+          fi
+          # Más amplio que los `paths` de stack.yml a propósito: ante la duda,
+          # se prueba. La API da 300 ficheros como mucho; con más, también.
+          cambios=si
+          if [ -n "$desde" ]; then
+            ficheros=$(gh api "repos/$GH_REPO/compare/$desde...$HASTA" --jq '.files[].filename')
+            if [ "$(wc -l <<<"$ficheros")" -lt 300 ] &&
+              ! grep -qE '^(deploy/|server/(src|test)/|package-lock\.json$|\.github/workflows/stack\.yml$)' <<<"$ficheros"; then
+              cambios=no
+            fi
+          fi
+          if [ "$cambios" = no ]; then
+            echo "Nada que probar entre $desde y $HASTA."
+            exit 0
+          fi
+          gh workflow run stack.yml --ref main
+          echo "Pila de correo lanzada: cambios desde ${desde:-el principio}."
