@@ -113,11 +113,12 @@ export function HojaCuentaNubimio() {
           disabled={!local || guardando}
           onChange={(valor) => cambiar.mutate(valor)}
           label="La administración puede acceder con la cuenta"
-          help="La sesión que se abre gestiona clientes, dominios y buzones. No cambia la contraseña ni las llaves de acceso de este panel, no crea tokens de gestión y no modifica la conexión con el motor."
+          help="Desde su primer acceso con la cuenta, un administrador deja de usar la contraseña y las llaves de este panel. La sesión gestiona clientes, dominios y buzones; no crea tokens de gestión ni modifica la conexión con el motor."
         />
         {!local && (
           <p className="text-sm text-tinta-3">
-            Para cambiar estas opciones, accede a este panel con tu contraseña o con tu llave de acceso.
+            Para cambiar estas opciones, ejecuta <span className="codigo text-tinta">mailway acceso</span> con tu correo en el
+            servidor y abre el enlace que muestra.
           </p>
         )}
       </div>

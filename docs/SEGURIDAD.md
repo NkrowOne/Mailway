@@ -121,9 +121,7 @@ cliente puede usar la API directamente, no solo la interfaz.
     no averigua a quién se le exige la cuenta; a quien sí la conoce le
     confirma una contraseña que ya no abre nada. Cada rechazo queda en la
     Actividad del cliente (`auth.login_rechazado`), sin la credencial.
-    - Nunca se aplica a la administración del servicio, que conserva su
-      acceso local (también el de emergencia), ni a los titulares de los
-      buzones. Un cliente sin vincular conserva su acceso de siempre.
+    - Nunca se aplica a los titulares de los buzones. Un cliente sin vincular conserva su acceso de siempre.
     - Las sesiones locales de los afectados se cierran cuando la regla
       empieza a aplicárseles: al activarla, al conectar la cuenta y al
       vincular su cliente. Las abiertas con la cuenta siguen.
@@ -138,7 +136,26 @@ cliente puede usar la API directamente, no solo la interfaz.
       depende de Skyway: los buzones siguen recibiendo y enviando, y «Mi
       buzón», el webmail y los dispositivos entran con la contraseña de cada
       buzón. En una avería larga, la administración del servicio gestiona a
-      ese cliente con su acceso local o apaga la exigencia en Conexiones.
+      ese cliente con un acceso de emergencia o apaga la exigencia en
+      Conexiones.
+  - **También para la administración del servicio**, desde su primer acceso con
+    la cuenta (`users.cuenta_at`), mientras haya una conectada y `adminSso`
+    esté activo. Así conectar la cuenta no deja fuera a quien aún no ha
+    comprobado que le abre el panel. A partir de ahí, su contraseña (también
+    la de `MAILWAY_ADMIN_PASSWORD`) y sus llaves de este panel responden
+    `nubimio_account_required`, y sus sesiones locales se cierran.
+    - **Acceso de emergencia**: `mailway acceso <correo>` en el servidor
+      (`tools/acceso-emergencia.ts`) muestra un enlace de un solo uso, válido
+      10 minutos, que abre una sesión **local** de 2 horas. Es la vía con
+      Skyway caído y la única para lo reservado a la sesión local. No hay
+      ninguna ruta que lo emita: ni el token de Skyway ni una sesión pueden
+      conseguirlo. Quien ejecuta la orden ya es root en el servidor. Solo se
+      guarda el hash del enlace, uno nuevo anula el anterior y la Actividad
+      anota la emisión (`cuenta_nubimio.emergencia_emitida`) y el acceso
+      (`via: "emergencia"`).
+    - **Riesgo asumido**: sin Skyway y sin la terminal del servidor, la
+      administración no puede entrar en el panel. El correo sigue
+      funcionando.
 - Límite de intentos: 8 fallos por IP y 10 por dirección de correo cada 10
   minutos (`429 rate_limited`). El contador por dirección es el que protege de
   verdad: la IP puede rotarse.
@@ -157,7 +174,7 @@ cliente puede usar la API directamente, no solo la interfaz.
   constante, tras el límite de intentos, y la base se pone al día), el
   cambio desde el panel responde `409 password_managed_by_env` y
   `reset-password.js` se niega, para que la variable y el acceso no digan
-  cosas distintas. Nunca modifica a un usuario que no sea administrador y la
+  cosas distintas. A quien ya accede con su cuenta Nubimio no le abre el panel. Nunca modifica a un usuario que no sea administrador y la
   contraseña no se registra ni se anota en la Actividad. Quien la deja en las
   variables acepta que cualquiera con acceso a ellas (en Skyway, la
   administración de la plataforma) conoce esa contraseña.

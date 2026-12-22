@@ -418,7 +418,7 @@ test('con la puesta en marcha completa, el estado público solo trae la marca', 
     app.inject({ method: 'PUT', url: '/api/integrations/cuenta-nubimio', headers: { cookie: adminCookie }, payload: { url } });
   assert.equal((await conectar('https://skyway.ejemplo.test')).statusCode, 200);
   const conCuenta = (await app.inject({ method: 'GET', url: '/api/setup/status' })).json() as Record<string, unknown>;
-  assert.deepEqual(conCuenta.cuentaNubimio, { url: 'https://skyway.ejemplo.test', nombre: 'Nubimio', exigeClientes: true });
+  assert.deepEqual(conCuenta.cuentaNubimio, { url: 'https://skyway.ejemplo.test', nombre: 'Nubimio', exigeClientes: true, accesoLocal: true });
   assert.deepEqual(Object.keys(conCuenta).sort(), Object.keys(publico).sort());
   assert.equal((await conectar('')).statusCode, 200);
   assert.deepEqual(publico.instance, { brandName: 'Correo Ejemplo' });

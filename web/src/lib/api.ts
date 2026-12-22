@@ -113,6 +113,8 @@ export interface CuentaNubimio {
    * cuenta: la pantalla de acceso la pone delante y pliega el acceso local.
    */
   exigeClientes?: boolean;
+  /** `false`: nadie accede ya con una contraseña de este panel, y no se ofrece. */
+  accesoLocal?: boolean;
 }
 
 /** Donde la cuenta abre este panel: la página que pide el acceso de un solo uso. */

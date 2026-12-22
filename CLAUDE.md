@@ -359,7 +359,10 @@ prueba que lo reproduce.
   vinculado accede solo con ella: toda vía local nueva (acceso, enlace,
   contraseña o llave del panel) consulta `exigeCuentaNubimio`
   (`cuentaobligatoria.ts`) y responde `nubimio_account_required`; nunca se
-  aplica a la administración del servicio ni a los titulares de los buzones.
+  aplica a los titulares de los buzones. A la administración del servicio se
+  le exige desde su primer acceso con la cuenta (`users.cuenta_at`); su sesión
+  local la abre solo `mailway acceso <correo>` en el servidor
+  (`src/tools/acceso-emergencia.ts`): nunca añadas una ruta que la emita.
 - Las cuentas de Cloudflare de la instancia solo las usa la administración
   (`soloCliente=1` lo fuerza aunque llegue un token de administración). Las
   dos excepciones son del registro del webmail de marca: la cuenta con la que

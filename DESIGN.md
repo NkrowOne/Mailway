@@ -471,12 +471,12 @@ para que nadie las confunda:
   a la izquierda sobre blanco (distintivo «Panel de gestión», «Accede al
   panel») y, a la derecha, un panel de gestión dibujado sobre la noche
   plana (`IlustracionPanel`); en el móvil, solo el formulario.
-  Con la cuenta Nubimio exigida a los clientes, el formulario son tres
-  puertas separadas por reglas, de más a menos frecuente, cada una con una
+  Con la cuenta Nubimio exigida a los clientes, el formulario son hasta
+  tres puertas separadas por reglas, de más a menos frecuente, cada una con una
   línea que dice para quién es: el botón `principal` «Accede con tu cuenta
   Nubimio», el enlace con aspecto de botón `perfil` «Accede a tu correo»
-  (hacia «Mi buzón») y, plegado en un `<details>`, «Acceso de la
-  administración de Mailway», con el correo, la contraseña y la llave de
+  (hacia «Mi buzón») y, plegado en un `<details>` y solo si queda
+  alguien que lo use, «Acceso con la contraseña de este panel», con el correo, la contraseña y la llave de
   acceso. Si el servidor responde que ese usuario accede con la cuenta, el
   aviso (banda ámbar) aparece sobre el botón de la cuenta, que recibe el
   foco, y el plegado se cierra.

@@ -9,8 +9,9 @@ import { adminContext, cookieFrom, createClient, createDomain, createMailbox, ty
  * La cuenta Nubimio como único acceso de quien administra un cliente: con la
  * cuenta conectada, el usuario del panel de un cliente enlazado a Skyway no
  * accede por ninguna vía local (contraseña, llave de acceso, enlace de
- * bienvenida ni restablecimiento). La administración, los titulares de buzón
- * y los clientes sin enlazar no cambian.
+ * bienvenida ni restablecimiento). Los titulares de buzón y los clientes sin
+ * enlazar no cambian; la administración, desde que accede con la cuenta
+ * (`cuenta-nubimio.test.ts`).
  */
 
 const ADMIN = 'admin@mailway.test';
@@ -213,7 +214,7 @@ test('por defecto está activo: al conectar la cuenta, la regla entra en vigor y
   assert.deepEqual(cuenta.json(), { url: URL_CUENTA, nombre: 'Nubimio', adminSso: true, exigirClientes: true });
   assert.equal((await info()).features.cuentaNubimioObligatoria, true);
   // La pantalla de acceso, sin sesión, sabe que tiene que ordenar sus tres accesos.
-  assert.deepEqual((await estadoPublico()).cuentaNubimio, { url: URL_CUENTA, nombre: 'Nubimio', exigeClientes: true });
+  assert.deepEqual((await estadoPublico()).cuentaNubimio, { url: URL_CUENTA, nombre: 'Nubimio', exigeClientes: true, accesoLocal: true });
 });
 
 test('a quién se le exige: solo al usuario de un cliente enlazado, con la cuenta conectada y el ajuste activo', async () => {
@@ -221,15 +222,15 @@ test('a quién se le exige: solo al usuario de un cliente enlazado, con la cuent
   const enlazado = await createClient(ctx, { name: 'Regla Enlazado', withUser: true });
   await enlazar(enlazado.clientId);
   const suelto = await createClient(ctx, { name: 'Regla Suelto', withUser: true });
-  const deEnlazado = { role: 'client' as const, clientId: enlazado.clientId };
+  const deEnlazado = { id: 'usr_x', role: 'client' as const, clientId: enlazado.clientId };
 
   assert.equal(exigeCuentaNubimio(deEnlazado), true);
-  assert.equal(exigeCuentaNubimio({ role: 'client', clientId: suelto.clientId }), false);
-  // Nunca a la administración, tenga el cliente que tenga en la fila.
-  assert.equal(exigeCuentaNubimio({ role: 'admin', clientId: null }), false);
-  assert.equal(exigeCuentaNubimio({ role: 'admin', clientId: enlazado.clientId }), false);
-  assert.equal(exigeCuentaNubimio({ role: 'client', clientId: null }), false);
-  assert.equal(exigeCuentaNubimio({ role: 'client', clientId: 'cli_no_existe' }), false);
+  assert.equal(exigeCuentaNubimio({ id: 'usr_x', role: 'client', clientId: suelto.clientId }), false);
+  // A la administración, no mientras no haya accedido con la cuenta.
+  assert.equal(exigeCuentaNubimio({ id: 'usr_x', role: 'admin', clientId: null }), false);
+  assert.equal(exigeCuentaNubimio({ id: 'usr_x', role: 'admin', clientId: enlazado.clientId }), false);
+  assert.equal(exigeCuentaNubimio({ id: 'usr_x', role: 'client', clientId: null }), false);
+  assert.equal(exigeCuentaNubimio({ id: 'usr_x', role: 'client', clientId: 'cli_no_existe' }), false);
 
   await preparar({ conectada: true, exigir: false });
   assert.equal(exigeCuentaNubimio(deEnlazado), false);
@@ -490,7 +491,7 @@ test('cliente sin enlazar: conserva todas sus vías locales', async () => {
   assert.ok(generada.json().password);
 });
 
-test('la administración de la instancia conserva su acceso local: contraseña, llave y lo reservado a su sesión', async () => {
+test('la administración que aún no ha accedido con la cuenta conserva su acceso local: contraseña, llave y lo reservado a su sesión', async () => {
   await preparar({ conectada: true, exigir: true });
   const entrada = await login(ADMIN, CLAVE_ADMIN);
   assert.equal(entrada.statusCode, 200, entrada.body);
@@ -582,6 +583,9 @@ test('el ajuste solo lo cambia la sesión local de la administración; desactiva
   const delegada = await exigir(false, { cookie: cookieFrom(canje) });
   assert.equal(delegada.statusCode, 403, delegada.body);
   assert.equal(delegada.json().code, 'local_session_required');
+  // (Ese acceso retira el local de la administración: aquí se le devuelve.)
+  db.prepare('UPDATE users SET cuenta_at = NULL WHERE email = ?').run(ADMIN);
+  ctx.adminCookie = cookieFrom(await login(ADMIN, CLAVE_ADMIN));
   // …ni un cliente, ni nadie sin sesión.
   const delCliente = await exigir(false, { cookie: await accesoConCuenta(clientId, email) });
   assert.equal(delCliente.statusCode, 403, delCliente.body);
@@ -594,7 +598,7 @@ test('el ajuste solo lo cambia la sesión local de la administración; desactiva
     payload: { url: URL_CUENTA, exigirClientes: false },
   });
   assert.equal(reconfigurada.json().exigirClientes, true);
-  assert.equal(exigeCuentaNubimio({ role: 'client', clientId }), true);
+  assert.equal(exigeCuentaNubimio({ id: 'usr_x', role: 'client', clientId }), true);
 
   // El cuerpo se valida.
   for (const mal of [undefined, 'no', 1, null]) {
@@ -610,7 +614,7 @@ test('el ajuste solo lo cambia la sesión local de la administración; desactiva
     .get() as { detail: string };
   assert.deepEqual(JSON.parse(anotado.detail), { exigirClientes: false, enVigor: false });
   assert.equal((await info()).features.cuentaNubimioObligatoria, false);
-  assert.deepEqual((await estadoPublico()).cuentaNubimio, { url: URL_CUENTA, nombre: 'Nubimio', exigeClientes: false });
+  assert.deepEqual((await estadoPublico()).cuentaNubimio, { url: URL_CUENTA, nombre: 'Nubimio', exigeClientes: false, accesoLocal: true });
 
   // Con la regla apagada, las vías locales del cliente enlazado vuelven.
   const entrada = await login(email, CLAVE_CLIENTE);

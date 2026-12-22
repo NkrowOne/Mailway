@@ -27,8 +27,8 @@ export default function Cuenta() {
   // piden haber accedido aquí con ellas.
   const conSesion = esSesionLocal(me.data);
   const delegada = Boolean(me.data?.via?.delegada);
-  // Quien administra un cliente gestionado desde Skyway accede solo con la
-  // cuenta Nubimio: en este panel no tiene contraseña ni llaves que cambiar.
+  // Quien administra un cliente gestionado desde Skyway, y la administración
+  // que ya ha accedido con ella, usan solo la cuenta Nubimio: en este panel no tiene contraseña ni llaves que cambiar.
   const soloCuenta = Boolean(user?.cuentaNubimioObligatoria);
   // También en caché: de ahí sale el nombre de la cuenta.
   const cuenta = useQuery({
@@ -111,6 +111,13 @@ export default function Cuenta() {
                 tienes otra contraseña ni llaves de acceso.
               </p>
               <p>La contraseña de la cuenta se cambia y se recupera en su pantalla de acceso.</p>
+              {delegada && (
+                <p>
+                  Para crear tokens de gestión o cambiar la conexión con el motor, ejecuta en el servidor{' '}
+                  <span className="codigo text-sm text-tinta [overflow-wrap:anywhere]">mailway acceso {user?.email}</span> y abre el
+                  enlace que muestra.
+                </p>
+              )}
             </div>
           </Hoja>
         ) : delegada ? (
@@ -123,8 +130,8 @@ export default function Cuenta() {
                 contraseña para gestionar el correo.
               </p>
               <p>
-                La contraseña y las llaves de acceso de este panel, los tokens de gestión y la conexión con el motor
-                solo se cambian accediendo aquí con tu contraseña o con tu llave de acceso.
+                Los tokens de gestión y la conexión con el motor solo se cambian con un acceso de emergencia, que se
+                pide en el servidor.
               </p>
             </div>
           </Hoja>
