@@ -3,7 +3,6 @@ import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../lib/api';
 import {
-  esDispositivoMovil,
   esUsadoPorApp,
   fechaLarga,
   mensajeError,
@@ -11,10 +10,11 @@ import {
   type RespuestaActualizarUsuario,
   type SetupPublico,
 } from '../../lib/portal';
-import { QR } from '../../components/QR';
 import { Button } from '../../ui/Button';
 import { Dialogo, Hoja, Cargando, Muestra } from '../../ui/kit';
-import { BotonWebmail, GuiasDispositivo } from './GuiasDispositivo';
+import { ConfigurarDispositivos, destinoDetectado, tituloPara } from './dispositivos/ConfigurarDispositivos';
+import { ConfiguracionManual } from './dispositivos/ConfiguracionManual';
+import { NotaMarcas } from './dispositivos/Marcas';
 import { HojaPerfil } from './Perfil';
 import {
   AvisoError,
@@ -75,7 +75,7 @@ export default function ConectarPagina() {
   });
 
   useEffect(() => {
-    document.title = 'Configurar tu correo';
+    document.title = 'Configure su correo';
   }, []);
 
   if (consulta.isPending) {
@@ -102,9 +102,9 @@ export default function ConectarPagina() {
             {caducado
               ? mensajeError(
                   err,
-                  'Este enlace de configuración no es válido o ha caducado. Solicita uno nuevo a quien administra tu correo.',
+                  'Este enlace de configuración no es válido o ha caducado. Solicite uno nuevo a quien administra su correo.',
                 )
-              : mensajeError(err, 'Comprueba la conexión a Internet y vuelve a intentarlo.')}
+              : mensajeError(err, 'Compruebe la conexión a Internet y vuelva a intentarlo.')}
           </p>
           {!definitivo && (
             <Button
@@ -117,14 +117,14 @@ export default function ConectarPagina() {
             </Button>
           )}
           <Nota>
-            Si ya tienes la contraseña de tu buzón, también puedes acceder a{' '}
+            Si ya tiene la contraseña de su buzón, también puede acceder a{' '}
             <a
               href="/mi-buzon"
               className="font-medium text-marca underline underline-offset-2 hover:text-tinta"
             >
               «Mi buzón»
             </a>{' '}
-            para configurar tus dispositivos.
+            para configurar sus dispositivos.
           </Nota>
         </div>
       </PaginaEstado>
@@ -132,39 +132,36 @@ export default function ConectarPagina() {
   }
 
   const datos = consulta.data;
-  const movil = esDispositivoMovil();
+  const destino = destinoDetectado();
   // El usuario que funciona ahora: el anterior mientras no se actualice.
   const usuario = datos.connection.username || datos.login || datos.email;
   // Con una aplicación que envía con el buzón, el titular no puede actualizar
   // (lo hace Skyway): no se ofrece el botón. El enlace no siempre lo dice de
   // antemano; si no, se sabe al pulsar.
   const usadoPorApp = Boolean(datos.usadoPorApp) || (actualizar.isError && esUsadoPorApp(actualizar.error));
-  const notaContrasena = datos.password
-    ? 'La indicada en el apartado «Contraseña del buzón».'
-    : 'La contraseña del buzón que te ha facilitado quien administra tu correo.';
+  const servicio = datos.brandName || 'El servicio de correo';
 
   return (
     <MarcoPortal
-      titulo="Configurar tu correo"
+      oscuro
+      ancho="amplio"
+      titulo={tituloPara(destino)}
       meta={
-        <>
-          <p className="break-all font-medium text-tinta">{datos.email}</p>
-          <p className="mt-1">
-            Sigue los pasos para tu dispositivo. Este enlace es válido hasta el {fechaLarga(datos.expiresAt)}.
-          </p>
-        </>
+        <p className="[overflow-wrap:anywhere]">
+          {datos.email} · enlace válido hasta el {fechaLarga(datos.expiresAt)}
+        </p>
       }
     >
       {datos.loginPending && !actualizado && usadoPorApp && (
         <Hoja
           title={
             <h2 className="text-md font-semibold text-tinta [overflow-wrap:anywhere]">
-              Tu dirección ahora es {datos.email}
+              Su dirección ahora es {datos.email}
             </h2>
           }
         >
           <div className="flex flex-col gap-3">
-            <p className="max-w-[70ch] text-base text-tinta-2">Ya recibes el correo en las dos direcciones.</p>
+            <p className="max-w-[70ch] text-base text-tinta-2">Ya recibe el correo en las dos direcciones.</p>
             <Nota>{TEXTO_USADO_POR_APP}</Nota>
           </div>
         </Hoja>
@@ -173,18 +170,18 @@ export default function ConectarPagina() {
         <Hoja
           title={
             <h2 className="text-md font-semibold text-tinta [overflow-wrap:anywhere]">
-              Antes de configurar, actualiza tu usuario a {datos.email}
+              Antes de configurar, actualice su usuario a {datos.email}
             </h2>
           }
         >
           <div className="flex flex-col gap-3">
             <p className="max-w-[70ch] text-base text-tinta-2 [overflow-wrap:anywhere]">
               Los dispositivos que sigan configurados con {datos.login || usuario} dejarán de conectarse hasta que los
-              actualices.
+              actualice.
             </p>
             {actualizar.isError && (
               <AvisoError>
-                {mensajeError(actualizar.error, 'No se ha podido actualizar el usuario. Vuelve a intentarlo.')}
+                {mensajeError(actualizar.error, 'No se ha podido actualizar el usuario. Vuelva a intentarlo.')}
               </AvisoError>
             )}
             <Button
@@ -198,37 +195,48 @@ export default function ConectarPagina() {
           </div>
         </Hoja>
       )}
-      {actualizado && <AvisoHecho>Se ha actualizado tu usuario. Ahora es {actualizado}.</AvisoHecho>}
-
-      {datos.password ? (
-        <Hoja title="Contraseña del buzón">
-          <div className="flex flex-col gap-3">
-            <ContrasenaRevelable password={datos.password} />
-            <Nota>
-              Necesitarás esta contraseña si configuras el correo manualmente. Por seguridad, se eliminará de este
-              enlace cuando lo marques como configurado (al final de esta página) o cuando el enlace caduque; si
-              quieres conservarla, guárdala en un lugar seguro.
-            </Nota>
-          </div>
-        </Hoja>
-      ) : confirmado ? (
+      {actualizado && <AvisoHecho>Se ha actualizado su usuario. Ahora es {actualizado}.</AvisoHecho>}
+      {confirmado && (
         <AvisoHecho>
-          Se ha eliminado la contraseña de este enlace. Puedes seguir consultando las instrucciones para otros
-          dispositivos.
+          Ya está. Se ha eliminado la contraseña de este enlace; las instrucciones siguen disponibles.
         </AvisoHecho>
-      ) : (
-        // Sin contraseña (el enlace no la incluía, o el titular ya la cambió):
-        // se dice cuál usar en lugar de dejar el campo en blanco sin explicación.
-        <Hoja title="Contraseña del buzón">
-          <Nota>
-            Este enlace no incluye la contraseña del buzón. Utiliza la contraseña actual de tu buzón; si no la
-            conoces, solicítala a quien administra tu correo.
-          </Nota>
-        </Hoja>
       )}
 
-      {/* Antes de los dispositivos: el perfil de Apple y el QR de Thunderbird
-          llevan el nombre guardado. Es opcional y no bloquea nada de lo demás. */}
+      <div ref={guiasRef} className="scroll-mt-4">
+        <ConfigurarDispositivos
+          email={datos.email}
+          usuario={usuario}
+          conexion={datos.connection}
+          appleProfileUrl={datos.appleProfileUrl}
+          perfilIncluyeContrasena={Boolean(datos.password)}
+          contrasena={datos.password}
+          thunderbirdAndroidQr={datos.thunderbirdAndroidQr}
+          urlPagina={window.location.href}
+        />
+      </div>
+
+      <ConfiguracionManual
+        email={datos.email}
+        usuario={usuario}
+        conexion={datos.connection}
+        contrasena={
+          datos.password ? (
+            <div className="flex flex-col gap-2">
+              <ContrasenaRevelable password={datos.password} />
+              <span>
+                Se eliminará de este enlace cuando lo marque como configurado o cuando caduque. Si quiere conservarla,
+                guárdela en un lugar seguro.
+              </span>
+            </div>
+          ) : (
+            'Este enlace no incluye la contraseña. Use la actual de su buzón; si no la conoce, solicítela a quien administra su correo.'
+          )
+        }
+      />
+
+      {/* Después de configurar: el nombre y la foto son opcionales. El perfil
+          de Apple y el QR de Thunderbird los llevan si se guardan antes, pero
+          no es un requisito para empezar. */}
       <HojaPerfil
         displayName={datos.displayName}
         fotoUrl={datos.photoUrl}
@@ -236,60 +244,20 @@ export default function ConectarPagina() {
         urlFoto={`/api/public/setup/${encodeURIComponent(token)}/photo`}
         explicacion={
           <p>
-            Así te verán quienes reciban tus correos. Indica tu nombre antes de configurar tus dispositivos para que
-            lo incluyan. Es opcional y puedes cambiarlo más adelante en «Mi buzón».
+            Opcional. Así le verán quienes reciban sus correos. Puede cambiarlo más adelante en «Mi buzón».
           </p>
         }
         onCambio={() => queryClient.invalidateQueries({ queryKey: clave })}
       />
 
-      <div ref={guiasRef} className="scroll-mt-4">
-        <Hoja title="Elige tu dispositivo">
-          <GuiasDispositivo
-            email={datos.email}
-            usuario={usuario}
-            conexion={datos.connection}
-            appleProfileUrl={datos.appleProfileUrl}
-            perfilPublico
-            perfilIncluyeContrasena={Boolean(datos.password)}
-            thunderbirdAndroidQr={datos.thunderbirdAndroidQr}
-            notaContrasena={notaContrasena}
-          />
-        </Hoja>
-      </div>
-
-      {!movil && (
-        <Hoja title="Abrir en el móvil">
-          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-            <QR texto={window.location.href} etiqueta="Código QR para abrir esta página en el móvil" />
-            <div className="flex flex-col gap-2">
-              <p className="max-w-[60ch] text-base text-tinta">
-                Para configurar el móvil, escanea este código con tu cámara: se abrirá esta misma página.
-              </p>
-              <Nota>En el iPhone, ábrela en Safari para poder instalar el perfil.</Nota>
-            </div>
-          </div>
-        </Hoja>
-      )}
-
-      <Hoja title="Tu correo en el navegador">
+      <Hoja title="Contraseña y otros dispositivos">
         <div className="flex flex-col gap-3">
           <p className="max-w-[70ch] text-base text-tinta-2">
-            También puedes leer y enviar correo desde el navegador, sin configurar nada, con tu dirección y tu
-            contraseña.
-          </p>
-          <BotonWebmail url={datos.connection.webmailUrl} />
-        </div>
-      </Hoja>
-
-      <Hoja title="Mi buzón">
-        <div className="flex flex-col gap-3">
-          <p className="max-w-[70ch] text-base text-tinta-2">
-            En «Mi buzón» puedes cambiar la contraseña y crear una contraseña distinta para cada dispositivo, de modo que
-            perder el móvil no obligue a cambiar la de todos los demás.
+            En «Mi buzón» puede cambiar la contraseña y crear una distinta para cada dispositivo, de modo que perder el
+            móvil no obligue a cambiar la de todos los demás.
           </p>
           <a href={datos.portalUrl || '/mi-buzon'} className={`${claseEnlaceBoton('perfil')} self-stretch sm:self-start`}>
-            Accede a «Mi buzón»
+            Acceda a «Mi buzón»
           </a>
         </div>
       </Hoja>
@@ -297,14 +265,14 @@ export default function ConectarPagina() {
       {/* Al final, cuando ya se han seguido las instrucciones: pulsarlo antes
           de configurar dejaba al titular sin la contraseña a mitad de camino. */}
       {datos.password && (
-        <Hoja title="Terminar la configuración">
+        <Hoja title="¿Ya funciona?">
           <div className="flex flex-col gap-3">
             <p className="max-w-[70ch] text-base text-tinta-2">
-              Cuando el correo funcione en tus dispositivos, márcalo como configurado para eliminar la contraseña de
+              Cuando el correo funcione en sus dispositivos, márquelo como configurado para eliminar la contraseña de
               este enlace. Las instrucciones seguirán disponibles.
             </p>
             <Button
-              variant="perfil"
+              variant="principal"
               className={`${TACTIL} self-stretch sm:self-start`}
               onClick={() => {
                 hecho.reset();
@@ -317,15 +285,17 @@ export default function ConectarPagina() {
         </Hoja>
       )}
 
+      <NotaMarcas servicio={servicio} />
+
       <Dialogo open={preguntando} onClose={() => setPreguntando(false)} title="Eliminar la contraseña del enlace">
         <div className="flex flex-col gap-4">
           <p className="text-base text-tinta-2">
-            Se eliminará la contraseña de este enlace. Antes, comprueba que el correo funciona en tu dispositivo o
-            guarda la contraseña en un lugar seguro.
+            Se eliminará la contraseña de este enlace. Antes, compruebe que el correo funciona en su dispositivo o guarde
+            la contraseña en un lugar seguro.
           </p>
           {hecho.isError && (
             <AvisoError>
-              {mensajeError(hecho.error, 'No se ha podido marcar como configurado. Vuelve a intentarlo.')}
+              {mensajeError(hecho.error, 'No se ha podido marcar como configurado. Vuelva a intentarlo.')}
             </AvisoError>
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
