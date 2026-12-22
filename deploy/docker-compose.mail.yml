@@ -72,6 +72,18 @@
 # nombre de la carpeta desde la que se ejecute Compose.
 name: mailway
 
+# Tope de tamaño de los registros: sin él, Docker los deja crecer sin límite.
+# Llevan IP y direcciones: los días (90 como máximo) los recorta Skyway. Todo
+# servicio nuevo lo lleva: lo comprueba server/test/registros-compose.test.ts.
+x-registros: &registros
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+# El motor anota cada conexión, también los intentos de acceso ajenos: más margen
+# para poder buscar un mensaje de hace unos días.
+x-registros-motor: &registros-motor
+  driver: json-file
+  options: { max-size: 20m, max-file: '5' }
+
 services:
   mailway-mail:
     # Imagen, credenciales, volúmenes, rutas de Traefik y comprobación de
@@ -84,6 +96,7 @@ services:
     # DNS propuestos (MX, SRV, autoconfig) apuntarían a un nombre inexistente.
     hostname: ${MAIL_HOSTNAME:?Define MAIL_HOSTNAME en deploy/.env}
     restart: unless-stopped
+    logging: *registros-motor
     ports:
       - '25:25'       # SMTP entre servidores (recepción y entrega)
       - '465:465'     # SMTP de envío con TLS implícito (programas de correo)
@@ -131,6 +144,7 @@ services:
     image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: mailway-mail-gw
     restart: unless-stopped
+    logging: *registros
     command: ['nginx', '-c', '/etc/nginx/mailway/nginx.conf', '-g', 'daemon off;']
     user: '101:101'
     read_only: true
@@ -161,6 +175,7 @@ services:
     image: klutchell/unbound:v1.26.3@sha256:708f2bb58bf9e3939f01b2a56007fbf07a306b966188a651b783d9816135d1cc
     container_name: mailway-dns
     restart: unless-stopped
+    logging: *registros
     command: ['-c', '/etc/unbound/mailway/unbound.conf']
     user: '101:102'
     read_only: true
@@ -188,6 +203,7 @@ services:
     image: roundcube/roundcubemail:1.7.7-apache
     container_name: mailway-webmail
     restart: unless-stopped
+    logging: *registros
     depends_on:
       mailway-mail:
         condition: service_healthy
@@ -336,6 +352,7 @@ services:
     image: python:3.14.11-alpine
     container_name: mailway-certs-dumper
     restart: unless-stopped
+    logging: *registros
     profiles: ['tls']
     command: ['python', '/app/extractor.py']
     # tini como PID 1: reenvía la señal de parada al proceso.
@@ -397,6 +414,7 @@ services:
     image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
     container_name: mailway-bulwark
     restart: unless-stopped
+    logging: *registros
     profiles: ['bulwark']
     env_file: ./bulwark/bulwark.env
     environment:
@@ -452,6 +470,7 @@ services:
     image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: mailway-bulwark-gw
     restart: unless-stopped
+    logging: *registros
     profiles: ['bulwark']
     command: ['nginx', '-c', '/etc/nginx/mailway/nginx.conf', '-g', 'daemon off;']
     user: '101:101'
@@ -543,6 +562,7 @@ services:
     image: python:3.14.11-alpine
     container_name: mailway-traslado-salida
     restart: unless-stopped
+    logging: *registros
     profiles: ['traslado']
     command: ['python', '-I', '/opt/traslado/salida.py']
     init: true

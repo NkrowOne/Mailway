@@ -1513,7 +1513,10 @@ hay que migrar el motor).
 
 El registro en fichero que traen algunos motores (`x:Tracer` de tipo `Log`), que
 no caduca, se apaga cuando el motor ya escribe por la salida estándar. Ese
-registro del contenedor lo acota Docker y Skyway lo recorta a los 90 días.
+registro del contenedor lleva la hora, la IP, el buzón, el remitente, los
+destinatarios y el tamaño de cada mensaje, nunca el asunto ni el texto. Docker lo
+acota (cinco ficheros de 20 MB; tres de 10 MB en los demás servicios) y Skyway lo
+recorta a los 90 días cuando su administrador activa ese recorte.
 
 ### Borrado real
 
