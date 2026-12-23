@@ -4,6 +4,10 @@ import { config } from '../config';
 export const db: Database.Database = new Database(config.dbPath);
 
 db.pragma('journal_mode = WAL');
+// Lo que se contesta como hecho ya está en el disco. Con el valor de fábrica
+// (`NORMAL`), un corte de luz se lleva lo último guardado: un buzón que el motor
+// y Skyway dan por creado, o la contraseña nueva que el motor sí tiene.
+db.pragma('synchronous = FULL');
 db.pragma('foreign_keys = ON');
 db.pragma('busy_timeout = 5000');
 // Lo borrado se sobrescribe: no queda en páginas libres (modules/borradoreal.ts).

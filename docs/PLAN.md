@@ -648,7 +648,9 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
 
 SQLite en `/data/mailway.db`. Migraciones incrementales en
 `server/src/core/db.ts`: cada una se ejecuta una vez, en orden, y nunca se
-edita una ya publicada.
+edita una ya publicada. Las dos bases (`mailway.db` y `trafico.db`) guardan con
+`synchronous = FULL`: lo que el panel confirma está en el disco y un corte de luz
+no se lo lleva.
 
 | Migración | Contenido |
 |---|---|
