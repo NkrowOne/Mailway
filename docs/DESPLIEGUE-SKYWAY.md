@@ -2168,13 +2168,9 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
 - **El motor**: el panel aplica en la 0.16 y la 1.x lo que Bulwark necesita con sus
   ajustes recomendados: el CORS (abierto mientras algún cliente usa Bulwark
   o los clientes nuevos vayan a empezar con él; el alta lo abre antes de
-  crear el cliente y el vigilante lo reabre si hace falta) y que el bloqueo
-  por fallos de acceso caduque a la hora. **En las
-  instalaciones con la 0.16 o la 1.x que ya existían**, la comprobación
-  `authBanExpiry` de **Ajustes → Servidor de correo** sale pendiente hasta
-  volver a aplicar los ajustes recomendados: `sudo mailway update -y
-  --reaplicar` (que llama a `provisionar`) o el botón de esa misma pantalla.
-  `--comprobar` lo avisa mientras Bulwark esté activo. El certificado del 443
+  crear el cliente y el vigilante lo reabre si hace falta) y que los bloqueos
+  automáticos de direcciones IP caduquen a la hora (el vigilante lo aplica
+  también en las instalaciones que ya existían). El certificado del 443
   interno es el de `MAIL_HOSTNAME` que pone el extractor (sección 5.2).
 - **`off`** deja `MAILWAY_BULWARK=0` (las actualizaciones lo respetan),
   quita las tres variables del panel (sus clientes, y los nuevos, pasan a
@@ -2196,7 +2192,7 @@ sudo mailway bulwark off      # o: --desactivar-bulwark
   (`MAILWAY_BULWARK=0`), con sus datos.
 - **Diagnóstico**: `--comprobar` revisa, con Bulwark activo, sus dos
   contenedores, su salud a través de la pasarela, el certificado que ve en el
-  443 interno del motor, que el motor escucha ahí y si su bloqueo caduca;
+  443 interno del motor, que el motor escucha ahí;
   `sudo mailway bulwark status`, además, si el panel tiene las tres
   variables (sin mostrarlas). Registros: `docker logs mailway-bulwark` y
   `docker logs mailway-bulwark-gw` (una línea JSON por cada petición
@@ -2489,8 +2485,9 @@ sudo bash deploy/instalar.sh --probar-acceso   # un inicio de sesión real
 - el estado del extractor del certificado, si está en marcha;
 - con Bulwark activo (sección 11.1): sus dos contenedores, sus secretos, su
   salud a través de su pasarela, que el motor sirve HTTPS en su 443 interno
-  con el certificado de `MAIL_HOSTNAME` (verificado desde Bulwark) y si el
-  bloqueo por fallos del motor caduca (esto último solo como aviso);
+  con el certificado de `MAIL_HOSTNAME` (verificado desde Bulwark);
+- con Stalwart 0.16 o 1.x, si los bloqueos automáticos de direcciones IP del
+  motor caducan (solo como aviso: lo corrige el panel);
 - si queda pendiente que el panel adopte los nombres o la IP nuevos de un
   cambio confirmado (`MAILWAY_ADOPCION_PENDIENTE` en `deploy/.env`, sección
   8.4);
@@ -2774,7 +2771,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | El panel no deja elegir Bulwark para un cliente | Al panel le falta alguna de sus tres variables, o Bulwark no está sano | `sudo mailway bulwark status` dice qué falta; `sudo mailway update -y --reaplicar` se las vuelve a dar (sección 11.1). |
 | Aviso «… se ha creado con Roundcube» tras dar de alta un cliente | Al crearlo, el servidor de correo no pudo abrir el CORS que necesita Bulwark (motor sin respuesta, en mantenimiento o recarga fallida); el motivo está en el aviso y en la Actividad del cliente | Cuando el motor responda, elige Bulwark en la tarjeta «Correo web» de su ficha (abre el CORS antes de guardar) o pasa a todos desde Ajustes. El cliente funciona con Roundcube mientras tanto. |
 | `--comprobar`: «Bulwark no puede verificar el certificado de mail.… en el 443 interno del motor» | El motor aún no tiene el certificado de Traefik, o no escucha HTTPS en su 443 | El acceso sigue funcionando (el navegador comprueba la contraseña por su cuenta), pero sin la red exenta. El certificado lo pone el extractor (sección 5.2); `docker logs mailway-certs-dumper`. |
-| Un usuario de Bulwark no puede entrar tras cambiar su contraseña | Una pestaña abierta con la contraseña anterior ha hecho que el motor bloquee su IP | El bloqueo caduca a la hora si los ajustes recomendados están aplicados (sección 11.1); antes, bórralo como se indica más abajo («Una IP legítima…»). |
+| Un usuario de Bulwark no puede entrar tras cambiar su contraseña | Una pestaña abierta con la contraseña anterior ha hecho que el motor bloquee su IP | El bloqueo caduca a la hora; antes, elimínalo como se indica más abajo («Una IP legítima…»). |
 | Gmail rechaza con «PTR record» | DNS inverso sin configurar | Panel del proveedor del servidor → DNS inverso → `mail.<dominio>` (sección 1). |
 | No llega correo de fuera | Puerto 25 de entrada cerrado o MX incorrecto | `dig MX tu-dominio.com`; abre el 25 de entrada en el cortafuegos del proveedor. |
 | No sale correo hacia Gmail u Outlook | Puerto 25 de salida bloqueado | Solicítalo al proveedor (sección 1). Entregabilidad lo mide y el vigilante abre «El puerto 25 de salida está bloqueado». |
@@ -2788,7 +2785,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | Un envío por API devuelve `status: "failed"` con un error de certificado | El SMTP interno no puede verificar el certificado | Emite el certificado (sección 5) o, solo mientras tanto, `MAILWAY_SMTP_ALLOW_SELF_SIGNED=1` en las variables del panel. |
 | No se puede acceder desde el webmail | El motor no está sano o la IP del webmail está bloqueada | `docker ps`; comprueba en Ajustes → Servidor de correo que la exención de la red interna está aplicada. |
 | El webmail no muestra «Contraseña» o no la cambia | Falta `MAILWAY_WEBMAIL_TOKEN` (en `deploy/.env` y en el panel, con el mismo valor) o `MAILWAY_PANEL_INTERNAL_URL` no apunta al contenedor real del panel | Sección 6.5; recrea `mailway-webmail`. |
-| Una IP legítima no puede conectar al motor (bloqueo automático) | Stalwart bloquea de forma permanente una IP tras demasiados fallos de autenticación | Stalwart 0.15: `docker run --rm --network mailway-internal curlimages/curl:8.11.1 -sS -u "admin:$PASS" -X DELETE http://mailway-mail:8080/api/settings/server.blocked-ip.<IP>` y después `…/api/reload/server.blocked-ip`. Stalwart 0.16 y 1.x: es un objeto `x:BlockedIp`; búscalo con `x:BlockedIp/get` y bórralo con `x:BlockedIp/set` (`destroy`), por JMAP en `http://mailway-mail:8080/jmap` y con la contraseña por la entrada estándar de curl (`-K -`, como en la sección 6.3). |
+| Una IP legítima no puede conectar al motor (bloqueo automático) | Stalwart bloquea una IP tras demasiados fallos de contraseña, destinatarios que no existen o conexiones de escáner: durante una hora con Stalwart 0.16 y 1.x, para siempre con 0.15 | Stalwart 0.15: `docker run --rm --network mailway-internal curlimages/curl:8.11.1 -sS -u "admin:$PASS" -X DELETE http://mailway-mail:8080/api/settings/server.blocked-ip.<IP>` y después `…/api/reload/server.blocked-ip`. Stalwart 0.16 y 1.x: es un objeto `x:BlockedIp`; para no esperar a que caduque, búscalo con `x:BlockedIp/get`, elimínalo con `x:BlockedIp/set` (`destroy`) y aplica el cambio con la acción `ReloadBlockedIps` (`x:Action/set`; `ReloadSettings` no lo levanta), por JMAP en `http://mailway-mail:8080/jmap` y con la contraseña por la entrada estándar de curl (`-K -`, como en la sección 6.3). |
 | No se pueden crear buzones: `domain_ownership_pending` | La propiedad del dominio no está comprobada | Apunta el MX a este servidor o crea el TXT `_mailway.<dominio>` de la ficha del dominio y pulsa «Comprobar el DNS ahora». |
 | Los nombres `autoconfig.` o la marca blanca dan 404 de Traefik | El DNS aún no apunta aquí (Mailway no los publica), o Traefik no consulta las rutas de Mailway | Pulsa «Comprobar» cuando el DNS esté listo. Con Skyway 0.34, comprueba que Mailway está conectado en Skyway (sección 4.2); en versiones anteriores, el override (sección 4.3). |
 | Ajustes → Rutas de Traefik indica «Destino del panel: Sin detectar» | El panel no se desplegó con Skyway y no define `MAILWAY_PANEL_BACKEND_URL` | Define `MAILWAY_PANEL_BACKEND_URL=http://<contenedor del panel>:4100`. Sin él no se publican los nombres de autoconfiguración ni los dominios de tipo panel. |

@@ -1,20 +1,23 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import type { LightMyRequestResponse } from 'fastify';
 import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { verifySha512Crypt } from '../src/core/sha512crypt';
 import { getEngine } from '../src/engine';
+import { PERIODOS_BLOQUEO } from '../src/engine/bloqueos';
 import { LectorJmap } from '../src/engine/lectorbuzon';
 import type { EngineDnsRecord } from '../src/engine/types';
 import { listAlerts } from '../src/modules/alerts';
 import { aplicarAntispam } from '../src/modules/antispam';
+import { aplicarCaducidadBloqueos } from '../src/modules/bloqueos';
 import { capturarParaMigrar, estadoCambioMotor } from '../src/modules/cambiomotor';
 import { leerHashBuzon } from '../src/modules/credenciales';
 import {
@@ -142,6 +145,11 @@ function esperarOk(res: LightMyRequestResponse, que: string): any {
   return res.json();
 }
 
+/** IP del anfitrión en la red del contenedor: desde ella llegan al motor las conexiones de la prueba. */
+function puertaDelContenedor(): string {
+  return execFileSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}', CONTENEDOR]).toString().trim();
+}
+
 async function reiniciarMotor(): Promise<void> {
   execFileSync('docker', ['restart', CONTENEDOR], { stdio: 'ignore' });
   const listo = await hasta(
@@ -229,6 +237,44 @@ async function sesionJmap(usuario: string, clave: string) {
   return { cuenta, llamar, subir };
 }
 
+/** Llamadas de administración al motor, sin pasar por el panel: para dejarlo como lo encontraría o mirar lo que guarda. */
+async function jmapDelMotor(llamadas: unknown[]): Promise<any[]> {
+  const r = await fetch(`${URL_MOTOR}/jmap`, {
+    method: 'POST',
+    headers: {
+      authorization: `Basic ${Buffer.from(`${USUARIO_MOTOR}:${CLAVE_MOTOR}`).toString('base64')}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'], methodCalls: llamadas }),
+    signal: AbortSignal.timeout(90_000),
+  });
+  assert.equal(r.status, 200);
+  return ((await r.json()) as { methodResponses: [string, any, string][] }).methodResponses.map((m) => m[1]);
+}
+
+/**
+ * Un servidor ajeno que entrega `n` mensajes a buzones que no existen, uno por
+ * conexión. Sale del propio contenedor del motor, con otra IP que la de la
+ * prueba: si la bloquea, la prueba sigue. Uno por segundo: el motor tarda cinco
+ * en responder, admite cinco a la vez de una IP y no cuenta dos fallos que
+ * coinciden en el mismo instante. Devuelve qué ha respondido a cada uno.
+ */
+async function entregarAInexistentes(dominio: string, n: number): Promise<{ rechazados: number; cerradas: number }> {
+  const guion = `
+    una() {
+      exec 3<>"/dev/tcp/$1/25" && IFS= read -r -t 30 -u 3 saludo || { echo cerrada; return; }
+      printf 'EHLO fuera.test\\r\\nMAIL FROM:<x@fuera.test>\\r\\nRCPT TO:<nadie%s@%s>\\r\\nQUIT\\r\\n' "$2" "$DOMINIO" >&3
+      while IFS= read -r -t 30 -u 3 linea; do case "$linea" in 55*) echo rechazado; return ;; esac; done
+      echo cerrada
+    }
+    ip=$(hostname -i); ip=\${ip%% *}
+    for ((i = 1; i <= N; i++)); do una "$ip" "$i" 2>/dev/null & if ((i < N)); then sleep 1.1; fi; done
+    wait`;
+  const { stdout } = await promisify(execFile)('docker', ['exec', '-e', `DOMINIO=${dominio}`, '-e', `N=${n}`, CONTENEDOR, 'bash', '-c', guion]);
+  const lineas = stdout.trim().split('\n');
+  return { rechazados: lineas.filter((l) => l === 'rechazado').length, cerradas: lineas.filter((l) => l === 'cerrada').length };
+}
+
 /* --------------------------------- Prueba ---------------------------------- */
 
 describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${SERIE}` : ''})`, { skip: omitir }, () => {
@@ -276,9 +322,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     // tráfico): aquí el panel escucha de verdad y se le nombra por la IP del
     // anfitrión en la red del contenedor.
     await ctx.app.listen({ host: '0.0.0.0', port: 0 });
-    const puerta = CONTENEDOR
-      ? execFileSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}', CONTENEDOR]).toString().trim()
-      : '127.0.0.1';
+    const puerta = CONTENEDOR ? puertaDelContenedor() : '127.0.0.1';
     config.traefik.panelBackend = `http://${puerta}:${(ctx.app.server.address() as AddressInfo).port}`;
     esperarOk(await admin('PUT', '/api/settings/instance', { mailHostname: NOMBRE_SERVIDOR }), 'identidad');
     // La misma ruta que Ajustes → Servidor de correo: prueba el motor y lo guarda.
@@ -1128,6 +1172,48 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     await correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: ana.email, asunto: despues });
     assert.equal(await hasta(() => correo.imapBuscar(ana.email, ana.password, despues), (n) => n > 0, 60_000), 1);
     assert.equal(await correo.imapBuscar(ana.email, ana.password, asunto), 0, 'lo rechazado no ha entrado');
+  });
+
+  test('bloqueos automáticos: 36 mensajes a buzones que no existen cierran la IP para siempre; con Mailway, una hora', { skip: es016 ? false : 'Stalwart 0.15 no sabe poner fecha de fin a un bloqueo', timeout: 400_000 }, async (t) => {
+    const recargar = (tipo: string) => ['x:Action/set', { create: { r: { '@type': tipo } } }, tipo];
+    const bloqueos = async () =>
+      (await jmapDelMotor([['x:BlockedIp/get', { ids: null }, 'b']]))[0].list as { id: string; reason: string; createdAt: string; expiresAt: string | null }[];
+    // La red de Docker entera está exenta en esta prueba (env-real.ts): aquí, solo la dirección desde la que llega.
+    const [redes] = await jmapDelMotor([['x:AllowedIp/get', { ids: null }, 'a']]);
+    const exentas = (redes.list as { id: string; address: string }[]).filter((r) => r.address.startsWith('172.'));
+    t.after(async () => {
+      const ids = (await bloqueos()).map((b) => b.id);
+      await jmapDelMotor([
+        ['x:AllowedIp/set', { create: Object.fromEntries(exentas.map((r, i) => [`r${i}`, { address: r.address }])) }, 'a'],
+        ['x:BlockedIp/set', { destroy: ids }, 'b'],
+        recargar('ReloadSettings'),
+        recargar('ReloadBlockedIps'),
+      ]);
+    });
+    // Como un motor recién instalado, o de antes de este cambio.
+    await jmapDelMotor([
+      ['x:AllowedIp/set', { create: { p: { address: puertaDelContenedor() } }, destroy: exentas.map((r) => r.id) }, 'a'],
+      ['x:Security/set', { update: { singleton: Object.fromEntries(PERIODOS_BLOQUEO.map((p) => [p, null])) } }, 's'],
+      recargar('ReloadSettings'),
+    ]);
+
+    await entregarAInexistentes(DOMINIO, 40);
+    const [sinFin] = await bloqueos();
+    assert.deepEqual([sinFin?.reason, sinFin?.expiresAt], ['rcptToFailure', null]);
+    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 0, cerradas: 1 }, 'ya no se le deja ni conectar');
+
+    assert.equal((await aplicarCaducidadBloqueos())?.lifted, 1);
+    assert.deepEqual(await bloqueos(), []);
+    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 1, cerradas: 0 }, 'vuelve a conectar, sin reiniciar el motor');
+
+    // El umbral sigue frenando a quien prueba direcciones, pero el bloqueo nuevo tiene fecha de fin.
+    await entregarAInexistentes(DOMINIO, 40);
+    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 0, cerradas: 1 });
+    const [conFin] = await bloqueos();
+    assert.equal(conFin?.reason, 'rcptToFailure');
+    assert.equal(Date.parse(conFin!.expiresAt!) - Date.parse(conFin!.createdAt), 3_600_000);
+    assert.equal((await aplicarCaducidadBloqueos())?.changed, false, 'el que caduca se deja estar');
+    assert.equal((await bloqueos()).length, 1);
   });
 
   test('buzón sin copia local del hash: de 0.15 se recupera; con 0.16, restableciendo la contraseña', async () => {

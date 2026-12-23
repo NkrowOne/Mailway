@@ -86,7 +86,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     (marca blanca, webmail automático de cada dominio y `/api/traefik/config`), `transactional` (claves y
     `/v1/send`), `engineops` (ajustes recomendados, TLS y ACME del motor),
     `alerts`, `watchdog`, `dashboard`, `limiteenvio` (límite de envío por
-    buzón de cada plan, en el motor), `trafico` (datos de tráfico del correo, 12
+    buzón de cada plan, en el motor), `bloqueos` (los bloqueos automáticos de
+    direcciones IP del motor caducan a la hora; de serie son para siempre), `trafico` (datos de tráfico del correo, 12
     meses por la Ley 25/2007, en su propio fichero `trafico.db`; nunca salen por
     un token ni hacia Skyway), `suspensiones` (corrección única, al
     arrancar o desde el vigilante, de lo que dejó la suspensión anterior:

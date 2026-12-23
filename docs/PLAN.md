@@ -485,12 +485,15 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     activado, el motor recién migrado o reinstalado) y se cierra cuando ya
     nadie lo necesita: ni clientes con Bulwark ni clientes nuevos que vayan
     a nacer con él.
-    Con 0.16 los ajustes recomendados fijan además una hora de bloqueo por
-    fallos de acceso (`Security.authBanPeriod`; por defecto, para siempre):
-    con Bulwark los usuarios llegan al motor desde su IP real y una pestaña
-    abierta tras cambiar la contraseña sigue reintentando con la antigua, lo
-    que bloquearía para siempre una oficina entera tras NAT. «Mi buzón» pide
-    además cerrar el correo web tras el cambio.
+    Los bloqueos automáticos de direcciones IP del motor caducan a la hora (por
+    defecto, nunca): con Bulwark los usuarios llegan al motor desde su IP real
+    y una pestaña abierta tras cambiar la contraseña sigue reintentando con la
+    antigua, lo que bloquearía para siempre una oficina entera tras NAT; y 36
+    mensajes de un servidor ajeno a direcciones que no existen dejarían sin su
+    correo a todos los clientes. Lo mantiene el vigilante, también en las
+    instalaciones anteriores (`docs/SEGURIDAD.md`, «Bloqueos automáticos de
+    direcciones IP»). «Mi buzón» pide además cerrar el correo web tras el
+    cambio.
 37. **Imágenes de marca subidas a Bulwark, con nombre por contenido.** El
     panel las guarda (es la fuente de verdad) y las sube a Bulwark
     (`POST /api/admin/branding`), en lugar de servirlas él: así se ven en el

@@ -6973,14 +6973,15 @@ ejecutar_comprobacion() {
 # Ajustes del motor 0.16 o 1.x que necesita Mailway, con UNA sola petición JMAP
 # autenticada (cada contraseña incorrecta cuenta para el bloqueo automático):
 # nombre del servidor, X-Forwarded-For, exención de la red interna, la escucha
-# del 587 con STARTTLS y el certificado; con Bulwark, además, el HTTPS
-# interno (443) y la caducidad del bloqueo. Devuelve el número de incidencias.
+# del 587 con STARTTLS, el certificado y la caducidad de los bloqueos
+# automáticos; con Bulwark, además, el HTTPS interno (443). Devuelve el número
+# de incidencias.
 # Lo que cambia de nombre en la 1.x se pide con los dos nombres (una
 # propiedad que no conoce, el motor la omite sin error): useXForwarded es
 # clientIpSource (xForwardedFor) con forwardedHops, y tlsImplicit, implicitTls.
 comprobar_motor_016() {
   local incidencias=0 nombre certificado
-  jmap_motor "$(jmap_cuerpo '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultCertificateId"]},"s"],["x:Http/get",{"ids":["singleton"],"properties":["useXForwarded","clientIpSource","forwardedHops"]},"h"],["x:AllowedIp/query",{},"aq"],["x:AllowedIp/get",{"#ids":{"resultOf":"aq","name":"x:AllowedIp/query","path":"/ids"},"properties":["address"]},"a"],["x:NetworkListener/query",{},"lq"],["x:NetworkListener/get",{"#ids":{"resultOf":"lq","name":"x:NetworkListener/query","path":"/ids"},"properties":["protocol","bind","tlsImplicit","implicitTls"]},"l"],["x:Certificate/query",{},"cq"],["x:Certificate/get",{"#ids":{"resultOf":"cq","name":"x:Certificate/query","path":"/ids"},"properties":["subjectAlternativeNames","notValidAfter"]},"c"],["x:Security/get",{"ids":["singleton"],"properties":["authBanPeriod"]},"g"]]')"
+  jmap_motor "$(jmap_cuerpo '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultCertificateId"]},"s"],["x:Http/get",{"ids":["singleton"],"properties":["useXForwarded","clientIpSource","forwardedHops"]},"h"],["x:AllowedIp/query",{},"aq"],["x:AllowedIp/get",{"#ids":{"resultOf":"aq","name":"x:AllowedIp/query","path":"/ids"},"properties":["address"]},"a"],["x:NetworkListener/query",{},"lq"],["x:NetworkListener/get",{"#ids":{"resultOf":"lq","name":"x:NetworkListener/query","path":"/ids"},"properties":["protocol","bind","tlsImplicit","implicitTls"]},"l"],["x:Certificate/query",{},"cq"],["x:Certificate/get",{"#ids":{"resultOf":"cq","name":"x:Certificate/query","path":"/ids"},"properties":["subjectAlternativeNames","notValidAfter"]},"c"],["x:Security/get",{"ids":["singleton"],"properties":["authBanPeriod","abuseBanPeriod","loiterBanPeriod","scanBanPeriod"]},"g"]]')"
   case "$RESP_CODE" in
     200) ;;
     401 | 403)
@@ -7047,14 +7048,15 @@ comprobar_motor_016() {
       aviso "El motor no escucha HTTPS en su 443 interno: Bulwark no puede comprobar las contraseñas por la red exenta (sus comprobaciones dan «inconclusive»)."
       incidencias=$((incidencias + 1))
     fi
-    # La caducidad del bloqueo la aplica el panel (ajustes recomendados); sin
-    # ella, una pestaña de Bulwark abierta tras cambiar la contraseña bloquea
-    # para siempre la IP del usuario. Se avisa sin contarlo como incidencia.
-    if [ "$(campo_json '.methodResponses[8][1].list[0].authBanPeriod // "nulo"')" = nulo ]; then
-      aviso "El bloqueo por fallos de acceso del motor es para siempre: con Bulwark conviene que caduque. Lo aplica el panel con sus ajustes recomendados (sudo mailway update -y --reaplicar, o Ajustes → Servidor de correo)."
-    else
-      ok "El bloqueo por fallos de acceso del motor caduca."
-    fi
+  fi
+  # Sin fecha de fin, 36 mensajes a direcciones que no existen cierran para
+  # siempre la IP de quien los envía (un servidor de Google, por ejemplo). La
+  # pone el panel al arrancar y la revisa cada hora: recién actualizado puede
+  # faltar unos minutos, así que no se cuenta como incidencia.
+  if [ "$(campo_json '.methodResponses[8][1].list[0] | [.authBanPeriod, .abuseBanPeriod, .loiterBanPeriod, .scanBanPeriod] | all(. != null)')" = true ]; then
+    ok "Los bloqueos automáticos de direcciones IP del motor caducan."
+  else
+    aviso "Los bloqueos automáticos de direcciones IP del motor no tienen fecha de fin. El panel la añade automáticamente en su próxima revisión (cada hora). Si este aviso continúa, revisa Avisos en el panel."
   fi
   return "$incidencias"
 }

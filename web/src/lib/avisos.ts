@@ -20,6 +20,7 @@ export const DESTINOS: Record<string, Destino | null> = {
   engine_hostname: SERVIDOR_DE_CORREO,
   engine_antispam: SERVIDOR_DE_CORREO,
   engine_send_limit: SERVIDOR_DE_CORREO,
+  engine_auto_bans: SERVIDOR_DE_CORREO,
   // El CORS se abre con los ajustes recomendados, que están en esa pestaña.
   bulwark_cors: SERVIDOR_DE_CORREO,
   borrado_real: null,

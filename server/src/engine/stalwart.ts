@@ -53,6 +53,7 @@ import {
   reglasRecepcionRemota,
   soloClavesDeRecepcion,
 } from './recepcion';
+import type { AutoBansResult } from './bloqueos';
 import {
   ajustesLimiteEnvio015,
   mismosAjustes,
@@ -935,6 +936,11 @@ export class Stalwart015Engine implements MailEngine {
   /** Los avisos de tráfico son de 0.16 y 1.x: con 0.15 no hay registro de tráfico hasta migrar. */
   async applyTrafficHook(): Promise<TrafficHookResult> {
     return { supported: false, changed: false, errors: [] };
+  }
+
+  /** 0.15 no sabe poner fecha de fin a un bloqueo automático ni guarda su motivo. */
+  async syncAutoBans(): Promise<AutoBansResult> {
+    return { supported: false, changed: false, lifted: 0, errors: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

@@ -25,6 +25,7 @@ import type {
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
+import type { AutoBansResult } from './bloqueos';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
 import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
@@ -191,6 +192,10 @@ export class MotorProtegido implements MailEngine {
   async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
     exigirSinMantenimiento();
     return this.motor.applyTrafficHook(input);
+  }
+  async syncAutoBans(opts?: { reload?: boolean }): Promise<AutoBansResult> {
+    exigirSinMantenimiento();
+    return this.motor.syncAutoBans(opts);
   }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();

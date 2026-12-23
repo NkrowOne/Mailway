@@ -21,6 +21,7 @@ import { checkEngineHostname, checkEngineTls } from './engineops';
 import { revisarIpPublica } from './ipservidor';
 import { mantenimientoActivo } from './mantenimiento';
 import { aplicarAntispam } from './antispam';
+import { aplicarCaducidadBloqueos } from './bloqueos';
 import { aplicarLimiteEnvio, limiteEnvioAlDia } from './limiteenvio';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { sincronizarRecepcionCerrada } from './recepcioncerrada';
@@ -658,6 +659,14 @@ async function checkAntispam(): Promise<void> {
   markRun('antispam');
 }
 
+/** Caducidad de los bloqueos automáticos de IPs del motor (cada hora; tras un fallo, a los 10 minutos). */
+async function checkBloqueosAutomaticos(): Promise<void> {
+  if (!due('bloqueos', HOUR) || !due('bloqueos_intento', 10 * MINUTE)) return;
+  markRun('bloqueos_intento');
+  const r = await aplicarCaducidadBloqueos();
+  if (r && r.errors.length === 0) markRun('bloqueos');
+}
+
 /**
  * Límite de envío por buzón (modules/limiteenvio.ts). Si lo que pide la base
  * ya no es lo último que quedó aplicado (un plan o un dominio cambiaron y su
@@ -751,6 +760,7 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
       await paso('Bulwark', vigilarCorreoWebNuevo, log);
       // Lo que escribe en el motor también espera al final del mantenimiento.
       await paso('recepción en otro proveedor', checkRecepcionExterna, log);
+      await paso('bloqueos automáticos', checkBloqueosAutomaticos, log);
       await paso('correo no deseado', checkAntispam, log);
       await paso('límite de envío por buzón', checkLimiteEnvio, log);
       await paso('cambios de dominio', () => tickCambiosDeDominio(log), log);

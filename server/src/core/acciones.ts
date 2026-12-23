@@ -49,6 +49,7 @@ const ACCIONES = {
   'engine.suspensions_repaired': 'Buzones suspendidos y alias corregidos en el motor',
   'engine.antispam_applied': 'Filtro de correo no deseado aplicado',
   'engine.antispam_synced': 'Filtro de correo no deseado actualizado automáticamente',
+  'engine.auto_bans_synced': 'Bloqueos automáticos de direcciones IP, con caducidad',
   'engine.send_limit_applied': 'Límites de envío aplicados',
   'engine.send_limit_synced': 'Límites de envío actualizados automáticamente',
   // Planes y clientes

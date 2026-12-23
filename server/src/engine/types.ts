@@ -1,3 +1,4 @@
+import type { AutoBansResult } from './bloqueos';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
 import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
@@ -236,6 +237,18 @@ export interface MailEngine {
    * anterior se escribió y la recarga falló (lo guardado aún no se aplica).
    */
   applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult>;
+
+  /* -------------------------- Bloqueos automáticos -------------------------- */
+
+  /**
+   * Hace que caduquen los bloqueos automáticos de direcciones IP del motor
+   * (engine/bloqueos.ts), retira los que se crearon sin fecha de fin y borra
+   * los ya caducados. No toca los que haya puesto la administración del motor.
+   * `reload` recarga aunque no haya nada que escribir: para cuando la vez
+   * anterior se escribió y la recarga falló. Con Stalwart 0.15 no hace nada
+   * (`supported: false`).
+   */
+  syncAutoBans(opts?: { reload?: boolean }): Promise<AutoBansResult>;
 
   /* ---------------------------- Datos de tráfico ---------------------------- */
 

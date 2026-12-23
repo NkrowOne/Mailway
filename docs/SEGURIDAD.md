@@ -996,15 +996,13 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 - **Cabeceras de IP**: la pasarela de Bulwark entrega una sola IP real y
   retira `Forwarded`, `CF-Connecting-IP` y `True-Client-IP`; la del motor
   hace lo mismo con el JMAP del navegador.
-- **Caducidad del bloqueo**: con Bulwark, los usuarios llegan al motor desde
+- **Caducidad de los bloqueos automáticos**: con Bulwark, los usuarios llegan al motor desde
   su IP real. Una pestaña abierta tras cambiar la contraseña cierra la sesión
   al primer 401 (uno por navegador en el ensayo; sin el script de la
-  pasarela, Bulwark reintentaría sin fin). Como red de seguridad, el panel fija
-  en todas las instalaciones con la 0.16 un bloqueo por fallos que caduca a la
-  **hora** (`Security.authBanPeriod`), y «Mi buzón» avisa de cerrar el correo
-  web abierto tras cambiar la contraseña. En las instalaciones 0.16 que ya
-  existían, Ajustes lo muestra pendiente hasta volver a aplicar los ajustes
-  recomendados; `--comprobar` lo avisa con Bulwark activo.
+  pasarela, Bulwark reintentaría sin fin), y «Mi buzón» avisa de cerrar el
+  correo web abierto tras cambiar la contraseña. Como red de seguridad, los
+  bloqueos del motor caducan a la **hora** («Bloqueos automáticos de
+  direcciones IP», más abajo).
 - **Secretos**: `BULWARK_SESSION_SECRET` (64 caracteres hexadecimales) cifra
   las cookies de sesión, que llevan dentro la contraseña del buzón, y los
   ajustes sincronizados de los usuarios: quien tenga el secreto y una cookie
@@ -1154,6 +1152,39 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
   `MAILWAY_DISENO_ANTERIOR=0`.
 - La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
   de Traefik, donde ya estaba.
+
+### Bloqueos automáticos de direcciones IP
+
+Stalwart deja de aceptar las conexiones de una IP cuando, en un día, suma 100
+fallos de contraseña, 35 destinatarios que no existen, 150 conexiones sin
+actividad o 30 rutas web de escáner. De serie, **para siempre** y sin aviso.
+
+El segundo caso no exige ningún ataque: basta con que un servidor de Google u
+Outlook entregue 36 mensajes en un día a direcciones mal escritas, a un buzón
+eliminado o a un dominio que ya no está en este servidor. Desde ese momento,
+ningún cliente recibe el correo que llegue por esa IP. Comprobado con Stalwart
+1.3.1 y 0.16.27 en ejecución (`server/test/panel-motor-real.test.ts`).
+
+Por eso, con Stalwart 0.16 y 1.x (`engine/bloqueos.ts`, `modules/bloqueos.ts`):
+
+- Los cuatro bloqueos duran **una hora** (`authBanPeriod`, `abuseBanPeriod`,
+  `loiterBanPeriod` y `scanBanPeriod` de `x:Security`). Los umbrales no
+  cambian: siguen frenando a quien prueba contraseñas o direcciones, y quien
+  envía correo legítimo lo reintenta durante días, así que el mensaje llega con
+  retraso. Un periodo más corto que ya tenga el motor se respeta.
+- Los bloqueos automáticos que ya existían sin fecha de fin se retiran. Los que
+  haya puesto la administración del motor (motivos `manual` y `other`) no se
+  tocan.
+- Los ya caducados se borran: el motor los conserva con su IP, que es un dato
+  personal. El registro de actividad anota cuántos se han retirado
+  (`engine.auto_bans_synced`), nunca las direcciones.
+- El vigilante lo aplica al arrancar el panel y lo revisa cada hora (cada 10
+  minutos tras un fallo). Una instalación que ya existía solo tiene que
+  actualizarse. Si el motor rechaza el cambio, se abre el aviso
+  `engine_auto_bans`.
+
+Con Stalwart 0.15 los bloqueos no admiten fecha de fin: se retiran como indica
+`docs/DESPLIEGUE-SKYWAY.md`, «Una IP legítima no puede conectar al motor».
 
 ### Límite de envío por buzón
 

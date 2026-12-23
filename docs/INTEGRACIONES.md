@@ -960,8 +960,8 @@ Ni la puesta en marcha ni Ajustes se bloquean por ello.
 la sección 2.2; `null` si el motor no respondió), `extraChecks`
 (`[{ key, label, ok }]`, comprobaciones propias de la versión; con Stalwart
 0.16: `submission587`, `maxAppPasswords`, `selfServiceBlocked`,
-`defaultDomain`, `logToStdout`, `authBanExpiry` (el bloqueo automático por
-fallos de acceso caduca) y, solo mientras algún cliente usa el correo web
+`defaultDomain`, `logToStdout`, `authBanExpiry` (los bloqueos
+automáticos de direcciones IP caducan) y, solo mientras algún cliente usa el correo web
 nuevo o el CORS del motor sigue abierto, `permissiveCors` (sección 7.4);
 `extra` las da como mapa `{ key: ok }`; una clave ausente es una comprobación
 que no aplica),
@@ -977,14 +977,13 @@ ajustes recomendados suben además a 100 el máximo de contraseñas de aplicaci�
 por buzón del motor (5 por defecto), que cubre las 25 de dispositivos, las
 credenciales SMTP de las claves de API y las de los formularios, y quitan a
 los usuarios del motor el autoservicio de contraseñas, contraseñas de
-aplicación y claves de API. También fijan en una hora la duración del bloqueo
-automático de una IP por fallos de acceso (`Security.authBanPeriod`; el motor
-la deja para siempre por defecto) y abren el CORS del motor
+aplicación y claves de API. También fijan en una hora la duración de
+los cuatro bloqueos automáticos de direcciones IP (`authBanPeriod`,
+`abuseBanPeriod`, `loiterBanPeriod` y `scanBanPeriod` de `x:Security`; de serie,
+para siempre), que el vigilante revisa además cada hora, y abren el CORS del motor
 (`Http.usePermissiveCors`) solo mientras algún cliente usa Bulwark:
 el navegador habla JMAP con el motor desde el webmail del cliente (sección
-7.4). Con Stalwart 0.15 nada de esto aplica. Una instalación 0.16 anterior a
-esta versión ve `authBanExpiry` pendiente hasta que se vuelven a aplicar.
-Con 0.16 aplicarlos tarda 15 segundos o más (el
+7.4). Con Stalwart 0.15 nada de esto aplica. Con 0.16 aplicarlos tarda 15 segundos o más (el
 motor recarga su configuración y repite sus comprobaciones), hasta minuto y
 medio: no pongas a esta ruta, ni a `POST /api/setup/engine` y
 `POST /api/setup/instance`, que también los aplican, un tiempo de espera más
