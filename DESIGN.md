@@ -330,7 +330,9 @@ que hasta 1280 px se guardan detrás de «Filtros» con el número de los que ha
 puestos; un filtro puesto sigue a la vista, para ver qué recorta la lista y
 quitarlo ahí mismo. La cabecera de columnas sale desde 1280 px y ordena al
 pulsarla. Por debajo, cada fila se compone en dos o tres líneas: lo que la
-identifica, lo que la sitúa y, a la derecha, su estado o su acción.
+identifica, lo que la sitúa y, a la derecha, su estado o su acción. Los datos
+que van seguidos se separan con `EnLinea`: cada uno baja entero y ninguna línea
+acaba en «·».
 
 Pulsar la fila abre su ficha o la edita. A la vista queda como mucho una
 acción, la más frecuente («Conectar», «Código»); las demás, y siempre

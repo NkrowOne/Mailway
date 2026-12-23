@@ -37,8 +37,11 @@ function ordenar(lista: Alert[]): Alert[] {
   });
 }
 
-/** Rejilla común de la tabla de hallazgos: veredicto · hallazgo · registro. */
-const rejilla = 'sm:grid-cols-[8.5rem_minmax(0,1fr)_12rem]';
+/**
+ * Rejilla común de la tabla de hallazgos: veredicto · hallazgo · registro. En la
+ * tableta, las columnas laterales se ciñen a su contenido: el texto necesita el ancho.
+ */
+const rejilla = 'sm:grid-cols-[7rem_minmax(0,1fr)_7.5rem] xl:grid-cols-[8.5rem_minmax(0,1fr)_12rem]';
 
 /** Nombre visible de cada canal (el servidor los identifica en minúsculas). */
 const NOMBRE_CANAL: Record<string, string> = { webhook: 'Webhook', discord: 'Discord', telegram: 'Telegram', github: 'GitHub' };
@@ -190,6 +193,8 @@ export default function Avisos() {
                         ) : (
                           <Button
                             variant="plano"
+                            // Sin fondo, su texto se alinea con la fecha y no con su borde invisible.
+                            className="-mr-3.5"
                             busy={dismiss.isPending && dismiss.variables === alert.id}
                             onClick={() => dismiss.mutate(alert.id)}
                           >

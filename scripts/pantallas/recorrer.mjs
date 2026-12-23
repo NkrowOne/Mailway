@@ -36,7 +36,13 @@ export async function recorrer(base, sesiones, { omitir = /$^/, capturas = proce
           await pagina.setViewportSize({ width: ancho, height: 900 });
           // React vuelve a pintar al cambiar de ancho.
           await pagina.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-          const vistos = await pagina.evaluate(defectos);
+          let vistos = await pagina.evaluate(defectos);
+          // Un fallo cuenta si sigue ahí: justo al cambiar de ancho, lo que React mide aún está
+          // recolocándose, y en un equipo cargado ese instante se tomaba por una pantalla rota.
+          if (vistos.length > 0) {
+            await pagina.waitForTimeout(250);
+            vistos = await pagina.evaluate(defectos);
+          }
           for (const d of vistos) {
             const sitios = fallos.get(d) ?? new Map();
             sitios.set(donde, [...(sitios.get(donde) ?? []), ancho]);

@@ -465,6 +465,21 @@ jobs:
   #     (mailway_acceso), con la misma imagen.
   # El driver de la 0.16 y el panel de punta a punta con los dos motores van
   # en «contrato» (motor016-real y panel-motor-real).
+  envio:
+    name: Servidor de envío aparte (Ubuntu 24.04 limpio)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sintaxis
+        run: |
+          shellcheck -S warning deploy/envio/*.sh
+          python3 -m py_compile deploy/envio/envio.py
+      - name: Instalación, activación, envío, límites y paradas
+        run: sudo bash deploy/envio/prueba.sh
+
   cambio-dominio:
     name: Cambio de dominio con Stalwart 0.15 y Roundcube reales
     needs: estatica

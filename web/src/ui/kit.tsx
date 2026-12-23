@@ -597,6 +597,7 @@ export function Dialogo({
   pie,
   confirmarCierre,
   ancho = 'normal',
+  arriba = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -614,6 +615,8 @@ export function Dialogo({
   confirmarCierre?: ConfirmarCierre | null;
   /** `amplio` (720 px) para instrucciones largas o listas con varias columnas. */
   ancho?: 'normal' | 'amplio';
+  /** Fijo arriba en vez de centrado: para un contenido que cambia de alto mientras se escribe (la búsqueda). */
+  arriba?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -727,6 +730,7 @@ export function Dialogo({
       // ello; con overflow-hidden un diálogo largo quedaría cortado en el móvil.
       className={`${ancho === 'amplio' ? 'w-[min(720px,calc(100vw-32px))]' : 'w-[min(520px,calc(100vw-32px))]'}
         rounded-xl border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
+        ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-32px)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
         backdrop:bg-[rgb(var(--tinta)/0.4)] open:animate-aparecer`}
     >
       <div className="regla-cabecera flex items-center justify-between gap-3 px-5 py-3.5">

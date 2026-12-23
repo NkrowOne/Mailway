@@ -23,6 +23,7 @@ import {
   Buscador,
   ColumnaOrden,
   Direccion,
+  EnLinea,
   FILAS_CON_BARRA,
   SelectorFiltro,
   SelectorOrden,
@@ -197,12 +198,16 @@ export default function Clientes() {
                   )}
                   {vinculadoConSkyway(client.externalRef) && <p className="rotulo max-xl:hidden">Vinculado con Skyway</p>}
                   {client.plan && (
-                    <p className="text-sm text-tinta-2 [overflow-wrap:anywhere] xl:hidden">
-                      {client.plan.name} ·{' '}
-                      <span className={`whitespace-nowrap ${lleno ? 'text-vigilar' : ''}`}>
-                        {buzones} de {client.plan.maxMailboxes} buzones
-                      </span>
-                      {envios > 0 && <span className="whitespace-nowrap"> · {plural(envios, 'envío', 'envíos')}</span>}
+                    <p className="text-sm text-tinta-2 xl:hidden">
+                      <EnLinea
+                        datos={[
+                          client.plan.name,
+                          <span className={`whitespace-nowrap ${lleno ? 'text-vigilar' : ''}`}>
+                            {buzones} de {client.plan.maxMailboxes} buzones
+                          </span>,
+                          envios > 0 && plural(envios, 'envío', 'envíos'),
+                        ]}
+                      />
                     </p>
                   )}
                 </div>
@@ -543,7 +548,18 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
               onChange={(e) => limpiar(setPlanId)(e.target.value)}
               help={
                 plan
-                  ? `${plural(plan.maxDomains, 'dominio', 'dominios')} · ${plural(plan.maxMailboxes, 'buzón', 'buzones')} de ${formatQuota(plan.mailboxQuotaMb)} · ${plan.maxAliases} alias · ${plan.apiDailyLimit === 0 ? 'envíos por API sin límite diario' : plural(plan.apiDailyLimit, 'envío por API al día', 'envíos por API al día')}`
+                  ? (
+                      <EnLinea
+                        datos={[
+                          plural(plan.maxDomains, 'dominio', 'dominios'),
+                          `${plural(plan.maxMailboxes, 'buzón', 'buzones')} de ${formatQuota(plan.mailboxQuotaMb)}`,
+                          `${plan.maxAliases} alias`,
+                          plan.apiDailyLimit === 0
+                            ? 'envíos por API sin límite diario'
+                            : plural(plan.apiDailyLimit, 'envío por API al día', 'envíos por API al día'),
+                        ]}
+                      />
+                    )
                   : plans.isPending
                     ? 'Cargando planes…'
                     : undefined

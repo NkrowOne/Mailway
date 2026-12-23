@@ -26,6 +26,7 @@ import {
 } from '../ui/kit';
 import { Pestanas } from '../ui/Pestanas';
 import { useToast } from '../ui/toast';
+import { EnLinea } from '../ui/listas';
 import { DialogoEliminarRevocadas, PieRevocadas } from '../components/Revocadas';
 import { VariablesIntegracion } from '../components/VariablesIntegracion';
 import { formatDate } from '../lib/format';
@@ -420,13 +421,16 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                       {key.revokedAt && <MarcaFondo veredicto="fuera">Revocada</MarcaFondo>}
                     </p>
                     {/* Prefijo y remitente identifican la clave: nunca se recortan. */}
-                    <p className="mt-0.5 text-sm text-tinta-3 [overflow-wrap:anywhere]">
-                      <span className="codigo text-tinta-2">mw_{key.prefix}_••••</span>
-                      {' · remite '}
-                      <span className="valor text-tinta-2">{key.senderEmail}</span>
-                      {elegible && nombreCliente.get(key.clientId) && (
-                        <> · {nombreCliente.get(key.clientId)}</>
-                      )}
+                    <p className="mt-0.5 text-sm text-tinta-3">
+                      <EnLinea
+                        datos={[
+                          <span className="codigo text-tinta-2">mw_{key.prefix}_••••</span>,
+                          <>
+                            remite <span className="valor text-tinta-2">{key.senderEmail}</span>
+                          </>,
+                          elegible && nombreCliente.get(key.clientId),
+                        ]}
+                      />
                     </p>
                   </div>
 

@@ -14,6 +14,7 @@ import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
 import { AvisoError, Dialogo, Hoja, MarcaFondo, Cargando, Muestra, Vacio, type Veredicto } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
+import { EnLinea } from '../../ui/listas';
 import { useDireccionPanel } from '../gestion/consultas';
 import { DialogoEliminarRevocadas, PieRevocadas } from '../Revocadas';
 
@@ -372,19 +373,22 @@ function FilaToken({
           (con el menú lateral, a partir de 1280 px), nunca recortado. */}
       <div className="min-w-0 basis-full xl:basis-0 xl:grow">
         <p className="break-words text-base font-medium text-tinta">{token.name}</p>
-        <p className="mt-0.5 break-all text-sm text-tinta-3">
-          <span className="codigo text-tinta-2">{tokenEnmascarado(token.prefix)}</span>
-          {mostrarTitular && (
-            <>
-              {' · '}
-              <span className="valor">{token.ownerEmail}</span>
-              {token.ownerClientName
-                ? ` (${token.ownerClientName})`
-                : token.ownerRole === 'admin'
-                  ? ' (administración)'
-                  : ''}
-            </>
-          )}
+        <p className="mt-0.5 text-sm text-tinta-3">
+          <EnLinea
+            datos={[
+              <span className="codigo break-all text-tinta-2">{tokenEnmascarado(token.prefix)}</span>,
+              mostrarTitular && (
+                <>
+                  <span className="valor">{token.ownerEmail}</span>
+                  {token.ownerClientName
+                    ? ` (${token.ownerClientName})`
+                    : token.ownerRole === 'admin'
+                      ? ' (administración)'
+                      : ''}
+                </>
+              ),
+            ]}
+          />
         </p>
       </div>
       <span className="shrink-0 text-sm text-tinta-2 xl:basis-28">

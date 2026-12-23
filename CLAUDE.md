@@ -177,6 +177,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `mailway_cuentas`, que traslada la fila del usuario anterior tras un
   cambio de dominio), plantilla
   del override de Traefik y punto de entrada de la imagen.
+  `deploy/envio/` es otra máquina, sin panel ni motor: el servidor que solo
+  envía los correos personales a negocios de Nubimio (`instalar.sh`,
+  `envio.py` y su prueba con un Ubuntu limpio, `prueba.sh`; ver su README). No
+  comparte nada con el servidor de los clientes y no guarda ninguna clave suya.
 - `docs/` — documentación consultable.
 
 ## Comandos
