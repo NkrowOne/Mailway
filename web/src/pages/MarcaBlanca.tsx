@@ -35,6 +35,7 @@ import {
 import { useToast } from '../ui/toast';
 import { CabeceraVista, rutaCliente } from '../components/gestion/comun';
 import { HojasCorreoWeb } from '../components/CorreoWeb';
+import { DatosRegistro } from '../components/dominio/RegistrosDominio';
 import { HojaWebmailAutomatico } from '../components/WebmailAutomatico';
 
 const estadoMeta: Record<WhitelabelStatus, { veredicto: Veredicto; etiqueta: string; pista: string }> = {
@@ -488,14 +489,8 @@ function DialogoAlta({
 
 function RegistroDns({ instruccion }: { instruccion: DnsInstruction }) {
   return (
-    <Muestra rotulo={`Registro ${instruccion.type}`} copiar={instruccion.value}>
-      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-0.5 text-base">
-        <dt className="rotulo self-baseline">Nombre</dt>
-        {/* Se parte por caracteres en vez de recortarse: el botón copia el valor exacto. */}
-        <dd className="valor min-w-0 break-all text-tinta">{instruccion.name}</dd>
-        <dt className="rotulo self-baseline">Valor</dt>
-        <dd className="codigo min-w-0 break-all text-tinta">{instruccion.value}</dd>
-      </dl>
+    <Muestra rotulo={`Registro ${instruccion.type}`}>
+      <DatosRegistro nombre={instruccion.name} valor={instruccion.value} />
       <p className="mt-2 text-sm text-tinta-2">{instruccion.help}</p>
     </Muestra>
   );

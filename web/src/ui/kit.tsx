@@ -466,10 +466,13 @@ type EstadoCopia = 'reposo' | 'copiado' | 'fallo';
 export function BotonCopiar({
   text,
   label = 'Copiar',
+  sobre,
   objetivo,
 }: {
   text: string;
   label?: string;
+  /** Qué copia, para el lector de pantalla cuando hay varios botones iguales seguidos: «el nombre». */
+  sobre?: string;
   /** Elemento que queda seleccionado si el navegador no permite copiar. */
   objetivo?: RefObject<HTMLElement>;
 }) {
@@ -518,6 +521,7 @@ export function BotonCopiar({
           )}
         </svg>
         {estado === 'copiado' ? 'Copiado' : estado === 'fallo' ? 'No se ha podido copiar' : label}
+        {sobre && <span className="sr-only">{` ${sobre}`}</span>}
       </button>
       {/* El cambio de rótulo de un botón no siempre se anuncia: la región sí. */}
       <span className="sr-only" role="status">
