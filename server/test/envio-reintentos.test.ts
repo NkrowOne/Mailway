@@ -192,7 +192,7 @@ test('si la conexión se corta con el contenido ya enviado, lo dice y no se repi
     const primero = await enviar('Aviso', 'cortado');
     assert.equal(primero.status, 'failed');
     assert.equal(primero.code, 'delivery_unknown');
-    assert.match(primero.error ?? '', /no se sabe si el mensaje ha salido/);
+    assert.match(primero.error ?? '', /no hay confirmación de que el mensaje haya salido/);
     mias.cortaTrasContenido = false;
     assert.deepEqual(await enviar('Aviso', 'cortado'), { ...primero, repetida: true });
     assert.equal(smtp.mensajes.length, 1);
