@@ -523,6 +523,15 @@ export function sePuedeRepetir(err: unknown, contenidoEmpezado: boolean): boolea
   return !delMensaje && !contenidoEmpezado;
 }
 
+/**
+ * La conexión se cortó con el contenido a medias y sin respuesta del servidor:
+ * quizá lo aceptó. Quien envía no puede darlo por no enviado.
+ */
+export function pudoSalir(err: unknown, contenidoEmpezado: boolean): boolean {
+  const { code, responseCode = 0 } = err as { code?: string; responseCode?: number };
+  return contenidoEmpezado && responseCode < 400 && code !== 'EENVELOPE' && code !== 'EMESSAGE';
+}
+
 /* --------------------------------- Rutas ---------------------------------- */
 
 const createKeySchema = z.object({
@@ -1240,6 +1249,8 @@ interface RespuestaEnvio {
   id: string;
   status: 'sent' | 'failed';
   error?: string;
+  /** Con `failed`: no se sabe si el mensaje salió (ver `pudoSalir`). */
+  code?: 'delivery_unknown';
   messageId?: string;
 }
 
@@ -1404,6 +1415,7 @@ async function enviar(
   let status: 'sent' | 'failed' = 'sent';
   let error = '';
   let repetible = false;
+  let incierto = false;
   let smtpMessageId = '';
   const sizeBytes = messageSizeBytes(body) + adjuntos.bytes;
 
@@ -1451,7 +1463,9 @@ async function enviar(
     } catch (err) {
       status = 'failed';
       error = describeSmtpError(err, mailHostname || engineSettings.smtpHost);
-      repetible = sePuedeRepetir(err, contenidos.some((c) => c.readableDidRead));
+      const empezado = contenidos.some((c) => c.readableDidRead);
+      repetible = sePuedeRepetir(err, empezado);
+      incierto = pudoSalir(err, empezado);
       req.log.warn({ err, key: keyRow.prefix }, 'Envío por API rechazado por el SMTP del motor');
     }
   }
@@ -1474,7 +1488,10 @@ async function enviar(
       respuesta: {
         id: messageId,
         status,
-        error: `No se ha podido entregar al servidor SMTP: ${error}`,
+        error: incierto
+          ? `La conexión con el servidor SMTP se ha cortado a mitad del envío y no se sabe si el mensaje ha salido: ${error}`
+          : `No se ha podido entregar al servidor SMTP: ${error}`,
+        ...(incierto ? { code: 'delivery_unknown' as const } : {}),
       },
       repetible,
     };

@@ -134,8 +134,9 @@ Idempotency-Key: 0b8f2c1e-4d5a-4f7e-9a61-3c2d1e0f9b8a
   reintento con el mismo valor **vuelve a enviar** el mensaje.
 - Sí se guarda, como un envío correcto, el `failed` que no conviene repetir: el
   servidor rechaza el propio mensaje (por ejemplo, el destinatario no existe) o
-  la conexión se corta con el contenido a medias, y el mensaje pudo salir. Para
-  volver a intentarlo hace falta un valor nuevo.
+  la conexión se corta con el contenido a medias, y el mensaje pudo salir. Este
+  último lleva `code: "delivery_unknown"`. Para volver a intentarlo hace falta
+  un valor nuevo.
 - Un rechazo por límites (`429`), autenticación o validación no reserva el
   valor, así que el reintento con el mismo funciona.
 - Del valor solo se guarda su hash.
@@ -294,6 +295,7 @@ añaden `issues: [{ path, message }]`.
 |---|---|---|---|
 | `200` | — | `{ id, status: "sent", messageId }`: entregado al motor | Nada |
 | `200` | — | `{ id, status: "failed", error }`: el servidor SMTP no responde o rechazó el mensaje | Reintentar más tarde con la misma `Idempotency-Key` (sección 1.4) y revisar `error`. Cada intento queda en el historial y **cuenta** para el cupo diario |
+| `200` | `delivery_unknown` | `{ id, status: "failed", error, code }`: la conexión con el servidor SMTP se cortó con el mensaje a medio enviar, y no se sabe si salió | No darlo por no enviado: repetirlo con otra `Idempotency-Key`, o por otra vía, puede duplicarlo. Con la misma no se vuelve a enviar |
 | `200` | — | Con la cabecera `Idempotent-Replayed: true`: repetición de un envío ya hecho con la misma `Idempotency-Key` | Nada: es la respuesta original |
 | `400` | `validation` | Algún campo no es válido (también más de 5 adjuntos); `error` indica cuál | Corregir la petición |
 | `400` | `bad_request` | Falta el contenido (`html` o `text`), o el cuerpo no es JSON válido | Corregir la petición |
@@ -428,7 +430,8 @@ contraseñas de aplicación traen bloques equivalentes para SMTP
   corte de red nunca duplicará un correo.
 - Para ficheros grandes, envía un enlace de descarga en lugar de un adjunto:
   los adjuntos pesados empeoran la entrega.
-- Trata `200` con `status: "failed"` como un error: el mensaje no salió.
+- Trata `200` con `status: "failed"` como un error: el mensaje no salió, salvo
+  con `code: "delivery_unknown"`, en el que no se sabe.
 - Revoca de inmediato cualquier clave que se haya podido filtrar; crear una
   nueva lleva segundos.
 - Para enviar desde un programa que ya habla SMTP, usa una contraseña de
