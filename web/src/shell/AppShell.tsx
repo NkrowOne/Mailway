@@ -63,6 +63,8 @@ interface NavItem {
   end?: boolean;
   /** Pinta el recuento de avisos abiertos junto al elemento. */
   badge?: 'alerts';
+  /** Lo que hay dentro y su nombre no dice: «Buscar en el panel» también lo encuentra. */
+  contiene?: string;
 }
 
 interface NavGroup {
@@ -99,10 +101,10 @@ function buildNav(user: User): NavGroup[] {
       {
         section: 'Todos los clientes',
         items: [
-          { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} /> },
+          { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
           { to: '/buzones', label: 'Buzones', icon: <Inbox className={iconClass} /> },
           { to: '/alias', label: 'Alias', icon: <Split className={iconClass} /> },
-          { to: '/marca-blanca', label: 'Marca blanca', icon: <Tag className={iconClass} /> },
+          { to: '/marca-blanca', label: 'Marca blanca', icon: <Tag className={iconClass} />, contiene: 'webmail' },
           { to: '/api-envio', label: 'API de envío', icon: <KeyRound className={iconClass} /> },
           { to: '/formularios', label: 'Formularios', icon: <FormInput className={iconClass} /> },
         ],
@@ -110,13 +112,13 @@ function buildNav(user: User): NavGroup[] {
       {
         section: 'Administración',
         items: [
-          { to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} /> },
+          { to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} />, contiene: 'Cloudflare tokens de gestión' },
           { to: '/actividad', label: 'Actividad', icon: <Activity className={iconClass} /> },
-          { to: '/ajustes', label: 'Ajustes', icon: <Settings className={iconClass} /> },
+          { to: '/ajustes', label: 'Ajustes', icon: <Settings className={iconClass} />, contiene: 'servidor motor de correo IP Bulwark' },
           // El administrador también tiene contraseña propia que cambiar. Va
           // aquí y no en un grupo propio: un grupo menos y el índice cabe
           // entero en una pantalla de portátil.
-          { to: '/cuenta', label: 'Mi cuenta', icon: <UserRound className={iconClass} /> },
+          { to: '/cuenta', label: 'Mi cuenta', icon: <UserRound className={iconClass} />, contiene: 'contraseña llaves de acceso' },
         ],
       },
     ];
@@ -126,10 +128,10 @@ function buildNav(user: User): NavGroup[] {
       section: 'Tu correo',
       items: [
         { to: '/', label: 'Resumen', icon: <Gauge className={iconClass} />, end: true },
-        { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} /> },
+        { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
         { to: '/buzones', label: 'Buzones', icon: <Inbox className={iconClass} /> },
         { to: '/alias', label: 'Alias', icon: <Split className={iconClass} /> },
-        { to: '/marca-blanca', label: 'Marca blanca', icon: <Tag className={iconClass} /> },
+        { to: '/marca-blanca', label: 'Marca blanca', icon: <Tag className={iconClass} />, contiene: 'webmail' },
       ],
     },
     {
@@ -137,14 +139,14 @@ function buildNav(user: User): NavGroup[] {
       items: [
         { to: '/api-envio', label: 'API de envío', icon: <KeyRound className={iconClass} /> },
         { to: '/formularios', label: 'Formularios', icon: <FormInput className={iconClass} /> },
-        { to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} /> },
+        { to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} />, contiene: 'Cloudflare tokens de gestión' },
       ],
     },
     {
       section: 'Cuenta',
       items: [
         { to: '/actividad', label: 'Actividad', icon: <Activity className={iconClass} /> },
-        { to: '/cuenta', label: 'Mi cuenta', icon: <UserRound className={iconClass} /> },
+        { to: '/cuenta', label: 'Mi cuenta', icon: <UserRound className={iconClass} />, contiene: 'contraseña llaves de acceso' },
       ],
     },
   ];
@@ -624,7 +626,7 @@ export function AppShell({
           </div>
         </div>
       </div>
-      <PanelTools user={user} abierta={herramienta} onCerrar={() => setHerramienta(null)} />
+      <PanelTools user={user} paginas={nav.flatMap((g) => g.items)} abierta={herramienta} onCerrar={() => setHerramienta(null)} />
     </div>
   );
 }

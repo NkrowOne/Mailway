@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, SearchX } from 'lucide-react';
 import { api, type Client, type DomainRecord, type Mailbox, type User } from '../lib/api';
+import { coincide } from '../lib/busqueda';
 import { AvisoError, Dialogo, Cargando, Vacio } from '../ui/kit';
 import { rutaCliente } from '../components/gestion/comun';
 
@@ -16,10 +17,13 @@ export type Herramienta = 'buscar' | 'ayuda';
  */
 export function PanelTools({
   user,
+  paginas,
   abierta,
   onCerrar,
 }: {
   user: User;
+  /** Las páginas del menú de esta persona. */
+  paginas: readonly { to: string; label: string; contiene?: string }[];
   abierta: Herramienta | null;
   onCerrar: () => void;
 }) {
@@ -41,8 +45,16 @@ export function PanelTools({
     queryFn: () => api.get<{ clients: Client[] }>('/api/clients'),
     enabled: searchOpen && esAdmin,
   });
-  const query = term.trim().toLocaleLowerCase('es');
-  const results = [
+  const query = term.trim();
+  const encontrados: { key: string; label: string; kind: string; to: string; contiene?: string }[] = [
+    // Primero las páginas, y solo al buscar: sin texto, ya están en el menú.
+    ...(query ? paginas : []).map((p) => ({
+      key: `p-${p.to}`,
+      label: p.label,
+      contiene: p.contiene,
+      kind: 'Página',
+      to: p.to,
+    })),
     ...(domains.data?.domains ?? []).map((d) => ({
       key: `d-${d.id}`,
       label: d.domain,
@@ -65,9 +77,8 @@ export function PanelTools({
       kind: 'Cliente',
       to: `/clientes/${c.id}`,
     })),
-  ]
-    .filter((r) => r.label.toLocaleLowerCase('es').includes(query))
-    .slice(0, 12);
+  ];
+  const results = encontrados.filter((r) => coincide([r.label, r.contiene], query)).slice(0, 12);
   const loading = domains.isPending || mailboxes.isPending || (esAdmin && clients.isPending);
   const error = domains.isError || mailboxes.isError || (esAdmin && clients.isError);
   const reintentando = domains.isFetching || mailboxes.isFetching || (esAdmin && clients.isFetching);
@@ -84,24 +95,27 @@ export function PanelTools({
         <input
           data-autofocus
           type="search"
-          aria-label={esAdmin ? 'Buscar clientes, dominios o buzones' : 'Buscar dominios o buzones'}
+          aria-label={esAdmin ? 'Buscar páginas, clientes, dominios o buzones' : 'Buscar páginas, dominios o buzones'}
           value={term}
           onChange={(e) => setTerm(e.target.value)}
-          placeholder={esAdmin ? 'Nombre, dominio o dirección de correo' : 'Dominio o dirección de correo'}
+          placeholder={esAdmin ? 'Página, cliente, dominio o buzón' : 'Página, dominio o buzón'}
           className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
             focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
         />
         <div className="mt-3" aria-live="polite">
-          {loading && !error ? (
-            <Cargando label="Cargando dominios y buzones…" />
-          ) : error ? (
+          {error && (
             <AvisoError onRetry={reintentar} retrying={reintentando}>
               No se han podido cargar todos los resultados.
             </AvisoError>
+          )}
+          {loading && !error ? (
+            <Cargando label="Cargando dominios y buzones…" />
           ) : results.length === 0 ? (
-            <Vacio icono={SearchX} title="Sin resultados">
-              {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
-            </Vacio>
+            !error && (
+              <Vacio icono={SearchX} title="Sin resultados">
+                {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
+              </Vacio>
+            )
           ) : (
             <ul>
               {results.map((r) => (

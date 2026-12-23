@@ -78,6 +78,8 @@
   /* Diálogo o cajón abierto: la página de debajo no se desplaza. */
   html.sin-desplazamiento {
     overflow: hidden;
+    /* El velo del diálogo no llega al hueco de la barra: sin esto queda una franja clara a la derecha. */
+    background-color: color-mix(in srgb, rgb(var(--tinta)) 40%, rgb(var(--mesa)));
   }
 
   body {

@@ -30,7 +30,7 @@ const HUECO = 6;
  * recortaría su `overflow`, y en la última fila no cabría.
  */
 export function MenuFila({ de, acciones, className = '' }: {
-  /** De qué son las acciones, para lectores de pantalla («Más acciones de ventas@…»). */
+  /** De qué son las acciones, con su preposición («de ventas@…», «del plan Básico»), para lectores de pantalla. */
   de: string;
   acciones: AccionFila[];
   className?: string;
@@ -100,7 +100,7 @@ export function MenuFila({ de, acciones, className = '' }: {
       <button
         ref={boton}
         type="button"
-        aria-label={`Más acciones de ${de}`}
+        aria-label={`Más acciones ${de}`}
         aria-haspopup="menu"
         aria-expanded={abierto}
         aria-controls={abierto ? id : undefined}
@@ -115,7 +115,7 @@ export function MenuFila({ de, acciones, className = '' }: {
             ref={menu}
             id={id}
             role="menu"
-            aria-label={`Acciones de ${de}`}
+            aria-label={`Acciones ${de}`}
             onKeyDown={alTeclear}
             style={sitio ?? { top: 0, right: 0, visibility: 'hidden' }}
             className="menu-entrada fixed z-50 min-w-48 rounded-xl border border-regla bg-hoja p-1 shadow-flotante"

@@ -136,7 +136,7 @@ export default function Planes() {
                 <Celda ancho="w-52" valor={porBuzon} detalle={`${porApi}, ${porMinuto}`} />
                 <Celda ancho="w-14" valor={plan.clientCount ?? '—'} />
                 <MenuFila
-                  de={`el plan ${plan.name}`}
+                  de={`del plan ${plan.name}`}
                   acciones={accionesDeFila({ editar, eliminar: () => setToDelete(plan) })}
                   className="relative z-10 col-start-2 row-start-1 -mr-2 self-center xl:order-last"
                 />
