@@ -23,6 +23,7 @@ import {
   Buscador,
   ColumnaOrden,
   Direccion,
+  EnLinea,
   FILAS_CON_BARRA,
   SelectorFiltro,
   SelectorOrden,
@@ -197,12 +198,16 @@ export default function Clientes() {
                   )}
                   {vinculadoConSkyway(client.externalRef) && <p className="rotulo max-xl:hidden">Vinculado con Skyway</p>}
                   {client.plan && (
-                    <p className="text-sm text-tinta-2 [overflow-wrap:anywhere] xl:hidden">
-                      {client.plan.name} ·{' '}
-                      <span className={`whitespace-nowrap ${lleno ? 'text-vigilar' : ''}`}>
-                        {buzones} de {client.plan.maxMailboxes} buzones
-                      </span>
-                      {envios > 0 && <span className="whitespace-nowrap"> · {plural(envios, 'envío', 'envíos')}</span>}
+                    <p className="text-sm text-tinta-2 xl:hidden">
+                      <EnLinea
+                        datos={[
+                          client.plan.name,
+                          <span className={`whitespace-nowrap ${lleno ? 'text-vigilar' : ''}`}>
+                            {buzones} de {client.plan.maxMailboxes} buzones
+                          </span>,
+                          envios > 0 && plural(envios, 'envío', 'envíos'),
+                        ]}
+                      />
                     </p>
                   )}
                 </div>

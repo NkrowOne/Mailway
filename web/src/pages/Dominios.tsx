@@ -31,6 +31,7 @@ import {
   BarraLista,
   Buscador,
   ColumnaOrden,
+  EnLinea,
   FILAS_CON_BARRA,
   SelectorFiltro,
   SelectorOrden,
@@ -423,9 +424,8 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
                         {etiquetaMigracion(domain.migracion, isAdmin)}
                       </span>
                     )}
-                    <p className="text-sm text-tinta-3 [overflow-wrap:anywhere] xl:hidden">
-                      {verCliente && cliente && `${cliente} · `}
-                      <span className="whitespace-nowrap">DNS {registros}</span>
+                    <p className="text-sm text-tinta-3 xl:hidden">
+                      <EnLinea datos={[verCliente && cliente, <span className="whitespace-nowrap">DNS {registros}</span>]} />
                     </p>
                   </div>
 

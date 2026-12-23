@@ -242,3 +242,26 @@ export function useOrden<T>(columnas: readonly Columna<T>[], inicial: string): [
   const orden = useMemo(() => leerOrden(pedido, columnas, inicial), [pedido, columnas, inicial]);
   return [orden, (valor) => poner(valor === inicial ? '' : valor)];
 }
+
+/**
+ * Los datos de una fila en una línea, separados por un punto. El punto lo lleva
+ * delante cada dato y se recorta al empezar línea: si no caben en una, ninguna
+ * empieza ni acaba con un punto suelto. Los vacíos no salen, y un dato corto
+ * (una fecha, un límite) no se parte. Igual que `EnLinea.astro` de Nubimio.
+ */
+export function EnLinea({ datos }: { datos: readonly ReactNode[] }) {
+  return (
+    <span className="-ml-[1em] flex flex-wrap [clip-path:inset(0_0_0_1em)]">
+      {datos
+        .filter((d) => d !== null && d !== undefined && d !== false && d !== '')
+        .map((d, i) => (
+          <span
+            key={i}
+            className="relative min-w-0 pl-[1em] [overflow-wrap:anywhere] before:absolute before:left-[0.36em] before:content-['·']"
+          >
+            {typeof d === 'string' && d.length <= 24 ? d.replace(/ /g, '\u00a0') : d}
+          </span>
+        ))}
+    </span>
+  );
+}
