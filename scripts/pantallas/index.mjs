@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Las pantallas del panel en el móvil y en la tableta: arranca Mailway con el motor de demostración, crea
 // clientes con nombres normales y extremos y abre cada pantalla como administración, como cliente y como
-// titular de un buzón. Falla si algo se superpone, se corta, se sale o desplaza la página en horizontal.
+// titular de un buzón. Falla si algo se superpone, se corta, se sale o desplaza la página en horizontal,
+// y si las pestañas de Ajustes pierden lo escrito (pestanas.mjs).
 //
 //   npm run build -w web && npm run pantallas
 //
@@ -13,6 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pestanasDeAjustes } from './pestanas.mjs';
 import { recorrer } from './recorrer.mjs';
 
 const RAIZ = resolve(import.meta.dirname, '../..');
@@ -115,6 +117,7 @@ try {
     ...CLIENTES.map((c) => ({ nombre: c.direccion, entrar: entrarPor('/api/portal/login', { email: c.direccion, password: CLAVE }), inicio: ['/mi-buzon'] })),
     { nombre: 'sin sesión', entrar: async () => undefined, inicio: ['/login', ...enlaces] },
   ], { omitir: /^\/(api|webmail|v1)\// });
+  fallos.push(...(await pestanasDeAjustes(base, entrarPor('/api/auth/login', ADMIN))));
   if (fallos.length > 0) {
     codigo = 1;
     console.error(`${fallos.length} fallos en ${vistas} pantallas:`);

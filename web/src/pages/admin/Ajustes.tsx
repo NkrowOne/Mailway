@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { api, ApiError, esSesionLocal, type EstadoIpPublica, type InstanceSettings, type Yo } from '../../lib/api';
 import { SECCIONES_AJUSTES } from '../../lib/ajustes';
 import { formatDate, plural } from '../../lib/format';
@@ -23,7 +23,7 @@ import { HojaCorreoWebGeneral } from '../../components/CorreoWebGeneral';
 import { DialogoCambioNombre } from '../../components/CambioNombreServidor';
 import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
-import { AvisoError, Hoja, HojaPlegable, Marca, MarcaFondo, Membrete, Cargando, Muestra } from '../../ui/kit';
+import { AvisoError, Hoja, HojaPlegable, Marca, MarcaFondo, Membrete, Cargando, Muestra, PestanaVisible } from '../../ui/kit';
 import { PestanasRuta } from '../../ui/PestanasRuta';
 import { useToast } from '../../ui/toast';
 import { useTituloVista } from '../../shell/AppShell';
@@ -42,18 +42,29 @@ interface SettingsResponse {
   demoMode: boolean;
 }
 
-/** Cada sección es una ruta («/ajustes/correo-web») y solo pide sus datos al abrirla. */
+/**
+ * Cada sección es una ruta («/ajustes/correo-web») y pide sus datos al abrirla. Después solo se
+ * oculta: al ir a otra y volver, lo escrito sin guardar sigue ahí.
+ */
 export default function Ajustes() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { pathname } = useLocation();
-  const seccion = SECCIONES_AJUSTES.find((s) => s.to === pathname)?.label ?? 'General';
-  useTituloVista(`${seccion} · Ajustes`);
+  const abierta = SECCIONES_AJUSTES.find((s) => s.to === pathname);
+  useTituloVista(`${abierta?.label ?? 'General'} · Ajustes`);
+  const [vistas, setVistas] = useState<string[]>([]);
+  if (abierta && !vistas.includes(abierta.to)) setVistas([...vistas, abierta.to]);
   const settings = useQuery({
     queryKey: ['settings'],
     queryFn: () => api.get<SettingsResponse>('/api/settings'),
   });
 
+  // Lo que haya caducado en una pestaña ya abierta se pide otra vez al volver a ella.
+  useEffect(() => {
+    void queryClient.refetchQueries({ type: 'active', stale: true }, { cancelRefetch: false });
+  }, [pathname, queryClient]);
+
+  if (!abierta) return <Navigate to="/ajustes" replace />;
   const cabecera = (
     <>
       <Membrete title="Ajustes" />
@@ -107,38 +118,34 @@ export default function Ajustes() {
     }
   };
 
+  const hojas: Record<string, ReactNode> = {
+    '/ajustes': <HojaIdentidad initial={settings.data.instance} onSaved={refrescarIdentidad} />,
+    '/ajustes/servidor-de-correo': (
+      <>
+        <HojaServidorCorreo />
+        <HojaMotor data={settings.data} onSaved={refrescarMotor} toast={toast} />
+      </>
+    ),
+    '/ajustes/correo-web': (
+      <>
+        <HojaWebmailGeneral guardada={settings.data.instance.webmailUrl} onSaved={refrescarIdentidad} />
+        <HojaWebmailAutomaticoGeneral />
+        <HojaCorreoWebGeneral />
+      </>
+    ),
+    '/ajustes/autoconfiguracion': <HojaAutoconfiguracion />,
+    '/ajustes/traefik': <HojaTraefik />,
+    '/ajustes/datos-de-trafico': <HojaTrafico />,
+  };
   return (
     <>
       {cabecera}
-      {/* La clave hace entrar cada pestaña con el fundido de las vistas. */}
-      <div key={seccion} className="vista-entrada flex flex-col gap-4">
-        <Routes>
-          <Route index element={<HojaIdentidad initial={settings.data.instance} onSaved={refrescarIdentidad} />} />
-          <Route
-            path="servidor-de-correo"
-            element={
-              <>
-                <HojaServidorCorreo />
-                <HojaMotor data={settings.data} onSaved={refrescarMotor} toast={toast} />
-              </>
-            }
-          />
-          <Route
-            path="correo-web"
-            element={
-              <>
-                <HojaWebmailGeneral guardada={settings.data.instance.webmailUrl} onSaved={refrescarIdentidad} />
-                <HojaWebmailAutomaticoGeneral />
-                <HojaCorreoWebGeneral />
-              </>
-            }
-          />
-          <Route path="autoconfiguracion" element={<HojaAutoconfiguracion />} />
-          <Route path="traefik" element={<HojaTraefik />} />
-          <Route path="datos-de-trafico" element={<HojaTrafico />} />
-          <Route path="*" element={<Navigate to="/ajustes" replace />} />
-        </Routes>
-      </div>
+      {/* Al dejar de estar oculta, cada pestaña entra con el fundido de las vistas. */}
+      {vistas.map((ruta) => (
+        <PestanaVisible.Provider key={ruta} value={ruta === abierta.to}>
+          <div className={ruta === abierta.to ? 'vista-entrada flex flex-col gap-4' : 'hidden'}>{hojas[ruta]}</div>
+        </PestanaVisible.Provider>
+      ))}
     </>
   );
 }
@@ -357,6 +364,8 @@ function HojaWebmailGeneral({ guardada, onSaved }: { guardada: string; onSaved: 
   const toast = useToast();
   const [url, setUrl] = useState(guardada);
   const [error, setError] = useState('');
+  // La pestaña no se cierra al salir de ella: el campo sigue a lo que se guarde después.
+  useEffect(() => setUrl(guardada), [guardada]);
   const guardar = useMutation({
     mutationFn: () => api.put('/api/settings/instance', { webmailUrl: url.trim() }),
     onSuccess: () => {
@@ -802,11 +811,12 @@ function HojaAutoconfiguracion() {
  * exacto, generado en el servidor con los valores reales de esta instancia.
  */
 function HojaTraefik() {
+  const aLaVista = useContext(PestanaVisible);
   const setup = useQuery({
     queryKey: ['whitelabel-setup'],
     queryFn: () => api.get<ConfiguracionTraefik>('/api/whitelabel/setup'),
     // Traefik consulta cada 15 s: así «Última consulta» se mantiene al día.
-    refetchInterval: 15_000,
+    refetchInterval: aLaVista && 15_000,
   });
   const titulo = 'Rutas de Traefik';
   if (setup.isPending) {

@@ -7,15 +7,17 @@ import { ANCHOS, ESPERADOS, ROTA, comoIphone, defectos } from './defectos.mjs';
 
 const MAX_PANTALLAS = 150;
 
+export const abrirNavegador = () => chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: process.getuid?.() === 0 ? ['--no-sandbox'] : [],
+});
+
 /**
  * `sesiones`: `{ nombre, entrar(pagina), inicio: [rutas] }`. Devuelve `{ fallos, vistas }`.
  * Una dirección que no se quiere abrir se dice en `omitir`.
  */
 export async function recorrer(base, sesiones, { omitir = /$^/, capturas = process.env.PANTALLAS_CAPTURAS } = {}) {
-  const navegador = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: process.getuid?.() === 0 ? ['--no-sandbox'] : [],
-  });
+  const navegador = await abrirNavegador();
   /** Cada defecto, con las pantallas donde sale: una cabecera rota se repite en todas y tapa lo demás. */
   const fallos = new Map();
   let vistas = 0;
