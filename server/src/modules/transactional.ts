@@ -1184,7 +1184,7 @@ function avisarEnvioRedirigido(nowMs = Date.now()): void {
     type: 'send_redirected',
     title: 'Una web puede estar perdiendo sus correos',
     message:
-      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ocurrir cuando una web o aplicación usa una dirección antigua del panel que redirige a la actual: esos correos no salen.',
+      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ser una web con una dirección antigua del panel: sus correos no salen.',
     remedy: `Revisa la dirección de Mailway en las webs y aplicaciones que envían por API. La actual es ${publicBaseUrl()}.`,
     dedupeKey: 'send_redirected',
   });

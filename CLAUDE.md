@@ -313,7 +313,7 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
   digan lo mismo. Solo se publican en Traefik los nombres cuyo DNS ya apunta
   al servidor.
 - **Correo web (Roundcube y Bulwark)**: son dos opciones equivalentes. Los
-  clientes nuevos nacen con Roundcube, salvo que Ajustes → Bulwark diga
+  clientes nuevos nacen con Roundcube, salvo que Ajustes → Correo web diga
   Bulwark (`paraNuevos`, `'roundcube'` por defecto) y los que ya existían
   solo cambian cuando la administración los pasa (nunca solos). Un
   alta de cliente pasa por `altaConCorreoWeb()` (`correoweb.ts`, importado de

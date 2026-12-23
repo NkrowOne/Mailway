@@ -956,7 +956,7 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo
   es el de cualquier cliente JMAP en el navegador). El panel lo abre **solo
   mientras hace falta**: algún cliente usa Bulwark o los clientes nuevos van
-  a empezar con él (Ajustes → Bulwark; por defecto empiezan con Roundcube).
+  a empezar con él (Ajustes → Correo web; por defecto empiezan con Roundcube).
   Lo abre antes de guardar cualquier cosa que mande a alguien a
   Bulwark, también el alta de un cliente (si no puede, el cliente nace con
   Roundcube), y lo cierra cuando ya nadie lo necesita. Si se quitan las variables de Bulwark con el CORS abierto

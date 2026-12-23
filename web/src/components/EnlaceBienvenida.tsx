@@ -69,7 +69,7 @@ export function EnlaceBienvenidaListo({
       <p className="text-base text-tinta-2">
         Envíalo a <span className="valor [overflow-wrap:anywhere] font-medium text-tinta">{invitacion.email}</span>
         {invitacion.name ? ` (${invitacion.name})` : ''}. Al abrirlo, creará su acceso al panel de {clientName} y
-        empezará la puesta en marcha guiada del correo.
+        empezará la puesta en marcha.
       </p>
       <Muestra rotulo="Enlace de bienvenida" copiar={invitacion.url}>
         <p className="valor break-all text-sm text-tinta">{invitacion.url}</p>
@@ -274,9 +274,7 @@ function FormularioBienvenida({
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       <p className="text-base text-tinta-2">
-        Quien lo reciba creará su propio acceso al panel de {clientName}, sin contraseñas que entregar, y pondrá en
-        marcha el correo paso a paso: el dominio, las direcciones obligatorias, los buzones de su equipo y sus
-        dispositivos.
+        Quien lo reciba creará su acceso al panel de {clientName} y pondrá en marcha el correo paso a paso.
       </p>
       <CamposBienvenida
         email={email}
@@ -529,9 +527,8 @@ export function SiguientePasoBienvenida({
         ) : (
           <>
             <p className="max-w-[75ch] text-base text-tinta-2">
-              {clientName} aún no puede acceder a su panel. Envía un enlace de bienvenida a la persona de contacto:
-              creará su propio acceso y pondrá en marcha el correo paso a paso (dominio, direcciones obligatorias,
-              buzones del equipo y sus dispositivos).
+              {clientName} aún no puede acceder a su panel. Envía un enlace de bienvenida a la persona de contacto para
+              que cree su acceso y ponga en marcha el correo.
             </p>
             {suspended && (
               <p className="text-sm text-tinta-3">Reactiva el cliente para poder enviarle el enlace.</p>

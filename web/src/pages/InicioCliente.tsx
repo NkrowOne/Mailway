@@ -34,7 +34,6 @@ interface Paso {
 /** Enlace dentro de la pista de un paso: por encima del enlace que ocupa la fila. */
 const enlacePista = 'relative z-10 text-marca underline underline-offset-2 hover:text-tinta';
 
-
 /**
  * El parte del cliente. Arriba, la puesta en marcha como lista de pasos
  * (aquí el orden SÍ es información: cada paso depende del anterior). A la
@@ -88,12 +87,11 @@ export default function InicioCliente() {
       hint: (
         <>
           {/* Sin nombrar el producto: el panel del cliente puede ir con marca blanca. */}
-          Publica en el proveedor del dominio los registros que figuran en la ficha del
-          dominio. Si el dominio está en Cloudflare,{' '}
+          Publica en tu proveedor los registros de la ficha del dominio. Si está en Cloudflare,{' '}
           <Link to="/conexiones" className={enlacePista}>
-            conecta tu cuenta en «Conexiones»
+            conecta tu cuenta
           </Link>{' '}
-          y los registros se crearán automáticamente.
+          para crearlos automáticamente.
           {onboarding.ownershipVerified && !onboarding.hasMailbox && (
             <> La propiedad ya está comprobada: puedes crear los buzones mientras tanto.</>
           )}
@@ -114,7 +112,7 @@ export default function InicioCliente() {
       label: 'Crear postmaster@ y abuse@',
       done: onboarding.hasEssentialAddresses,
       to: '/puesta-en-marcha?paso=obligatorias',
-      hint: 'Los estándares del correo las exigen: reciben los avisos de entrega y las quejas por abuso. No cuentan en tu plan.',
+      hint: 'Reciben los avisos de entrega y las quejas por abuso. No cuentan en tu plan.',
       obligatorio: true,
     },
     {
@@ -124,7 +122,7 @@ export default function InicioCliente() {
       to: '/puesta-en-marcha?paso=equipo',
       hint: (
         <>
-          La puesta en marcha muestra las personas con el correo configurado y permite enviar la configuración a las demás. Cada persona también puede acceder a «Mi buzón» en{' '}
+          Envía a cada persona su configuración. También puede acceder a «Mi buzón» en{' '}
           <span className="valor text-sm text-tinta [overflow-wrap:anywhere]">{portal}</span> con su dirección y su contraseña.
         </>
       ),
@@ -142,6 +140,8 @@ export default function InicioCliente() {
   const obligatorios = pasos.filter((p) => p.obligatorio);
   const hechos = obligatorios.filter((p) => p.done).length;
   const siguiente = obligatorios.find((p) => !p.done);
+  // Terminada la puesta en marcha, la lista enseña solo lo que aún se puede hacer.
+  const visibles = siguiente ? pasos : pasos.filter((p) => !p.done);
   // Mismo veredicto que en «Dominios»: un dominio pendiente no se ve ámbar
   // aquí y carmín allí, y sin lectura del DNS no se afirma que esté mal.
   const dominiosOrdenados = [...domains].sort(
@@ -159,18 +159,14 @@ export default function InicioCliente() {
             </MarcaFondo>
           ) : (
             <span>
-              Plan <span className="font-medium text-tinta">{plan.name}</span> ·{' '}
-              {hechos === obligatorios.length
-                ? 'puesta en marcha completa'
-                : `${hechos} de ${obligatorios.length} pasos obligatorios completados`}
+              Plan <span className="font-medium text-tinta">{plan.name}</span>
             </span>
           )
         }
         actions={
           data.webmailUrl ? (
-            // El webmail siempre a mano; mientras quede un paso pendiente, la
-            // acción principal es la puesta en marcha (debajo) y el webmail
-            // pasa a secundaria.
+            // El webmail, siempre a mano; mientras quede un paso pendiente, la
+            // acción principal es la puesta en marcha (debajo).
             <a
               href={data.webmailUrl}
               target="_blank"
@@ -183,22 +179,18 @@ export default function InicioCliente() {
         }
       />
 
-      {siguiente && !data.client.suspended && (
+      {hechos === 0 && !data.client.suspended && (
         <Hoja className="mb-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <Tesela icono={ListChecks} />
             <div className="min-w-0 flex-1 basis-64">
-              <p className="text-md font-semibold text-tinta">
-                {hechos === 0 ? 'Configura el correo de tu empresa' : 'Faltan pasos para terminar la puesta en marcha'}
-              </p>
+              <p className="text-md font-semibold text-tinta">Configura el correo de tu empresa</p>
               <p className="max-w-[68ch] text-base text-tinta-2">
-                {hechos === 0
-                  ? 'Dominio, buzones del equipo y dispositivos, paso a paso. El progreso se guarda y puedes continuar más tarde.'
-                  : `Siguiente paso: ${siguiente.label.charAt(0).toLowerCase()}${siguiente.label.slice(1)}. La puesta en marcha continúa en el último paso guardado.`}
+                Dominio, buzones del equipo y dispositivos, paso a paso. El progreso se guarda y puedes continuar más tarde.
               </p>
             </div>
             <Link to="/puesta-en-marcha" className={estiloBoton('principal', 'w-full sm:w-auto')}>
-              {hechos === 0 ? 'Empezar la puesta en marcha' : 'Continuar la puesta en marcha'}
+              Empezar la puesta en marcha
             </Link>
           </div>
         </Hoja>
@@ -206,16 +198,25 @@ export default function InicioCliente() {
 
       <div className="grid items-start gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Hoja
-          title="Primeros pasos"
+          title={siguiente ? 'Primeros pasos' : 'Pasos opcionales'}
           meta={
-            <span className="valor">
-              {hechos}/{obligatorios.length}
-            </span>
+            siguiente && (
+              <span className="valor">
+                {hechos}/{obligatorios.length}
+              </span>
+            )
+          }
+          actions={
+            siguiente && hechos > 0 && !data.client.suspended ? (
+              <Link to="/puesta-en-marcha" className={estiloBoton('principal')}>
+                Continuar
+              </Link>
+            ) : undefined
           }
           flush
         >
           <ol>
-            {pasos.map((paso, i) => {
+            {visibles.map((paso, i) => {
               const esSiguiente = paso === siguiente;
               return (
                 <li
@@ -223,14 +224,16 @@ export default function InicioCliente() {
                   className="regla-fila relative flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3
                     transition-colors duration-100 last:border-b-0 focus-within:bg-hoja-3 hover:bg-hoja-3"
                 >
-                  <span
-                    aria-hidden
-                    className={`valor shrink-0 text-sm ${
-                      paso.done ? 'text-normal' : esSiguiente ? 'text-marca' : 'text-tinta-3'
-                    }`}
-                  >
-                    {i + 1}
-                  </span>
+                  {siguiente && (
+                    <span
+                      aria-hidden
+                      className={`valor shrink-0 text-sm ${
+                        paso.done ? 'text-normal' : esSiguiente ? 'text-marca' : 'text-tinta-3'
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1 basis-48">
                     {/* Un solo enlace por fila; su ::after cubre la fila entera
                         para que todo el renglón sea pulsable sin anidar enlaces. */}
@@ -263,7 +266,7 @@ export default function InicioCliente() {
           </ol>
         </Hoja>
 
-        <Hoja title="Uso de tu plan" meta="Usado frente al límite">
+        <Hoja title="Uso de tu plan">
           <div className="flex flex-col gap-4">
             {/* El dominio anterior de un cambio abierto no cuenta en el plan. */}
             <Escala label="Dominios" usado={dominiosQueCuentan(usage.domains, domains)} maximo={plan.maxDomains} />
@@ -294,7 +297,7 @@ export default function InicioCliente() {
       </div>
 
       {domains.length > 0 && (
-        <Hoja title="Tus dominios" meta="Pendientes primero" className="mt-4" flush>
+        <Hoja title="Tus dominios" className="mt-4" flush>
           <ul>
             {dominiosOrdenados.map((domain) => {
               const estado = lecturaDominio(domain);

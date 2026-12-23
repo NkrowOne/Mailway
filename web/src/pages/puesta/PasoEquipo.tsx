@@ -382,8 +382,7 @@ function Equipo({
     <>
       {ctx.buzones.length === 0 ? (
         <CabeceraPaso ref={tituloRef} titulo="Crea los buzones de tu equipo">
-          Añade a cada persona que necesite correo y se creará un buzón para cada una. Después podrás enviarle su
-          configuración para usar el correo en el móvil y el ordenador.
+          Añade a cada persona que necesite correo. Después podrás enviarle su configuración.
         </CabeceraPaso>
       ) : (
         <CabeceraPaso ref={tituloRef} titulo="Tu equipo">
@@ -511,8 +510,8 @@ function Equipo({
               </div>
             )}
             <p className="max-w-[68ch] text-sm text-tinta-3">
-              Las contraseñas se generan automáticamente y van dentro del enlace de cada persona. Si indicas su correo
-              personal, al crear los buzones podrás enviarle la configuración por correo.
+              Las contraseñas se generan automáticamente y van en el enlace de cada persona. Con su correo personal,
+              podrás enviarle la configuración por correo.
             </p>
             {errorGeneral && <AvisoError>{errorGeneral}</AvisoError>}
           </div>

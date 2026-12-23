@@ -19,8 +19,8 @@ import {
 import { useRefrescarCliente, type ContextoCliente, type RespuestaCliente } from './cliente/datos';
 
 /*
-  Cada pestaña se descarga al abrirla. Las de dominios, buzones, alias, marca
-  blanca, API, formularios y actividad son las mismas vistas que las páginas
+  Cada pestaña se descarga al abrirla. Las de dominios, buzones, alias, correo
+  web, API, formularios y actividad son las mismas vistas que las páginas
   de «Todos los clientes», con el cliente fijado: una sola implementación y
   las mismas funciones (altas, alta masiva, ficha del buzón, filtros).
 */
@@ -42,8 +42,8 @@ const NOMBRES: Record<SeccionCliente, string> = {
   buzones: 'Buzones',
   alias: 'Alias',
   usuarios: 'Usuarios',
-  'marca-blanca': 'Marca blanca',
-  'api-envio': 'API de envío',
+  'marca-blanca': 'Correo web',
+  'api-envio': 'API',
   formularios: 'Formularios',
   actividad: 'Actividad',
 };
@@ -56,7 +56,7 @@ const CARGANDO: Record<SeccionCliente, string> = {
   buzones: 'los buzones',
   alias: 'los alias',
   usuarios: 'los usuarios',
-  'marca-blanca': 'la marca blanca',
+  'marca-blanca': 'el correo web',
   'api-envio': 'la API de envío',
   formularios: 'los formularios',
   actividad: 'la actividad',
@@ -120,7 +120,7 @@ export default function ClienteDetalle({ user }: { user: User }) {
     usage: client.data.usage ?? data.usage,
     usuarios: client.data.users ?? data.users ?? [],
   };
-  const { plan, usage, usuarios } = contexto;
+  const { plan, usage } = contexto;
 
   const pestanas: PestanaRuta[] = [
     { to: rutaCliente(id), label: NOMBRES[''] },
@@ -130,10 +130,10 @@ export default function ClienteDetalle({ user }: { user: User }) {
     { to: rutaCliente(id, 'dominios'), label: NOMBRES.dominios, cuenta: usage?.domains },
     { to: rutaCliente(id, 'buzones'), label: NOMBRES.buzones, cuenta: usage?.mailboxes },
     { to: rutaCliente(id, 'alias'), label: NOMBRES.alias, cuenta: usage?.aliases },
-    { to: rutaCliente(id, 'usuarios'), label: NOMBRES.usuarios, cuenta: usuarios.length },
+    // Sin recuento, como las siguientes: así las diez pestañas caben en una
+    // fila en un portátil de 1280 px. Los envíos por API se ven en «Plan y uso».
+    { to: rutaCliente(id, 'usuarios'), label: NOMBRES.usuarios },
     { to: rutaCliente(id, 'marca-blanca'), label: NOMBRES['marca-blanca'] },
-    // Sin recuento: así las nueve pestañas caben en una fila en un portátil
-    // de 1280 px. Los envíos por API se ven en «Plan y carga».
     { to: rutaCliente(id, 'api-envio'), label: NOMBRES['api-envio'] },
     { to: rutaCliente(id, 'formularios'), label: NOMBRES.formularios },
     { to: rutaCliente(id, 'actividad'), label: NOMBRES.actividad },
@@ -169,8 +169,8 @@ export default function ClienteDetalle({ user }: { user: User }) {
       {data.suspended && (
         <div className="mb-4">
           <BandaError>
-            Cliente suspendido: los titulares de sus buzones no pueden acceder y no se pueden crear dominios,
-            buzones ni alias, ni enviar por la API. Se reactiva desde «Resumen».
+            Cliente suspendido: sin acceso a sus buzones, sin altas y sin envíos por API. Se reactiva desde
+            «Resumen».
           </BandaError>
         </div>
       )}

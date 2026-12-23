@@ -443,7 +443,7 @@ export interface MedicionDominio {
 
 /**
  * Lanza la verificación DNS y persiste el resultado y el estado del dominio.
- * La usan la ficha («Medir el DNS ahora»), el vigilante y Cloudflare, así
+ * La usan la ficha («Comprobar el DNS ahora»), el vigilante y Cloudflare, así
  * que es también donde se prueba la propiedad del dominio y se mide dónde
  * recibe su correo.
  */
@@ -1026,7 +1026,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
       }
       if (propios.length > 0) {
         partes.push(
-          `${propios.length === 1 ? 'el dominio de marca blanca' : 'los dominios de marca blanca'} ${propios.map((p) => p.hostname).join(', ')} (${propios.length === 1 ? 'dejará' : 'dejarán'} de publicarse)`,
+          `${propios.length === 1 ? 'el dominio propio' : 'los dominios propios'} ${propios.map((p) => p.hostname).join(', ')} (${propios.length === 1 ? 'dejará' : 'dejarán'} de publicarse)`,
         );
       }
       throw conflict(

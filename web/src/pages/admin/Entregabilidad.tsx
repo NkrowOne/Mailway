@@ -50,14 +50,7 @@ export default function Entregabilidad() {
     <Membrete
       title="Entregabilidad"
       meta={
-        health.data ? (
-          <span>
-            Si algún valor necesita atención, los mensajes pueden acabar en spam o ser
-            rechazados. Última comprobación: {formatDate(health.data.checkedAt || health.dataUpdatedAt)}.
-          </span>
-        ) : (
-          'Si algún valor necesita atención, los mensajes pueden acabar en spam o ser rechazados.'
-        )
+        health.data ? `Última comprobación: ${formatDate(health.data.checkedAt || health.dataUpdatedAt)}` : undefined
       }
       actions={
         <Button

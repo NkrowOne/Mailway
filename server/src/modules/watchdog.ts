@@ -92,9 +92,9 @@ async function checkEngine(): Promise<void> {
     type: 'engine_down',
     dedupeKey: 'engine_down',
     title: 'El servidor de correo no responde',
-    message: `Mailway no consigue comunicarse con el servidor de correo. ${detail}`.trim(),
+    message: `Si está detenido, no se entrega ni se envía correo. ${detail}`.trim(),
     remedy:
-      'Accede al servidor por SSH y ejecuta: docker ps (comprueba que «mailway-mail» está en marcha) y docker logs mailway-mail. Mientras esté detenido no se entrega ni se envía correo.',
+      'En el servidor, comprueba con «docker ps» que «mailway-mail» está en marcha y consulta el motivo con «docker logs mailway-mail».',
   });
 }
 
@@ -113,6 +113,10 @@ export const QUEUE_AGE_THRESHOLD_S = 3600;
 
 /** Aviso por volumen: 50 mensajes o más en la cola. */
 const ALERTA_COLA = 'queue_backed_up';
+
+/** OVH, Hetzner y AWS, entre otros, lo bloquean por defecto. El aviso se cierra al volver a medirlo. */
+const ABRIR_PUERTO25 =
+  'Solicita al proveedor del servidor la apertura del puerto 25 de salida. Después, los mensajes retenidos se envían y el aviso se cierra automáticamente.';
 /**
  * Aviso por antigüedad, con su propio tipo y su propia clave: si compartiera
  * la del volumen, un solo mensaje diferido lo dejaba abierto y, como un aviso
@@ -151,15 +155,11 @@ export function evaluarCola(summary: QueueSummary, puerto25: ResultadoPuerto25 |
       dedupeKey: ALERTA_COLA,
       title: `Hay ${summary.pending} mensajes retenidos en la cola de salida`,
       message: bloqueado
-        ? 'El puerto 25 de salida está bloqueado: el servidor no puede entregar correo a otros servidores y los mensajes se acumulan en la cola.'
-        : `Los mensajes se están acumulando sin poder entregarse. ${
-            puerto25?.estado === 'abierto'
-              ? 'El puerto 25 de salida está abierto, así que la causa más probable es que un destino esté rechazando o aplazando los envíos.'
-              : 'Suele indicar que el puerto 25 de salida está bloqueado o que un destino está rechazando los envíos.'
-          }`,
-      remedy: bloqueado
-        ? 'Solicita al proveedor del servidor la apertura del puerto 25 de salida (OVH, Hetzner y AWS, entre otros, lo bloquean por defecto). Los mensajes retenidos se envían automáticamente en los siguientes reintentos.'
-        : 'Revisa la salud del servidor en Entregabilidad: si la IP está en una lista negra o falta el PTR, esa es la causa más probable.',
+        ? 'El puerto 25 de salida está bloqueado: no se entrega correo a otros servidores.'
+        : puerto25?.estado === 'abierto'
+          ? 'El puerto 25 de salida está abierto: lo más probable es que un destino esté rechazando o aplazando los envíos.'
+          : 'Suele indicar que el puerto 25 de salida está bloqueado o que un destino está rechazando los envíos.',
+      remedy: bloqueado ? ABRIR_PUERTO25 : 'Comprueba en Entregabilidad si la IP está en una lista negra o falta el PTR.',
     });
   }
 
@@ -183,16 +183,16 @@ export function evaluarCola(summary: QueueSummary, puerto25: ResultadoPuerto25 |
     title: 'Hay correo retenido en la cola de salida desde hace más de una hora',
     message:
       causa === 'bloqueado'
-        ? 'El puerto 25 de salida está bloqueado: el servidor no puede entregar correo a otros servidores y los mensajes permanecen en la cola hasta que caducan.'
+        ? 'El puerto 25 de salida está bloqueado: los mensajes permanecen en la cola hasta que caducan.'
         : causa === 'desconocido'
-          ? `${puerto25!.detalle} Sin resolver nombres, el servidor tampoco puede encontrar los servidores de destino y los mensajes permanecen en la cola.`
-          : 'Algún mensaje lleva más de una hora sin poder entregarse. Suele indicar que el puerto 25 de salida está bloqueado o que un destino está rechazando los envíos. El servidor de correo lo sigue intentando y, si no lo consigue, devuelve el mensaje al remitente.',
+          ? `${puerto25!.detalle} Sin DNS, el servidor no encuentra los servidores de destino.`
+          : 'Suele indicar que el puerto 25 de salida está bloqueado o que un destino está rechazando los envíos. El servidor lo sigue intentando y, si no lo consigue, devuelve el mensaje al remitente.',
     remedy:
       causa === 'bloqueado'
-        ? 'Solicita al proveedor del servidor la apertura del puerto 25 de salida (OVH, Hetzner y AWS, entre otros, lo bloquean por defecto). Los mensajes retenidos se envían automáticamente en los siguientes reintentos.'
+        ? ABRIR_PUERTO25
         : causa === 'desconocido'
-          ? 'Comprueba en el servidor que el DNS responde (por ejemplo, con getent hosts gmail-smtp-in.l.google.com) y revisa la configuración de resolutores del sistema y de Docker.'
-          : 'Revisa la salud del servidor en Entregabilidad: el puerto 25 de salida, el PTR y las listas negras.',
+          ? 'Comprueba en el servidor que el DNS responde (por ejemplo, con «getent hosts gmail-smtp-in.l.google.com») y revisa los resolutores del sistema y de Docker.'
+          : 'Comprueba en Entregabilidad el puerto 25 de salida, el PTR y las listas negras.',
   });
 }
 
@@ -232,8 +232,7 @@ export function evaluarPuerto25(resultado: ResultadoPuerto25): void {
     dedupeKey: ALERTA_PUERTO25,
     title: 'El puerto 25 de salida está bloqueado',
     message: `${resultado.detalle} Sin él no se entrega correo a otros servidores: los mensajes permanecen en la cola hasta que caducan.`,
-    remedy:
-      'Solicita al proveedor del servidor la apertura del puerto 25 de salida: OVH, Hetzner y AWS, entre otros, lo bloquean por defecto. Mientras el aviso siga abierto se vuelve a medir cada hora y se cierra automáticamente en cuanto el puerto responda.',
+    remedy: ABRIR_PUERTO25,
   });
 }
 
@@ -297,7 +296,7 @@ export function revisarCaducidadTokens(ahora = now()): void {
         severity: 'critical',
         type: 'token_expired',
         title: `El token de gestión «${token.name}» ha caducado`,
-        message: `Caducó el ${fechaLarga(token.expiresAt!)}. Las integraciones que lo usan (Skyway, scripts, procesos de integración continua) reciben un error de autenticación desde entonces.`,
+        message: `Las integraciones que lo usan no pueden acceder desde el ${fechaLarga(token.expiresAt!)}.`,
       });
     } else {
       fireAlert({
@@ -305,7 +304,7 @@ export function revisarCaducidadTokens(ahora = now()): void {
         severity: 'warning',
         type: 'token_expiring',
         title: `El token de gestión «${token.name}» caduca el ${fechaLarga(token.expiresAt!)}`,
-        message: `Las integraciones que lo usan (Skyway, scripts, procesos de integración continua) recibirán un error de autenticación a partir de esa fecha. Se usó por última vez el ${fechaLarga(token.lastUsedAt!)}.`,
+        message: `Las integraciones que lo usan dejarán de tener acceso ese día. Se usó por última vez el ${fechaLarga(token.lastUsedAt!)}.`,
       });
     }
   }
@@ -364,7 +363,7 @@ export async function checkWebmail(): Promise<void> {
       // autónoma) y la ruta, de la carpeta: el instalador elige el bueno
       // según deploy/.env, desde cualquier sitio.
       remedy:
-        'Revisa su registro en el servidor con «docker logs mailway-webmail». Después, en la carpeta de Mailway, «sudo bash deploy/instalar.sh --comprobar» lo diagnostica y «sudo bash deploy/instalar.sh --actualizar» lo vuelve a poner en marcha con la configuración de la instalación (junto a Skyway o autónoma).',
+        'Revisa su registro en el servidor con «docker logs mailway-webmail». Después, en la carpeta de Mailway, «sudo bash deploy/instalar.sh --comprobar» lo diagnostica y «sudo bash deploy/instalar.sh --actualizar» lo vuelve a poner en marcha.',
     });
   }
 }
@@ -387,10 +386,9 @@ async function checkBlacklists(): Promise<void> {
     severity: 'critical',
     type: 'dnsbl_listed',
     dedupeKey: 'dnsbl_listed',
-    title: `La IP del servidor está en ${listed.length} lista(s) negra(s)`,
-    message: `Listas afectadas: ${listed.map((l) => l.label).join(', ')}. Mientras siga en ellas, gran parte del correo enviado se clasificará como spam o se rechazará.`,
-    remedy:
-      'Solicita la baja en la web de cada lista. Antes, comprueba que ningún buzón comprometido esté enviando spam (consulta el historial de envíos).',
+    title: `La IP del servidor está en ${listed.length === 1 ? 'una lista negra' : `${listed.length} listas negras`}`,
+    message: `${listed.map((l) => l.label).join(', ')}. Mientras siga ahí, gran parte del correo enviado se clasificará como spam o se rechazará.`,
+    remedy: 'Comprueba que ningún buzón comprometido esté enviando spam y solicita la baja en la web de cada lista.',
   });
 }
 
@@ -445,10 +443,10 @@ export async function reviewDomainDns(domain: DomainRecord): Promise<void> {
         clientId: domain.clientId,
         title: `El DNS de ${domain.domain} ha dejado de ser correcto`,
         message:
-          'Este dominio estaba verificado y ahora le falta algún registro obligatorio. Es probable que se haya modificado su DNS.',
+          'Le falta algún registro obligatorio: es probable que se haya modificado su DNS.',
         remedy: domain.cloudflare
-          ? 'Abre el dominio en el panel y aplica de nuevo el DNS en Cloudflare, o revisa qué registro aparece fuera de rango: la tabla indica el valor exacto que debe tener.'
-          : 'Abre el dominio en el panel y revisa qué registro aparece fuera de rango: la tabla indica el valor exacto que debe tener.',
+          ? 'Abre el dominio y aplica de nuevo el DNS en Cloudflare.'
+          : 'Abre el dominio y corrige el registro señalado: la tabla indica el valor exacto que debe tener.',
       });
     }
   } catch {
@@ -549,7 +547,7 @@ async function reviewWhitelabelDomain(domain: ClientDomain): Promise<void> {
         title: `${domain.hostname} ha dejado de funcionar`,
         message: `Este dominio funcionaba y ahora no responde. ${updated.detail}`,
         remedy:
-          'La causa más habitual es un cambio en el DNS del dominio. Comprueba en el panel qué registro requiere y que siga apuntando al servidor.',
+          'Comprueba que su DNS sigue apuntando al servidor: el registro necesario está en «Correo web».',
       });
       return;
     }
@@ -564,7 +562,7 @@ async function reviewWhitelabelDomain(domain: ClientDomain): Promise<void> {
         title: `${domain.hostname} lleva más de 30 minutos sin certificado`,
         message: `El DNS apunta correctamente, pero Traefik no consigue emitir el certificado. Último detalle: ${updated.detail}`,
         remedy:
-          'Comprueba que Traefik tiene configurado el sondeo a Mailway (Ajustes → Marca blanca muestra la línea exacta) y que el puerto 80 está abierto: Let\'s Encrypt lo necesita para validar el dominio.',
+          'Comprueba que Traefik tiene configurado el sondeo a Mailway (Ajustes → Traefik muestra la configuración) y que el puerto 80 está abierto: Let\'s Encrypt lo necesita para validar el dominio.',
       });
     }
   } catch {

@@ -74,8 +74,8 @@ export function LlavesDeTercero({
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-[70ch] text-base text-tinta-2">
-        {quien} puede acceder con estas llaves sin escribir la contraseña. Si crees que alguien conocía su contraseña y
-        se ha añadido una llave, elimínala. Restablecer la contraseña también las elimina todas.
+        {quien} puede acceder con estas llaves sin escribir la contraseña. Elimina las que no reconozca. Restablecer la
+        contraseña las elimina todas.
       </p>
       {llaves.length === 0 ? (
         <div className="rounded-lg border border-regla">

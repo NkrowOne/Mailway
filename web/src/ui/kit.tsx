@@ -251,7 +251,12 @@ export function Medida({
           {unidad && <span className="ml-1.5 text-sm font-normal text-tinta-3">{unidad}</span>}
         </span>
         {referencia && (
-          <span className="valor shrink-0 text-sm text-tinta-3 [@container(min-width:36rem)]:basis-28">
+          // Plegada y con todo bien, lo esperado no añade nada: solo se ve en su columna.
+          <span
+            className={`valor shrink-0 text-sm text-tinta-3 [@container(min-width:36rem)]:block [@container(min-width:36rem)]:basis-28 ${
+              veredicto === 'normal' ? 'hidden' : ''
+            }`}
+          >
             {/* Plegada, la cabecera de columnas se oculta: la celda lleva su rótulo. */}
             <span className="mr-1 [@container(min-width:36rem)]:hidden">Esperado:</span>
             {referencia}

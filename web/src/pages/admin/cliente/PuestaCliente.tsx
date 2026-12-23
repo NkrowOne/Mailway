@@ -77,14 +77,12 @@ export default function PuestaCliente({ contexto }: { contexto: ContextoCliente 
           <p className="max-w-[75ch] text-base text-tinta-2">
             {conCuenta ? (
               <>
-                La persona de contacto accede a su panel con su cuenta <span translate="no">{nombreCuenta}</span> y
-                sigue la guía
+                La persona de contacto accede con su cuenta <span translate="no">{nombreCuenta}</span>
               </>
             ) : (
-              'Con el enlace, la persona de contacto accede a su panel y sigue la guía'
-            )}
-            : su dominio, los buzones que necesite su equipo y la configuración de cada persona. Debajo se muestra la
-            misma guía que verá ella; también puedes completarla en su nombre.
+              'Con el enlace, la persona de contacto accede a su panel'
+            )}{' '}
+            y sigue esta misma guía. También puedes completarla en su nombre.
           </p>
           {vigente && estado && (
             <p className="flex flex-wrap items-center gap-2 text-sm text-tinta-2">

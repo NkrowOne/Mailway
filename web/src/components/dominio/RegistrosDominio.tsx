@@ -115,27 +115,24 @@ export function BloquePropiedad({
         {demo && (
           <p className="max-w-[75ch] rounded-lg border border-regla bg-hoja-2 px-3 py-2 text-sm text-tinta-2">
             Instancia de demostración: «Simular verificación» da por comprobada la propiedad sin
-            consultar el DNS, para poder crear buzones y alias. Al iniciar el panel sin el modo
-            demostración, la propiedad simulada vuelve a quedar pendiente.
+            consultar el DNS.
           </p>
         )}
         <div className="max-w-[75ch] text-base text-tinta-2">
           {explicacion ?? (
             <p>
-              Antes de crear buzones o alias hay que comprobar que el dominio es tuyo. Queda
-              comprobado en cuanto el registro MX apunta a este servidor. Si el correo del dominio
-              todavía llega a otro proveedor (por ejemplo, para preparar los buzones antes del
-              traslado), crea este registro TXT y pulsa «Verificar». El TXT no cambia dónde se recibe
-              el correo: mientras el MX apunte al proveedor actual, todo el correo del dominio, también
-              el que se envíe desde este servidor, sigue llegando allí.
+              Antes de crear buzones o alias es necesario comprobar que el dominio es tuyo: con el
+              registro MX hacia este servidor o, si el correo llega todavía a otro proveedor, con este
+              registro TXT. El TXT no cambia dónde se recibe el correo: sigue llegando al proveedor
+              actual, también el que se envíe desde este servidor.
             </p>
           )}
         </div>
         <MuestraPropiedad registro={registro} />
         {pie ?? (
           <p className="max-w-[75ch] text-sm text-tinta-3">
-            Si el DNS del dominio está en Cloudflare, «Revisar cambios» en la configuración automática
-            lo crea junto con el resto de registros. La propiedad se revisa en cada comprobación del DNS.
+            Si el DNS está en Cloudflare, «Revisar cambios», en la configuración automática, lo crea junto
+            con el resto de los registros.
           </p>
         )}
       </div>
@@ -227,22 +224,17 @@ export function BloqueRecepcionExterna({ dominio, mx }: { dominio: string; mx: s
       <div className="flex flex-col gap-3">
         <p className="max-w-[75ch] text-base text-tinta-2">
           El registro MX de <span className="valor [overflow-wrap:anywhere]">{dominio}</span> apunta a{' '}
-          {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}, así
-          que su correo se recibe allí. Mientras sea así, el correo enviado desde este servidor a
-          direcciones de este dominio (otros buzones de este servidor, la web, la API de envío o los
-          formularios) también se entrega en ese proveedor, igual que el correo que llega de
-          Internet, y los buzones y alias creados aquí no lo reciben. Las respuestas a los mensajes
-          que se envíen desde aquí también llegan al proveedor actual.
+          {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}. Todo
+          su correo se recibe allí, también el que se envía desde este servidor y las respuestas: los buzones y
+          alias creados aquí no lo reciben.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-2">
-          Hay una excepción: el correo que llega de Internet a un alias de otro dominio de este
-          servidor que reenvía a un buzón de este dominio se entrega en el buzón de aquí, no en el
-          proveedor actual. Hasta hacer el cambio, revisa esos reenvíos.
+          Excepción: el correo que llega de Internet a un alias de otro dominio de este servidor y
+          reenvía a un buzón de este se entrega en el buzón de aquí. Revisa esos reenvíos.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-3">
-          Cuando el MX apunte a este servidor, el panel lo detecta en la siguiente comprobación y el
-          correo empieza a entregarse en los buzones de aquí. Para adelantarlo, pulsa «Comprobar el
-          DNS ahora».
+          Cuando el MX apunte a este servidor, el correo empezará a llegar a los buzones de aquí. Para
+          adelantar la comprobación, pulsa «Comprobar el DNS ahora».
         </p>
       </div>
     </Hoja>

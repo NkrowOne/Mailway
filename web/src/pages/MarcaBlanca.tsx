@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Tag } from 'lucide-react';
+import { AppWindow } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -108,7 +108,7 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
   });
   // El filtro del administrador vive en la dirección (?cliente=, como en
   // Buzones y Alias): la ficha del cliente enlaza aquí con él ya elegido.
-  // `clienteFijo`: la misma vista en la pestaña «Marca blanca» de la ficha del
+  // `clienteFijo`: la misma vista en la pestaña «Correo web» de la ficha del
   // cliente, con el filtro fijado y sin selector.
   const [params, setParams] = useSearchParams();
   const filtro = clienteFijo ?? (isAdmin ? (params.get('cliente') ?? '') : '');
@@ -159,15 +159,8 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
   return (
     <>
       <CabeceraVista
-        title="Marca blanca"
+        title="Correo web"
         enPestana={Boolean(clienteFijo)}
-        meta={
-          clienteFijo
-            ? 'El webmail en el dominio del cliente, con certificado propio. El nombre debe ser un subdominio de uno de sus dominios de correo con la propiedad comprobada.'
-            : isAdmin || !me.isSuccess
-              ? 'El webmail en el dominio de cada cliente, con certificado propio. El nombre debe ser un subdominio de uno de los dominios de correo del cliente con la propiedad comprobada.'
-              : 'Tu webmail en tu propio dominio, con certificado propio. El nombre debe ser un subdominio de uno de tus dominios de correo con la propiedad comprobada.'
-        }
         actions={
           <Button variant="principal" onClick={() => setAbierto(true)} disabled={!me.isSuccess}>
             Añadir dominio propio
@@ -184,7 +177,7 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
               onChange={(e) =>
                 setParams(e.target.value ? { cliente: e.target.value } : {}, { replace: true })
               }
-              help="Selecciona un cliente para configurar su dirección de webmail."
+              help="Al elegir uno se puede cambiar también su correo web y su marca."
             >
               <option value="">Todos los clientes</option>
               {(clients.data?.clients ?? []).map((c) => (
@@ -222,7 +215,7 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
         </Hoja>
       ) : lista.length === 0 ? (
         <Hoja>
-          <Vacio icono={Tag}
+          <Vacio icono={AppWindow}
             title="Todavía no hay dominios propios"
             action={
               <Button variant="perfil" onClick={() => setAbierto(true)}>
@@ -230,21 +223,12 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
               </Button>
             }
           >
-            De forma predeterminada, el webmail está en la dirección general del servidor. Con un dominio
-            propio (por ejemplo, <span className="valor">webmail.{ejemploDominio}</span>, si{' '}
-            <span className="valor">{ejemploDominio}</span> es un dominio de correo con la propiedad comprobada) se muestra
-            {isAdmin
-              ? ` con la marca del cliente. Máximo ${MAX_DOMINIOS_PROPIOS} por cliente.`
-              : ` con tu marca. Máximo ${MAX_DOMINIOS_PROPIOS}.`}
+            Con un dominio propio, por ejemplo <span className="valor">webmail.{ejemploDominio}</span>, el webmail
+            muestra {isAdmin ? 'la marca del cliente' : 'tu marca'}. Sin él, se usa la dirección general.
           </Vacio>
         </Hoja>
       ) : (
         <>
-          <p className="mb-4 max-w-[75ch] text-base text-tinta-2">
-            El webmail principal es el que se enlaza desde el resumen, los datos de conexión de los buzones y
-            los enlaces de configuración. Si no se elige ninguno, se usa el primer dominio que quedó en
-            servicio y, si no hay ninguno en servicio, la dirección general del webmail.
-          </p>
           <div className="flex flex-col gap-4">
             {lista.map((domain) => (
               <FichaDominio
@@ -420,8 +404,7 @@ function DialogoAlta({
                 : isAdmin
                   ? 'El cliente todavía no tiene dominios de correo.'
                   : 'Todavía no tienes dominios de correo.'}{' '}
-              El dominio propio debe ser un subdominio de un dominio de correo con la propiedad comprobada: así se
-              garantiza que {isAdmin ? 'el cliente controla su' : 'controlas tu'} DNS.
+              Es necesario para añadir su webmail.
             </p>
             <Link
               to={isAdmin && clientId ? rutaCliente(clientId, 'dominios') : '/dominios'}
@@ -461,10 +444,8 @@ function DialogoAlta({
               </span>
             </Muestra>
             <p className="text-sm text-tinta-2">
-              Solo se admiten subdominios de los dominios de correo con la propiedad comprobada
-              {isAdmin ? ` del cliente, hasta ${MAX_DOMINIOS_PROPIOS} por cliente.` : `, hasta ${MAX_DOMINIOS_PROPIOS}.`} Los nombres autoconfig, autodiscover y mta-sts están
-              reservados para la configuración automática de los programas de correo. Después se
-              indicará el registro DNS que hay que crear.
+              Después se indica el registro DNS que hay que crear. Máximo {MAX_DOMINIOS_PROPIOS} dominios propios
+              {isAdmin ? ' por cliente' : ''}.
             </p>
           </>
         )}
@@ -620,7 +601,7 @@ function FichaDominio({
           {domain.automatico && <span className="block text-sm text-tinta-3">Creado automáticamente</span>}
           {principal && (
             <span className="mt-1 block text-sm text-tinta-2">
-              {domain.isPrimary ? 'Webmail principal' : 'Webmail principal: el primero que quedó en servicio'}
+              Principal: es la dirección que se enlaza en el panel y en los datos de conexión
             </span>
           )}
         </div>

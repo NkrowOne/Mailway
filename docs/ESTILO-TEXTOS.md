@@ -164,7 +164,7 @@ repetidas. Al añadir una expresión, se añade en los tres repositorios.
 
 buzón, alias, dominio, dominio anterior, cambio de dominio, contraseña de
 aplicación, clave de API, token de gestión, enlace de configuración, plan,
-entregabilidad, marca blanca, webmail, Roundcube, Bulwark, llave de acceso,
+entregabilidad, correo web, dominio propio, webmail, Roundcube, Bulwark, llave de acceso,
 actualizar dispositivos, usuario del motor (solo en la administración),
 servidor de correo, «Mi buzón», Actividad, Avisos, Ajustes.
 

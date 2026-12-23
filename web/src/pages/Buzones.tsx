@@ -322,8 +322,8 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
             }
           >
             {pendientesPropiedad.length === 1
-              ? 'Para crear buzones hay que comprobar antes la propiedad del dominio. Basta con que su registro MX apunte a este servidor o con publicar el registro TXT de verificación que indica su ficha.'
-              : `Para crear buzones hay que comprobar antes la propiedad de los dominios (${pendientesPropiedad.length} pendientes). Basta con que el registro MX de cada uno apunte a este servidor o con publicar el registro TXT de verificación que indica su ficha.`}
+              ? 'Antes de crear buzones es necesario comprobar la propiedad del dominio: con su registro MX hacia este servidor o con el registro TXT que indica su ficha.'
+              : `Antes de crear buzones es necesario comprobar la propiedad de los dominios (${pendientesPropiedad.length} pendientes): con su registro MX hacia este servidor o con el registro TXT que indica su ficha.`}
           </Vacio>
         </Hoja>
       ) : all.length === 0 ? (
