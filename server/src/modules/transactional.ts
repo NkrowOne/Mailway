@@ -1489,7 +1489,7 @@ async function enviar(
         id: messageId,
         status,
         error: incierto
-          ? `La conexión con el servidor SMTP se ha cortado a mitad del envío y no se sabe si el mensaje ha salido: ${error}`
+          ? `La conexión con el servidor SMTP se ha interrumpido durante el envío y no hay confirmación de que el mensaje haya salido: ${error}`
           : `No se ha podido entregar al servidor SMTP: ${error}`,
         ...(incierto ? { code: 'delivery_unknown' as const } : {}),
       },
