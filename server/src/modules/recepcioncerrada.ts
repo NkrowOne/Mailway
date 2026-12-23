@@ -87,7 +87,7 @@ function avisar(error: string): ReceptionResult {
     dedupeKey: ALERTA,
     title: 'No se ha podido cerrar o abrir la recepción de correo de un cliente',
     message: error,
-    remedy: 'Se reintenta automáticamente cada 10 minutos. Si continúa, revisa el estado del servidor de correo.',
+    remedy: 'El sistema volverá a intentarlo cada 10 minutos. Si el error continúa, revisa el estado del servidor de correo.',
   });
   return { applied: false, error };
 }

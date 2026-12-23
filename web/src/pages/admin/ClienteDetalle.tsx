@@ -171,8 +171,8 @@ export default function ClienteDetalle({ user }: { user: User }) {
         <div className="mb-4">
           <BandaError>
             Cliente suspendido: sin acceso a sus buzones, sin altas y sin envíos por API.
-            {data.receptionClosedAt && ` Desde el ${formatDay(data.receptionClosedAt)}, sus buzones rechazan el correo que llega.`} Se
-            reactiva desde «Resumen».
+            {data.receptionClosedAt && ` Desde el ${formatDay(data.receptionClosedAt)}, sus buzones rechazan el correo que llega.`}
+            {' Puedes reactivarlo desde «Resumen».'}
           </BandaError>
         </div>
       )}

@@ -485,7 +485,7 @@ function Suspender({
       if (fallos.length > 0) {
         toast('error', `No se ha podido aplicar el cambio en ${plural(fallos.length, 'buzón', 'buzones')}.`);
       } else if (data.reception && !data.reception.applied) {
-        toast('error', 'Los buzones aún no reciben correo. Se reintenta automáticamente cada 10 minutos.');
+        toast('error', 'Los buzones aún no reciben correo. El sistema volverá a intentarlo cada 10 minutos.');
       } else {
         toast('ok', suspender ? `Cliente ${client.name} suspendido.` : `Cliente ${client.name} reactivado.`);
       }
