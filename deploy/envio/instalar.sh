@@ -254,13 +254,14 @@ CONF
 titulo 'Cortafuegos'
 # Antes de cerrar nada, el puerto por el que se administra la máquina.
 PUERTOS_SSH="$( { sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }'; ss -Hltnp 2>/dev/null | awk '/"sshd"/ { n = split($4, a, ":"); print a[n] }'; } | sort -un)"
-for p in ${PUERTOS_SSH:-22}; do ufw allow "$p/tcp" >/dev/null; done
+PUERTOS_SSH="${PUERTOS_SSH:-22}"
+for p in $PUERTOS_SSH; do ufw allow "$p/tcp" >/dev/null; done
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
 ufw default deny incoming >/dev/null
 ufw default allow outgoing >/dev/null
 ufw --force enable >/dev/null
-echo "   Abiertos: SSH ($(echo ${PUERTOS_SSH:-22})), 80 y 443. El resto, cerrado."
+echo "   Abiertos: SSH (${PUERTOS_SSH//$'\n'/, }), 80 y 443. El resto, cerrado."
 
 titulo 'Arranque'
 systemctl daemon-reload
