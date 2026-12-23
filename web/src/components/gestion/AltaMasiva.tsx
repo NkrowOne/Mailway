@@ -79,6 +79,13 @@ export function AltaMasiva({
   const [conEnlaces, setConEnlaces] = useState(true);
 
   const dominio = domains.find((d) => d.id === domainId);
+  // Con buzones contratados, el límite solo cambia con las cuotas que lleva Skyway.
+  const contratados = dominio !== undefined && porContrato(dominio);
+  const ampliar = !esAdmin
+    ? 'solicita a tu proveedor una ampliación'
+    : contratados
+      ? 'añade su cuota en Skyway'
+      : 'amplía el límite del cliente';
   const lineas = useMemo(() => parsearLista(texto, dominio?.domain ?? ''), [texto, dominio?.domain]);
   // Solo viajan al servidor las líneas sin error local: algunos errores (una
   // dirección de otro dominio) el servidor no los vería, porque recibe solo
@@ -173,7 +180,7 @@ export function AltaMasiva({
             label={`Buzones tras el alta (${plural(revision.valid, 'nuevo', 'nuevos')})`}
             usado={revision.capacity.used + revision.valid}
             maximo={revision.capacity.max}
-            llenoEsNormal={dominio !== undefined && porContrato(dominio)}
+            llenoEsNormal={contratados}
             limiteEsFuera={revision.exceedsPlan}
           />
           {revision.ownershipPending && (
@@ -194,8 +201,7 @@ export function AltaMasiva({
             <BandaError>
               {revision.capacity.remaining === 1 ? 'Se puede crear 1 buzón' : `Se pueden crear ${revision.capacity.remaining} buzones`}{' '}
               más y la lista contiene {revision.valid} válidos. Reduce la lista o{' '}
-              {esAdmin ? 'amplía el límite del cliente' : 'solicita a tu proveedor una ampliación'}. No se creará ningún
-              buzón mientras la lista supere el límite.
+              {ampliar}. No se creará ningún buzón mientras la lista supere el límite.
             </BandaError>
           )}
           <div className="max-h-80 overflow-y-auto rounded-lg border border-regla">
