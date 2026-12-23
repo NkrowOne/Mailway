@@ -12,9 +12,11 @@
 #   mailway auto-update on      # «update --auto» cada noche (temporizador de systemd)
 #   mailway reiniciar           # para y arranca la pila de correo y la comprueba (-y, sin preguntar)
 #   mailway comprobar           # diagnóstico de solo lectura (instalar.sh --comprobar)
+#   mailway acceso <correo>     # enlace de un solo uso para la administración, sin Skyway
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
 #   mailway migrar-motor        # Stalwart 0.16 → 1.x (o 0.15 → 0.16), con vuelta atrás (instalar.sh --migrar-motor)
 #   mailway bulwark on|off|status  # Bulwark (instalar.sh --activar-bulwark…)
+#   mailway traslado on|off|status  # traer el correo de otro proveedor (off no lo cierra a medias: --con-abiertos)
 #   mailway bulwark roundcube on|off  # Roundcube en /roundcube/ de los webmail con Bulwark (instalar.sh --retirar-roundcube…)
 #   mailway copias [orden]      # copias externas: las hace Skyway (sudo skyway copias [orden])
 #   mailway version
@@ -75,6 +77,8 @@ MARCA_HORA_ELEGIDA="# Hora elegida con --hora."
 # pruebas.
 CERROJO_COPIAS="${MAILWAY_CERROJO_COPIAS:-/var/lib/skyway-copias/cerrojo}"
 ESPERA_COPIAS=3600
+# Lo deja Skyway mientras el correo está en otro servidor («skyway mudanza»).
+CORREO_FUERA="$(dirname "$CERROJO_COPIAS")/mudanza-correo.json"
 # Fin del soporte de seguridad de Stalwart 0.15 (fechas ISO: se comparan
 # como texto).
 FIN_SOPORTE_015="2026-12-01"
@@ -144,6 +148,10 @@ Uso: mailway <orden> [opciones]
                              --auto es la que lanza Skyway cuando se pide desde su
                              panel: no pregunta.
   comprobar                  Diagnóstico de solo lectura (instalar.sh --comprobar).
+  acceso <correo>            Acceso de emergencia de un administrador al panel: muestra
+                             un enlace de un solo uso (10 minutos) que abre una
+                             sesión de 2 horas. Para cuando Skyway no responde y
+                             para crear tokens o cambiar la conexión del motor.
   probar-acceso              Prueba el acceso a un buzón desde el webmail
                              (instalar.sh --probar-acceso).
   migrar-motor [-y]          Pasa el motor a la serie siguiente: de Stalwart
@@ -175,6 +183,15 @@ Uso: mailway <orden> [opciones]
                              (webmail.<dominio>/roundcube/): quien lo usaba
                              pasa a Bulwark.
   bulwark roundcube on       Lo vuelve a ofrecer (es lo predeterminado).
+  traslado on                Permite traer el correo de otro proveedor desde «Mi
+                             buzón». Desactivado de serie. Aplica la
+                             configuración como «update --reaplicar».
+  traslado off               Lo desactiva y retira sus contenedores. No lo hace
+                             mientras algún titular tenga un traslado abierto;
+                             con «--con-abiertos», los cierra.
+  traslado status            Si está activo, sus contenedores, si el panel tiene
+                             el secreto y cuántos traslados hay abiertos. No
+                             cambia nada.
   copias [orden]             Copias de seguridad externas (S3, cifradas): las hace
                              Skyway, y esto es «sudo skyway copias [orden]»
                              (configurar, estado, copia, restaurar correo, kit…).
@@ -337,6 +354,16 @@ esperar_copias_externas() {
   return "$codigo"
 }
 
+# Con el correo trasladado a otro servidor, aquí quedan parados los buzones de
+# antes. Las órdenes que arrancan la pila los servirían, con su cola de salida:
+# los mensajes que ya salieron desde el otro se enviarían otra vez.
+exigir_correo_aqui() {
+  local ip
+  grep -qE '"terminado": *"' "$CORREO_FUERA" 2>/dev/null || return 0
+  ip=$(sed -nE 's/.*"ip": *"([0-9.]+)".*/\1/p' "$CORREO_FUERA" | head -n 1)
+  fallo "El correo está en otro servidor${ip:+ ($ip)}: la orden se ejecuta en aquel. Para traerlo de vuelta a este: sudo skyway mudanza volver correo"
+}
+
 # ------------------------------------------------------------- contenedores --
 
 en_marcha() { [ "$(docker inspect --type container -f '{{.State.Running}}' "$1" 2>/dev/null || true)" = "true" ]; }
@@ -403,6 +430,15 @@ notificar() {
     info "No se ha podido avisar en el panel: ${salida:-sin respuesta}"
   fi
   return 0
+}
+
+# Acceso de emergencia de la administración (tools/acceso-emergencia.js). El
+# enlace solo sale por esta terminal: no se guarda en ningún registro.
+acceso_emergencia() {
+  local panel
+  panel=$(contenedor_panel)
+  en_marcha "$panel" || fallo "El contenedor del panel ($panel) no está en marcha."
+  docker exec -u node "$panel" node server/dist/tools/acceso-emergencia.js "$1" </dev/null
 }
 
 # ------------------------------------------------------------- comprobación --
@@ -1066,6 +1102,9 @@ main() {
   local orden="${1:-ayuda}"
   [ $# -eq 0 ] || shift
   case "$orden" in
+    update | actualizar | reiniciar | restart | migrar-motor | revertir-motor | bulwark | traslado) exigir_correo_aqui ;;
+  esac
+  case "$orden" in
     update|actualizar)
       como_root update "$@"
       instalar_comando
@@ -1081,6 +1120,11 @@ main() {
     comprobar|check|status)
       como_root comprobar "$@"
       exec bash "$RAIZ/deploy/instalar.sh" --comprobar
+      ;;
+    acceso)
+      [ "$#" -eq 1 ] || fallo "Uso: mailway acceso <correo del administrador>"
+      como_root acceso "$@"
+      acceso_emergencia "$1"
       ;;
     probar-acceso)
       como_root probar-acceso "$@"
@@ -1106,6 +1150,19 @@ main() {
           esac
           ;;
         *) fallo "Uso: mailway bulwark on | off | status | roundcube on | roundcube off" ;;
+      esac
+      ;;
+    traslado)
+      como_root traslado "$@"
+      case "$#:${1:-}" in
+        1:on | 1:activar) exec bash "$RAIZ/deploy/instalar.sh" --activar-traslado ;;
+        1:off | 1:desactivar) exec bash "$RAIZ/deploy/instalar.sh" --desactivar-traslado ;;
+        2:off | 2:desactivar)
+          [ "$2" = --con-abiertos ] || fallo "Uso: mailway traslado off [--con-abiertos]"
+          exec bash "$RAIZ/deploy/instalar.sh" --desactivar-traslado --con-abiertos
+          ;;
+        1:status | 1:estado | 0:) exec bash "$RAIZ/deploy/instalar.sh" --estado-traslado ;;
+        *) fallo "Uso: mailway traslado on | off [--con-abiertos] | status" ;;
       esac
       ;;
     copias)

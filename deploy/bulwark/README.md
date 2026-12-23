@@ -3,7 +3,7 @@
 [Bulwark](https://github.com/bulwarkmail/webmail) es un correo web JMAP
 (Next.js, AGPL-3.0) y una de las dos opciones de correo web de Mailway, por
 cliente, junto a Roundcube: los clientes nuevos empiezan con Roundcube, salvo
-que Ajustes → Bulwark diga Bulwark, y los que ya existían no cambian hasta que
+que Ajustes → Correo web diga Bulwark, y los que ya existían no cambian hasta que
 la administración los pasa. Esta carpeta reúne sus piezas de
 despliegue; sus dos servicios (`mailway-bulwark` y su pasarela,
 `mailway-bulwark-gw`) están en los dos compose con el perfil `bulwark`, y el
@@ -342,7 +342,7 @@ hay bienvenida: Bulwark nunca depende del panel.
   `POST /_mailway/bienvenida` (solo con el `Origin` del propio webmail) la
   marca como vista. Con `sub_filter`, cada página carga
   `/_mailway/bienvenida.js`, que la pinta abajo a la derecha en un Shadow DOM
-  con los colores de Bulwark y el logotipo del servicio (Ajustes → Bulwark;
+  con los colores de Bulwark y el logotipo del servicio (Ajustes → Correo web;
   sin uno propio, el de Nubimio, en vector dentro del script): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
   al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
@@ -591,7 +591,7 @@ interruptores explícitos:
 | `directorySameDomainOnly` | sí | Un Bulwark para todos los clientes: el directorio, las sugerencias de destinatarios, el uso compartido y la disponibilidad (1.21.2+) solo enseñan cuentas de los dominios del propio buzón. Solo cambia lo que muestra Bulwark, no lo que el motor responde por JMAP. |
 | `directoryHiddenLocalparts` | `configuration` | El remitente de las configuraciones (`configuration@<dominio>`) existe en el motor pero no es de nadie: no aparece en esas listas. |
 
-Las marcadas «Ajustes» las decide la administración en **Ajustes → Bulwark** (`GET|PUT /api/settings/correo-web`) para toda la instancia: la
+Las marcadas «Ajustes» las decide la administración en **Ajustes → Correo web** (`GET|PUT /api/settings/correo-web`) para toda la instancia: la
 política de Bulwark es una sola, no la hay por dominio.
 
 Ajustes del usuario que fija la política (Bulwark 1.16+ los aplica en el
@@ -674,11 +674,9 @@ pasarela del motor y la retirada de `Forwarded`:
   es para siempre. Con Bulwark los usuarios entran desde su IP real (con
   Roundcube no) y, sin el script de la pasarela, una pestaña abierta tras
   cambiar la contraseña llegaba a unos 30 fallos por minuto (ver «Riesgos»).
-  Queda como red de seguridad. El panel la fija en
-  **una hora** en todas las instalaciones con la 0.16; en las que ya
-  existían, Ajustes la muestra pendiente hasta volver a aplicar los ajustes
-  recomendados (`sudo mailway update -y --reaplicar` o Ajustes → Servidor de
-  correo).
+  Queda como red de seguridad. El panel la fija en **una hora** en todas las
+  instalaciones, también en las que ya existían (`docs/SEGURIDAD.md`,
+  «Bloqueos automáticos de direcciones IP»).
 
 ## Frente a Roundcube
 

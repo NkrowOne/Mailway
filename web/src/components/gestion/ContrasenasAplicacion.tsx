@@ -114,9 +114,8 @@ export function ContrasenasAplicacion({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-base text-tinta-2">
-        Crea una contraseña para cada dispositivo o aplicación (móvil, portátil, una aplicación que envía
-        correo). Se introduce en lugar de la contraseña del buzón y se puede revocar por separado; la
-        contraseña principal no cambia.
+        Crea una contraseña para cada dispositivo o aplicación. Se usa en lugar de la del buzón, que no cambia, y
+        se puede revocar por separado.
       </p>
 
       {nueva && (
@@ -156,7 +155,7 @@ export function ContrasenasAplicacion({
             </div>
           )}
           <Button variant="perfil" className="self-start" onClick={() => setNueva(null)}>
-            Ya la he introducido
+            Cerrar
           </Button>
         </div>
       )}

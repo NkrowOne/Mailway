@@ -22,12 +22,15 @@ import {
   type MailEngine,
   type QueueSummary,
   type RecommendedInput,
+  type ClosedDomainsResult,
   type RemoteDomainsResult,
   type SettingsStatusInput,
   type UpdateMailboxPatch,
 } from './types';
 import { normalizarDominiosRemotos } from './recepcion';
+import type { AutoBansResult } from './bloqueos';
 import { normalizarLimites, type SendLimitsInput, type SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -125,12 +128,17 @@ export class DemoEngine implements MailEngine {
   dkimBorrados: string[] = [];
   /** Dominios que el motor de demostración «entrega por MX» (para las pruebas). */
   remoteDomains: string[] = [];
+  /** Dominios que ya no reciben correo (syncClosedDomains). */
+  closedDomains: ClosedDomain[] = [];
   /** El filtro de correo no deseado ya tiene lo de Mailway (applyAntispam). */
   antispamAplicado = false;
   /** Lo último que se pidió con applySendLimits (dominios en orden), o null si nunca. */
   limitesEnvio: SendLimitsInput | null = null;
   /** Veces que applySendLimits habría recargado el motor. */
   recargasLimiteEnvio = 0;
+  /** Bloqueos automáticos sin fecha de fin que retiraría syncAutoBans, y veces que se ha pedido recargarlos. */
+  bloqueosSinFin = 0;
+  recargasBloqueos = 0;
   /** Lo último que se pidió con applyTrafficHook, o null si nunca. */
   avisoTrafico: TrafficHookInput | null = null;
   /**
@@ -187,6 +195,7 @@ export class DemoEngine implements MailEngine {
     this.recargas = 0;
     this.dkimBorrados = [];
     this.remoteDomains = [];
+    this.closedDomains = [];
     this.antispamAplicado = false;
     this.identidadesJmap = false;
     this.limitesEnvio = null;
@@ -528,6 +537,10 @@ export class DemoEngine implements MailEngine {
 
   async reloadCertificates(): Promise<void> {}
 
+  async purgeDeletedData(): Promise<void> {
+    this.fallo('purgeDeletedData', '');
+  }
+
   async getQueueSummary(): Promise<QueueSummary> {
     return { pending: 0, oldestSeconds: null };
   }
@@ -536,6 +549,13 @@ export class DemoEngine implements MailEngine {
     const nuevos = normalizarDominiosRemotos(domains);
     const changed = nuevos.join(',') !== this.remoteDomains.join(',');
     this.remoteDomains = nuevos;
+    return { changed, customized: false, errors: [], warnings: [] };
+  }
+
+  async syncClosedDomains(domains: ClosedDomain[]): Promise<ClosedDomainsResult> {
+    this.fallo('syncClosedDomains');
+    const changed = JSON.stringify(domains) !== JSON.stringify(this.closedDomains);
+    this.closedDomains = domains;
     return { changed, customized: false, errors: [], warnings: [] };
   }
 
@@ -571,6 +591,14 @@ export class DemoEngine implements MailEngine {
     this.limitesEnvio = nuevos;
     if (changed || opts.reload) this.recargasLimiteEnvio += 1;
     return { changed, errors: [], warnings: [] };
+  }
+
+  async syncAutoBans(opts: { reload?: boolean } = {}): Promise<AutoBansResult> {
+    this.fallo('syncAutoBans');
+    const lifted = this.bloqueosSinFin;
+    this.bloqueosSinFin = 0;
+    if (lifted > 0 || opts.reload) this.recargasBloqueos += 1;
+    return { supported: true, changed: lifted > 0, lifted, errors: [] };
   }
 
   async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {

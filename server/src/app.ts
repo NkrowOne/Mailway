@@ -10,8 +10,8 @@ import { config } from './config';
 import { HttpError, badRequest, isUniqueViolation } from './core/errors';
 import { cabecerasSeguridad } from './core/cabeceras';
 import { superaTopeElementos } from './core/elementos';
-import { sessionHook } from './modules/auth';
-import { registerAuthRoutes } from './modules/auth';
+import { admiteSesionInicial, paginaConSesion } from './core/sesioninicial';
+import { estadoDeSesion, registerAuthRoutes, sessionHook } from './modules/auth';
 import { registerAuditRoutes } from './modules/audit';
 import { registerClientRoutes } from './modules/clients';
 import { registerDashboardRoutes } from './modules/dashboard';
@@ -19,7 +19,7 @@ import { registerDeliverabilityRoutes } from './modules/deliverability';
 import { registerDomainRoutes } from './modules/domains';
 import { registerDomainMigrationRoutes } from './modules/domainmigrations';
 import { registerMailboxRoutes } from './modules/mailboxes';
-import { registerSetupRoutes } from './modules/setup';
+import { estadoDePuestaEnMarcha, registerSetupRoutes } from './modules/setup';
 import { registerApiKeyRoutes, registerSendRoutes } from './modules/transactional';
 import { registerAlertRoutes } from './modules/alerts';
 import { registerWhitelabelRoutes } from './modules/whitelabel';
@@ -28,6 +28,9 @@ import { registerIntegrationRoutes } from './modules/integrations';
 import { registerCloudflareRoutes } from './modules/cloudflare';
 import { registerAutoconfigRoutes } from './modules/autoconfig';
 import { registerPortalRoutes } from './modules/portal';
+import { registerDescargaBuzonRoutes } from './modules/descargabuzon';
+import { registerTrasladoCopiaRoutes } from './modules/trasladocopia';
+import { registerTrasladoRoutes } from './modules/trasladorutas';
 import { registerLlavesRoutes } from './modules/llaves';
 import { registerAppPasswordRoutes } from './modules/apppasswords';
 import { registerCredencialesRevocadasRoutes } from './modules/credencialesrevocadas';
@@ -241,6 +244,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   registerCloudflareRoutes(app);
   registerAutoconfigRoutes(app);
   registerPortalRoutes(app);
+  registerTrasladoRoutes(app);
+  registerTrasladoCopiaRoutes(app);
+  registerDescargaBuzonRoutes(app);
   registerAppPasswordRoutes(app);
   registerCredencialesRevocadasRoutes(app);
   registerProfileRoutes(app);
@@ -267,6 +273,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     await app.register(fastifyStatic, {
       root: webDist,
       wildcard: false,
+      // La portada la sirve `paginaDelPanel`, como el resto de vistas.
+      index: [],
       // Los ficheros de `assets/` llevan la huella de su contenido en el nombre
       // (Vite): no cambian nunca, así que el navegador los guarda un año y no
       // vuelve a preguntar. El resto (el índice, el icono) se sigue validando
@@ -277,12 +285,32 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
         }
       },
     });
+    // La página del panel. Con sesión, lleva dentro quién la pide (`core/sesioninicial.ts`) y no se
+    // guarda ni se comprime; sin ella, null: sale el fichero de siempre.
+    const paginaDelPanel = (req: FastifyRequest, reply: FastifyReply): string | null => {
+      if (req.authVia?.kind !== 'session' || !admiteSesionInicial(req.url)) return null;
+      try {
+        const html = fs.readFileSync(path.join(webDist, 'index.html'), 'utf8');
+        const pagina = paginaConSesion(html, { setup: estadoDePuestaEnMarcha(req), me: estadoDeSesion(req) });
+        req.headers['x-no-compression'] = '1';
+        reply.header('Cache-Control', 'no-store').type('text/html');
+        return pagina;
+      } catch (err) {
+        req.log.warn({ err }, 'No se ha podido incluir la sesión en la página');
+        return null;
+      }
+    };
+    app.get('/', (req, reply) => {
+      const pagina = paginaDelPanel(req, reply);
+      return pagina === null ? reply.sendFile('index.html') : reply.send(pagina);
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/v1/') || req.url.startsWith('/forms/')) {
         reply.status(404).send({ error: 'Ruta no encontrada.', code: 'not_found' });
         return;
       }
-      reply.type('text/html').send(fs.readFileSync(path.join(webDist, 'index.html')));
+      const pagina = req.method === 'GET' ? paginaDelPanel(req, reply) : null;
+      reply.type('text/html').send(pagina ?? fs.readFileSync(path.join(webDist, 'index.html')));
     });
   } else {
     app.setNotFoundHandler((_req, reply) => {

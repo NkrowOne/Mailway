@@ -14,6 +14,14 @@ import {
   type LlamadaJmap,
   type RespuestasJmap,
 } from './jmap';
+import {
+  bloqueosQueSobran,
+  PERIODOS_BLOQUEO,
+  periodosPorCorregir,
+  type AjustesBloqueo,
+  type AutoBansResult,
+  type BloqueoIp,
+} from './bloqueos';
 import { analizarZonaBind } from './zonabind';
 import {
   DIAS_SPAM,
@@ -38,6 +46,13 @@ import {
   type SendLimitsInput,
   type SendLimitsResult,
 } from './limiteenvio';
+import {
+  esSelectorNuestro016,
+  GUION_CERRADO_ID,
+  guionCerrado016,
+  selectorCerrado016,
+  type ClosedDomain,
+} from './recepcioncerrada';
 import { cambiosDeAviso, PROPIEDADES_AVISO, type AvisoMotor, type TrafficHookInput, type TrafficHookResult } from './trafico';
 import {
   fusionarDirecciones,
@@ -61,6 +76,7 @@ import {
   type MailEngine,
   type QueueSummary,
   type RecommendedInput,
+  type ClosedDomainsResult,
   type RemoteDomainsResult,
   type SettingsStatusInput,
   type UpdateMailboxPatch,
@@ -105,10 +121,13 @@ import {
  *   la lista ascendente y las ordena después, así que se solapan.
  * - Los ajustes (`SystemSettings`, `Http`, `AllowedIp`…) se aplican con la
  *   acción `ReloadSettings`; los puertos nuevos, solo al reiniciar.
- * - `Security.authBanPeriod` es una duración en milisegundos (null, el valor
- *   inicial, bloquea para siempre); con ella, cada `BlockedIp` que crea el
- *   motor lleva su `expiresAt`. `Http.usePermissiveCors` abre CORS a
- *   cualquier origen, sin credenciales de cookie.
+ * - `Security.authBanPeriod` y los otros tres periodos (engine/bloqueos.ts)
+ *   son duraciones en milisegundos (null, el valor inicial, bloquea para
+ *   siempre); con ellas, cada `BlockedIp` que crea el motor lleva su
+ *   `expiresAt`. Eliminar un `BlockedIp` no lo levanta hasta
+ *   `ReloadBlockedIps`: con `ReloadSettings` el motor sigue rechazando la IP.
+ * - `Http.usePermissiveCors` abre CORS a cualquier origen, sin credenciales
+ *   de cookie.
  */
 
 /** Página de consultas y lecturas: `getMaxResults` por defecto de Stalwart. */
@@ -127,6 +146,9 @@ export interface TiemposDriver {
   /** Margen para la tarea DKIM que programó el alta del dominio antes de pedir otra. */
   esperaTareaEnCurso: number;
   intervaloDkim: number;
+  /** Espera máxima a que el motor limpie el correo eliminado (purgeDeletedData). */
+  esperaPurga: number;
+  intervaloPurga: number;
   /** Límite de la recarga de la configuración (ver recargar()). */
   esperaRecarga: number;
   /** Límite de cada petición al motor. */
@@ -139,6 +161,8 @@ const TIEMPOS: TiemposDriver = {
   esperaDkim: 6_000,
   esperaTareaEnCurso: 3_000,
   intervaloDkim: 300,
+  esperaPurga: 10 * 60_000,
+  intervaloPurga: 1_000,
   esperaRecarga: 90_000,
   limitePeticion: 15_000,
   esperaTrasLimite: 1_000,
@@ -146,22 +170,6 @@ const TIEMPOS: TiemposDriver = {
 
 /** Límite de contraseñas de aplicación si el panel aún no ha pedido otro. */
 const MAX_APP_PASSWORDS_POR_DEFECTO = 100;
-
-/**
- * Cuánto dura el bloqueo automático de una IP por fallos de acceso
- * (`Security.authBanPeriod`, en milisegundos; null es para siempre, el valor
- * del motor). Con el correo web nuevo los titulares entran con su IP real y
- * una pestaña abierta tras cambiar la contraseña reintenta con la anterior:
- * en minutos pasa el umbral y bloquearía para siempre la IP de una oficina
- * entera (también IMAP y SMTP). Una hora frena igual la fuerza bruta (el
- * umbral sigue siendo el del motor) y se arregla sola. Un periodo más corto
- * que ya tenga el motor se respeta.
- */
-export const CADUCIDAD_BLOQUEO_MS = 60 * 60 * 1000;
-
-function bloqueoConCaducidad(periodo: number | null | undefined): boolean {
-  return typeof periodo === 'number' && periodo > 0 && periodo <= CADUCIDAD_BLOQUEO_MS;
-}
 
 /* ------------------------------ Series (dialectos) ------------------------------ */
 
@@ -403,10 +411,6 @@ interface AjustesHttp {
   forwardedHops?: number;
   redirectRoot?: string | null;
   usePermissiveCors?: boolean;
-}
-interface AjustesSeguridad {
-  /** Duración del bloqueo por fallos de acceso en milisegundos; null = para siempre. */
-  authBanPeriod?: number | null;
 }
 interface AjustesAutenticacion {
   defaultUserRoleIds?: Record<string, boolean>;
@@ -1337,7 +1341,7 @@ export class Stalwart016Engine implements MailEngine {
     sistema: AjustesSistema;
     http: AjustesHttp;
     autenticacion: AjustesAutenticacion;
-    seguridad: AjustesSeguridad;
+    seguridad: AjustesBloqueo;
     escuchas: Escucha[];
     trazadores: Trazador[];
     roles: Rol[];
@@ -1354,7 +1358,7 @@ export class Stalwart016Engine implements MailEngine {
         'h',
       ],
       ['x:Authentication/get', { ids: ['singleton'], properties: ['defaultUserRoleIds', 'maxAppPasswords'] }, 'a'],
-      ['x:Security/get', { ids: ['singleton'], properties: ['authBanPeriod'] }, 'g'],
+      ['x:Security/get', { ids: ['singleton'], properties: [...PERIODOS_BLOQUEO] }, 'g'],
       // Con el nombre de cada serie: el que no existe se omite.
       [
         'x:NetworkListener/get',
@@ -1372,7 +1376,7 @@ export class Stalwart016Engine implements MailEngine {
       sistema: res.de<ConLista<AjustesSistema>>('s').list?.[0] ?? {},
       http,
       autenticacion: res.de<ConLista<AjustesAutenticacion>>('a').list?.[0] ?? {},
-      seguridad: res.de<ConLista<AjustesSeguridad>>('g').list?.[0] ?? {},
+      seguridad: res.de<ConLista<AjustesBloqueo>>('g').list?.[0] ?? {},
       escuchas: res.de<ConLista<Escucha>>('l').list ?? [],
       trazadores: res.de<ConLista<Trazador>>('t').list ?? [],
       roles: res.de<ConLista<Rol>>('r').list ?? [],
@@ -1548,10 +1552,9 @@ export class Stalwart016Engine implements MailEngine {
       autenticacion.maxAppPasswords = input.maxAppPasswords;
     }
 
-    // 5. El bloqueo automático por fallos de acceso caduca (por defecto es
-    //    para siempre; ver CADUCIDAD_BLOQUEO_MS).
-    const seguridad: Argumentos = {};
-    if (!bloqueoConCaducidad(ajustes.seguridad.authBanPeriod)) seguridad.authBanPeriod = CADUCIDAD_BLOQUEO_MS;
+    // 5. Los bloqueos automáticos de IPs caducan (engine/bloqueos.ts). Los que
+    //    ya hubiera sin fecha de fin los retira syncAutoBans().
+    const seguridad: Argumentos = { ...periodosPorCorregir(ajustes.seguridad) };
 
     const llamadas: [LlamadaJmap, string][] = [];
     if (Object.keys(sistema).length) {
@@ -1713,7 +1716,7 @@ export class Stalwart016Engine implements MailEngine {
       ),
       defaultDomain: !!hostname && !!dominioPorDefecto && normalizarDominio(dominioPorDefecto) === hostname,
       logToStdout: ajustes.trazadores.some((t) => t['@type'] === 'Stdout' && t.enable !== false),
-      authBanExpiry: bloqueoConCaducidad(ajustes.seguridad.authBanPeriod),
+      authBanExpiry: Object.keys(periodosPorCorregir(ajustes.seguridad)).length === 0,
     };
     // El CORS solo cuenta cuando hace falta (algún cliente usa el correo web
     // nuevo) o cuando está abierto sin hacer falta (hay que cerrarlo). Cerrado
@@ -1851,6 +1854,41 @@ export class Stalwart016Engine implements MailEngine {
       if ((comprobacion.list ?? []).length === 0) return;
     }
     throw errorDeObjeto(error, `la contraseña de aplicación del buzón ${email}`);
+  }
+
+  /**
+   * `purgeBlob` elimina el contenido de los mensajes que ya no son de ninguna
+   * cuenta y `purgeData`, lo caducado. El motor quita la tarea de su lista al
+   * completarla y la deja en `Retry` o `Failed` si falla (comprobado con 1.3.1:
+   * sin `purgeBlob`, `--export` conserva el correo de la cuenta borrada).
+   */
+  async purgeDeletedData(): Promise<void> {
+    if ((await this.serie(true)) !== '1') {
+      throw motorNoAdmite('El borrado completo del correo eliminado necesita Stalwart 1.x.');
+    }
+    const que = 'la limpieza del correo eliminado';
+    const limite = Date.now() + this.tiempos.esperaPurga;
+    // De una en una y en este orden: así la segunda ve lo que ha dejado la primera.
+    for (const maintenanceType of ['purgeData', 'purgeBlob']) {
+      const res = await this.uno<ResultadoSet>('x:Task/set', {
+        create: {
+          p: {
+            '@type': 'StoreMaintenance',
+            maintenanceType,
+            status: { '@type': 'Pending', due: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') },
+          },
+        },
+      });
+      const id = idCreado(res, 'p', que);
+      for (;;) {
+        const [tarea] = await this.lista<{ status?: { '@type'?: string } }>('Task', { ids: [id], properties: ['status'] });
+        if (!tarea) break;
+        const estado = tarea.status?.['@type'];
+        if (estado !== undefined && estado !== 'Pending') throw upstream(`El servidor de correo no ha completado ${que}.`, 'engine_error');
+        if (Date.now() >= limite) throw upstream(`El servidor de correo no ha terminado a tiempo ${que}.`, 'engine_error');
+        await new Promise((r) => setTimeout(r, this.tiempos.intervaloPurga));
+      }
+    }
   }
 
   async getQueueSummary(): Promise<QueueSummary> {
@@ -2171,6 +2209,32 @@ export class Stalwart016Engine implements MailEngine {
     return { changed, errors, warnings };
   }
 
+  /** Bloqueos automáticos de IPs (engine/bloqueos.ts): que caduquen, también los que ya había. */
+  async syncAutoBans(opts: { reload?: boolean } = {}): Promise<AutoBansResult> {
+    const errors: string[] = [];
+    // Primero la duración: un bloqueo que se cree entretanto ya nace con fecha de fin.
+    const [seguridad] = await this.lista<AjustesBloqueo>('Security', { ids: ['singleton'], properties: [...PERIODOS_BLOQUEO] });
+    const update = { singleton: periodosPorCorregir(seguridad ?? {}) };
+    const corregir = Object.keys(update.singleton).length > 0;
+    if (corregir) await this.aplicarConjunto('Security', { create: {}, update, destroy: [] }, 'la duración de los bloqueos', errors);
+    if (corregir || opts.reload) errors.push(...(await this.recargar()).errors);
+    // Sin la duración en marcha, un bloqueo retirado podría volver sin fecha de fin.
+    if (errors.length > 0) return { supported: true, changed: corregir, lifted: 0, errors };
+
+    const { sinFin, caducados } = bloqueosQueSobran(
+      await this.listarTodos<BloqueoIp>('BlockedIp', ['reason', 'expiresAt']),
+      Date.now(),
+    );
+    await this.aplicarConjunto('BlockedIp', { create: {}, update: {}, destroy: [...sinFin, ...caducados] }, 'un bloqueo automático', errors);
+    if (sinFin.length > 0 || opts.reload) {
+      const res = await this.uno<ResultadoSet>('x:Action/set', { create: { r: { '@type': 'ReloadBlockedIps' } } });
+      if (!res.created?.r) {
+        errors.push(errorDeObjeto(res.notCreated?.r ?? { type: 'desconocido' }, 'la recarga de los bloqueos').message);
+      }
+    }
+    return { supported: true, changed: corregir || sinFin.length > 0, lifted: errors.length > 0 ? 0 : sinFin.length, errors };
+  }
+
   /** Aviso de tráfico (engine/trafico.ts) y registros en fichero apagados. */
   async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
     const errors: string[] = [];
@@ -2312,6 +2376,80 @@ export class Stalwart016Engine implements MailEngine {
    */
   async syncRemoteDomains(_domains: string[], _opts: { reload?: boolean } = {}): Promise<RemoteDomainsResult> {
     return { changed: false, customized: false, unsupported: true, errors: [], warnings: [] };
+  }
+
+  /**
+   * Dominios que ya no reciben correo (engine/recepcioncerrada.ts): el guion
+   * que rechaza, su selector en la fase RCPT y, en 1.x, el dominio
+   * desactivado, para que lo que se envía desde aquí salga por su MX. Al
+   * cerrar, el rechazo se aplica antes de desactivar, y al abrir, al revés:
+   * nunca responde «Relay not allowed», que bloquea la IP de quien envía. En
+   * 0.16 desactivar un dominio no cambia nada.
+   */
+  async syncClosedDomains(
+    domains: ClosedDomain[],
+    opts: { reopen?: string[]; reload?: boolean } = {},
+  ): Promise<ClosedDomainsResult> {
+    const conInterruptor = (await this.serie(true)) === '1';
+    const res = await this.peticion([
+      ['x:MtaStageRcpt/get', { ids: ['singleton'], properties: ['script'] }, 'mr'],
+      ['x:SieveSystemScript/query', { filter: { name: GUION_CERRADO_ID } }, 'gq'],
+      ['x:SieveSystemScript/get', { '#ids': { resultOf: 'gq', name: 'x:SieveSystemScript/query', path: '/ids' } }, 'gg'],
+    ]);
+    const selector = res.de<ConLista<{ script?: unknown }>>('mr').list?.[0]?.script ?? null;
+    let changed = conInterruptor ? await this.activarDominios(opts.reopen ?? [], true) : false;
+    if (!esSelectorNuestro016(selector)) return { changed, customized: true, errors: [], warnings: [] };
+
+    let recargar = opts.reload === true;
+    if (domains.length > 0) {
+      const deseado = guionCerrado016();
+      const actual = res.de<ConLista<ObjetoSpam>>('gg').list?.find((g) => g.name === GUION_CERRADO_ID);
+      if (!actual) {
+        idCreado(await this.uno<ResultadoSet>('x:SieveSystemScript/set', { create: { g: deseado } }), 'g', 'el guion de los dominios sin recepción');
+        recargar = true;
+      } else if (!coincide(actual, deseado)) {
+        const que = 'el guion de los dominios sin recepción';
+        comprobarActualizado(
+          await this.uno<ResultadoSet>('x:SieveSystemScript/set', { update: { [actual.id]: paraActualizar(deseado) } }),
+          actual.id,
+          que,
+        );
+        recargar = true;
+      }
+    }
+    const script = selectorCerrado016(domains);
+    if (canonico(selector) !== canonico(script) && (selector !== null || domains.length > 0)) {
+      comprobarActualizado(
+        await this.uno<ResultadoSet>('x:MtaStageRcpt/set', { update: { singleton: { script } } }),
+        'singleton',
+        'los dominios sin recepción',
+      );
+      recargar = true;
+    }
+    const recarga = recargar ? await this.recargar() : { errors: [], warnings: [] };
+    // Con la recarga fallida el rechazo no está en marcha: el dominio sigue como estaba y se repite.
+    if (conInterruptor && recarga.errors.length === 0) {
+      changed = (await this.activarDominios(domains.map((d) => d.domain), false)) || changed;
+    }
+    return { changed: changed || recargar, customized: false, ...recarga };
+  }
+
+  /** Activa o desactiva dominios enteros (`x:Domain.enable`, 1.x). Devuelve si ha cambiado alguno. */
+  private async activarDominios(dominios: string[], activo: boolean): Promise<boolean> {
+    let cambiado = false;
+    for (const nombre of dominios.map(normalizarDominio)) {
+      const id = await this.buscarDominio(nombre, false);
+      if (!id) continue; // eliminado del motor
+      const [leido] = await this.lista<{ id: string; enable?: boolean }>('Domain', { ids: [id], properties: ['enable'] });
+      if (!leido || (leido.enable !== false) === activo) continue;
+      comprobarActualizado(
+        await this.uno<ResultadoSet>('x:Domain/set', { update: { [id]: { enable: activo } } }),
+        id,
+        `el dominio ${nombre}`,
+      );
+      cambiado = true;
+    }
+    return cambiado;
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

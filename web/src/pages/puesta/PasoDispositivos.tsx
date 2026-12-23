@@ -51,19 +51,19 @@ function DispositivosDelCliente({ ctx, tituloRef }: { ctx: ContextoPuesta; titul
     <>
       <CabeceraPaso ref={tituloRef} titulo="Los dispositivos del cliente">
         La persona de contacto configura su buzón en su móvil y su ordenador con el enlace de su buzón. Cada persona
-        del equipo hace lo mismo con el suyo.
+        del equipo configura el suyo.
       </CabeceraPaso>
       <Hoja>
         <Vacio
           icono={Inbox}
-          title="Cada persona lo configura en sus dispositivos"
+          title="Cada persona configura sus dispositivos"
           action={
             <Button variant="perfil" onClick={() => ctx.irA('equipo')}>
               Ir a «Tu equipo»
             </Button>
           }
         >
-          En «Tu equipo» se muestra quién lo tiene ya configurado y se envía la configuración por correo a quien le falte.
+          «Tu equipo» muestra las personas con el correo configurado y permite enviar la configuración a las demás.
         </Vacio>
       </Hoja>
       <PieDePaso
@@ -229,7 +229,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
         }
         principal={
           <Button variant="principal" busy={terminar.isPending} disabled={!buzon} onClick={() => terminar.mutate()}>
-            {configurado ? 'Continuar' : 'Ya lo he configurado'}
+            {configurado ? 'Continuar' : 'Buzón configurado'}
           </Button>
         }
         nota={

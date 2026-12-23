@@ -81,6 +81,8 @@ FAKE_IPS="172.18.0.5 "
 # Herramienta de Cloudflare: si existe en el panel y en Skyway, si falla y qué responde.
 FAKE_CF_PANEL=1
 FAKE_CF_SKYWAY=1
+# Si el Skyway de este servidor admite «--cuenta» al conectar.
+FAKE_SKYWAY_CUENTA=1
 FAKE_CF_FALLA=""
 FAKE_CF_SALIDA='{"ok":true,"id":"cf_1","label":"Instalador de Mailway","zones":3,"creada":true}'
 docker() {
@@ -93,6 +95,7 @@ docker() {
       [ "$FAKE_CF_PANEL" = 1 ]
       ;;
     "exec skyway test -f "* | "exec panel-c test -f "*) return 0 ;;
+    "exec skyway grep -q -e --cuenta server/dist/tools/mailway.js") [ "$FAKE_SKYWAY_CUENTA" = 1 ] ;;
     "exec -i -u node "*" node server/dist/tools/cloudflare.js conectar"*)
       # Lo que llega por la entrada estándar queda en el registro (no es una línea «docker»).
       echo "CF_PANEL_RECIBIDO=$(cat)" >>"$REGISTRO"
@@ -224,6 +227,43 @@ emparejar_con_skyway >"$SALIDA" 2>&1
 comprobar "dice que la puesta en marcha se completó" contiene "$SALIDA" "Puesta en marcha del panel completada con el entorno"
 comprobar "guarda la contraseña para el resumen" igual "$EMPAREJADO_ADMIN_PASSWORD" "Abcdefghijklmnopqrstuvwx"
 comprobar "no la muestra antes del resumen" no_contiene "$SALIDA" "Abcdefghijklmnopqrstuvwx"
+
+echo "# El correo en un servidor aparte: token propio, y la cuenta Nubimio la lleva el otro Skyway"
+comprobar "sin nombre propio, el de siempre" no_contiene "$REGISTRO" "--nombre-token"
+comprobar "y no cambia quién lleva la cuenta" no_contiene "$REGISTRO" "--cuenta"
+ENV_ANTERIOR=$ENV_FILE
+ENV_FILE="$TMP/env-emparejado"
+printf "PANEL_HOSTNAME='panel.ejemplo.test'\nMAILWAY_SECRET='secreto-de-prueba'\n" >"$ENV_FILE"
+emparejar_como() {
+  reiniciar
+  MAILWAY_EMPAREJADO_NOMBRE=$1
+  emparejar_con_skyway >"$SALIDA" 2>&1
+  unset MAILWAY_EMPAREJADO_NOMBRE
+}
+FAKE_SKYWAY_CUENTA=0
+emparejar_como "Skyway (correo)"
+comprobar "con un Skyway anterior no se renueva ningún token" no_contiene "$REGISTRO" "emparejar.js --email"
+comprobar "y dice qué hacer" contiene "$SALIDA" "sudo skyway update"
+comprobar "ni se toca deploy/.env" no_contiene "$ENV_FILE" "MAILWAY_EMPAREJADO_NOMBRE"
+FAKE_SKYWAY_CUENTA=1
+emparejar_como "Skyway (correo)"
+comprobar "la herramienta del panel recibe el nombre" contiene "$REGISTRO" "--nombre-token Skyway (correo)"
+comprobar "Skyway no se presenta como la cuenta" contiene "$REGISTRO" "--cuenta no"
+comprobar "el aviso dice qué token es" contiene "$SALIDA" "token de gestión «Skyway (correo)» emitido"
+comprobar "queda emparejado" igual "$EMPAREJADO_OK" 1
+comprobar "el nombre queda en deploy/.env" tiene_linea "$ENV_FILE" "MAILWAY_EMPAREJADO_NOMBRE='Skyway (correo)'"
+comprobar "con lo que ya había" tiene_linea "$ENV_FILE" "MAILWAY_SECRET='secreto-de-prueba'"
+comprobar "y solo para root" igual "$(stat -c %a "$ENV_FILE")" 600
+emparejar_como ""
+comprobar "la vez siguiente, sin la variable, sigue con su nombre" contiene "$REGISTRO" "--nombre-token Skyway (correo)"
+comprobar "y sin llevar la cuenta" contiene "$REGISTRO" "--cuenta no"
+comprobar "la línea no se repite" igual "$(grep -c '^MAILWAY_EMPAREJADO_NOMBRE=' "$ENV_FILE")" 1
+emparejar_como Skyway
+comprobar "con «Skyway» vuelve el token de siempre" no_contiene "$REGISTRO" "--nombre-token"
+comprobar "y la cuenta" contiene "$REGISTRO" "--cuenta si"
+comprobar "sin la línea" no_contiene "$ENV_FILE" "MAILWAY_EMPAREJADO_NOMBRE"
+ENV_FILE=$ENV_ANTERIOR
+EMPAREJADO_NOMBRE=""
 
 echo "# Respuesta sin token: no se conecta nada"
 reiniciar
@@ -758,6 +798,30 @@ for escenario in "stalwart-0.15 1" "stalwart-0.16 0"; do
   rm -f "$ENV_FILE"
 done
 
+echo "# Traslado del correo de otro proveedor: su secreto llega al panel solo mientras está activo"
+for activo in 1 ""; do
+  reiniciar_panel
+  detectar_respondiendo s >/dev/null 2>&1
+  datos_instalacion
+  ENV_FILE="$TMP/env-traslado"
+  if [ -n "$activo" ]; then
+    printf "MAILWAY_TRASLADO='1'\nMAILWAY_TRASLADO_TOKEN='secreto-del-traslado-0123456789abcdef'\n" >"$ENV_FILE"
+  else
+    : >"$ENV_FILE"
+  fi
+  FAKE_ENV_PANEL='{"vars":{"MI_VARIABLE":"se-conserva","MAILWAY_TRASLADO_TOKEN":"antiguo"}}'
+  (MOTOR=stalwart-1 && desplegar_en_skyway) >"$SALIDA" 2>&1
+  comprobar "termina bien" contiene "$SALIDA" "Panel desplegado (skyway-correo-mailway)"
+  if [ -n "$activo" ]; then
+    comprobar "activo: el panel recibe el secreto" contiene <(cuerpo_put) '"MAILWAY_TRASLADO_TOKEN":"secreto-del-traslado-0123456789abcdef"'
+    comprobar "sin mostrarlo" no_contiene "$SALIDA" "secreto-del-traslado"
+  else
+    comprobar "desactivado: el panel deja de tenerlo" no_contiene <(cuerpo_put) "MAILWAY_TRASLADO_TOKEN"
+    comprobar "y conserva las demás" contiene <(cuerpo_put) '"MI_VARIABLE":"se-conserva"'
+  fi
+  rm -f "$ENV_FILE"
+done
+
 echo "# Sin contenedor (parado y retirado): se encuentra por el repositorio y se confirma"
 reiniciar_panel
 FAKE_CONTENEDORES="skyway-web-app"
@@ -1117,6 +1181,19 @@ comprobar "y lo dice" contiene "$SALIDA" "Se retira la redirección de webmail.e
 unset MAILWAY_WEBMAIL_ANTERIOR
 MAILWAY_WEBMAIL_HOST=webmail.ejemplo.test MAILWAY_CAMBIAR_NOMBRES=1 datos_con
 comprobar "volver al nombre anterior no se redirige a sí mismo" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR=webmail.nubimio.test"
+
+echo "# El nombre del emparejado se guarda en deploy/.env: la siguiente actualización no vuelve a «Skyway»"
+(
+  datos_instalacion
+  MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)" escribir_env >/dev/null 2>&1
+  escribir_env >/dev/null 2>&1
+  cat "$ENV_FILE"
+) >"$SALIDA" 2>&1
+comprobar "se conserva al repetir" contiene "$SALIDA" "MAILWAY_EMPAREJADO_NOMBRE='Skyway (correo)'"
+comprobar "una sola vez" igual "$(grep -c '^MAILWAY_EMPAREJADO_NOMBRE=' "$SALIDA")" 1
+(datos_instalacion; MAILWAY_EMPAREJADO_NOMBRE=Skyway escribir_env >/dev/null 2>&1; cat "$ENV_FILE") >"$SALIDA" 2>&1
+comprobar "con «Skyway» vuelve a ser el principal" no_contiene "$SALIDA" "MAILWAY_EMPAREJADO_NOMBRE="
+comprobar "uno no válido se rechaza" contiene <( (MAILWAY_EMPAREJADO_NOMBRE='a"b'; nombre_del_emparejado) 2>&1) "no es válido"
 
 echo "# escribir_env guarda el webmail anterior y lo conserva aunque no pase por recoger_datos"
 reiniciar_datos

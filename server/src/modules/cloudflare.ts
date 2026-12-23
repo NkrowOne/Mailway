@@ -3,6 +3,7 @@ import { domainToUnicode } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { decryptSecret, encryptSecret, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../core/errors';
@@ -908,7 +909,7 @@ function planificarUno(d: Deseado, aqui: CfRegistro[], ctx: ContextoPlan): Cambi
         if (!propio.proxied) return conservar('Ya existe con el valor correcto.', [propio]);
         if (d.proxyTolerado) {
           return conservar(
-            'Ya existe; el proxy de Cloudflare está activo, lo que es compatible con el acceso web.',
+            'Ya existe; el proxy de Cloudflare está activo y es compatible con el acceso web.',
             [propio],
           );
         }
@@ -1177,13 +1178,13 @@ interface PlanDominio {
  * lo recomendado va también el TXT de verificación de la propiedad: así,
  * aplicar en Cloudflare prueba la propiedad sin esperar a mover el MX.
  */
-async function deseadosDeDominio(domain: string, includeRecommended: boolean): Promise<Deseado[]> {
-  const records = await getEngine().getDnsRecords(domain);
+async function deseadosDeDominio(domain: DomainRecord, includeRecommended: boolean): Promise<Deseado[]> {
+  const records = await getEngine().getDnsRecords(domain.domain);
   // Un MX interno escrito en la zona rompería el correo del dominio: ni el
   // plan ni la aplicación siguen adelante (409 mx_hostname_internal).
-  exigirMxPublico(domain, records);
+  exigirMxPublico(domain.domain, records);
   const seleccion = filtrarPorNivel(
-    registrosDelDominio(domain, records),
+    registrosDelDominio(domain.domain, records, domain.ownershipRecord),
     includeRecommended ? 'recomendados' : 'obligatorios',
   );
   return seleccion.map(deseadoDe).filter((d): d is Deseado => d !== null);
@@ -1244,7 +1245,7 @@ async function planDeDominio(
   // qué cuenta se configuró el DNS, y abrir la ficha no configura nada. Aun
   // asociada, el cliente nunca la usa (resolverZona).
   if (resolucion.cuenta.client_id !== null) guardarAsociacion(domain.id, resolucion);
-  const deseados = await deseadosDeDominio(domain.domain, includeRecommended);
+  const deseados = await deseadosDeDominio(domain, includeRecommended);
   const nombreMtaSts = `_mta-sts.${domain.domain}`;
   const existentes = await existentesPara(resolucion.cliente, resolucion.zona.id, [
     ...deseados.map((d) => d.name),
@@ -1312,6 +1313,35 @@ export function pruebaPropiedadEnZona(
   const conservado = cambios.some((c) => c.action === 'keep' && esPrueba(c.type, c.name));
   const aplicado = resultado.applied.some((a) => esPrueba(a.type, a.name));
   return conservado || aplicado;
+}
+
+/**
+ * Lo mismo para un dominio que todavía no está dado de alta, solo con las
+ * cuentas del propio cliente: ¿está el TXT en una zona suya y activa?
+ * `se_puede` si falta y no se ha pedido `escribir`; con `escribir` se crea
+ * (nunca se modifica ni se elimina nada). Leer la zona no basta: un token de
+ * solo lectura no demuestra que se controle el dominio. Un fallo de Cloudflare
+ * es un `no`: queda el camino del TXT a mano.
+ */
+export async function probarPropiedadEnCloudflare(input: {
+  clientId: string;
+  domain: string;
+  registro: EngineDnsRecord;
+  escribir: boolean;
+}): Promise<'comprobada' | 'se_puede' | 'no'> {
+  try {
+    const { resolucion } = await resolverZona(input.domain, { clientId: input.clientId, permitirInstancia: false });
+    if (!resolucion || resolucion.zona.status !== 'active') return 'no';
+    const { cliente, zona } = resolucion;
+    const { name, content } = input.registro;
+    const publicados = await cliente.listRecords(zona.id, { type: 'TXT', name });
+    if (publicados.some((r) => normalizarTxt(r.content) === content)) return 'comprobada';
+    if (!input.escribir) return 'se_puede';
+    await cliente.createRecord(zona.id, cuerpoRegistro({ type: 'TXT', name, content, required: false }));
+    return 'comprobada';
+  } catch {
+    return 'no';
+  }
 }
 
 function guardarAsociacion(domainId: string, r: Resolucion): void {
@@ -2078,7 +2108,7 @@ export async function conectarCuentaCloudflare(opts: {
   clientId: string | null;
   createdBy: string | null;
   siYaExiste: 'error' | 'devolver';
-  auditar: (accion: string, detalle: Record<string, unknown>) => void;
+  auditar: (accion: AccionRegistro, detalle: Record<string, unknown>) => void;
 }): Promise<ConexionCloudflare> {
   const { token, label: etiqueta } = conexionSchema.parse({ token: opts.token, label: opts.label });
   const clientId = opts.clientId;

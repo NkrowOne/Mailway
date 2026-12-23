@@ -23,6 +23,8 @@ name: Pila de correo
 #     complemento mailway_cuentas con la imagen real de Roundcube;
 #   - la entrada en el webmail con llave de acceso (complemento
 #     mailway_llave) con la imagen real de Roundcube;
+#   - el traslado del correo de otro proveedor (deploy/prueba-traslado.py), de
+#     un Dovecot a Stalwart 1.x, con el panel y los contenedores de verdad;
 #   - cada webmail de marca, solo para los buzones de su cliente (complemento
 #     mailway_acceso) con la imagen real de Roundcube.
 # En «estatica», sin contenedores, las pruebas de los scripts con dobles
@@ -50,7 +52,11 @@ on:
       - 'server/test/motor01*'
       - 'server/test/panel-motor-real.test.ts'
       - 'server/test/protocolos-correo.ts'
+      - 'server/src/modules/traslado*.ts'
+      - 'server/src/core/servidorimap.ts'
       - 'server/src/modules/bulwark.ts'
+      - 'server/src/modules/borrado*'
+      - 'server/src/modules/reconstruccion.ts'
       - 'deploy/prueba-cambio-dominio.py'
       - 'deploy/roundcube/mailway_cuentas/**'
       - 'deploy/roundcube/mailway_llave/**'
@@ -93,8 +99,11 @@ jobs:
         run: |
           python3 -m py_compile deploy/tls/extractor.py deploy/tls/laboratorio.py \
             deploy/tls/test_extractor.py deploy/motor/migracion.py deploy/motor/test_migracion.py \
-            deploy/prueba-stack.py deploy/prueba-cambio-dominio.py
+            deploy/prueba-stack.py deploy/prueba-cambio-dominio.py deploy/prueba-almacen.py \
+            deploy/prueba-traslado.py deploy/traslado/salida.py
           php -l deploy/roundcube/diagnostico/comprobar.php
+          php -l deploy/roundcube/diagnostico/borrar-usuarios.php
+          node --check deploy/bulwark/borrar-ajustes.js
           php -l deploy/roundcube/mailway.php
           php -l deploy/roundcube/mailway_cuentas/mailway_cuentas.php
           php -l deploy/roundcube/mailway_cuentas/datos.php
@@ -140,6 +149,7 @@ jobs:
           node --check deploy/roundcube/mailway_spam/mailway_spam.js
           node --check deploy/roundcube/mailway_llave/mailway_llave.js
           node --check deploy/prueba-panel-motor.js
+          node --check deploy/prueba-panel-traslado.js
           node --check deploy/bulwark/prueba-navegador.cjs
           shopt -s globstar nullglob
           for f in deploy/**/*.sh; do bash -n "$f"; done
@@ -228,6 +238,12 @@ jobs:
                 exit 1
               fi
               [ "$(MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" --profile bulwark config --services | grep -c bulwark)" = 2 ]
+              # El traslado, igual.
+              if MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" config --services | grep -q traslado; then
+                echo "$f ($motor): el traslado sin su perfil" >&2
+                exit 1
+              fi
+              [ "$(MAILWAY_MOTOR=$motor docker compose --env-file "$RUNNER_TEMP/ficticio.env" -f "$f" --profile traslado config --services | grep -c traslado)" = 2 ]
               # El motor no debe recibir la cabecera Forwarded del cliente: la
               # lee antes que X-Forwarded-For y Traefik la deja pasar (ver los
               # compose de cada motor). Con cualquier motor, en todos sus routers.
@@ -296,7 +312,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Driver de Stalwart 0.16 (JMAP)
         run: |
@@ -389,6 +405,23 @@ jobs:
             exit 1
           }
 
+  traslado:
+    name: Traslado del correo de otro proveedor (Dovecot a Stalwart 1.x)
+    needs: estatica
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: MAILWAY_PRUEBA_DESECHABLE=1 python3 deploy/prueba-traslado.py
+
   # Monta la pila con deploy/instalar.sh --actualizar y un Skyway simulado,
   # comprueba TLS en 993/465 (y 587 con STARTTLS en la 0.16), IMAP (webmail y
   # directo), SMTP AUTH en 465/587, la renovación con el extractor,
@@ -432,6 +465,21 @@ jobs:
   #     (mailway_acceso), con la misma imagen.
   # El driver de la 0.16 y el panel de punta a punta con los dos motores van
   # en «contrato» (motor016-real y panel-motor-real).
+  envio:
+    name: Servidor de envío aparte (Ubuntu 24.04 limpio)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sintaxis
+        run: |
+          shellcheck -S warning deploy/envio/*.sh
+          python3 -m py_compile deploy/envio/envio.py
+      - name: Instalación, activación, envío, límites y paradas
+        run: sudo bash deploy/envio/prueba.sh
+
   cambio-dominio:
     name: Cambio de dominio con Stalwart 0.15 y Roundcube reales
     needs: estatica
@@ -465,6 +513,20 @@ jobs:
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_remitente.php || estado=1
           docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" "$roundcube" php /opt/mailway-deploy/roundcube/pruebas/mailway_spam.php || estado=1
           exit "$estado"
+
+  # Borrado real: el almacén de Stalwart 1.x se rehace sin el correo eliminado
+  # y ningún corte ni fallo pierde correo ni da por hecho lo que no lo está; Roundcube y Bulwark dejan de
+  # guardar datos de los buzones eliminados (deploy/prueba-almacen.py).
+  borrado-real:
+    name: Borrado real del correo eliminado con Stalwart 1.x, Roundcube y Bulwark
+    needs: estatica
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 deploy/prueba-almacen.py
 
   # La pila de la 1.x y de la 0.16 con Bulwark: la instalación lo activa sola
   # (activo por defecto con las dos) y «instalar.sh --activar-bulwark» lo deja igual
@@ -550,7 +612,7 @@ jobs:
           node-version: 22
           cache: npm
       - if: steps.cambios.outputs.ensayar == '1'
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Ensayo con las imágenes de los compose
         if: steps.cambios.outputs.ensayar == '1'
         run: |

@@ -41,6 +41,7 @@ import {
   type MailEngine,
   type QueueSummary,
   type RecommendedInput,
+  type ClosedDomainsResult,
   type RemoteDomainsResult,
   type SettingsStatusInput,
   type UpdateMailboxPatch,
@@ -52,6 +53,7 @@ import {
   reglasRecepcionRemota,
   soloClavesDeRecepcion,
 } from './recepcion';
+import type { AutoBansResult } from './bloqueos';
 import {
   ajustesLimiteEnvio015,
   mismosAjustes,
@@ -62,6 +64,13 @@ import {
   type SendLimitsInput,
   type SendLimitsResult,
 } from './limiteenvio';
+import {
+  ajustesCerrado015,
+  esClaveCerrado015,
+  esSelectorNuestro015,
+  PREFIJOS_CERRADO_015,
+  type ClosedDomain,
+} from './recepcioncerrada';
 import type { TrafficHookResult } from './trafico';
 
 /**
@@ -702,6 +711,10 @@ export class Stalwart015Engine implements MailEngine {
     await this.updatePrincipal(email, [{ action: 'removeItem', field: 'secrets', value: ref }]);
   }
 
+  async purgeDeletedData(): Promise<void> {
+    throw motorNoAdmite('El borrado completo del correo eliminado necesita Stalwart 1.x.');
+  }
+
   async getQueueSummary(): Promise<QueueSummary> {
     // Los elementos vienen en orden ascendente: el primero es el más antiguo.
     const result = await this.request<{ items?: { created?: string }[]; total?: number }>(
@@ -747,6 +760,33 @@ export class Stalwart015Engine implements MailEngine {
       ...(valores.length > 0 ? [{ type: 'insert', prefix: null, values: valores, assert_empty: true }] : []),
     ]);
     return { changed: true, customized: false, ...(await this.reload()) };
+  }
+
+  /** Dominios que ya no reciben correo (engine/recepcioncerrada.ts), con el mismo cuidado que las reglas de arriba. */
+  async syncClosedDomains(
+    domains: ClosedDomain[],
+    opts: { reopen?: string[]; reload?: boolean } = {},
+  ): Promise<ClosedDomainsResult> {
+    const claves = PREFIJOS_CERRADO_015.join(',');
+    const leidos = await this.request<Record<string, string | null> | null>(
+      'GET',
+      `/api/settings/keys?keys=${claves}&prefixes=${claves}`,
+    );
+    const actuales = Object.fromEntries(
+      Object.entries(leidos || {}).filter((e): e is [string, string] => typeof e[1] === 'string' && esClaveCerrado015(e[0])),
+    );
+    if (!esSelectorNuestro015(actuales)) return { changed: false, customized: true, errors: [], warnings: [] };
+    const deseadas = ajustesCerrado015(domains);
+    const changed = !mismosAjustes(actuales, deseadas);
+    if (changed) {
+      const valores = Object.entries(deseadas);
+      await this.request('POST', '/api/settings', [
+        ...PREFIJOS_CERRADO_015.map((c) => ({ type: 'clear', prefix: `${c}.` })),
+        ...(valores.length > 0 ? [{ type: 'insert', prefix: null, values: valores, assert_empty: false }] : []),
+      ]);
+    }
+    if (!changed && !opts.reload) return { changed: false, customized: false, errors: [], warnings: [] };
+    return { changed, customized: false, ...(await this.reload()) };
   }
 
   /* --------------------------- Correo no deseado ---------------------------- */
@@ -896,6 +936,11 @@ export class Stalwart015Engine implements MailEngine {
   /** Los avisos de tráfico son de 0.16 y 1.x: con 0.15 no hay registro de tráfico hasta migrar. */
   async applyTrafficHook(): Promise<TrafficHookResult> {
     return { supported: false, changed: false, errors: [] };
+  }
+
+  /** 0.15 no sabe poner fecha de fin a un bloqueo automático ni guarda su motivo. */
+  async syncAutoBans(): Promise<AutoBansResult> {
+    return { supported: false, changed: false, lifted: 0, errors: [] };
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

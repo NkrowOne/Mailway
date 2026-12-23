@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { nombreCookie } from '../core/cookies';
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import {
   decryptSecret,
@@ -13,6 +15,7 @@ import {
 } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany, unauthorized } from '../core/errors';
 import { buzonLockKey, withLock } from '../core/locks';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { audit } from './audit';
 import {
@@ -55,6 +58,7 @@ import {
   nombreSchema,
 } from './perfil';
 import { motorCorreoWebEnServicio } from './webmailmotor';
+import { trasladoDisponible } from './traslado';
 import { tokenWebmailValido } from './webmailtoken';
 import {
   ESTADO_RE,
@@ -111,9 +115,8 @@ import {
  * enseñan el usuario y toda llamada al motor usa loginParaMotor().
  */
 
-const COOKIE_BUZON = 'mailway_buzon';
-/** La cookie del titular solo viaja a las rutas del portal: nada más la necesita. */
-const RUTA_COOKIE = '/api/portal';
+const COOKIE_BUZON = nombreCookie('mailway_buzon');
+const RUTA_PORTAL = '/api/portal';
 const SESION_HORAS = 12;
 
 /** Prefijo de las contraseñas de aplicación que crea Skyway (ver appsSkywayDe). */
@@ -405,7 +408,7 @@ function datosConexion(titular: Titular): {
 export function auditTitular(
   req: FastifyRequest,
   clientId: string,
-  action: string,
+  action: AccionRegistro,
   detail: Record<string, unknown>,
 ): void {
   db.prepare(
@@ -494,7 +497,7 @@ function registrarFallo(clave: string, ip: string | null): void {
  * 256 bits, así que no protege de adivinarlo, sino de que alguien use la
  * ruta para cargar el servidor.
  */
-function crearLimitador(max: number, ventanaMs: number): (clave: string) => boolean {
+export function crearLimitador(max: number, ventanaMs: number): (clave: string) => boolean {
   const cuentas = new Map<string, { desde: number; n: number }>();
   return (clave) => {
     const t = now();
@@ -526,7 +529,7 @@ interface OtrosErroresContrasena {
  * Comprueba la contraseña PRINCIPAL del titular, con límite de fallos.
  * Devuelve normalmente o lanza el error adecuado para la interfaz.
  */
-async function comprobarContrasenaPrincipal(
+export async function comprobarContrasenaPrincipal(
   titular: Titular,
   password: string,
   ip: string | null,
@@ -894,7 +897,9 @@ function crearSesionBuzon(req: FastifyRequest, reply: FastifyReply, mailboxId: s
     String(req.headers['user-agent'] || '').slice(0, 300),
   );
   reply.setCookie(COOKIE_BUZON, token, {
-    path: RUTA_COOKIE,
+    // El prefijo `__Host-` exige la raíz. Solo la recibe este servidor: el
+    // correo web de cada cliente vive en otro nombre.
+    path: '/',
     httpOnly: true,
     sameSite: 'lax',
     secure: config.isProduction,
@@ -1026,11 +1031,12 @@ const cambioSchema = z.object({
 });
 
 const appPasswordSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Indica un nombre que identifique el dispositivo, por ejemplo «Móvil».')
-    .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  name: nombreLimpio(
+    z
+      .string()
+      .min(1, 'Indica un nombre que identifique el dispositivo, por ejemplo «Móvil».')
+      .max(60, 'El nombre no puede superar los 60 caracteres.'),
+  ),
 });
 
 const webmailPerfilSchema = z.object({ user: z.string().trim().toLowerCase().min(3).max(320) });
@@ -1617,7 +1623,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
   app.post('/api/portal/logout', async (req, reply) => {
     const token = req.cookies?.[COOKIE_BUZON];
     if (token) db.prepare('DELETE FROM mailbox_sessions WHERE token_hash = ?').run(hashToken(token));
-    reply.clearCookie(COOKIE_BUZON, { path: RUTA_COOKIE });
+    reply.clearCookie(COOKIE_BUZON, { path: '/', secure: config.isProduction });
     return { ok: true };
   });
 
@@ -1642,8 +1648,8 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       webmailUrl: settings.webmailUrl,
       // Relativa a propósito: la cookie del titular es del host desde el que
       // entró, que puede no ser la URL pública configurada del panel.
-      appleProfileUrl: `${RUTA_COOKIE}/mobileconfig`,
-      photoUrl: urlFoto(`${RUTA_COOKIE}/photo`, titular.id),
+      appleProfileUrl: `${RUTA_PORTAL}/mobileconfig`,
+      photoUrl: urlFoto(`${RUTA_PORTAL}/photo`, titular.id),
       thunderbirdAndroidQr: qrDelTitular(titular, settings),
       // Contraseñas de aplicación que dejaron de funcionar al actualizar el
       // servidor de correo: «Mi buzón» avisa arriba para que cree otras.
@@ -1651,6 +1657,8 @@ export function registerPortalRoutes(app: FastifyInstance): void {
       // Su webmail es Bulwark: tras cambiar la
       // contraseña hay que cerrarlo y volver a entrar (ver la ruta siguiente).
       newWebmail: usaCorreoWebNuevo(titular),
+      // Hay contenedor de traslado: se ofrece traer el correo de otro proveedor.
+      traslado: trasladoDisponible(),
     };
   });
 
@@ -1716,7 +1724,7 @@ export function registerPortalRoutes(app: FastifyInstance): void {
     const body = fotoSchema.parse(req.body ?? {});
     const photoUpdatedAt = guardarFoto(titular.id, body.photo);
     auditTitular(req, titular.clientId, 'portal.photo_updated', { email: titular.email, via: 'portal' });
-    return { photoUrl: urlFoto(`${RUTA_COOKIE}/photo`, titular.id), photoUpdatedAt };
+    return { photoUrl: urlFoto(`${RUTA_PORTAL}/photo`, titular.id), photoUpdatedAt };
   });
 
   app.delete('/api/portal/photo', async (req) => {

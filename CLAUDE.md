@@ -56,18 +56,29 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     quien administra un cliente vinculado: `exigeCuentaNubimio`, que
     consultan todas las vías de acceso locales; sin dependencias de otros
     módulos), `domains`
-    (DNS y propiedad), `zonefile`, `deliverability`, `cloudflare`,
+    (DNS y propiedad), `propiedadprevia` (un cliente demuestra que el dominio
+    es suyo antes del alta: su TXT, que no vale para otro cliente, o su
+    Cloudflare; nunca el MX), `zonefile`, `deliverability`, `cloudflare`,
     `mailboxes` (buzones, altas masivas, alias), `direcciones` (usuario del
     motor de cada buzón, cambios abiertos y su conciliador),
     `domainmigrations` (cambio de dominio: plan, preparar, pasar, volver,
     cancelar y dar de baja), `recepcion` (dominios con el correo en otro
-    proveedor y sus reglas en el motor), `apppasswords`, `credencialesrevocadas`
+    proveedor y sus reglas en el motor), `recepcioncerrada` (clientes
+    suspendidos cuyos buzones rechazan el correo que llega: el motor se deja
+    como dice la base de datos), `apppasswords`, `credencialesrevocadas`
     (eliminar de las listas claves, tokens y contraseñas de aplicación ya
     revocadas, nunca activas, y regenerar una clave de API), `perfil`
     (nombre visible y foto del buzón), `portal` (enlaces de configuración y
     su reinicio, «Mi buzón», «Actualizar mis dispositivos», rutas
     `/api/webmail/*` de Roundcube), `remitente` (cuenta oculta
-    `configuration@<dominio>`, reservada) y
+    `configuration@<dominio>`, reservada),
+    `traslado` y `trasladorutas` (traer el correo de otro proveedor desde «Mi
+    buzón»: datos, plazos y reglas; al panel solo salen el estado y las
+    cifras), `trasladocopia` (rutas internas del contenedor que hace la copia:
+    turno, progreso y resultado; toda actualización exige el turno vigente),
+    `descargabuzon` (el titular descarga todo su correo en un ZIP con un MBOX por
+    carpeta, que se genera al vuelo con `core/zip.ts` y `core/mbox.ts` y nunca se
+    guarda; lee con `engine/lectorbuzon.ts`, por JMAP y como el buzón) y
     `envioconfiguracion` (correo «Configura tu correo» con el enlace de cada
     titular y marca de buzón configurado),
     `connection` (datos de conexión y generadores de autoconfiguración),
@@ -75,7 +86,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     (marca blanca, webmail automático de cada dominio y `/api/traefik/config`), `transactional` (claves y
     `/v1/send`), `engineops` (ajustes recomendados, TLS y ACME del motor),
     `alerts`, `watchdog`, `dashboard`, `limiteenvio` (límite de envío por
-    buzón de cada plan, en el motor), `trafico` (datos de tráfico del correo, 12
+    buzón de cada plan, en el motor), `bloqueos` (los bloqueos automáticos de
+    direcciones IP del motor caducan a la hora; de serie son para siempre), `trafico` (datos de tráfico del correo, 12
     meses por la Ley 25/2007, en su propio fichero `trafico.db`; nunca salen por
     un token ni hacia Skyway), `suspensiones` (corrección única, al
     arrancar o desde el vigilante, de lo que dejó la suspensión anterior:
@@ -84,6 +96,11 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     frente a la de Ajustes: aviso y «Usar esta IP»), `entorno` (identidad del
     servidor que trae el entorno tras un cambio de dominio o de IP en el
     instalador) y `demo` (propiedad simulada solo con `MAILWAY_DEMO=1`).
+    Borrado real: `borradoreal` (qué se ha eliminado, cuándo dejó de estar en
+    los ficheros y las bases del panel; sin dependencias del motor),
+    `reconstruccion` (cuándo toca rehacer el almacén del motor y su
+    resultado) y `borradowebmail` (nombres de los buzones eliminados que aún
+    hay que quitar de Roundcube y Bulwark: se anotan antes de borrar la fila).
     Correo web (Roundcube y Bulwark): `webmailmotor` (si Bulwark está instalado y qué
     clientes lo usan; sin dependencias de otros módulos, lo importan Traefik
     y los ajustes del motor), `bulwark` (cliente de su API de
@@ -133,11 +150,14 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `reiniciar`, que para y arranca la pila de correo y la comprueba,
   `auto-update on|off|status`, su temporizador de systemd, y
   `bulwark on|off|status`, Bulwark, activo por defecto con
-  Stalwart 0.16 y 1.x, y `bulwark roundcube on|off`, Roundcube dentro de su webmail, y `copias`, que pasa a
+  Stalwart 0.16 y 1.x, y `bulwark roundcube on|off`, Roundcube dentro de su webmail,
+  `traslado on|off|status`, desactivado de serie, y `copias`, que pasa a
   `skyway copias`), `copias.sh` (la parte de Mailway de las copias externas
   de Skyway: `inventario` de lo que hay que copiar y cómo, `parar`,
-  `arrancar`, `reaplicar` y `mantenimiento on|off`, que avisa al panel
-  mientras la copia para el motor), pruebas de los
+  `arrancar`, `reaplicar`, `mantenimiento on|off`, que avisa al panel
+  mientras la copia para el motor, y `almacen preparar|rehacer|terminar|volver`, el
+  borrado real del correo eliminado, con `motor/almacen.sh` dentro de la
+  imagen del motor), pruebas de los
   scripts con dobles (`prueba-*.sh`), compose del motor y el
   webmail (`docker-compose.mail.yml`) y autónomo
   (`docker-compose.standalone.yml`), el motor de cada serie
@@ -148,7 +168,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   migración (`motor/migracion.py`), Bulwark y su pasarela (`bulwark/`, ver su
   README; la pasarela lleva en njs la comprobación de acceso y la bienvenida,
   `bulwark/nginx/mailway.js` y `bulwark/nginx/bienvenida/`, y sirve Roundcube
-  en `/roundcube/`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
+  en `/roundcube/`), el traslado del correo de otro proveedor (`traslado/`, ver su
+  README: quien copia no tiene red ni registra lo que escribe imapsync; se
+  prueba con `prueba-traslado.py`), las pruebas de la pila con contenedores reales (`prueba-stack.py`,
   también con `--bulwark`, `--motor` y `--migracion-1`; `prueba-pasarela.sh`, `prueba-motor016.sh`,
   `prueba-panel-motor.js`; `prueba-cambio-dominio.py`, el cambio de dominio
   con un Stalwart 0.15 real), `.env.example`, configuración de
@@ -158,6 +180,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `mailway_cuentas`, que traslada la fila del usuario anterior tras un
   cambio de dominio), plantilla
   del override de Traefik y punto de entrada de la imagen.
+  `deploy/envio/` es otra máquina, sin panel ni motor: el servidor que solo
+  envía los correos personales a negocios de Nubimio (`instalar.sh`,
+  `envio.py` y su prueba con un Ubuntu limpio, `prueba.sh`; ver su README). No
+  comparte nada con el servidor de los clientes y no guarda ninguna clave suya.
 - `docs/` — documentación consultable.
 
 ## Comandos
@@ -170,6 +196,7 @@ npm run typecheck            # SIEMPRE antes de dar por terminado un cambio
 npm run lint                 # reglas de hooks de React en la web
 npm test                     # pruebas del servidor (node:test + app.inject)
 npm run build                # compila web y servidor
+npm run pantallas            # cada pantalla en el móvil y la tableta (tras el build; Chromium)
 npm run reset-password -w server -- correo@ejemplo.com NuevaContraseña
 ```
 
@@ -180,6 +207,13 @@ imagen del panel. Si tocas `deploy/`, ejecuta también sus `prueba-*.sh`
 (`bash deploy/prueba-actualizacion.sh`…), que corren en
 `.github/workflows/stack.yml` con `shellcheck` y la pila de correo real.
 
+Si tocas `web/`, pasa también **`npm run pantallas`** (`scripts/pantallas/`): arranca Mailway en
+demostración con un cliente normal y otro de nombres muy largos, abre cada pantalla a 320, 390,
+430, 768 y 1024 px y falla si algo se superpone, se corta, se sale o desplaza la página en horizontal.
+Las pantallas salen de los enlaces y de las pestañas; si una nueva necesita datos, se crean en
+`index.mjs`. `PANTALLAS_CAPTURAS=<carpeta>` guarda una captura de cada fallo. `defectos.mjs` es la
+misma comprobación que la de Nubimio (`scripts/uniones/pantallas.mjs`): se cambian a la vez.
+
 Las pruebas viven en `server/test/*.test.ts` y se ejecutan con `node --test`.
 `test/env.ts` da a cada fichero una carpeta de datos temporal propia, activa
 el motor de demostración, desactiva el vigilante y activa el modo sin red
@@ -187,6 +221,9 @@ el motor de demostración, desactiva el vigilante y activa el modo sin red
 `test/helpers.ts` crea la app, el administrador, clientes, dominios y buzones
 para probar rutas reales con `app.inject()`. Si arreglas un fallo, añade la
 prueba que lo reproduce.
+`test/aislamiento-rutas.test.ts` pide cada ruta con las credenciales de un
+cliente y los identificadores de otro: una ruta nueva se prueba sin añadirla,
+pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
 
 ## Convenciones
 
@@ -224,9 +261,11 @@ prueba que lo reproduce.
   el cliente afectado para que aparezca en su Actividad, y nunca con
   secretos.
 - **Altas**: dentro de `withLock(clientLockKey(clientId), …)` (dominios:
-  `'altas:dominios'`) y con `assertWithinLimit` dentro del cerrojo. Buzones y
-  alias exigen `assertDomainOwnership(domainId)` y `assertAltasPermitidas`
-  (un dominio en un cambio de dominio no admite altas).
+  `'altas:dominios'`) y con `assertWithinLimit` dentro del cerrojo. El plan de
+  un cliente se lee con `planDe(client)`, que aplica sus buzones contratados;
+  `getPlan` es el del catálogo. Buzones y alias exigen
+  `assertDomainOwnership(domainId)` y `assertAltasPermitidas` (un dominio en un
+  cambio de dominio no admite altas).
 - **Cerrojos** (`core/locks.ts`), siempre en este orden y nunca al revés
   (`withLock` no es reentrante): `altas:dominios` → `altas:<cliente>`
   (`clientLockKey`) → `cambio:<id>` (`cambioLockKey`) → `buzon:<id>`
@@ -283,7 +322,7 @@ prueba que lo reproduce.
   digan lo mismo. Solo se publican en Traefik los nombres cuyo DNS ya apunta
   al servidor.
 - **Correo web (Roundcube y Bulwark)**: son dos opciones equivalentes. Los
-  clientes nuevos nacen con Roundcube, salvo que Ajustes → Bulwark diga
+  clientes nuevos nacen con Roundcube, salvo que Ajustes → Correo web diga
   Bulwark (`paraNuevos`, `'roundcube'` por defecto) y los que ya existían
   solo cambian cuando la administración los pasa (nunca solos). Un
   alta de cliente pasa por `altaConCorreoWeb()` (`correoweb.ts`, importado de
@@ -300,7 +339,9 @@ prueba que lo reproduce.
 - **Web**: seguir `DESIGN.md` (tarjetas blancas, la marca de Nubimio: tinta y el cian solo como cursor,
   sin adornos de instrumento). Estados de carga (`Cargando`), vacío (`Vacio`,
   con el icono de la vista) y error (`AvisoError`) en cada vista; tablas
-  regladas con flex, nunca `<table>`; enlaces con aspecto de botón mediante
+  regladas con flex, nunca `<table>`; búsqueda, filtros y orden de una lista,
+  con las piezas de `ui/listas.tsx` (`DESIGN.md`, «Listas»), sin párrafos que
+  expliquen la pantalla; enlaces con aspecto de botón mediante
   `estiloBoton`; sin desplazamiento horizontal en móvil.
 - **Copias de seguridad**: todo volumen o fichero nuevo con estado se
   declara en `deploy/copias.sh`: los volúmenes en `regla_volumen` (rol,
@@ -314,10 +355,12 @@ prueba que lo reproduce.
   edita una publicada. Las que deben tolerar un esquema que ya tenga parte de
   lo que añaden (016 y 017, que la rama del cambio de dominio publicó con
   otros ids) usan `aplicar` en vez de `sql`.
-- **Versión**: `config.version`, los tres `package.json`,
-  `VERSION_INSTALADOR` de `deploy/instalar.sh`, la cabecera de
-  `docs/PLAN.md` y la versión que espera `server/test/integrations.test.ts`
-  van sincronizados.
+- **Versión**: **un PR no la cambia** (la CI lo rechaza): si cada uno la sube,
+  los PR abiertos chocan siempre en las mismas líneas. Se pone al publicar, con
+  todo lo del lote ya en `main`, en un PR que no lleva nada más: `npm run
+  version:poner -- siguiente`, que la cambia en todos los sitios
+  (`scripts/version.mjs`). Para decir desde cuándo existe algo, el número del
+  PR («desde #227»), nunca la versión que se espera.
 - **Dependencias e imágenes**: versión exacta siempre (`Dockerfile` y
   compose, nunca `1.7.x` ni `22-alpine`). Dependabot (`.github/dependabot.yml`)
   propone las nuevas y `parches-automaticos.yml` fusiona solo los parches
@@ -339,7 +382,10 @@ prueba que lo reproduce.
 
 - Un token de gestión de administración (el que usa Skyway) lo puede todo:
   ninguna comprobación de pertenencia puede depender solo del rol.
-- La propiedad del dominio se exige a todos, también a la administración.
+- La propiedad del dominio se exige a todos, también a la administración. A un
+  cliente, antes de crear el dominio: toda vía nueva de alta pasa por
+  `pruebaPrevia` (`propiedadprevia.ts`), porque un dominio que existe en el
+  motor ya desvía el correo que le envían los demás.
 - Cuenta Nubimio (`cuentanubimio.ts`): el acceso de la administración solo
   lo pide un token de gestión (nunca una cookie), solo para un administrador
   que ya exista (nunca se crea) y abre una sesión delegada, que no puede más
@@ -349,7 +395,10 @@ prueba que lo reproduce.
   vinculado accede solo con ella: toda vía local nueva (acceso, enlace,
   contraseña o llave del panel) consulta `exigeCuentaNubimio`
   (`cuentaobligatoria.ts`) y responde `nubimio_account_required`; nunca se
-  aplica a la administración del servicio ni a los titulares de los buzones.
+  aplica a los titulares de los buzones. A la administración del servicio se
+  le exige desde su primer acceso con la cuenta (`users.cuenta_at`); su sesión
+  local la abre solo `mailway acceso <correo>` en el servidor
+  (`src/tools/acceso-emergencia.ts`): nunca añadas una ruta que la emita.
 - Las cuentas de Cloudflare de la instancia solo las usa la administración
   (`soloCliente=1` lo fuerza aunque llegue un token de administración). Las
   dos excepciones son del registro del webmail de marca: la cuenta con la que

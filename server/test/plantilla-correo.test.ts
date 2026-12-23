@@ -157,6 +157,7 @@ test('plantilla: versión de texto plano', () => {
       'Buzón: ana@acme.test',
       'Configurar mi correo:\nhttps://panel.acme.test/conectar/abc',
       'El enlace es personal.',
+      'Un saludo,\nEl equipo de Nubimio',
       'Enviado por Acme.',
       'Ofrecido por Nubimio.',
     ].join('\n\n') + '\n',
@@ -199,4 +200,23 @@ test('plantilla: el pie y el resumen solo enseñan lo que existe', () => {
   assert.ok(!/\n\n\n/.test(c.text), 'sin bloques vacíos en el texto plano');
   // Con todo el pie vacío no queda ni la línea separadora.
   assert.ok(!componerCorreoMarca({ ...base, pie: ['', ' '] }, nubimio).html.includes('class="linea"'));
+});
+
+test('plantilla: despedida del equipo de Nubimio, una vez y nunca en una marca blanca', () => {
+  const c = componerCorreoMarca(base, nubimio);
+  assert.equal(c.html.split('Un saludo,<br>El equipo de Nubimio').length, 2);
+  // Al final del cuerpo: después de las notas y antes del pie.
+  assert.ok(c.text.endsWith('El enlace es personal.\n\nUn saludo,\nEl equipo de Nubimio\n\nEnviado por Acme.\n'));
+  const blanca = componerCorreoMarca(base, resolverMarcaCorreo('Acme Hosting', null));
+  assert.ok(!`${blanca.html}${blanca.text}`.includes('El equipo de'));
+});
+
+test('plantilla: en el resumen, las fechas no se parten y la última fila va sin raya', () => {
+  const c = componerCorreoMarca(
+    { ...base, resumen: [{ etiqueta: 'Buzón', valor: 'ana@acme.test' }, { etiqueta: 'Caduca', valor: '3 de marzo de 2026 a las 10:30' }] },
+    nubimio,
+  );
+  assert.ok(c.html.includes('<span class="fecha">3 de marzo de 2026</span> a las 10:30'));
+  assert.equal(c.html.split('border-bottom:1px solid #e3e6ec;').length - 1, 2);
+  assert.ok(c.text.includes('Caduca: 3 de marzo de 2026 a las 10:30'));
 });

@@ -50,7 +50,7 @@
  *
  * Usa los colores de Bulwark (sus variables --color-*), así que sigue el tema
  * claro u oscuro y el color del webmail de cada cliente, y lo firma el
- * servicio con su logotipo (Ajustes → Bulwark), no el cliente.
+ * servicio con su logotipo (Ajustes → Correo web), no el cliente.
  *
  * Los elementos que resalta son los mismos que usa el recorrido de Bulwark
  * (data-tour) y, donde no los marca (su diseño de móvil y la barra superior

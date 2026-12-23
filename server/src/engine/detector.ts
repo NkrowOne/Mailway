@@ -23,11 +23,14 @@ import type {
   MailEngine,
   QueueSummary,
   RecommendedInput,
+  ClosedDomainsResult,
   RemoteDomainsResult,
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
+import type { AutoBansResult } from './bloqueos';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -309,11 +312,20 @@ export class MotorStalwart implements MailEngine {
   removeAppPassword(email: string, ref: string): Promise<void> {
     return this.llamar((d) => d.removeAppPassword(email, ref));
   }
+  purgeDeletedData(): Promise<void> {
+    return this.llamar((d) => d.purgeDeletedData());
+  }
   getQueueSummary(): Promise<QueueSummary> {
     return this.llamar((d) => d.getQueueSummary());
   }
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult> {
     return this.llamar((d) => d.syncRemoteDomains(domains, opts));
+  }
+  syncClosedDomains(
+    domains: ClosedDomain[],
+    opts?: { reopen?: string[]; reload?: boolean },
+  ): Promise<ClosedDomainsResult> {
+    return this.llamar((d) => d.syncClosedDomains(domains, opts));
   }
   getAntispamStatus(): Promise<EngineAntispamStatus> {
     return this.llamar((d) => d.getAntispamStatus());
@@ -326,6 +338,9 @@ export class MotorStalwart implements MailEngine {
   }
   applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
     return this.llamar((d) => d.applyTrafficHook(input));
+  }
+  syncAutoBans(opts?: { reload?: boolean }): Promise<AutoBansResult> {
+    return this.llamar((d) => d.syncAutoBans(opts));
   }
   getPrincipal(name: string): Promise<EnginePrincipal | null> {
     return this.llamar((d) => d.getPrincipal(name));

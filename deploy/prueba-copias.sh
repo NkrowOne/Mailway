@@ -192,12 +192,18 @@ case "$*" in
   "inspect --type container -f {{.State.Running}} "*) echo "${PRUEBA_PANEL_EN_MARCHA:-true}" ;;
   "exec -u node "*" node server/dist/tools/motor.js estado")
     printf '{"ok":true,"api":"jmap","mantenimiento":{"activo":%s,"hasta":null}}\n' "${PRUEBA_MANTENIMIENTO_ACTIVO:-false}" ;;
+  "exec -u node "*" node server/dist/tools/motor.js almacen webmail") echo '{"ok":true,"inicio":1700000000000,"borrados":[]}' ;;
+  "exec -u node "*" node server/dist/tools/motor.js almacen preparar "*)
+    printf '{"ok":true,"necesario":%s,"inicio":1700000000000,"motivo":""}\n' "${PRUEBA_ALMACEN_NECESARIO:-false}" ;;
+  "exec -u node "*" node server/dist/tools/motor.js almacen "*) exit 0 ;;
   "exec -u node "*" node server/dist/tools/motor.js mantenimiento "*) exit "${PRUEBA_MOTOR_CODIGO:-0}" ;;
   "inspect --type container -f {{range .Mounts}}"*" mailway-mail") echo "${PRUEBA_MONTAJES_MOTOR:-}" ;;
   "compose "*" config --services")
-    printf '%s\n' mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw
+    printf '%s\n' mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw mailway-traslado-salida mailway-traslado
     case "$*" in *docker-compose.standalone.yml*) printf '%s\n' mailway-panel mailway-proxy ;; esac
     ;;
+  "rm -f mailway-almacen") exit 0 ;;
+  "run --rm --name mailway-almacen "*" almacen estado") echo "${PRUEBA_ALMACEN_ESTADO:-cerrado}" ;;
   "compose "*) exit "${PRUEBA_COMPOSE_CODIGO:-0}" ;;
   *)
     echo "docker no simulado: $*" >>"$PRUEBA_IMPREVISTOS"
@@ -322,6 +328,12 @@ comprobar "origen sin las credenciales" igual "$(campo .git.origen)" "https://gi
 comprobar "modo junto a Skyway" igual "$(campo .instalacion)" skyway
 comprobar "deploy/.env, solo nombrado" igual "$(campo .env)" "$ENV"
 comprobar "y como único fichero" igual "$(campo '.ficheros | join(" ")')" "$ENV"
+mkdir -p "$RAIZ/deploy/.registros-motor"
+: >"$RAIZ/deploy/.registros-motor/mailway-motor-20261222-233500.log.gz"
+ejecutar inventario
+comprobar "con el registro anterior del motor, también él" igual "$(campo '.ficheros | join(" ")')" "$ENV $RAIZ/deploy/.registros-motor/mailway-motor-20261222-233500.log.gz"
+rm -rf "$RAIZ/deploy/.registros-motor"
+ejecutar inventario
 comprobar "motor: la 0.15" igual "$(campo .motor.serie)" 0.15
 comprobar "con la imagen exacta de su compose" igual "$(campo .motor.imagen)" "$IMAGEN_015"
 comprobar "y su contenedor" igual "$(campo .motor.contenedor)" mailway-mail
@@ -678,7 +690,7 @@ escribir_env "MAILWAY_INSTALACION='skyway'" "MAILWAY_MOTOR='stalwart-0.16'"
 ejecutar PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail" parar
 comprobar "termina con 0" igual "$CODIGO" 0
 comprobar "detiene con Compose, con margen para el motor" contiene "$REGISTRO" \
-  "docker compose[stalwart-0.16] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark stop --timeout 120"
+  "docker compose[stalwart-0.16] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark --profile traslado stop --timeout 120"
 comprobar "no recrea ni borra nada" no_contiene "$REGISTRO" " up "
 comprobar "(ni down ni rm)" igual "$(grep -cE ' (down|rm)( |$)' "$REGISTRO")" 0
 comprobar "lo dice" contiene "$SALIDA" "Los contenedores se conservan"
@@ -698,7 +710,7 @@ escribir_env "MAILWAY_INSTALACION='autonoma'" "MAILWAY_MOTOR='stalwart-0.15'"
 ejecutar PRUEBA_DOCKER=1 parar
 comprobar "termina con 0" igual "$CODIGO" 0
 comprobar "con el compose autónomo y el perfil proxy" contiene "$REGISTRO" \
-  "docker compose[stalwart-0.15] --env-file $ENV -f $RAIZ/deploy/docker-compose.standalone.yml --profile tls --profile bulwark --profile proxy stop --timeout 120"
+  "docker compose[stalwart-0.15] --env-file $ENV -f $RAIZ/deploy/docker-compose.standalone.yml --profile tls --profile bulwark --profile traslado --profile proxy stop --timeout 120"
 
 echo "# parar sin Docker o si Compose falla: termina con 1"
 ejecutar parar
@@ -717,7 +729,7 @@ MONTAJES_016="PRUEBA_MONTAJES_MOTOR=/etc/stalwart=mailway-stalwart-etc-20261001-
 ejecutar "${PILA[@]}" "$MONTAJES_016" arrancar
 comprobar "termina con 0" igual "$CODIGO" 0
 comprobar "arranca sus servicios, primero el motor" contiene "$REGISTRO" \
-  "docker compose[stalwart-0.16] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark start mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper"
+  "docker compose[stalwart-0.16] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark --profile traslado start mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper"
 comprobar "sin un servicio que ya no está en el compose" no_contiene "$REGISTRO" "servicio-retirado"
 comprobar "no crea nada" no_contiene "$REGISTRO" " up "
 comprobar "lo dice" contiene "$SALIDA" "Pila de correo en marcha."
@@ -744,12 +756,12 @@ PILA_1=(PRUEBA_DOCKER=1 "PRUEBA_CONTENEDORES=mailway-mail=mailway-mail mailway-m
 ejecutar "${PILA_1[@]}" parar
 comprobar "parar: termina con 0" igual "$CODIGO" 0
 comprobar "con el motor de deploy/.env" contiene "$REGISTRO" \
-  "docker compose[stalwart-1] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark stop --timeout 120"
+  "docker compose[stalwart-1] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark --profile traslado stop --timeout 120"
 MONTAJES_1="PRUEBA_MONTAJES_MOTOR=/etc/stalwart=mailway-stalwart1-etc-20261201-030000 /var/lib/stalwart=mailway-stalwart1-data-20261201-030000 /opt/stalwart/certs=mailway-mail-certs "
 ejecutar "${PILA_1[@]}" "$MONTAJES_1" arrancar
 comprobar "arrancar: termina con 0" igual "$CODIGO" 0
 comprobar "arranca toda la pila, primero el motor y con Bulwark" contiene "$REGISTRO" \
-  "docker compose[stalwart-1] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark start mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw"
+  "docker compose[stalwart-1] --env-file $ENV -f $RAIZ/deploy/docker-compose.mail.yml --profile tls --profile bulwark --profile traslado start mailway-mail mailway-mail-gw mailway-dns mailway-webmail certs-dumper mailway-bulwark mailway-bulwark-gw"
 echo "# …con el motor de la 0.16 de antes de migrar (restaurada una copia anterior): código 3"
 ejecutar "${PILA_1[@]}" "$MONTAJES_016" arrancar
 comprobar "termina con 3" igual "$CODIGO" 3
@@ -850,6 +862,34 @@ comprobar "si el panel falla: termina con 1" igual "$CODIGO" 1
 rm -f "$MARCA"
 ejecutar PRUEBA_DOCKER=1 mantenimiento
 comprobar "sin on ni off: termina con 2" igual "$CODIGO" 2
+
+echo "# almacen: cuándo no se toca nada (con el motor real, deploy/prueba-almacen.py)"
+MARCA="$RAIZ/deploy/.almacen-pendiente"
+ejecutar PRUEBA_DOCKER=1 almacen
+comprobar "sin paso: termina con 2" igual "$CODIGO" 2
+ejecutar PRUEBA_DOCKER=1 almacen borrar
+comprobar "con un paso que no existe: termina con 2" igual "$CODIGO" 2
+ejecutar PRUEBA_DOCKER=1 almacen preparar
+comprobar "con Stalwart 0.16: termina con 0 sin preguntar al panel" igual "$CODIGO/$(grep -c 'motor.js almacen' "$REGISTRO")" "0/0"
+escribir_env "MAILWAY_INSTALACION='autonoma'" "MAILWAY_MOTOR='stalwart-1'"
+ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" \
+  PRUEBA_VOLUMENES="mailway-stalwart1-data mailway-stalwart1-etc mailway-stalwart-data" almacen preparar
+comprobar "si no toca: termina con 0" igual "$CODIGO" 0
+comprobar "y sin marca" test ! -e "$MARCA"
+comprobar "dice al panel que queda el volumen de un motor anterior" contiene "$REGISTRO" "motor.js almacen preparar --motores-anteriores 1"
+comprobar "y que el correo web está limpio" contiene "$REGISTRO" "motor.js almacen webmail-limpio --inicio 1700000000000"
+sin_cerrar() { [ "$CODIGO" = 1 ] && [ ! -e "$MARCA" ]; }
+ejecutar PRUEBA_DOCKER=1 PRUEBA_ALMACEN_NECESARIO=true PRUEBA_ALMACEN_ESTADO=cambiado PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen preparar
+comprobar "con un cambio anterior sin cerrar: termina con 1 y sin marca" sin_cerrar
+ejecutar PRUEBA_DOCKER=1 PRUEBA_ALMACEN_NECESARIO=true PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen preparar
+comprobar "si toca: deja la marca con su inicio" igual "$CODIGO/$(cat "$MARCA")" "0/1700000000000"
+ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen rehacer
+comprobar "rehacer con el motor en marcha: termina con 1" igual "$CODIGO" 1
+rm -f "$MARCA"
+for paso in rehacer terminar; do
+  ejecutar PRUEBA_DOCKER=1 PRUEBA_CONTENEDORES="mailway-mail=mailway-mail" almacen "$paso"
+  comprobar "$paso sin marca: termina con 0 sin hacer nada" igual "$CODIGO/$(grep -c 'docker run\|motor.js' "$REGISTRO")" "0/0"
+done
 
 # --------------------------------------------------------------- cobertura --
 
@@ -954,7 +994,7 @@ if [ -n "$DOCKER_REAL" ] && "$DOCKER_REAL" compose version >/dev/null 2>&1; then
     : >"$TMP/compose.err"
     for motor in "$AQUI"/motor/*/compose.yml; do
       MAILWAY_MOTOR=$(basename "$(dirname "$motor")") "$DOCKER_REAL" compose --env-file "$TMP/compose.env" \
-        -f "$AQUI/$f" --profile tls --profile bulwark --profile proxy config --format json 2>>"$TMP/compose.err" |
+        -f "$AQUI/$f" --profile tls --profile bulwark --profile traslado --profile proxy config --format json 2>>"$TMP/compose.err" |
         jq -r '.volumes // {} | keys[]'
     done | sort -u >"$TMP/compose-$f"
     declarados "$AQUI/$f" | cut -d' ' -f1 | sort -u >"$TMP/analisis-$f"

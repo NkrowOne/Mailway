@@ -1,6 +1,6 @@
 {
   "name": "mailway",
-  "version": "1.16.0",
+  "version": "1.17.1",
   "private": true,
   "description": "Servicio de correo auto-alojado y multi-cliente: buzones, panel por cliente, API transaccional y asistente de entregabilidad, todo sobre Docker.",
   "workspaces": [
@@ -16,9 +16,12 @@
     "start": "node server/dist/index.js",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "test": "npm run test -w server",
-    "lint": "npm run lint -w web"
+    "lint": "npm run lint -w web",
+    "pantallas": "node scripts/pantallas/index.mjs",
+    "version:poner": "node scripts/version.mjs poner"
   },
   "devDependencies": {
-    "concurrently": "^10.1.0"
+    "concurrently": "^10.1.0",
+    "playwright-core": "1.65.1"
   }
 }

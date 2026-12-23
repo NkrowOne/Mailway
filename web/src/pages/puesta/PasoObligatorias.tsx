@@ -21,8 +21,8 @@ const PORQUE = {
 export function PasoObligatorias({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<HTMLHeadingElement> }) {
   const cabecera = (
     <CabeceraPaso ref={tituloRef} titulo="Direcciones obligatorias">
-      Los estándares del correo exigen que todo dominio tenga postmaster@ y abuse@: ahí llegan los avisos de
-      entrega y las quejas por abuso. No ocupan buzones ni cuentan en tu plan.
+      Todo dominio necesita postmaster@ y abuse@: reciben los avisos de entrega y las quejas por abuso. No cuentan en
+      tu plan.
     </CabeceraPaso>
   );
   const pie = (
@@ -200,7 +200,7 @@ function Formulario({
       {soloBuzones ? (
         <Hoja>
           <p className="text-base text-tinta-2">
-            Las dos son buzones de tu equipo y ya reciben su correo. No hay que hacer nada más en este paso.
+            Las dos son buzones de tu equipo y ya reciben su correo. Este paso está completo.
           </p>
         </Hoja>
       ) : (
@@ -224,7 +224,7 @@ function Formulario({
               help={
                 ctx.buzonesCliente.length === 0
                   ? 'Todavía no hay buzones en tu equipo: usa una dirección externa o vuelve al paso anterior.'
-                  : 'Lo habitual es el de la persona que se ocupa del correo en la empresa.'
+                  : 'Suele ser el de la persona que se ocupa del correo en la empresa.'
               }
             >
               {ctx.buzonesCliente.map((b) => (

@@ -242,10 +242,9 @@ export function BloqueCloudflare({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            La administración configuró el DNS de este dominio con una cuenta de Cloudflare de la
-            instancia, que solo puede usar ella. Para revisarlo o cambiarlo desde aquí, conecta una
-            cuenta de Cloudflare propia que contenga la zona; si no, solicita los cambios a la
-            administración.
+            La administración configuró el DNS de este dominio con su cuenta de Cloudflare. Para
+            cambiarlo desde aquí, conecta una cuenta propia que contenga la zona o solicita los cambios a
+            la administración.
           </p>
           <Link to="/conexiones" className={claseEnlacePerfil}>
             Conectar Cloudflare
@@ -267,9 +266,8 @@ export function BloqueCloudflare({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Si el DNS de este dominio está en Cloudflare, conecta la cuenta para crear todos estos
-            registros con un clic, sin copiarlos manualmente. Mailway muestra los cambios antes de
-            aplicarlos y nunca activa el proxy de Cloudflare en los registros de correo.
+            Si el DNS de este dominio está en Cloudflare, conecta la cuenta para crear los registros
+            automáticamente. Los cambios se muestran antes de aplicarlos.
           </p>
           <Link to="/conexiones" className={claseEnlacePerfil}>
             Conectar Cloudflare
@@ -319,7 +317,7 @@ export function BloqueCloudflare({
                 'Todos los registros de correo ya están en Cloudflare.'
               ) : (
                 <>
-                  Con un clic se{' '}
+                  Al aplicar los cambios, se{' '}
                   {resumen.create === 1 ? 'creará 1 registro' : `crearán ${resumen.create} registros`}
                   {resumen.update > 0 &&
                     (resumen.update === 1 ? ' y se actualizará 1' : ` y se actualizarán ${resumen.update}`)}
@@ -339,9 +337,8 @@ export function BloqueCloudflare({
             <BandaAviso titulo="No disponible">{plan.data.reason}</BandaAviso>
           ) : (
             <p className="max-w-[75ch] text-base text-tinta-2">
-              Mailway puede crear o corregir los registros de este dominio directamente en
-              Cloudflare. Antes de aplicar se muestran todos los cambios, y nunca se activa el proxy
-              de Cloudflare en los registros de correo.
+              Los registros de este dominio se pueden crear o corregir en Cloudflare. Los cambios se
+              muestran antes de aplicarlos.
             </p>
           )}
 
@@ -398,9 +395,8 @@ export function BloqueCloudflare({
       <Dialogo open={confirmarDeshacer} onClose={() => setConfirmarDeshacer(false)} title="Deshacer el cambio">
         <div className="flex flex-col gap-4">
           <p className="text-base text-tinta-2">
-            Se volverán a crear en Cloudflare todos los registros reemplazados que aparecen en la
-            ficha (con su proxy, su TTL y su comentario) y se retirarán los que Mailway creó en su
-            lugar, en una sola operación. Si el MX vuelve al proveedor anterior, el correo dejará de
+            Se volverán a crear los registros reemplazados que aparecen en la ficha y se retirarán los
+            que Mailway creó en su lugar. Si el MX vuelve al proveedor anterior, el correo dejará de
             llegar a este servidor en cuanto se propague el DNS.
           </p>
           {deshacer.isError && <BandaError>{mensajeError(deshacer.error, 'No se ha podido deshacer el cambio.')}</BandaError>}

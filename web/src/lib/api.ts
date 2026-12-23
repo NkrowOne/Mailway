@@ -113,6 +113,8 @@ export interface CuentaNubimio {
    * cuenta: la pantalla de acceso la pone delante y pliega el acceso local.
    */
   exigeClientes?: boolean;
+  /** `false`: nadie accede ya con una contraseña de este panel, y no se ofrece. */
+  accesoLocal?: boolean;
 }
 
 /** Donde la cuenta abre este panel: la página que pide el acceso de un solo uso. */
@@ -161,6 +163,8 @@ export interface Client {
   contactEmail: string;
   planId: string;
   suspended: boolean;
+  /** Desde cuándo sus buzones rechazan el correo que llega; null, lo reciben. */
+  receptionClosedAt?: number | null;
   notes: string;
   createdAt: number;
   /** Referencia en un sistema externo; «skyway:…» si lo gestiona Skyway. */
@@ -172,6 +176,8 @@ export interface Client {
   cuentaNubimioObligatoria?: boolean;
   /** Correo web de sus webmail propios: Bulwark o Roundcube. Servidores anteriores no lo envían. */
   webmailMotor?: 'roundcube' | 'bulwark';
+  /** Buzones que paga, si se cobran por unidades; `plan.maxMailboxes` ya lo aplica. Null: manda el plan. */
+  buzonesContratados?: number | null;
   plan?: Plan;
   usage?: ClientUsage;
   users?: { id: string; email: string; name: string; disabled: boolean; lastLoginAt: number | null }[];
@@ -478,7 +484,7 @@ export interface SincronizacionCorreoWeb {
 }
 
 export interface ClientDashboard {
-  client: { id: string; name: string; suspended: boolean };
+  client: { id: string; name: string; suspended: boolean; buzonesContratados?: number | null };
   plan: Plan;
   usage: ClientUsage;
   domains: DomainRecord[];
@@ -531,6 +537,8 @@ export interface AuditEntry {
   userId: string | null;
   clientId: string | null;
   action: string;
+  /** Nombre legible de la acción; null si la anotó otra versión de Mailway. */
+  label: string | null;
   detail: Record<string, unknown>;
   ip: string;
   createdAt: number;

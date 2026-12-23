@@ -1,4 +1,6 @@
+import type { AutoBansResult } from './bloqueos';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -173,6 +175,15 @@ export interface MailEngine {
    */
   removeAppPassword(login: string, ref: string): Promise<void>;
 
+  /**
+   * Purga lo que queda suelto en el almacén tras borrar buzones: el motor quita
+   * la cuenta al momento, pero el contenido de sus mensajes sigue guardado
+   * hasta su propia limpieza. Espera a que termine y falla si no puede: rehacer
+   * el almacén antes conservaría esos mensajes. Solo Stalwart 1.x; en los
+   * demás responde engine_unsupported.
+   */
+  purgeDeletedData(): Promise<void>;
+
   /** Resumen de la cola de salida, para el panel de administración. */
   getQueueSummary(): Promise<QueueSummary>;
 
@@ -185,6 +196,15 @@ export interface MailEngine {
    * falló). Nunca sobrescribe una configuración personalizada del motor.
    */
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult>;
+
+  /**
+   * Dominios que ya no reciben correo (engine/recepcioncerrada.ts): el motor
+   * rechaza cada mensaje y quien escribe recibe el error. Recibe la lista
+   * completa; `reopen`, los que estaban cerrados y ya no: en 1.x hay que
+   * volver a activarlos. `reload`, como en `syncRemoteDomains`. Nunca
+   * sobrescribe un selector personalizado.
+   */
+  syncClosedDomains(domains: ClosedDomain[], opts?: { reopen?: string[]; reload?: boolean }): Promise<ClosedDomainsResult>;
 
   /* --------------------------- Correo no deseado ---------------------------- */
 
@@ -217,6 +237,18 @@ export interface MailEngine {
    * anterior se escribió y la recarga falló (lo guardado aún no se aplica).
    */
   applySendLimits(input: SendLimitsInput, opts?: { reload?: boolean }): Promise<SendLimitsResult>;
+
+  /* -------------------------- Bloqueos automáticos -------------------------- */
+
+  /**
+   * Hace que caduquen los bloqueos automáticos de direcciones IP del motor
+   * (engine/bloqueos.ts), retira los que se crearon sin fecha de fin y borra
+   * los ya caducados. No toca los que haya puesto la administración del motor.
+   * `reload` recarga aunque no haya nada que escribir: para cuando la vez
+   * anterior se escribió y la recarga falló. Con Stalwart 0.15 no hace nada
+   * (`supported: false`).
+   */
+  syncAutoBans(opts?: { reload?: boolean }): Promise<AutoBansResult>;
 
   /* ---------------------------- Datos de tráfico ---------------------------- */
 
@@ -364,6 +396,9 @@ export interface AntispamResult {
   errors: string[];
   warnings: string[];
 }
+
+/** Como el de la recepción en otro proveedor: qué ha cambiado, si está personalizado y qué ha dicho la recarga. */
+export type ClosedDomainsResult = Omit<RemoteDomainsResult, 'unsupported'>;
 
 export interface RemoteDomainsResult {
   /** Se han escrito reglas nuevas en el motor. */

@@ -111,8 +111,8 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 - Los errores del motor de correo se devuelven como `502` con
   `engine_unreachable`, `engine_error`, `engine_not_found`, `engine_exists` o
   `engine_auth_failed` (el motor rechaza el usuario o la contraseña de
-  administración que guarda el panel; se corrige en Ajustes → Motor de
-  correo). `engine_not_found` significa que el motor no encuentra un elemento
+  administración que guarda el panel; se corrige en Ajustes → Servidor
+  de correo). `engine_not_found` significa que el motor no encuentra un elemento
   concreto (Stalwart 0.15 lo comunica con HTTP 200 y `{ error }`). Un HTTP 404
   del motor es otra cosa, una ruta de gestión desconocida, y se devuelve como
   `engine_error`: tomarlo por «no existe» daría por hechos borrados que no se
@@ -138,13 +138,14 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
-| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso, cuentaNubimio, cuentaNubimioObligatoria, inlineImages }, tokenExpiresAt, traefik }`. `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. `features.cuentaNubimio` (siempre `true` desde la 1.11) indica que admite la cuenta Nubimio (debajo): Skyway solo se da a conocer como cuenta y pide accesos de administración a un Mailway que lo declare. `features.cuentaNubimioObligatoria` (desde la 1.12) es `true` mientras la cuenta esté conectada y se exija a los clientes: quien administra un cliente vinculado solo accede con ella, y los enlaces de bienvenida, los restablecimientos y las contraseñas de sus usuarios responden `nubimio_account_required` (debajo); que la clave exista indica que este Mailway admite la regla. `features.inlineImages` (siempre `true` desde la 1.13) indica que los adjuntos de `POST /v1/send` admiten `contentId`: imágenes PNG, JPEG o GIF incrustadas en el HTML con `<img src="cid:…">` (`docs/API.md`, sección 1.3); Skyway solo incrusta el logotipo de sus correos en un Mailway que lo declare. |
+| `GET /api/integrations/info` | cualquiera autenticado | `{ version, brandName, mailHostname, webmailUrl, panelUrl, imap, smtp, submission, user, engine: { api, serie }, features: { cloudflare, autoconfig, portal, cloudflareSoloCrear, webmailAutomatico, invites, appPasswordInvalidation, domainMigrations, sso, cuentaNubimio, cuentaNubimioObligatoria, inlineImages, borradoReal, traslado, buzonesContratados, receptionClosed }, tokenExpiresAt, traefik, borradoReal }`. `borradoReal`, solo para la administración (`null` en otro caso), dice si lo eliminado sigue en los ficheros del servicio: `{ correo: { pendiente, inicioAt, terminadoAt, motoresAnteriores }, webmail: { pendiente, limpioAt }, bases: { limpiasAt } }`, en milisegundos o `null`. Un buzón eliminado en el momento T ya no está en ellos cuando `correo.inicioAt`, `webmail.limpioAt` y `bases.limpiasAt` son posteriores a T y `correo.motoresAnteriores` es 0; sin alguno de esos datos, no se puede dar por hecho (SEGURIDAD.md, «Borrado real»). `tokenExpiresAt` es la caducidad (milisegundos) del token con el que se pregunta; `null` si no caduca o si se pregunta con la sesión del panel. `imap` es 993 SSL/TLS, `smtp` 465 SSL/TLS y `submission` 587 STARTTLS. `traefik` = `{ configPath, token }` solo para la administración (`null` en otro caso). Un cliente con webmail de marca propia recibe su URL. `features.cloudflare` indica si ese usuario puede usar alguna cuenta de Cloudflare: la administración, cualquiera; un cliente, solo las suyas (las de la instancia no cuentan). `features.webmailAutomatico` es el interruptor general del webmail automático (sección 7.1); que exista la clave indica que este Mailway lo admite. `features.invites` (siempre `true`) indica que admite los enlaces de bienvenida del cliente (`/api/clients/:id/invites`); Skyway no ofrece «Enviar configuración inicial» a un Mailway que no lo declare. `engine.api` es la API de gestión del motor: `'rest015'` (Stalwart 0.15, API REST), `'jmap016'` (Stalwart 0.16 o 1.x, JMAP; se gestionan igual), `'demo'` (modo demostración) o `null` (sin motor configurado, o no ha respondido en 3 segundos; `null` no indica un cambio de versión). `engine.serie` solo informa: `'0.15'`, `'0.16'`, `'1'`, `'demo'` o `null` (aún no se sabe). Pasar de 0.16 a 1.x no cambia `engine.api` ni invalida nada: la migración copia las contraseñas de aplicación. `features.appPasswordInvalidation` (siempre `true`) indica que las contraseñas de aplicación llevan `invalidatedAt` cuando dejan de funcionar por una actualización del motor (secciones 2.6 y 3.5). `features.cloudflareSoloCrear` (siempre `true` desde la 1.1) es un compromiso para quien integra: el alta con `autoDns` y el registro de marca blanca con `soloCrear` solo crean lo que falta (nunca modifican un registro existente) y la cuenta de la instancia asociada a un dominio nunca se usa en nombre de un cliente; Skyway no pide el DNS automático del correo a un Mailway que no lo declare. `features.sso` (siempre `true` desde la 1.8) indica que admite el acceso de un solo uso al panel de un cliente (debajo); Skyway no ofrece «Abrir mi correo» a un Mailway que no lo declare. `features.cuentaNubimio` (siempre `true` desde la 1.11) indica que admite la cuenta Nubimio (debajo): Skyway solo se da a conocer como cuenta y pide accesos de administración a un Mailway que lo declare. `features.cuentaNubimioObligatoria` (desde la 1.12) es `true` mientras la cuenta esté conectada y se exija a los clientes: quien administra un cliente vinculado solo accede con ella, y los enlaces de bienvenida, los restablecimientos y las contraseñas de sus usuarios responden `nubimio_account_required` (debajo); que la clave exista indica que este Mailway admite la regla. `features.inlineImages` (siempre `true` desde la 1.13) indica que los adjuntos de `POST /v1/send` admiten `contentId`: imágenes PNG, JPEG o GIF incrustadas en el HTML con `<img src="cid:…">` (`docs/API.md`, sección 1.3); Skyway solo incrusta el logotipo de sus correos en un Mailway que lo declare. `features.traslado` indica si el servidor tiene el traslado del correo de otro proveedor (sección 6.2): con `false`, `GET /api/mailboxes/:id/traslado` solo devuelve los que ya hubiera; que la clave exista indica que este Mailway admite la ruta. `features.buzonesContratados` (siempre `true`) indica que admite el número de buzones contratados de cada cliente (sección 3.6); Skyway no lo envía a un Mailway que no lo declare. `features.receptionClosed` (siempre `true`) indica que `PATCH /api/clients/:id` admite `receptionClosed` (sección 3.6): Skyway solo lo pide a un Mailway que lo declare. |
 | `POST /api/integrations/clients/ensure` | administración | `{ externalRef, name, contactEmail?, planId? }` → `{ client, created }`. Idempotente: si ya existe un cliente con esa referencia se devuelve sin modificarlo. Sin `planId` usa el primer plan. El cliente que se crea empieza con el correo web de los clientes nuevos (sección 7.4). |
+| `GET /api/integrations/propiedad?domain=&clientId=` | administración | `{ domain, record: { type, name, content }, verified }`: la prueba de propiedad de un dominio que todavía no está dado de alta, sin crearlo. `record` es el mismo TXT que tendrá después. Con `clientId`, el TXT solo vale para ese cliente (`features.propiedadPorCliente: true`) y el alta se pide con `propiedadPorCliente: true`: así, el que dejó publicado un cliente que se fue no sirve a otro. Sin él, es el del dominio, como antes; `verified` es `true` (el TXT o un MX hacia este servidor ya están), `false` o `null` (el DNS no ha contestado). `400 domain_public_provider` si es un servicio de correo público (gmail.com…), que tampoco se puede dar de alta. Mailway lo declara con `features.propiedadPrevia: true`: Skyway no crea el dominio propio de un cliente hasta que la supera, porque un dominio dado de alta es local para el motor aunque nadie haya demostrado que es suyo. |
 | `GET /api/integrations/clients/by-ref?externalRef=` | administración | `{ client }` o `404 client_not_found`. |
 | `PUT /api/integrations/clients/:id/link` | administración | `{ externalRef }` → `{ client }`. Vincula un cliente existente. Si la cuenta Nubimio es obligatoria (debajo), al vincularlo se cierran las sesiones que sus usuarios tuvieran abiertas con contraseña o llave. |
 | `DELETE /api/integrations/clients/:id/link` | administración | Quita la referencia (no borra nada más) → `{ client }`. Con `?externalRef=<referencia>` solo la quita si sigue siendo esa (ver debajo); sin el parámetro, siempre. |
 | `POST /api/integrations/clients/:id/sso` | administración (vale el token de gestión de administración) | **Acceso de un solo uso** al panel del cliente para un usuario (ver debajo). `{ email, name? }` → `{ url, expiresAt, user: { id, email, created } }`. |
-| `GET /api/integrations/clients/:id/summary` | acceso al cliente | Todo en una llamada: `{ client: { id, name, slug, externalRef, suspended, webmailAutomatico }, webmailDomains, plan, usage, domains, mailboxes, apiKeys, appPasswords, connection: { imap, smtp, submission, webmailUrl } }`. `client.webmailAutomatico` es el interruptor del webmail automático del cliente y `webmailDomains` sus webmail de marca (`{ id, hostname, status, detail, automatico, isPrimary, … }`; sección 7.1). Cada elemento de `appPasswords` es `{ id, mailboxId, email, name, createdAt, revokedAt, invalidatedAt }`, como en la sección 2.6. Cada buzón lleva `login` (su usuario del motor) y `loginPending` (pendiente de actualizar dispositivos), y cada dominio, `migracion` (sección 10). Un usuario de otro cliente recibe `403` exista o no el id. |
+| `GET /api/integrations/clients/:id/summary` | acceso al cliente | Todo en una llamada: `{ client: { id, name, slug, externalRef, suspended, receptionClosedAt, webmailAutomatico }, webmailDomains, plan, usage, domains, mailboxes, apiKeys, appPasswords, connection: { imap, smtp, submission, webmailUrl } }`. `client.webmailAutomatico` es el interruptor del webmail automático del cliente y `webmailDomains` sus webmail de marca (`{ id, hostname, status, detail, automatico, isPrimary, … }`; sección 7.1). Cada elemento de `appPasswords` es `{ id, mailboxId, email, name, createdAt, revokedAt, invalidatedAt }`, como en la sección 2.6. Cada buzón lleva `login` (su usuario del motor) y `loginPending` (pendiente de actualizar dispositivos), y cada dominio, `migracion` (sección 10). Un usuario de otro cliente recibe `403` exista o no el id. |
 
 Reglas de `externalRef`: de 3 a 200 caracteres (letras, números, `:`, `.`,
 `_`, `-`), empezando por letra o número; p. ej. `skyway:workspace:<id>`. Es
@@ -216,7 +217,8 @@ conectada, ese botón es la primera opción de la pantalla; la contraseña de la
 cuenta se recupera en la pantalla de acceso de Skyway, no aquí. Si además se
 exige a los clientes (por defecto, sí), el acceso propio del panel deja de
 servir a quien administra un cliente vinculado y la pantalla lo pliega como
-«Acceso de la administración de Mailway»: ver «Cuenta obligatoria», debajo.
+«Acceso con la contraseña de este panel», o no lo enseña si ya no lo usa nadie:
+ver «Cuenta obligatoria», debajo.
 
 | Método y ruta | Quién | Descripción |
 |---|---|---|
@@ -240,7 +242,9 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
   sesión abierta con contraseña o llave; la de un cliente que entra con el
   acceso de un solo uso lleva `origen: 'nubimio'` y conserva todo lo suyo).
 - `GET /api/setup/status` devuelve `cuentaNubimio: { url, nombre,
-  exigeClientes }` (o `null`), también sin sesión: es lo que necesita la
+  exigeClientes, accesoLocal }` (o `null`), también sin sesión (`accesoLocal:
+  false` cuando ningún usuario habilitado accede ya con una contraseña o una
+  llave de este panel): es lo que necesita la
   pantalla de acceso, cuyo botón lleva a `<url>/cuenta/mailway`.
 - **Una sola llave de acceso.** La llave de acceso de la cuenta Nubimio se
   registra solo en Skyway: cada navegador la ata al nombre de ese panel, así
@@ -250,9 +254,8 @@ servir a quien administra un cliente vinculado y la pantalla lo pliega como
   usuario accede con la cuenta (`403 nubimio_account_required`), la pantalla
   lleva al navegador a `<url>/cuenta/mailway`, la dirección fija que Skyway dio
   al conectar la cuenta, nunca una que llegue en la petición. Mailway no llama
-  a Skyway, y las llaves locales siguen para la administración del servicio
-  (también como acceso de emergencia si Skyway no responde), los clientes sin
-  vincular y los titulares de los buzones.
+  a Skyway, y las llaves locales siguen para los administradores que aún no
+  han accedido con la cuenta, los clientes sin vincular y los titulares de los buzones.
 - En la Actividad: `cuenta_nubimio.configurada`, `cuenta_nubimio.administracion`,
   `cuenta_nubimio.clientes`, `cuenta_nubimio.acceso_emitido` y
   `cuenta_nubimio.salida`; el canje, como `auth.login` con
@@ -268,7 +271,7 @@ y todas las vías locales la consultan.
 
 | Quién | Accede con | Depende de Skyway |
 |---|---|---|
-| Administración del servicio | Contraseña o llave de acceso de este panel (acceso local, también de emergencia) y, si `adminSso` está activo, su cuenta Nubimio con una sesión delegada | No |
+| Administración del servicio | Hasta su primer acceso con la cuenta, contraseña o llave de acceso de este panel. Después, y mientras `adminSso` esté activo, solo su cuenta Nubimio, con una sesión delegada | Sí, salvo con un acceso de emergencia (`mailway acceso <correo>` en el servidor) |
 | Administración de un cliente vinculado | Solo su cuenta Nubimio (acceso de un solo uso). Sin contraseña, llaves de acceso, enlace de bienvenida ni restablecimiento en este panel | Sí |
 | Administración de un cliente sin vincular | Contraseña o llave de acceso de este panel, enlace de bienvenida y restablecimiento, como siempre | No |
 | Titular de un buzón | «Mi buzón» y el webmail, con su dirección y su contraseña (o su llave). No cambia | No |
@@ -297,6 +300,14 @@ Lo que responde cada vía local a un usuario al que se le exige la cuenta:
   vincular su cliente. Al desactivarla o desconectar la cuenta, las vías
   locales vuelven a funcionar con lo que cada usuario tuviera.
 - El texto del error nombra la cuenta con su `nombre` configurado.
+- **Acceso de emergencia de la administración**: `mailway acceso <correo>` en el
+  servidor muestra un enlace de un solo uso (10 minutos) que abre una sesión
+  local de 2 horas. Sirve si Skyway no responde y para lo que una sesión
+  delegada no puede hacer: crear tokens de gestión, cambiar la conexión con el
+  motor y los dos interruptores de la cuenta, reiniciar la puesta en marcha de
+  un cliente (`POST /api/clients/:id/onboarding-reset`) y consultar o entregar
+  los datos de tráfico a una autoridad judicial (`GET /api/trafico` y
+  `POST /api/trafico/entregas`). No lo emite ninguna ruta de la API.
 
 | Código | Cuándo |
 |---|---|
@@ -315,10 +326,10 @@ Lo que responde cada vía local a un usuario al que se le exige la cuenta:
 |---|---|
 | `GET /api/plans` | `{ plans }`, cada uno con `clientCount`. |
 | `POST /api/plans` · `PATCH /api/plans/:id` · `DELETE /api/plans/:id` | Campos: `name`, `maxDomains`, `maxMailboxes`, `maxAliases`, `mailboxQuotaMb` (64–1048576), `apiDailyLimit` (0 = sin límite), `apiPerMinuteLimit` (≥ 1), `smtpDailyLimit` (1–1000000; opcional al crear, 1000 por defecto), `notes`. Los dos límites de la API se aplican al cliente en conjunto, sumando todas sus claves ([API.md](API.md#17-límites)); `smtpDailyLimit` son los destinatarios al día de cada buzón por SMTP y correo web, que aplica el motor («Límite de envío por buzón», más abajo). Borrar: `409 plan_in_use` o `409 last_plan`. Nombre repetido: `409 plan_exists`. |
-| `GET /api/clients` | Clientes con `plan` y `usage` (`{ domains, mailboxes, aliases, apiKeys, messagesLast30d }`). |
+| `GET /api/clients` | Clientes con `plan` y `usage` (`{ domains, mailboxes, aliases, apiKeys, messagesLast30d }`). `plan.maxMailboxes` es el límite que se aplica a ese cliente: el del plan o sus buzones contratados (`buzonesContratados`), si son menos; sección 3.6. |
 | `POST /api/clients` | `{ name, planId, contactEmail?, notes?, user?: { email, name, password? } }` → `{ client, user?, password? }` (`password` solo si se generó). |
 | `GET /api/clients/:id` | `{ client, plan, usage, users }` (también accesible al propio cliente, que no recibe `notes`: son notas internas de la administración). `client.webmailMotor` es el correo web de sus webmail propios: `roundcube` o `bulwark`, dos opciones equivalentes; sección 7.4. |
-| `PATCH /api/clients/:id` | `{ name?, contactEmail?, planId?, notes?, suspended? }` → `{ client, suspension? }`. Un plan por debajo del uso actual: `409 plan_below_usage`. Suspender o reactivar se aplica a todos los buzones en el motor (como al suspender un buzón: no inician sesión y el correo les sigue llegando): `suspension = { updated, skipped, failed: [{ email, error }] }`; repetir la petición reintenta los fallidos. |
+| `PATCH /api/clients/:id` | `{ name?, contactEmail?, planId?, notes?, suspended?, buzonesContratados?, receptionClosed? }` → `{ client, suspension?, reception? }`. `buzonesContratados` y `receptionClosed`: sección 3.6. Un plan por debajo del uso actual: `409 plan_below_usage`. Suspender o reactivar se aplica a todos los buzones en el motor (como al suspender un buzón: no inician sesión y el correo les sigue llegando): `suspension = { updated, skipped, failed: [{ email, error }] }`; repetir la petición reintenta los fallidos. |
 | `DELETE /api/clients/:id` | `409 client_has_domains` si aún tiene dominios. |
 | `POST /api/clients/:id/users` | `{ email, name, password? }`. Correo repetido: `409 user_exists`. Cliente que accede con su cuenta Nubimio (sección 2.2): `409 nubimio_account_required`, igual que `password`, `generatePassword`, el restablecimiento y los enlaces de bienvenida de las filas siguientes. |
 | `PATCH /api/clients/:id/users/:userId` | `{ name?, password?, generatePassword?, disabled? }`. Con `password` o `generatePassword` cierra sus sesiones y **elimina sus llaves de acceso** (quien conocía la contraseña anterior pudo registrarse una). |
@@ -358,8 +369,9 @@ peticiones por minuto e IP):
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/domains?clientId=` | `{ domains: DomainRecord[] }`. |
-| `POST /api/domains` | `{ domain, clientId?, autoDns?, confirmWww? }` → `{ domain, cloudflare, cloudflareReason? }`. Admite dominios con acentos o «ñ» (se guardan en *punycode*) y la URL completa de la web (se quitan el esquema y la ruta). Un dominio que empieza por `www.` responde `409 domain_www` («¿Querías decir empresa.com?») salvo con `confirmWww: true`: quien pega la URL de la web casi siempre quiere el correo sin `www.`, pero el correo en un subdominio es legítimo. El alta **crea el dominio en el motor** con sus claves DKIM (con Stalwart 0.16, los registros que hay que publicar solo existen así); sus buzones y alias exigen la propiedad comprobada (véase «Propiedad del dominio»). Con `autoDns: true` aplica el DNS en Cloudflare (sección 4; con `?soloCliente=1`, solo con las cuentas del cliente, sección 4.3). Dominio ya dado de alta, incluso por otra petición simultánea: `409 domain_exists`. Dominio cuyo DNS escribió la administración con una cuenta de la instancia para otro cliente, o que otro cliente dio de baja en un cambio de dominio: `409 domain_reserved` (secciones 4.3 y 10.5), salvo que lo dé de alta la administración sin `soloCliente`. |
+| `POST /api/domains` | `{ domain, clientId?, autoDns?, confirmWww?, propiedadPorCliente? }` → `{ domain, cloudflare, cloudflareReason? }`. Admite dominios con acentos o «ñ» (se guardan en *punycode*) y la URL completa de la web (se quitan el esquema y la ruta). Un dominio que empieza por `www.` responde `409 domain_www` («¿Querías decir empresa.com?») salvo con `confirmWww: true`: quien pega la URL de la web casi siempre quiere el correo sin `www.`, pero el correo en un subdominio es legítimo. El alta **crea el dominio en el motor** con sus claves DKIM (con Stalwart 0.16, los registros que hay que publicar solo existen así); sus buzones y alias exigen la propiedad comprobada (véase «Propiedad del dominio»). Salvo a la administración sin `soloCliente`, la propiedad se exige **antes del alta** (desde #244): si falta, `409 domain_ownership_required` y no se crea nada; si el DNS no contesta, `409 domain_ownership_unchecked`. `propiedadPorCliente: true` (solo lo tiene en cuenta la administración; en los demás siempre es así) da al dominio el TXT propio del cliente. Con `autoDns: true` aplica el DNS en Cloudflare (sección 4; con `?soloCliente=1`, solo con las cuentas del cliente, sección 4.3). Dominio ya dado de alta, incluso por otra petición simultánea: `409 domain_exists`. Dominio cuyo DNS escribió la administración con una cuenta de la instancia para otro cliente, o que otro cliente dio de baja en un cambio de dominio: `409 domain_reserved` (secciones 4.3 y 10.5), salvo que lo dé de alta la administración sin `soloCliente`. |
 | `GET /api/domains/:id` | `{ domain }`. |
+| `GET /api/domains/propiedad?domain=&clientId=&autoDns=1&confirmWww=1` | Antes del alta: si hay que demostrar que el dominio es del cliente y con qué TXT → `{ domain, domainUnicode, necesaria, record: { type, name, content } }`. No crea nada ni consulta el DNS público. Con `autoDns=1`, `necesaria` es `false` si el alta puede escribir el TXT en una zona activa de la cuenta de Cloudflare del cliente. Responde los mismos errores que el alta (`domain_exists`, `domain_www`, `plan_limit_reached`…). |
 | `GET /api/domains/:id/dns` | `{ records: [{ type, name, content, required, category }], mxInternos }`, sin punto final, sin SRV de puertos que no se publican, sin registros de la web del dominio raíz ni de `www` (A, AAAA, CNAME, HTTPS y SVCB) y sin el CNAME `mail.<dominio>` que propone el motor (véase «SPF, DMARC y mail.<dominio> propuestos»). `category` es `obligatorio`, `autoconfiguracion`, `verificacion` (el TXT de propiedad, con `required: false`) o `endurecimiento` (MTA-STS y TLS-RPT). `mxInternos` lista los destinos MX que propone el motor y son nombres internos (ver «MX interno»); si no está vacío, no publiques la tabla. |
 | `GET /api/domains/:id/zonefile?nivel=obligatorios\|recomendados\|completo` | Fichero de zona BIND para importar (`recomendados` por defecto). Incluye el TXT de verificación salvo en `obligatorios`. Nunca incluye registros de la web del dominio raíz ni de `www`, ni el CNAME `mail.<dominio>`: si el motor propusiera alguno, la cabecera del fichero lo dice. Con un MX interno: `409 mx_hostname_internal`. |
 | `GET /api/domains/:id/conflicto` | ¿El dominio ya recibe correo en otro proveedor? → `{ hayOtroProveedor, mxActuales, spfActual, dmarcPolitica, aviso, mxInternos, avisoServidor, politicaMtaSts, avisoMtaSts }`. Los MX publicados se comparan con el nombre del servidor de Ajustes y con los destinos MX que genera el motor; si el motor no responde, solo con el de Ajustes. `dmarcPolitica` es `null` si hay varios DMARC. `avisoServidor` explica `mxInternos` (null si está vacío). `politicaMtaSts` es el TXT `_mta-sts.<dominio>` (`v=STSv1`) si el dominio publica una política MTA-STS; con otro proveedor, `avisoMtaSts` (y el final de `aviso`) explica qué hacer antes de cambiar el MX: añadir el MX nuevo a la política (o pasar a `mode: none`), cambiar su `id` y esperar su `max_age`; si no, los remitentes que la tengan en caché no entregan en el MX nuevo. Mailway no descarga el fichero de la política. |
@@ -494,7 +506,7 @@ o contar con que esa parte del correo llegue al buzón de aquí.
 
 **Trasladar el correo desde otro proveedor**, en orden:
 
-1. Da de alta el dominio y prueba la propiedad con el TXT `_mailway.<dominio>`
+1. Prueba la propiedad con el TXT `_mailway.<dominio>` y da de alta el dominio
    (el MX sigue donde está). El correo, también el que se envíe desde aquí,
    sigue llegando al proveedor actual.
 2. Crea los buzones y alias. Si el dominio ya tiene SPF, complétalo con el
@@ -527,15 +539,29 @@ recomendados») y volviendo a medir.
 que quedó comprobada; `null` si está pendiente) y `ownershipRecord` (el TXT que
 la prueba). Nadie (ni la administración ni un token) puede crear buzones ni
 alias en un dominio cuya propiedad no se ha comprobado:
-`409 domain_ownership_pending`. La propiedad queda comprobada, y no se vuelve a
-perder, cuando al medir el DNS (con `POST /api/domains/:id/verify` o por el
+`409 domain_ownership_pending`.
+
+Un cliente (y un token de administración con `soloCliente=1`) la demuestra
+**antes de dar de alta el dominio**, porque para el motor todo dominio que
+existe es local, aunque nadie haya probado que es suyo. Sirven el TXT de
+`GET /api/domains/propiedad`, una zona activa en su propia cuenta de Cloudflare
+(con `autoDns: true`, el alta escribe el TXT) o colgar de un dominio suyo ya
+comprobado. No sirve el MX, que pudo dejarlo apuntando aquí un cliente
+anterior, ni una zona de una cuenta de la instancia. El TXT se busca primero en
+los servidores DNS del propio dominio, para no esperar a que caduque un «no
+existe» anterior. En la demostración no se exige.
+
+Cuando da de alta la administración, el dominio nace con la propiedad
+pendiente. Queda comprobada, y no se vuelve a perder, cuando al medir el DNS (con `POST /api/domains/:id/verify` o por el
 vigilante):
 
 - algún MX del dominio, de cualquier prioridad, apunta al servidor de correo de
   la instancia, o
 - existe el TXT `_mailway.<dominio>` con el valor
   `mailway-verificacion=<token>` (`ownershipRecord`; el token es estable y
-  propio de cada dominio y de cada instancia).
+  propio de cada dominio, cliente e instancia). Los dominios que ya estaban
+  comprobados antes de #244, y los que da de alta la administración sin
+  `propiedadPorCliente`, tienen el del dominio, sin el cliente.
 
 Una consulta DNS que falla no cuenta como «no»: la propiedad sigue pendiente
 hasta la siguiente medición. El TXT permite preparar los buzones antes de mover
@@ -580,7 +606,7 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | Método y ruta | Descripción |
 |---|---|
 | `GET /api/mailboxes?clientId=&domainId=` | `{ mailboxes }`, con `usedBytes` (ocupación leída del motor, en caché unos minutos; `null` = sin dato), `photoUpdatedAt` (`null` = sin foto), `configuredAt` y `setup` (ver «Buzón configurado», abajo). |
-| `POST /api/mailboxes` | `{ domainId, localPart, displayName?, password? (10–200), quotaMb? }` → `{ mailbox, password? }` (`password` solo si se generó). La cuota se acota a la del plan. |
+| `POST /api/mailboxes` | `{ domainId, localPart, displayName?, password? (10–200), quotaMb? }` → `{ mailbox, password? }` (`password` solo si se generó). La cuota se acota a la del plan. `displayName` (≤ 80) se guarda sin saltos de línea, caracteres de control ni medio emoji de un nombre recortado: el motor rechazaría el alta. |
 | `POST /api/mailboxes/bulk` | `{ domainId, entries: [{ localPart, displayName? }] (1–100), quotaMb?, dryRun? }`. Con `dryRun: true` solo valida y devuelve `{ dryRun, capacity, valid, exceedsPlan, ownershipPending, ownershipError, results }`; con la propiedad del dominio pendiente, cada línea sale con su error y no se responde `409`. Si no, exige la propiedad (`409 domain_ownership_pending`), comprueba el plan para el lote entero antes de crear ninguno y devuelve `{ results (con la contraseña de cada buzón creado), created, failed, capacity }`. Otro lote en curso: `409 bulk_in_progress`. Con `setupLinks: { ttlHours? (1–720, 72) }`, cada buzón creado lleva además `setupLink: { id, url, expiresAt, hasPassword }`: su enlace de configuración con la contraseña dentro, listo para enviar a su titular. |
 | `PATCH /api/mailboxes/:id` | `{ displayName?, quotaMb?, status?: active\|suspended }`. Un buzón suspendido no puede iniciar sesión (IMAP, SMTP ni webmail, tampoco con sus contraseñas de aplicación), pero el correo le sigue llegando, también por los alias que lo tienen de destino. Reactivar con el cliente suspendido: `409 client_suspended`. |
 | `POST /api/mailboxes/:id/password` | `{ password? }` → `{ ok, password? }`. Sin cuerpo genera una. **Desconecta los dispositivos** que usan la contraseña principal; las contraseñas de aplicación siguen valiendo. Cierra las sesiones de «Mi buzón», borra la contraseña guardada en los enlaces de configuración y **elimina las llaves de acceso del titular** (el reinicio de la configuración, sección 2.7, también). |
@@ -653,9 +679,11 @@ Errores frecuentes de altas:
 
 | Código | Cuándo |
 |---|---|
-| `400 plan_limit_reached` | Se superaría el máximo de dominios, buzones o alias del plan |
+| `400 plan_limit_reached` | Se superaría el máximo de dominios, buzones o alias del plan, o el de buzones contratados (sección 3.6) |
 | `400 client_suspended` | El cliente está suspendido: no se crean recursos |
 | `409 domain_ownership_pending` | La propiedad del dominio no está comprobada (buzones, altas masivas y alias; sección 2.4) |
+| `409 domain_ownership_required` | Falta el TXT que demuestra que el dominio es del cliente, y el dominio no se da de alta. El mensaje lleva el nombre y el valor del registro (sección 2.4) |
+| `409 domain_ownership_unchecked` | El DNS del dominio no ha contestado: no se sabe si el TXT está. Tampoco se da de alta |
 | `409 domain_www` | El dominio que se da de alta empieza por `www.`: repetir con el dominio sin `www.` o con `confirmWww: true` (sección 2.4) |
 | `400 invalid_local_part` | Nombre no válido (solo `a-z`, `0-9`, `.`, `-`, `_`; sin símbolo al principio o al final ni `..`) |
 | `400 reserved_address` | `configuration@` está reservada: desde ella se envían los correos de configuración (buzones, altas masivas, también en la revisión con `dryRun`, y alias) |
@@ -855,7 +883,10 @@ personal, el de otro trabajo…), un correo con su enlace de configuración.
 `GET /api/audit?clientId=&limit=&before=` → `{ entries, nextBefore }`.
 `limit` de 1 a 500 (100 por defecto); para la página siguiente, pasa
 `before=<nextBefore>`. Cada anotación es `{ id, userId, clientId, clientName,
-action, detail, ip, createdAt, actor: { name, email, role } | null }`.
+action, label, detail, ip, createdAt, actor: { name, email, role } | null }`.
+`label` es el nombre legible de la acción en español (`core/acciones.ts`, la
+única tabla); `null` si la anotó otra versión de Mailway, y no existe en las
+anteriores a este cambio: quien lo lea conserva una alternativa.
 
 Un usuario de cliente solo ve su cliente. De las acciones de la administración
 (también las hechas con un token) no ve el correo ni la **IP** de quien
@@ -929,8 +960,8 @@ Ni la puesta en marcha ni Ajustes se bloquean por ello.
 la sección 2.2; `null` si el motor no respondió), `extraChecks`
 (`[{ key, label, ok }]`, comprobaciones propias de la versión; con Stalwart
 0.16: `submission587`, `maxAppPasswords`, `selfServiceBlocked`,
-`defaultDomain`, `logToStdout`, `authBanExpiry` (el bloqueo automático por
-fallos de acceso caduca) y, solo mientras algún cliente usa el correo web
+`defaultDomain`, `logToStdout`, `authBanExpiry` (los bloqueos
+automáticos de direcciones IP caducan) y, solo mientras algún cliente usa el correo web
 nuevo o el CORS del motor sigue abierto, `permissiveCors` (sección 7.4);
 `extra` las da como mapa `{ key: ok }`; una clave ausente es una comprobación
 que no aplica),
@@ -946,14 +977,13 @@ ajustes recomendados suben además a 100 el máximo de contraseñas de aplicaci�
 por buzón del motor (5 por defecto), que cubre las 25 de dispositivos, las
 credenciales SMTP de las claves de API y las de los formularios, y quitan a
 los usuarios del motor el autoservicio de contraseñas, contraseñas de
-aplicación y claves de API. También fijan en una hora la duración del bloqueo
-automático de una IP por fallos de acceso (`Security.authBanPeriod`; el motor
-la deja para siempre por defecto) y abren el CORS del motor
+aplicación y claves de API. También fijan en una hora la duración de
+los cuatro bloqueos automáticos de direcciones IP (`authBanPeriod`,
+`abuseBanPeriod`, `loiterBanPeriod` y `scanBanPeriod` de `x:Security`; de serie,
+para siempre), que el vigilante revisa además cada hora, y abren el CORS del motor
 (`Http.usePermissiveCors`) solo mientras algún cliente usa Bulwark:
 el navegador habla JMAP con el motor desde el webmail del cliente (sección
-7.4). Con Stalwart 0.15 nada de esto aplica. Una instalación 0.16 anterior a
-esta versión ve `authBanExpiry` pendiente hasta que se vuelven a aplicar.
-Con 0.16 aplicarlos tarda 15 segundos o más (el
+7.4). Con Stalwart 0.15 nada de esto aplica. Con 0.16 aplicarlos tarda 15 segundos o más (el
 motor recarga su configuración y repite sus comprobaciones), hasta minuto y
 medio: no pongas a esta ruta, ni a `POST /api/setup/engine` y
 `POST /api/setup/instance`, que también los aplican, un tiempo de espera más
@@ -1274,6 +1304,46 @@ Las cuatro quedan en la actividad del cliente, con la cuenta de
 administración dueña del token como autor y `detail.via: "token:<nombre>"`
 (por ejemplo, `token:Skyway`), así que lo hecho desde el Área de clientes
 también aparece en la «Actividad» del panel del cliente.
+
+**Buzones contratados.** Cuando los buzones se cobran por unidades, el límite
+de un cliente es el número que paga, no el máximo de su plan. Lo calcula Skyway
+con las cuotas del cliente y Mailway lo guarda y lo aplica:
+`PATCH /api/clients/:id` `{ "buzonesContratados": 3 }` (entero de 0 a 100000;
+`null`, el valor inicial, deja solo el máximo del plan).
+
+- Es el número completo, no una suma: repetir la petición no cambia nada.
+- Se aplica el menor de los dos, el del plan y el contratado, en todas las
+  altas de buzones (el panel del cliente, la API y las altas masivas) y en
+  `plan.maxMailboxes` de las respuestas de cada cliente. `GET /api/plans` da
+  siempre el del plan.
+- Con menos buzones contratados que creados, ninguno se elimina, se suspende ni
+  deja de funcionar: solo se impide crear otro (`400 plan_limit_reached`).
+- Cambiar de plan compara el uso con el plan nuevo (`409 plan_below_usage`), no
+  con los buzones contratados.
+- Una excepción se hace en Skyway, con una cuota a 0 €: un cambio hecho aquí se
+  pierde la próxima vez que Skyway envíe el número.
+- Actividad: `client.contracted_mailboxes`, con `contratados` o, al volver al
+  del plan, `limite`.
+
+**Cerrar la recepción de correo.** Un cliente suspendido no accede a sus
+buzones, pero el correo le sigue llegando. `PATCH /api/clients/:id`
+`{ "receptionClosed": true }` es el paso siguiente, para un contrato terminado:
+desde ese momento, el motor rechaza cada mensaje dirigido a sus dominios
+(`550 5.2.1`) y quien escribe recibe el error de su propio proveedor. No se
+elimina nada: los mensajes ya recibidos siguen en el buzón.
+
+- Solo con el cliente suspendido (`409 client_active`); las dos cosas pueden ir
+  en la misma petición. Con `suspended: false`, la recepción se abre a la vez.
+  Con `receptionClosed: false` se abre y el cliente sigue suspendido.
+- La respuesta trae `client.receptionClosedAt` (cuándo se cerró; `null`, recibe
+  correo) y `reception: { applied, error }`. Con `applied: false` el cambio
+  está guardado, pero el motor no lo tiene todavía: se reintenta
+  automáticamente cada 10 minutos, con un aviso en Alertas, y repetir la petición también lo reintenta.
+- Si el MX de un dominio ya apunta a otro proveedor, lo que se envía desde este
+  servidor a ese dominio sale hacia allí (con Stalwart 0.15 y 1.x).
+- No cuenta como destinatario fallido: Stalwart no bloquea la IP de quien
+  escribe (el porqué, en `server/src/engine/recepcioncerrada.ts`).
+- Actividad: `client.reception_closed` y `client.reception_opened`.
 
 ---
 
@@ -1603,7 +1673,7 @@ aplicación.
 
 | Método y ruta | Descripción |
 |---|---|
-| `POST /api/portal/login` | `{ email, password }` → `{ ok, email }`. Cookie `mailway_buzon` (httpOnly, `SameSite=Lax`, `Path=/api/portal`, 12 horas). Marca el buzón como configurado. |
+| `POST /api/portal/login` | `{ email, password }` → `{ ok, email }`. Cookie `__Host-mailway_buzon` (httpOnly, `Secure`, `SameSite=Lax`, 12 horas). Marca el buzón como configurado. |
 | `GET /api/portal/me` | Datos del buzón, conexión, ocupación, webmail y `photoUrl` (relativa o `null`). `newWebmail: true` si el buzón entra por Bulwark (sección 7.4). |
 | `PATCH /api/portal/profile` | `{ displayName (≤ 80) }` → `{ displayName }`. |
 | `GET\|PUT\|DELETE /api/portal/photo` | Foto del buzón (sección 2.5). `PUT { photo }` → `{ photoUrl, photoUpdatedAt }`. |
@@ -1611,10 +1681,24 @@ aplicación.
 | `POST /api/portal/password` | `{ current, next (≥ 10), cerrarLlaves? (false por defecto) }` → `{ ok, reopenWebmail }`. Cierra las demás sesiones de «Mi buzón» y borra la contraseña de los enlaces; las contraseñas de aplicación siguen valiendo. Con `cerrarLlaves: true` elimina también las llaves de acceso del titular (la casilla «Eliminar también mis llaves de acceso»). `reopenWebmail: true` si el buzón usa Bulwark: una pestaña abierta seguiría reintentando con la contraseña antigua (y acabaría bloqueando su IP en el motor), así que «Mi buzón» pide cerrarlo y volver a entrar. |
 | `GET /api/portal/mobileconfig` | Perfil de Apple sin contraseña. |
 | `GET\|POST /api/portal/app-passwords`, `DELETE /api/portal/app-passwords/:appId` | Contraseñas de aplicación del buzón (`POST` con `{ name }` → `{ appPassword, password, snippets }`, con las variables listas para copiar de la sección 2.6). Máximo 25 activas por buzón: `409 app_password_limit`, igual que en el panel. |
+| `GET /api/portal/traslado` | `{ traslado }`: el último traslado del correo de otro proveedor o `null`. `{ id, status, server, username, sourceMessages, copiedMessages, failedMessages, passes, failure, requestedAt, lastPassAt, closedAt, expiresAt }`. Nunca la contraseña. `status`: `pendiente`, `en_curso`, `copiado`, `fallo`, `terminado`, `cancelado` o `caducado`. |
+| `POST /api/portal/traslado` | `{ servidor, usuario, clave }` → `{ traslado }`. Sustituye al anterior si había fallado. |
+| `GET /api/portal/descarga` | `{ enCurso, ultima }`: si hay una descarga del buzón en marcha y la última (`{ at, messages, skipped, complete }` o `null`; `skipped`, los mensajes que ya no estaban en el buzón al ir a leerlos). |
+| `POST /api/portal/descarga` | `{ password }` → `{ codigo, mensajes }`. Prepara la descarga de todo el buzón (`docs/SEGURIDAD.md`, sección 12 quater). El código vale una vez, 60 segundos y en esa sesión. Errores: `400 bad_current_password`, `409 descarga_en_curso`, `429 descarga_ocupada`, `429 descarga_limite`, `503 engine_maintenance`. |
+| `POST /api/portal/descarga/fichero` | Formulario (`application/x-www-form-urlencoded`) con `codigo` → el ZIP, un MBOX por carpeta y `LEEME.txt` al final. `404 descarga_no_encontrada`. |
+| `POST /api/portal/traslado/repetir\|terminar\|cancelar` | Otra copia con los mismos datos, terminar (tras una copia completa) o cancelar → `{ traslado }`. Terminar y cancelar eliminan la contraseña. |
 
 - La contraseña se comprueba **en local** contra el hash del motor, nunca
   pidiéndole al motor que autentique (sus fallos bloquearían la IP del proxy
   para todos).
+- Traslado (`docs/SEGURIDAD.md`, sección 12 ter): `me.traslado` indica si se
+  ofrece. Errores: `404 traslado_no_disponible`, `404 traslado_no_encontrado`,
+  `400 traslado_servidor_no_valido`, `400 traslado_proveedor_no_admitido`,
+  `409 traslado_en_curso`, `409 traslado_sin_copiar`, `429 traslado_limite`,
+  `502 traslado_dns`. El panel y un token de gestión leen
+  `GET /api/mailboxes/:id/traslado` → `{ traslado }` solo con el estado, las
+  cifras y las fechas. `/api/interno/traslado/*` no es parte de la API: es
+  solo para el contenedor que copia.
 - Límite: 5 fallos por buzón y 20 por IP cada 15 minutos (`429 rate_limited`).
 - Mismo `401 bad_credentials` y mismo mensaje («La dirección de correo o la
   contraseña no son correctas.») para una dirección inexistente que para una
@@ -1791,9 +1875,9 @@ correo (`/api/webmail/llave/estado` y `/alta`) es solo de Roundcube.
 
 ## 7. Marca blanca y rutas de Traefik
 
-### 7.1 Dominios propios de los clientes
+### 7.1 Direcciones web propias de los clientes
 
-En **Marca blanca**, un cliente sirve el webmail en su propio dominio
+En **Correo web**, un cliente sirve el webmail en su propio dominio
 (`webmail.sucliente.com`) con certificado automático.
 
 Reglas:
@@ -1844,13 +1928,13 @@ webmail que siguen esperando al DNS. Barandillas:
   vea la zona, solo si su DNS ya apunta aquí.
 - Un nombre eliminado a mano no se vuelve a crear; darlo de alta a mano lo
   vuelve a activar.
-- Respeta el máximo de 5 dominios propios por cliente y los nombres
+- Respeta el máximo de 5 direcciones web propias por cliente y los nombres
   reservados.
-- **Interruptores.** Uno general, en **Ajustes → Webmail automático**
+- **Interruptores.** Uno general, en **Ajustes → Correo web**
   (apagado, no se crea el de ningún dominio, pero no se retiran los que ya
   existen; mientras no se cambie, su valor es el de
   `MAILWAY_WEBMAIL_AUTOMATICO`, activado salvo que valga `0`), y uno por
-  cliente, en **Marca blanca** de su ficha y en el panel «Correo» del
+  cliente, en **Correo web** de su ficha y en el panel «Correo» del
   proyecto en Skyway (activado por defecto). Desactivar el de un cliente
   retira los webmail que se crearon solos (el panel vuelve al webmail
   general) y borra su registro en Cloudflare si lo escribió Mailway; los
@@ -1959,7 +2043,7 @@ pie de igualdad. Bulwark ofrece calendario y contactos del servidor,
 aplicación instalable y la marca del cliente. Se elige **por cliente** y solo
 cambia sus **webmail propios** (sección 7.1): la dirección general del
 webmail sigue siendo Roundcube. Los clientes nuevos empiezan con Roundcube
-(Ajustes → Bulwark puede elegir Bulwark para ellos); los que ya existían
+(Ajustes → Correo web puede elegir Bulwark para ellos); los que ya existían
 conservan el que tienen hasta que la administración los pasa, en su ficha o
 todos a la vez, y nunca cambian solos. Lo que se gana y se pierde frente a Roundcube está en
 `deploy/bulwark/README.md` («Frente a Roundcube») y en la propia ficha.
@@ -2006,7 +2090,7 @@ en el siguiente sondeo (unos segundos); quien tenga el webmail abierto tendrá
 que volver a acceder.
 
 **Clientes nuevos.** `POST /api/clients` y `POST
-/api/integrations/clients/ensure` crean el cliente con Roundcube o, si Ajustes → Bulwark
+/api/integrations/clients/ensure` crean el cliente con Roundcube o, si Ajustes → Correo web
 ha elegido Bulwark para los nuevos y está disponible con Stalwart 0.16, con
 Bulwark. Si nacen con Bulwark, el alta abre antes el CORS del motor, como al
 elegirlo, si estaba cerrado (la respuesta puede tardar esos 15 segundos). Si
@@ -2072,7 +2156,7 @@ derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
 redactar, buscar, ordenar, calendario y contactos si la política los deja, y
 Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
 (cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
-sube en Ajustes → Bulwark; sin uno propio, el de Nubimio, la empresa
+sube en Ajustes → Correo web; sin uno propio, el de Nubimio, la empresa
 que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
 que nacen con Bulwark no la ven. Cualquier buzón puede repasarla
 desde Configuración → «Guía de la bandeja», que no la anota otra vez.
@@ -2118,7 +2202,7 @@ si no, el de la instancia.
 
 **General y por cliente.** Lo que va por cliente es la elección (la
 administración) y la marca (la administración y el propio cliente). Lo que va
-para toda la instancia está en **Ajustes → Bulwark**: el correo web de
+para toda la instancia está en **Ajustes → Correo web**: el correo web de
 los clientes nuevos (`paraNuevos`, Roundcube por defecto; el que nació con uno
 lo conserva aunque cambie el general), pasar a todos de una vez y las
 **funciones de los usuarios**: calendario y tareas, contactos, archivos (ocupan
@@ -2140,7 +2224,7 @@ retira.
 **Sincronización con Bulwark.** El panel deja en Bulwark la marca de cada
 webmail en servicio de esos clientes y la política de Mailway (sin
 complementos, temas de usuario, apps propias en la barra ni depuración; con
-las funciones de Ajustes → Bulwark: por defecto, calendario y
+las funciones de Ajustes → Correo web: por defecto, calendario y
 contactos sí y archivos no). Se lanza en segundo plano al elegir el correo web,
 al cambiar la marca o una imagen y cuando un webmail del cliente entra en
 servicio o sale; ninguna ruta la espera. Solo escribe si algo difiere de lo
@@ -2532,8 +2616,10 @@ reserve tiene que volver a leerla en cada `GET` o `check`.
 `PlanCambioDominio`: `{ desde: { domainId, domain }, hacia: { domain, existe,
 domainId }, buzones: [{ id, de, a, usadoPorApps, appsManuales }], alias: [{ id,
 de, a }], formularios: [{ id, name, origenesNuevos }], webmail: { viejo, nuevo
-}, avisos, bloqueos }`. Con `bloqueos` no vacío, la creación responde con el código del
-primero. En cada buzón, `usadoPorApps` son los nombres de sus contraseñas de
+}, avisos, bloqueos, propiedad }`. Con `bloqueos` no vacío, la creación responde con el código del
+primero. `propiedad` es el TXT (`{ type, name, content }`) que falta para
+demostrar que dominio2.es es del cliente (bloqueos `domain_ownership_required` o
+`domain_ownership_unchecked`), o `null`. En cada buzón, `usadoPorApps` son los nombres de sus contraseñas de
 aplicación activas `skyway:*` y `appsManuales`, los de las demás activas
 (creadas a mano en el panel, en «Mi buzón» o por un programa con un token),
 por fecha de creación; las revocadas no aparecen, y en `appsManuales`
@@ -2638,7 +2724,8 @@ otro cliente recibe `409 domain_reserved`.
 | `403 token_required` | `origen: "skyway"` sin el token de gestión de la administración |
 
 También se reutilizan `domain_exists`, `domain_reserved`, `domain_www`,
-`plan_limit_reached`, `ownership_required`, `client_suspended`,
+`plan_limit_reached`, `ownership_required`, `domain_ownership_required`,
+`domain_ownership_unchecked`, `client_suspended`,
 `mailbox_exists`, `cloudflare_unavailable`, `cloudflare_error` (Cloudflare no
 acepta el MX en `POST …/mx`) y los `engine_*` (con `503 engine_unreachable` si
 el motor no responde); en las acciones (pasar, volver, cancelar y dar de baja),

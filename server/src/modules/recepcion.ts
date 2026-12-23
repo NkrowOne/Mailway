@@ -36,6 +36,20 @@ export function dominiosConRecepcionExterna(): string[] {
 }
 
 /**
+ * Los que hay que avisar si el motor no puede entregarles por su MX. Un cliente
+ * suspendido se está yendo o no paga: pedir que cambie el MX a este servidor le
+ * quitaría el correo a su proveedor nuevo (como en el aviso de su DNS). Cuando
+ * se va, Skyway cierra la recepción y el motor ya entrega fuera.
+ */
+function dominiosSinEntregaExterna(): string[] {
+  return (
+    db
+      .prepare('SELECT d.domain FROM domains d JOIN clients c ON c.id = d.client_id WHERE d.recepcion_externa = 1 AND c.suspended = 0 ORDER BY d.domain')
+      .all() as { domain: string }[]
+  ).map((r) => r.domain);
+}
+
+/**
  * Deja el motor con la lista actual. La llaman la medición de un dominio
  * cuando su recepción cambia, el borrado de un dominio y el vigilante (que
  * repara lo que no se pudo aplicar: un motor caído o una recarga fallida).
@@ -57,17 +71,18 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
     if (r.unsupported) {
       // Stalwart 0.16 y 1.x: las reglas de 0.15 no valen y aún no hay equivalente
       // comprobado. Se avisa solo si algún dominio las necesita.
-      if (dominios.length > 0) {
+      const afectados = dominiosSinEntregaExterna();
+      if (afectados.length > 0) {
         fireAlert({
           severity: 'warning',
           type: 'engine_recepcion',
           dedupeKey: ALERTA_SIN_SOPORTE,
-          title: 'La entrega por MX de los dominios con el correo en otro proveedor no está disponible con este motor',
+          actualizar: true,
+          title: 'El correo enviado desde este servidor no llega a los dominios que reciben en otro proveedor',
           message:
-            `Con Stalwart 0.16 y 1.x, Mailway todavía no escribe las reglas que envían por su MX lo que sale de este servidor hacia ${dominios.join(', ')} (dominios cuyo MX apunta a otro proveedor). ` +
-            'Mientras tanto, esos mensajes se entregan en los buzones de este servidor o se rechazan si la dirección no existe en él.',
+            `Dominios: ${afectados.join(', ')}. Con Stalwart 0.16 y 1.x, esos mensajes se entregan en los buzones de este servidor, o se rechazan si la dirección no existe en él.`,
           remedy:
-            'Cambia el MX de esos dominios a este servidor cuando sus buzones estén listos, o avisa a quien envía desde este servidor a esas direcciones de que los mensajes quedan en los buzones de este servidor hasta el cambio.',
+            'Cambia el MX de esos dominios a este servidor cuando sus buzones estén listos. Hasta entonces, avisa a quien les escriba desde aquí.',
         });
       } else {
         resolveAlert(ALERTA_SIN_SOPORTE);
@@ -85,12 +100,13 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
           severity: 'warning',
           type: 'engine_recepcion',
           dedupeKey: ALERTA_PERSONALIZADA,
+          actualizar: true,
           title: 'El servidor de correo tiene personalizada la entrega de los mensajes',
           message:
-            `Las reglas session.rcpt.directory, queue.strategy.route o queue.strategy.schedule del motor tienen valores que no ha escrito Mailway, así que no se han modificado. ` +
-            `Mientras tanto, lo que se envíe desde este servidor a ${dominios.join(', ')} (dominios cuyo MX apunta a otro proveedor) se entregará en los buzones de este servidor o se rechazará si la dirección no existe en él, en lugar de llegar a su proveedor actual.`,
+            `Las reglas session.rcpt.directory, queue.strategy.route o queue.strategy.schedule tienen valores ajenos a Mailway y no se han modificado. ` +
+            `Mientras tanto, el correo enviado desde aquí a ${dominios.join(', ')}, que reciben en otro proveedor, se entrega en los buzones de este servidor o se rechaza.`,
           remedy:
-            'Si esa personalización no es necesaria, elimina esas claves en la administración de Stalwart y Mailway escribirá las suyas en la siguiente comprobación. Si lo es, añade a tus reglas las que se describen en docs/INTEGRACIONES.md («Recepción en otro proveedor»).',
+            'Elimina esas claves en la administración de Stalwart y Mailway escribirá las suyas. Si la personalización es necesaria, añade las reglas de docs/INTEGRACIONES.md («Recepción en otro proveedor»).',
         });
       } else {
         resolveAlert(ALERTA_PERSONALIZADA);
@@ -105,9 +121,8 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
         type: 'engine_recepcion',
         dedupeKey: ALERTA_RECARGA,
         title: 'El servidor de correo no ha aplicado la entrega de los dominios con el correo en otro proveedor',
-        message: `La recarga de la configuración del motor ha devuelto errores, y con errores Stalwart no aplica ningún cambio hasta que se reinicia: ${r.errors.slice(0, 5).join(' · ')}`,
-        remedy:
-          'Corrige esos errores en la administración de Stalwart (o reinicia el contenedor del motor). Mailway vuelve a intentar la recarga en cada comprobación.',
+        message: `Con errores en su configuración, Stalwart no aplica ningún cambio hasta que se reinicia: ${r.errors.slice(0, 5).join(' · ')}`,
+        remedy: 'Corrige esos errores en la administración de Stalwart o reinicia el contenedor del motor. Se reintenta automáticamente.',
       });
     } else if (r.changed || previo?.recargaPendiente) {
       resolveAlert(ALERTA_RECARGA, { notify: Boolean(previo?.recargaPendiente), what: 'entrega de los dominios con el correo en otro proveedor' });

@@ -41,12 +41,25 @@
 
 name: mailway
 
+# Tope de tamaño de los registros: sin él, Docker los deja crecer sin límite.
+# Llevan IP y direcciones: los días (90 como máximo) los recorta Skyway. Todo
+# servicio nuevo lo lleva: lo comprueba server/test/registros-compose.test.ts.
+x-registros: &registros
+  driver: json-file
+  options: { max-size: 10m, max-file: '3' }
+# El motor anota cada conexión, también los intentos de acceso ajenos: más margen
+# para poder buscar un mensaje de hace unos días.
+x-registros-motor: &registros-motor
+  driver: json-file
+  options: { max-size: 20m, max-file: '5' }
+
 services:
   mailway-panel:
     build: ..
     image: mailway-panel:local
     container_name: mailway-panel
     restart: unless-stopped
+    logging: *registros
     ports:
       - '127.0.0.1:4100:4100'
     environment:
@@ -64,6 +77,9 @@ services:
       MAILWAY_SETUP_TOKEN: ${MAILWAY_SETUP_TOKEN:-}
       MAILWAY_TRAEFIK_TOKEN: ${MAILWAY_TRAEFIK_TOKEN:-}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
+      # Traslado del correo de otro proveedor (perfil `traslado`): deploy/.env
+      # solo guarda el secreto mientras está activado; vacío, el panel no lo ofrece.
+      MAILWAY_TRASLADO_TOKEN: ${MAILWAY_TRASLADO_TOKEN:-}
       MAILWAY_MAIL_HOSTNAME: ${MAIL_HOSTNAME:?Define MAIL_HOSTNAME en deploy/.env}
       MAILWAY_PUBLIC_IP: ${MAILWAY_PUBLIC_IP:-}
       MAILWAY_PANEL_URL: ${MAILWAY_PANEL_URL:-https://${PANEL_HOSTNAME}}
@@ -110,6 +126,7 @@ services:
     # Sin esto Stalwart se identifica con el ID del contenedor.
     hostname: ${MAIL_HOSTNAME}
     restart: unless-stopped
+    logging: *registros-motor
     ports:
       - '25:25'
       - '465:465'
@@ -147,6 +164,7 @@ services:
     image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: mailway-mail-gw
     restart: unless-stopped
+    logging: *registros
     command: ['nginx', '-c', '/etc/nginx/mailway/nginx.conf', '-g', 'daemon off;']
     user: '101:101'
     read_only: true
@@ -179,6 +197,7 @@ services:
     image: klutchell/unbound:v1.26.3@sha256:708f2bb58bf9e3939f01b2a56007fbf07a306b966188a651b783d9816135d1cc
     container_name: mailway-dns
     restart: unless-stopped
+    logging: *registros
     command: ['-c', '/etc/unbound/mailway/unbound.conf']
     user: '101:102'
     read_only: true
@@ -206,6 +225,7 @@ services:
     image: roundcube/roundcubemail:1.7.7-apache
     container_name: mailway-webmail
     restart: unless-stopped
+    logging: *registros
     ports:
       - '127.0.0.1:8000:80'
     depends_on:
@@ -318,6 +338,7 @@ services:
     image: traefik:v3.7.22
     container_name: mailway-proxy
     restart: unless-stopped
+    logging: *registros
     profiles: ['proxy']
     command:
       - --providers.docker=true
@@ -356,6 +377,7 @@ services:
     image: python:3.14.11-alpine
     container_name: mailway-certs-dumper
     restart: unless-stopped
+    logging: *registros
     profiles: ['tls']
     command: ['python', '/app/extractor.py']
     init: true
@@ -401,6 +423,7 @@ services:
     image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
     container_name: mailway-bulwark
     restart: unless-stopped
+    logging: *registros
     profiles: ['bulwark']
     env_file: ./bulwark/bulwark.env
     environment:
@@ -441,6 +464,7 @@ services:
     image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     container_name: mailway-bulwark-gw
     restart: unless-stopped
+    logging: *registros
     profiles: ['bulwark']
     command: ['nginx', '-c', '/etc/nginx/mailway/nginx.conf', '-g', 'daemon off;']
     user: '101:101'
@@ -477,6 +501,89 @@ services:
       timeout: 5s
       retries: 3
 
+  # --------------------------------------------------------------------------
+  # OPCIONAL (perfil `traslado`, MAILWAY_TRASLADO=1): copia el correo de otro
+  # proveedor al buzón de quien lo pide en «Mi buzón». Ver traslado/README.md.
+  # --------------------------------------------------------------------------
+  mailway-traslado:
+    # imapsync 2.326. Con digest: el autor no publica una etiqueta por versión.
+    image: gilleslamiral/imapsync@sha256:ece980cb0fd2806369975d2989a3e8d9fbf28d632cdd45a05961a1e511612ed5
+    container_name: mailway-traslado
+    restart: unless-stopped
+    profiles: ['traslado']
+    command: ['/usr/bin/perl', '/opt/traslado/copiar.pl']
+    init: true
+    user: '65534:65534'
+    read_only: true
+    # Sin red: solo alcanza los tres sockets de mailway-traslado-salida.
+    network_mode: none
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+      - /var/tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    # Lo que escribe no lleva datos del titular; aun así, poco y con tope.
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: '2' }
+    environment:
+      MAILWAY_TRASLADO_TOKEN: ${MAILWAY_TRASLADO_TOKEN:-}
+    volumes:
+      - ./traslado:/opt/traslado:ro
+      - mailway-traslado-enlace:/run/traslado
+    labels:
+      - mailway.traslado-config=${MAILWAY_TRASLADO_HASH:-}
+    depends_on:
+      - mailway-traslado-salida
+    healthcheck:
+      # copiar.pl renueva este fichero mientras espera y mientras copia.
+      test: ['CMD', '/usr/bin/perl', '-e', 'exit( -e "/tmp/vivo" && time - ( stat _ )[9] < 180 ? 0 : 1 )']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # La única salida del anterior: el panel, el IMAP del motor y direcciones
+  # públicas por el puerto 993 (traslado/salida.py). No ve las contraseñas de
+  # correo: el TLS va de extremo a extremo.
+  mailway-traslado-salida:
+    image: python:3.14.11-alpine
+    container_name: mailway-traslado-salida
+    restart: unless-stopped
+    logging: *registros
+    profiles: ['traslado']
+    command: ['python', '-I', '/opt/traslado/salida.py']
+    init: true
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+    environment:
+      PANEL_URL: http://mailway-panel:4100
+      IP_PUBLICA: ${MAILWAY_PUBLIC_IP:-}
+    extra_hosts:
+      # Siempre por la subred interna, la exenta del bloqueo automático.
+      - mailway-mail:${MAILWAY_MAIL_INTERNAL_IP:-10.203.53.10}
+    volumes:
+      - ./traslado:/opt/traslado:ro
+      - mailway-traslado-enlace:/run/traslado
+    networks:
+      - mailway-internal
+    labels:
+      - mailway.traslado-config=${MAILWAY_TRASLADO_HASH:-}
+    healthcheck:
+      test: ['CMD', 'python', '-I', '-c', 'import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect("/run/traslado/internet.sock")']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 networks:
   # Subred fija y poco común: el motor exime de su bloqueo automático solo
   # este rango (webmail y panel). La red del proxy (mailway-edge) no se
@@ -490,6 +597,13 @@ networks:
     name: mailway-edge
 
 volumes:
+  # Los sockets con los que mailway-traslado habla con su salida: en memoria.
+  mailway-traslado-enlace:
+    name: mailway-traslado-enlace
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=65534,gid=65534,mode=0700
   mailway-panel-data:
     name: ${MAILWAY_PANEL_VOLUME:-mailway-panel-data}
   # Stalwart 0.15 (se conserva intacto tras migrar a la 0.16), Stalwart 0.16

@@ -24,7 +24,7 @@ cliente puede usar la API directamente, no solo la interfaz.
 | Panel (`/api/*`) | Usuarios del panel (sesión) e integraciones (token `mwt_`) | Guardas por ruta, CSRF, límites de intentos |
 | Estado de la puesta en marcha (`GET /api/setup/status`) | Cualquiera, sin sesión | Terminada la puesta en marcha, solo la marca y tres indicadores; el detalle, solo para la administración |
 | API de envío (`/v1/send`) | Aplicaciones con clave `mw_` | Clave hasheada, límites del plan por cliente |
-| «Mi buzón» (`/api/portal/*`) | Titulares con la contraseña del buzón | Cookie propia limitada a `/api/portal`, verificación local, límites de fallos |
+| «Mi buzón» (`/api/portal/*`) | Titulares con la contraseña del buzón | Cookie propia (`__Host-mailway_buzon`), que solo abre `/api/portal/*`, verificación local, límites de fallos |
 | Enlaces de bienvenida (`/api/invite/*`) | Quien tenga el enlace (la persona de contacto del cliente) | Token de 256 bits de un solo uso, caducidad, 60 peticiones por minuto e IP; solo la administración los crea o los vuelve a enviar; aceptar crea un usuario del cliente (nunca de administración) o, si el correo ya es de un usuario de ese mismo cliente, le pone la contraseña elegida; nunca entra en una cuenta de la administración ni de otro cliente (se comprueba al crearlo y al aceptarlo); pasa la protección CSRF |
 | Enlaces de configuración (`/api/public/setup/*`) | Quien tenga el enlace | Token de 256 bits, caducidad, 60 peticiones por minuto e IP. Se busca por su hash; la copia cifrada (para que solo la administración pueda volver a enviarlo) se borra al caducar o revocar |
 | Formularios de contacto (`/forms/*`) | Visitantes de las webs permitidas | `Origin` en la lista del formulario, campo trampa, límites por IP y por formulario (cupo diario propio, separado del de la API), Turnstile opcional; destinatario fijo del cliente |
@@ -40,8 +40,9 @@ cliente puede usar la API directamente, no solo la interfaz.
 
 - Contraseñas con **scrypt** (N = 16384, sal aleatoria), de al menos 10
   caracteres.
-- Sesión en la cookie `mailway_session` (`httpOnly`, `SameSite=Lax`,
-  `Secure` en producción). En la base de datos solo está el hash HMAC del
+- Sesión en la cookie `__Host-mailway_session` (`httpOnly`, `SameSite=Lax`,
+  `Secure`). El prefijo (`core/cookies.ts`) impide que otra web del mismo
+  dominio escriba una con ese nombre; sin HTTPS, en desarrollo, va sin él. En la base de datos solo está el hash HMAC del
   token. Duración: `MAILWAY_SESSION_TTL_HOURS` (7 días por defecto).
 - Cambiar la contraseña cierra las demás sesiones del usuario. Quien la cambia
   puede marcar «Eliminar también mis llaves de acceso» (`cerrarLlaves`); los
@@ -120,9 +121,7 @@ cliente puede usar la API directamente, no solo la interfaz.
     no averigua a quién se le exige la cuenta; a quien sí la conoce le
     confirma una contraseña que ya no abre nada. Cada rechazo queda en la
     Actividad del cliente (`auth.login_rechazado`), sin la credencial.
-    - Nunca se aplica a la administración del servicio, que conserva su
-      acceso local (también el de emergencia), ni a los titulares de los
-      buzones. Un cliente sin vincular conserva su acceso de siempre.
+    - Nunca se aplica a los titulares de los buzones. Un cliente sin vincular conserva su acceso de siempre.
     - Las sesiones locales de los afectados se cierran cuando la regla
       empieza a aplicárseles: al activarla, al conectar la cuenta y al
       vincular su cliente. Las abiertas con la cuenta siguen.
@@ -137,7 +136,29 @@ cliente puede usar la API directamente, no solo la interfaz.
       depende de Skyway: los buzones siguen recibiendo y enviando, y «Mi
       buzón», el webmail y los dispositivos entran con la contraseña de cada
       buzón. En una avería larga, la administración del servicio gestiona a
-      ese cliente con su acceso local o apaga la exigencia en Conexiones.
+      ese cliente con un acceso de emergencia o apaga la exigencia en
+      Conexiones.
+  - **También para la administración del servicio**, desde su primer acceso con
+    la cuenta (`users.cuenta_at`), mientras haya una conectada y `adminSso`
+    esté activo. Así conectar la cuenta no deja fuera a quien aún no ha
+    comprobado que le abre el panel. A partir de ahí, su contraseña (también
+    la de `MAILWAY_ADMIN_PASSWORD`) y sus llaves de este panel responden
+    `nubimio_account_required`, y sus sesiones locales se cierran.
+    - **Acceso de emergencia**: `mailway acceso <correo>` en el servidor
+      (`tools/acceso-emergencia.ts`) muestra un enlace de un solo uso, válido
+      10 minutos, que abre una sesión **local** de 2 horas. Es la vía con
+      Skyway caído y la única para lo reservado a la sesión local: tokens de
+      gestión, conexión con el motor, interruptores de la cuenta, reinicio de
+      la puesta en marcha de un cliente (`onboarding-reset`) y datos de
+      tráfico para una autoridad judicial (`/api/trafico`). No hay
+      ninguna ruta que lo emita: ni el token de Skyway ni una sesión pueden
+      conseguirlo. Quien ejecuta la orden ya es root en el servidor. Solo se
+      guarda el hash del enlace, uno nuevo anula el anterior y la Actividad
+      anota la emisión (`cuenta_nubimio.emergencia_emitida`) y el acceso
+      (`via: "emergencia"`).
+    - **Riesgo asumido**: sin Skyway y sin la terminal del servidor, la
+      administración no puede entrar en el panel. El correo sigue
+      funcionando.
 - Límite de intentos: 8 fallos por IP y 10 por dirección de correo cada 10
   minutos (`429 rate_limited`). El contador por dirección es el que protege de
   verdad: la IP puede rotarse.
@@ -156,7 +177,7 @@ cliente puede usar la API directamente, no solo la interfaz.
   constante, tras el límite de intentos, y la base se pone al día), el
   cambio desde el panel responde `409 password_managed_by_env` y
   `reset-password.js` se niega, para que la variable y el acceso no digan
-  cosas distintas. Nunca modifica a un usuario que no sea administrador y la
+  cosas distintas. A quien ya accede con su cuenta Nubimio no le abre el panel. Nunca modifica a un usuario que no sea administrador y la
   contraseña no se registra ni se anota en la Actividad. Quien la deja en las
   variables acepta que cualquiera con acceso a ellas (en Skyway, la
   administración de la plataforma) conoce esa contraseña.
@@ -185,7 +206,10 @@ cliente puede usar la API directamente, no solo la interfaz.
   aleatoria del primer administrador solo salen por su salida estándar: no
   pasan por argumentos, registros ni auditoría, que anota cada paso como
   «Sistema» y sin secretos. El instalador pasa el token a Skyway por la
-  entrada estándar y muestra la contraseña una sola vez.
+  entrada estándar y muestra la contraseña una sola vez. Con
+  `--nombre-token` (el correo en un servidor aparte, `MAILWAY_EMPAREJADO_NOMBRE`
+  en el instalador) emite y revoca solo los de ese nombre: puede lo mismo que
+  el «Skyway», así que se revoca en **Conexiones** al apagar ese servidor.
 - **Identidad del servidor desde el instalador**
   (`server/src/tools/identidad.ts`): también solo desde la terminal, tras un
   cambio de dominio o de IP que quien instala ha confirmado. Hace que Ajustes
@@ -415,14 +439,28 @@ abierta, como desde la tarjeta «Llaves de acceso».
   al cliente puede simular la propiedad; queda anotada y, al arrancar sin
   `MAILWAY_DEMO`, vuelve a quedar pendiente, así que un motor real nunca
   hereda un dominio ajeno dado por comprobado.
+- **La propiedad, antes del alta** (`modules/propiedadprevia.ts`): un cliente,
+  o un token de administración con `soloCliente=1`, no crea un dominio sin
+  demostrar que es suyo (`409 domain_ownership_required`). Aquí el MX no vale:
+  quien se fue pudo dejarlo apuntando a este servidor. Tampoco una zona de una
+  cuenta de Cloudflare de la instancia. No hay variable de entorno que lo
+  desactive; solo queda fuera la demostración. `altaDeDominioSinCerrojo` exige
+  que quien la llame diga si está comprobada: una vía nueva que lo olvide no
+  compila, y sin comprobar no crea nada.
+- **El TXT lleva el cliente**: el token es HMAC(clave maestra,
+  `propiedad:<dominio>:<cliente>`). El registro que un cliente deja publicado al
+  irse no sirve a otro para dar de alta el dominio, verificarlo, crear buzones
+  ni desviar su correo (`test/propiedad-previa.test.ts`). `domains.propiedad_ref`
+  guarda con qué cliente se calcula; vacío, es el TXT anterior, sin cliente
+  (dominios ya comprobados y altas de la administración).
 - **Un dominio dado de alta existe en el motor**, también sin la propiedad
-  comprobada: con Stalwart 0.16 sus claves DKIM y los registros que hay que
-  publicar solo existen así. Para Stalwart, un dominio que existe es local
+  comprobada (solo lo da de alta así la administración): con Stalwart 0.16 sus
+  claves DKIM y los registros que hay que publicar solo existen así. Para Stalwart, un dominio que existe es local
   para todo el servidor (rechaza con «550 Mailbox does not exist» cualquier
   dirección que no tenga y entrega en local las demás), así que dar de alta
   gmail.com (o el dominio de otro cliente) afectaría al correo que los demás
-  clientes del servidor le envían. Lo limitan la propiedad, que se exige para
-  cualquier buzón o alias, y, con la 0.15, la recepción en otro proveedor
+  clientes del servidor le envían. Lo limitan la propiedad, que se exige a los
+  clientes antes del alta y a todos para cualquier buzón o alias, y, con la 0.15, la recepción en otro proveedor
   (siguiente punto), que devuelve ese correo a su MX en cuanto se mide. Está
   en los límites conocidos de `docs/PLAN.md`; la rama del cambio de dominio
   lo retrasaba hasta el primer buzón, pero solo funcionaba con la 0.15.
@@ -435,6 +473,11 @@ abierta, como desde la tarjeta «Llaves de acceso».
   alias de otro dominio de este servidor y reenvía a un buzón de ese dominio
   se entrega en el buzón de aquí (Stalwart no distingue en la cola un
   destinatario que viene de un alias); el formulario de alias lo avisa.
+- **Recepción cerrada de un cliente**: solo la administración la cierra o la
+  abre (`PATCH /api/clients/:id`, `receptionClosed`), y solo con el cliente
+  suspendido. El rechazo es en la fase RCPT, antes de recibir el mensaje: no
+  se guarda ni se devuelve nada a un remitente falsificado. Las condiciones del
+  motor se escriben con los dominios ya validados en el alta.
 - **Marca blanca y cambios de IP**: la comprobación del DNS de un dominio
   propio acepta un CNAME al servidor de correo o un A a una IP del servidor
   (la de Ajustes o las del nombre del servidor de correo). Ampliarla no abre
@@ -642,7 +685,8 @@ conservan su propia política.
   del motor, tokens de Cloudflare, credencial SMTP de cada clave de API y de
   cada formulario, secreto de Turnstile de un formulario, contraseña opcional
   de un enlace de configuración, contraseña de la cuenta remitente
-  `configuration@` de cada dominio.
+  `configuration@` de cada dominio, contraseña del proveedor anterior de un
+  traslado de correo abierto (sección 12 ter).
 - **Copia del hash `$6$`** (sha512-crypt) de la contraseña principal de cada
   buzón (`credenciales_buzon`), cifrada además con la clave maestra: una copia
   de la base de datos sin esa clave no sirve para atacar los hashes sin
@@ -920,7 +964,7 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo
   es el de cualquier cliente JMAP en el navegador). El panel lo abre **solo
   mientras hace falta**: algún cliente usa Bulwark o los clientes nuevos van
-  a empezar con él (Ajustes → Bulwark; por defecto empiezan con Roundcube).
+  a empezar con él (Ajustes → Correo web; por defecto empiezan con Roundcube).
   Lo abre antes de guardar cualquier cosa que mande a alguien a
   Bulwark, también el alta de un cliente (si no puede, el cliente nace con
   Roundcube), y lo cierra cuando ya nadie lo necesita. Si se quitan las variables de Bulwark con el CORS abierto
@@ -952,15 +996,13 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
 - **Cabeceras de IP**: la pasarela de Bulwark entrega una sola IP real y
   retira `Forwarded`, `CF-Connecting-IP` y `True-Client-IP`; la del motor
   hace lo mismo con el JMAP del navegador.
-- **Caducidad del bloqueo**: con Bulwark, los usuarios llegan al motor desde
+- **Caducidad de los bloqueos automáticos**: con Bulwark, los usuarios llegan al motor desde
   su IP real. Una pestaña abierta tras cambiar la contraseña cierra la sesión
   al primer 401 (uno por navegador en el ensayo; sin el script de la
-  pasarela, Bulwark reintentaría sin fin). Como red de seguridad, el panel fija
-  en todas las instalaciones con la 0.16 un bloqueo por fallos que caduca a la
-  **hora** (`Security.authBanPeriod`), y «Mi buzón» avisa de cerrar el correo
-  web abierto tras cambiar la contraseña. En las instalaciones 0.16 que ya
-  existían, Ajustes lo muestra pendiente hasta volver a aplicar los ajustes
-  recomendados; `--comprobar` lo avisa con Bulwark activo.
+  pasarela, Bulwark reintentaría sin fin), y «Mi buzón» avisa de cerrar el
+  correo web abierto tras cambiar la contraseña. Como red de seguridad, los
+  bloqueos del motor caducan a la **hora** («Bloqueos automáticos de
+  direcciones IP», más abajo).
 - **Secretos**: `BULWARK_SESSION_SECRET` (64 caracteres hexadecimales) cifra
   las cookies de sesión, que llevan dentro la contraseña del buzón, y los
   ajustes sincronizados de los usuarios: quien tenga el secreto y una cookie
@@ -1110,6 +1152,39 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
   `MAILWAY_DISENO_ANTERIOR=0`.
 - La pasarela sigue fuera de `mailway-internal`: llega a Roundcube por la red
   de Traefik, donde ya estaba.
+
+### Bloqueos automáticos de direcciones IP
+
+Stalwart deja de aceptar las conexiones de una IP cuando, en un día, suma 100
+fallos de contraseña, 35 destinatarios que no existen, 150 conexiones sin
+actividad o 30 rutas web de escáner. De serie, **para siempre** y sin aviso.
+
+El segundo caso no exige ningún ataque: basta con que un servidor de Google u
+Outlook entregue 36 mensajes en un día a direcciones mal escritas, a un buzón
+eliminado o a un dominio que ya no está en este servidor. Desde ese momento,
+ningún cliente recibe el correo que llegue por esa IP. Comprobado con Stalwart
+1.3.1 y 0.16.27 en ejecución (`server/test/panel-motor-real.test.ts`).
+
+Por eso, con Stalwart 0.16 y 1.x (`engine/bloqueos.ts`, `modules/bloqueos.ts`):
+
+- Los cuatro bloqueos duran **una hora** (`authBanPeriod`, `abuseBanPeriod`,
+  `loiterBanPeriod` y `scanBanPeriod` de `x:Security`). Los umbrales no
+  cambian: siguen frenando a quien prueba contraseñas o direcciones, y quien
+  envía correo legítimo lo reintenta durante días, así que el mensaje llega con
+  retraso. Un periodo más corto que ya tenga el motor se respeta.
+- Los bloqueos automáticos que ya existían sin fecha de fin se retiran. Los que
+  haya puesto la administración del motor (motivos `manual` y `other`) no se
+  tocan.
+- Los ya caducados se borran: el motor los conserva con su IP, que es un dato
+  personal. El registro de actividad anota cuántos se han retirado
+  (`engine.auto_bans_synced`), nunca las direcciones.
+- El vigilante lo aplica al arrancar el panel y lo revisa cada hora (cada 10
+  minutos tras un fallo). Una instalación que ya existía solo tiene que
+  actualizarse. Si el motor rechaza el cambio, se abre el aviso
+  `engine_auto_bans`.
+
+Con Stalwart 0.15 los bloqueos no admiten fecha de fin: se retiran como indica
+`docs/DESPLIEGUE-SKYWAY.md`, «Una IP legítima no puede conectar al motor».
 
 ### Límite de envío por buzón
 
@@ -1317,9 +1392,11 @@ parte local), así que durante la transición un buzón ya tiene la dirección
 nueva y sigue entrando con su usuario anterior. Decisiones con efecto en la
 seguridad:
 
-- **La propiedad del dominio nuevo se prueba de nuevo**, por las vías de
-  siempre (TXT `_mailway`, MX hacia aquí o escritura en una zona activa de
-  Cloudflare). No se hereda del dominio viejo, ni siquiera para la
+- **La propiedad del dominio nuevo se prueba de nuevo**: si lo pide un
+  cliente, antes de crearlo (como en cualquier alta: el plan lo da como
+  bloqueo, con el TXT en `propiedad`); si lo pide la administración, por las
+  vías de siempre (TXT `_mailway`, MX hacia aquí o escritura en una zona
+  activa de Cloudflare). No se hereda del dominio viejo, ni siquiera para la
   administración: dominio2.es pasa por la misma alta que cualquier dominio, así
   que el cambio no amplía lo que hoy se puede dar de alta.
 - **Reserva del dominio dado de baja.** Tras la baja, el TXT de verificación y
@@ -1491,7 +1568,157 @@ hay que migrar el motor).
 
 El registro en fichero que traen algunos motores (`x:Tracer` de tipo `Log`), que
 no caduca, se apaga cuando el motor ya escribe por la salida estándar. Ese
-registro del contenedor lo acota Docker y Skyway lo recorta a los 90 días.
+registro del contenedor lleva la hora, la IP, el buzón, el remitente, los
+destinatarios y el tamaño de cada mensaje, nunca el asunto ni el texto. Docker lo
+acota: cinco ficheros de 20 MB, y tres de 10 MB en los demás servicios. El límite de
+90 días de los registros de Skyway no alcanza a los contenedores de Mailway.
+
+Lo anterior al almacén de tráfico (versión 1.16) solo está en ese registro, y Docker
+lo elimina al volver a crear el contenedor. Por eso, la primera actualización que
+lo haría lo guarda antes, una sola vez, en `deploy/.registros-motor/` (carpeta `700` y
+fichero `600`, de root), y no sigue si no puede. Se elimina a los 12 meses, con la
+primera actualización posterior, y entra en las copias externas cifradas.
+
+### Borrado real
+
+Eliminar un buzón lo quita del servicio al momento, pero sus datos siguen un tiempo
+en los ficheros. Dejan de estar así:
+
+- **Motor (Stalwart 1.x).** Su almacén conserva los mensajes eliminados sin fecha de
+  caducidad. `deploy/copias.sh almacen` lo exporta y lo vuelve a crear con el motor
+  parado, dentro de la copia externa y como mucho una vez por semana. Dos
+  exportaciones iguales, byte a byte, demuestran que no se ha perdido nada, y el
+  motor tiene que arrancar antes, sin red, con otra copia del mismo almacén. El
+  anterior solo se elimina con el motor en marcha sobre el nuevo. Si no responde, se
+  conservan los dos y salta un aviso crítico: nunca se vuelve automáticamente, porque
+  el nuevo puede tener correo recibido después. `almacen volver`, a mano, recupera el
+  anterior y aparta el nuevo. Con un cambio sin cerrar o un almacén apartado no se
+  empieza otro. Con la 0.15 y la 0.16 no se hace.
+- **Correo web.** De Roundcube se quitan la fila del buzón, sus contactos, firmas,
+  preferencias, cachés y sesiones, y se compacta la base. De Bulwark, sus ajustes
+  cifrados y su archivo de cuentas. Bulwark nombra cada fichero con una huella del
+  usuario tal como se escribió al acceder: se prueban minúsculas, primera letra en
+  mayúscula y todo en mayúsculas; otra combinación quedaría, cifrada y sin nombre.
+- **Bases del panel.** Lo borrado se sobrescribe (`secure_delete`) y el registro de
+  escritura se vacía cada hora.
+- **Avisos del panel.** Los del servidor nombran dominios y buzones de varios clientes.
+  Al eliminar uno, los resueltos que lo nombran se borran y en los abiertos se quita
+  solo su nombre (`olvidarEnAvisos`).
+- **Motores anteriores.** Los volúmenes que se conservan tras cambiar de versión
+  también guardan correo antiguo: se cuentan en `motoresAnteriores` y se retiran con
+  `sudo mailway retirar-motor-anterior`.
+- **Copias.** Lo eliminado sigue hasta 210 días en las copias externas cifradas.
+
+`GET /api/integrations/info` publica las fechas (`borradoReal`), sin nombres. El
+panel guarda los nombres de un buzón eliminado solo hasta que el correo web queda
+limpio. La Actividad sí conserva su dirección, con el plazo de la Actividad.
+
+La copia de Skyway tiene que pedirlo: `copias.sh almacen` no se ejecuta por su
+cuenta ni con las actualizaciones.
+
+## 12 ter. Traslado del correo anterior
+
+El titular puede traer a su buzón el correo de otro proveedor, desde «Mi
+buzón». Solo se ofrece con `MAILWAY_TRASLADO_TOKEN` (32 caracteres como
+mínimo), el secreto del contenedor que hace la copia; sin él, las rutas
+responden `404 traslado_no_disponible`. Está desactivado de serie; lo activa
+`sudo mailway traslado on` (piezas y funcionamiento, en
+[deploy/traslado/README.md](../deploy/traslado/README.md)).
+
+- **La contraseña del proveedor anterior la escribe el titular**, con su
+  sesión. Ni la administración ni un token de gestión pueden pedir, cambiar o
+  repetir un traslado. Se guarda cifrada (sección 6), ninguna ruta la devuelve
+  y no se registra.
+- **Se elimina con el servidor y el usuario** al terminar, al cancelar, al
+  suspender el buzón o su cliente, al eliminar el buzón, al desactivar el
+  traslado (`mailway traslado off`) y al vencer el plazo: 7
+  días desde la última copia o 30 desde la entrega, lo que llegue antes. El
+  plazo se comprueba en cada vuelta del vigilante y antes de cada lectura o
+  cambio. Un `CHECK` de la tabla impide conservar esos datos en un traslado
+  cerrado.
+- **Servidor de origen** (`core/servidorimap.ts`): solo un nombre público, sin
+  IP ni puerto. Se resuelve con los resolutores públicos, y basta una
+  dirección privada, de Docker, reservada o del propio servidor entre las
+  suyas para rechazarlo. La respuesta es la misma que para un nombre que no
+  existe, para que no sirva para explorar la red interna. La conexión tiene
+  que ir a la dirección comprobada, no al nombre. Se vuelve a resolver y a
+  comprobar justo antes de cada copia, también al repetirla, y el certificado
+  se valida con el nombre antes de enviar la contraseña.
+- Google y Microsoft no se admiten hasta tener su acceso propio.
+- **Al panel y a la API de gestión solo salen el estado y las cifras**: nunca
+  el servidor, el usuario, asuntos, remitentes ni nombres de carpetas. Los
+  fallos son una lista cerrada: el texto que devuelve el otro servidor no se
+  guarda, porque puede repetir la contraseña recibida.
+- Un traslado abierto por buzón, 10 peticiones guardadas al día y 30 intentos
+  al día, que cuentan también los de un servidor no válido.
+- **Quien copia no tiene red.** El contenedor `mailway-traslado` va con
+  `network_mode: none`, sin capacidades, sin privilegios y con la raíz en solo
+  lectura; no tiene el socket de Docker ni los datos del panel. Solo alcanza
+  tres sockets de `mailway-traslado-salida`: el panel, el IMAP interno del
+  motor y una dirección pública por el puerto 993, que esa salida comprueba
+  otra vez. Aunque el servidor de origen lograra ejecutar algo en él, no
+  llegaría a la red interna ni a otros contenedores.
+- **Las contraseñas no salen de la memoria del contenedor**: no van en los
+  argumentos de una orden, en variables de entorno ni en registros. En el buzón
+  de destino se entra con una contraseña de aplicación temporal, que se revoca
+  al acabar cada copia, no con la del titular.
+- **En el origen solo se lee**: nada se borra ni se marca como leído.
+- **Rutas internas** (`/api/interno/traslado/*`): exigen el secreto en
+  `X-Mailway-Token`, comparado en tiempo constante, y responden 404 a lo que
+  llega por el proxy. Cada copia lleva un turno, y toda actualización exige que
+  ese turno siga abierto: si el traslado se cancela, se suspende o vence, la
+  copia se detiene (en unos 15 segundos, o 90 si el panel no responde) y un
+  resultado tardío no reabre nada.
+- **Copias de seguridad.** La contraseña del proveedor anterior se elimina de
+  `mailway.db` al cerrar el traslado, pero una copia de seguridad hecha mientras
+  estaba abierto la conserva, cifrada con la clave maestra, hasta que esa copia
+  caduca, más de 30 días después. La copia incluye también esa clave: quien
+  pudiera abrir la copia entera podría leer la contraseña. Por eso se pide una
+  contraseña de aplicación creada solo para el traslado, y «Mi buzón» indica
+  que se elimine en el proveedor anterior al terminar: desde ese momento, la
+  que quede en una copia no sirve.
+
+## 12 quater. Descarga del correo del buzón
+
+El titular puede llevarse su correo desde «Mi buzón»: un ZIP con un MBOX por
+carpeta (`modules/descargabuzon.ts`). **No se guarda en ningún sitio**: se genera
+mientras se descarga, así que no queda en el disco ni en las copias de
+seguridad.
+
+- **Solo el titular**, con su sesión y escribiendo otra vez su contraseña
+  principal. Los fallos cuentan en el mismo límite que el acceso. Ni la
+  administración, ni el cliente, ni un token de gestión, ni un enlace de
+  configuración pueden pedirla.
+- **Dos pasos.** El primero (`POST /api/portal/descarga`) comprueba la contraseña
+  y devuelve un código de un solo uso, que vale 60 segundos y solo en esa sesión.
+  El segundo entrega el fichero; el código va en el cuerpo, nunca en la
+  dirección, y no se registra.
+- **Lee el buzón con una contraseña de aplicación temporal** (JMAP, con las
+  credenciales del buzón y no las de administración). Se revoca al acabar, al
+  cortarse, al fallar y si el código no se usa. Si el panel se reinicia a mitad,
+  la retira el vigilante. Su nombre está reservado: nadie puede crear otra igual.
+- **Se detiene** en unos segundos si se cierra la sesión, se suspende el buzón o su
+  cliente o el motor entra en mantenimiento; tras 3 minutos sin que el
+  navegador reciba nada, y a las 4 horas.
+- **Una por buzón, dos en todo el servidor y cinco al día por buzón.** Los mensajes
+  pasan por lotes de 4 MB como máximo, al ritmo de la descarga: la memoria no
+  crece con el buzón.
+- **Una descarga cortada no parece completa**: el índice del ZIP va al final y la
+  conexión se cierra con error. El último fichero, `LEEME.txt`, lleva el
+  recuento por carpeta.
+- **Un mensaje que falta nunca pasa inadvertido.** Si el motor dice que ya no
+  existe (se eliminó mientras se leía), se cuenta en `LEEME.txt`, en «Mi buzón» y
+  en la actividad; si falta por otro motivo, la descarga falla. La lista de
+  mensajes se reúne antes de empezar, y de nuevo si el buzón cambia entre dos
+  páginas: moverlos de carpeta durante la descarga no los deja fuera. Los que
+  llegan después no entran.
+- **Nombres de carpeta** sin rutas, «..», controles ni nombres reservados, y sin
+  repetir. En el MBOX se protegen las líneas que empiezan por «From ».
+- **En la actividad**, la fecha, el buzón, el número de mensajes, el de los que
+  ya no estaban y si acabó. Nunca carpetas ni asuntos.
+- **Tiene que hacerse antes de la baja.** Con el buzón o el cliente suspendidos no
+  se puede: quien administra el servicio lo reactiva mientras dura la descarga. Una
+  vez eliminado el buzón, su correo ya no existe.
 
 ## 13. Recomendaciones operativas
 

@@ -74,7 +74,7 @@ test('planes: borrar uno inexistente da 404 y uno en uso da 409 con explicación
   const inUse = await asAdmin('DELETE', `/api/plans/${id}`);
   assert.equal(inUse.statusCode, 409);
   assert.equal(inUse.json().code, 'plan_in_use');
-  assert.match(inUse.json().error, /lo usa 1 cliente/);
+  assert.match(inUse.json().error, /1 cliente usa este plan/);
 
   const counted = (await asAdmin('GET', '/api/plans')).json().plans as { id: string; clientCount: number }[];
   assert.equal(counted.find((p) => p.id === id)?.clientCount, 1);

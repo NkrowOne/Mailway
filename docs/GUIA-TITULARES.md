@@ -94,7 +94,38 @@ contraseña para:
 - ver tus datos de conexión y el espacio que ocupa tu correo;
 - descargar el perfil para iPhone, iPad o Mac;
 - **cambiar tu contraseña** (al menos 10 caracteres, distinta de la actual);
-- crear y revocar **contraseñas de aplicación**.
+- crear y revocar **contraseñas de aplicación**;
+- **traer el correo** de tu proveedor anterior, si tu servicio lo ofrece;
+- **descargar una copia** de todo tu correo.
+
+### Traer el correo de tu proveedor anterior
+
+1. En la cuenta de tu proveedor anterior, crea una **contraseña de aplicación**
+   solo para el traslado.
+2. En «Mi buzón», escribe el servidor, tu usuario y esa contraseña, y solicita la
+   copia. Puedes cerrar la página y usar tu correo con normalidad.
+3. Cuando acabe, comprueba tu correo. Si después ha llegado algo al servicio
+   anterior, repite la copia: solo se copian los mensajes que faltan.
+4. Termina el traslado y **elimina la contraseña de aplicación** en tu
+   proveedor anterior.
+
+En el servicio anterior no se borra ni se cambia nada. Las cuentas de Google y
+de Microsoft no se admiten por ahora.
+
+### Descargar tu correo
+
+Si cambias de proveedor o quieres guardar una copia, pulsa **Descargar mi
+correo** y escribe tu contraseña. Se descarga un archivo ZIP con un fichero MBOX
+por carpeta, el formato que importan los programas de correo.
+
+- Mantén abiertos el navegador y tu sesión hasta que termine. Si se corta, hay que
+  empezar de nuevo.
+- El ZIP acaba con `LEEME.txt`, que indica cuántos mensajes hay en cada carpeta.
+  Si no está, la copia no está completa. También indica cuántos ya no estaban en
+  el buzón al leerlos, porque se eliminaron durante la descarga.
+- Los mensajes que lleguen después de empezar no se incluyen.
+- Los mensajes van sin cifrar: guarda el archivo en un lugar seguro.
+- Descárgalo **antes de dar de baja el buzón**. Después ya no se puede.
 
 ### Contraseñas de aplicación
 

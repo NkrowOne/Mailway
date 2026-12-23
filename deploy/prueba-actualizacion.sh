@@ -118,6 +118,9 @@ case "$*" in
   "exec -u node skyway-mailway-panel node server/dist/tools/motor.js estado")
     printf '{"ok":true,"mantenimiento":%s}\n' "${PRUEBA_MANTENIMIENTO-{\"activo\":false,\"hasta\":null\}}"
     ;;
+  "exec -u node skyway-mailway-panel node server/dist/tools/acceso-emergencia.js admin@ejemplo.com")
+    echo "https://mailway.ejemplo.com/acceso/enlace-de-prueba"
+    ;;
   "exec skyway-mailway-panel node -e "*) [ "$aplicada" != "${PRUEBA_PANEL_CAIDO_EN:-}" ] ;;
   *)
     echo "docker no simulado: $*" >>"$PRUEBA_IMPREVISTOS"
@@ -828,6 +831,33 @@ comprobar "avisa como crítico" contiene "$REGISTRO" "avisar.js --nivel critico 
 ejecutar_mailway PRUEBA_ROTAS=1.3.0 reiniciar -y
 comprobar "no supera la comprobación: termina con 1" igual "$CODIGO" 1
 comprobar "avisa con el detalle" contiene "$REGISTRO" "mailway-webmail: unhealthy"
+
+echo "# Con el correo trasladado a otro servidor (skyway mudanza), ninguna orden lo arranca aquí"
+nuevo_escenario
+publicar 1.3.1 >/dev/null
+mkdir -p "$TMP/copias"
+printf '{\n  "ip": "203.0.113.9",\n  "terminado": "2026-12-23T03:00:00Z"\n}\n' >"$TMP/copias/mudanza-correo.json"
+for orden in "update -y" "update --auto" "reiniciar -y" "migrar-motor -y" "bulwark on" "traslado on"; do
+  read -ra partes <<<"$orden"
+  MAILWAY_CERROJO_COPIAS="$TMP/copias/cerrojo" ejecutar_mailway "${partes[@]}"
+  comprobar "$orden: termina con 1" igual "$CODIGO" 1
+  comprobar "dice dónde está" contiene "$SALIDA" "El correo está en otro servidor (203.0.113.9)"
+  comprobar "y no toca nada" igual "$(cat "$REGISTRO")" ""
+done
+printf '{\n  "ip": "203.0.113.9"\n}\n' >"$TMP/copias/mudanza-correo.json"
+MAILWAY_CERROJO_COPIAS="$TMP/copias/cerrojo" ejecutar_mailway update -y
+comprobar "con el traslado sin terminar, sigue siendo de este" igual "$CODIGO" 0
+
+echo "# mailway acceso: el enlace de emergencia sale solo del contenedor del panel"
+nuevo_escenario
+ejecutar_mailway acceso admin@ejemplo.com
+comprobar "termina con 0" igual "$CODIGO" 0
+comprobar "lo pide como el usuario del panel" contiene "$REGISTRO" \
+  "docker exec -u node skyway-mailway-panel node server/dist/tools/acceso-emergencia.js admin@ejemplo.com"
+comprobar "muestra el enlace" contiene "$SALIDA" "https://mailway.ejemplo.com/acceso/enlace-de-prueba"
+ejecutar_mailway acceso
+comprobar "sin correo: termina con 1" igual "$CODIGO" 1
+comprobar "dice cómo se usa" contiene "$SALIDA" "Uso: mailway acceso <correo del administrador>"
 
 echo "# Ningún doble ha recibido una llamada que no esperaba"
 comprobar "ninguna llamada sin simular" igual "$(cat "$IMPREVISTOS")" ""

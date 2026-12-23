@@ -31,6 +31,8 @@
 #     motor (el panel y el enlace del webmail con él, Traefik, la identidad
 #     pendiente) se mira antes de empezar: si falla, no se migra;
 #   - --revertir-motor y --retirar-motor-anterior, también cuando se niegan;
+#   - el registro anterior del motor se guarda una sola vez, antes de volver a
+#     crear su contenedor, y se elimina a los 12 meses;
 #   - Bulwark: sin elegir, se activa con la 0.16 y la 1.x (y
 #     queda escrito) y con la 0.15 sigue sin elegir; desactivado (0) sigue
 #     así; --activar-bulwark se niega con la 0.15; con la 0.16, sus dos
@@ -144,6 +146,12 @@ case "$linea" in
     cat "$E/imagen"
     ;;
   "inspect --type container mailway-panel" | "inspect --type container mailway-proxy") exit 1 ;;
+  "inspect --type container mailway-mail") marcha mailway-mail ;;
+  # El registro del motor (conservar_registro_motor): parte por cada salida.
+  "logs mailway-mail")
+    echo "2026-12-21T10:00:00Z INFO Message ingested from = ana@ejemplo.test"
+    echo "2026-12-21T10:00:01Z WARN aviso por la salida de errores" >&2
+    ;;
   "inspect --type container mailway-bulwark" | "inspect --type container mailway-bulwark-gw") marcha "${linea##* }" ;;
   # Bulwark: ¿hay ajustes de usuarios en su volumen? ¿Y un admin.json? (que se retira)
   "run --rm --network none -v mailway-bulwark-ajustes:/v:ro "*) [ ! -f "$E/bulwark-ajustes" ] || echo /v/ajuste ;;
@@ -195,6 +203,9 @@ case "$linea" in
     printf '%s\n' "$respuesta"
     [[ $respuesta == *'"ok":true'* ]]
     ;;
+  # Cuántos traslados hay abiertos: lo que diga $E/traslados (sin él, un panel
+  # que no lo sabe responder).
+  "exec -i -u node "*" node server/dist/tools/traslado.js") cat "$E/traslados" 2>/dev/null || exit 1 ;;
   # El resolutor del motor (--comprobar): el motor lo usa y Spamhaus le
   # responde con el código de prueba (con $E/spamhaus, lo que diga).
   "inspect --type container -f {{json .HostConfig.Dns}} mailway-mail")
@@ -786,6 +797,32 @@ comprobar "una sola petición" igual "$(grep -c '^jmap ' "$E/llamadas")" 1
 MIGRACIONES="$TMP/migracion"
 MAILWAY_MIGRACION_DIR=$MIGRACIONES
 SIN_CONFIRMAR=1
+echo "# Descargas del migrador: un corte momentáneo de la conexión no para la migración"
+# Falla las veces que diga $TMP/cortes, como curl con la conexión cortada a mitad.
+curl() {
+  local quedan
+  quedan=$(cat "$TMP/cortes")
+  printf 'curl\n' >>"$TMP/curl"
+  if [ "$quedan" -gt 0 ]; then
+    echo "$((quedan - 1))" >"$TMP/cortes"
+    printf 'a medias' >"$TMP/pieza.parcial"
+    return 35
+  fi
+  printf 'pieza' >"$TMP/pieza.parcial"
+}
+SUMA_PIEZA=$(printf 'pieza' | sha256sum | cut -d' ' -f1)
+: >"$TMP/curl"
+echo 3 >"$TMP/cortes"
+ejecutar descargar_verificado https://ejemplo.test/pieza "$SUMA_PIEZA" "$TMP/pieza"
+comprobar "con tres cortes, la descarga termina" igual "$CODIGO:$(cat "$TMP/pieza"):$(wc -l <"$TMP/curl")" "0:pieza:4"
+rm -f "$TMP/pieza"
+echo 9 >"$TMP/cortes"
+ejecutar descargar_verificado https://ejemplo.test/pieza "$SUMA_PIEZA" "$TMP/pieza"
+comprobar "sin conexión, se detiene tras cuatro intentos" igual "$CODIGO:$(cat "$TMP/cortes")" "1:5"
+comprobar "y dice la causa" contiene "$SALIDA" "No se ha podido descargar https://ejemplo.test/pieza"
+comprobar "sin dejar nada a medias" igual "$(find "$TMP" -maxdepth 1 -name 'pieza*')" ""
+unset -f curl
+
 # Sin descargas: los ficheros del script oficial y sus ruedas, vacíos.
 descargar_verificado() { printf 'descarga %s\n' "$1" >>"$REGISTRO"; : >"$3"; }
 # El de verdad, con «tee», para las pruebas de las señales (ejecutar_en_grupo).
@@ -1996,6 +2033,58 @@ comprobar "el motor sigue en la 1.x" igual "$(cat "$E/imagen")" "$PRUEBA_IMAGEN_
 comprobar "deploy/.env exactamente como estaba" env_intacto
 comprobar "y el registro de la orden lo tiene" contiene "$(de_la_orden revertir-motor registro.log)" "el servidor sigue con Stalwart 1.x"
 
+# -------------------------------------------------------------- traslado --
+
+# Como guardar_bloque, con el bloque del traslado.
+aplicar_traslado() {
+  preparar_traslado
+  escribir_env_traslado >"$TMP/bloque"
+  grep -v '^MAILWAY_TRASLADO' "$ENV_FILE" >"$ENV_FILE.n"
+  cat "$TMP/bloque" >>"$ENV_FILE.n"
+  mv "$ENV_FILE.n" "$ENV_FILE"
+}
+
+echo "# Traslado del correo de otro proveedor: desactivado de serie; activarlo genera su secreto una vez"
+reiniciar_estado "stalwartlabs/stalwart:v0.16.25" mailway-stalwart-data
+escribir_env_prueba "MAILWAY_MOTOR='stalwart-0.16'"
+ejecutar aplicar_traslado
+comprobar "sin elegir, no se activa" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" ""
+MOTOR=stalwart-0.16 ejecutar compose config -q
+comprobar "Compose no recibe el perfil" no_contiene "$REGISTRO" "--profile traslado"
+ejecutar cambiar_traslado activar
+comprobar "MAILWAY_TRASLADO=1 en deploy/.env" igual "$(valor_env MAILWAY_TRASLADO)" 1
+ejecutar aplicar_traslado
+SECRETO_TRASLADO=$(valor_env MAILWAY_TRASLADO_TOKEN)
+comprobar "con su secreto" coincide "$SECRETO_TRASLADO" '^[0-9a-f]{48}$'
+comprobar "que no se muestra" no_contiene "$SALIDA" "$SECRETO_TRASLADO"
+ejecutar aplicar_traslado
+comprobar "una segunda vez: el mismo" igual "$(valor_env MAILWAY_TRASLADO_TOKEN)" "$SECRETO_TRASLADO"
+MOTOR=stalwart-0.16 ejecutar compose config -q
+comprobar "Compose recibe el perfil «traslado»" contiene "$REGISTRO" "--profile traslado config -q"
+
+echo "# Desactivarlo con traslados abiertos: no deja a nadie a medias sin decirlo"
+rm -f "$E/traslados"
+ejecutar cambiar_traslado desactivar
+comprobar "sin poder comprobarlo, se detiene" distinto "$CODIGO" 0
+comprobar "y lo dice" contiene "$SALIDA" "No se ha podido comprobar en el panel"
+comprobar "sin cambiar nada" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" "1$SECRETO_TRASLADO"
+echo '{"ok":true,"abiertos":2,"porEstado":{"en_curso":1,"copiado":1}}' >"$E/traslados"
+ejecutar cambiar_traslado desactivar
+comprobar "con dos abiertos, se detiene" distinto "$CODIGO" 0
+comprobar "dice cuántos y qué hacer" contiene "$SALIDA" "Traslados abiertos: 2." "sudo mailway traslado off --con-abiertos"
+comprobar "tampoco cambia nada" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" "1$SECRETO_TRASLADO"
+marcha skyway-mailway-panel
+ejecutar estado_traslado
+comprobar "«status» también dice cuántos hay" contiene "$SALIDA" "Traslados abiertos: 2."
+TRASLADO_CON_ABIERTOS=1 ejecutar cambiar_traslado desactivar
+comprobar "con --con-abiertos, lo desactiva" igual "$CODIGO:$(valor_env MAILWAY_TRASLADO)" "0:"
+ejecutar cambiar_traslado activar
+ejecutar aplicar_traslado
+echo '{"ok":true,"abiertos":0,"porEstado":{}}' >"$E/traslados"
+ejecutar cambiar_traslado desactivar
+ejecutar aplicar_traslado
+comprobar "sin ninguno abierto, desactivado y sin el secreto en deploy/.env" igual "$(valor_env MAILWAY_TRASLADO)$(valor_env MAILWAY_TRASLADO_TOKEN)" ""
+
 # --------------------------------------------------------------- Bulwark --
 
 # Prepara Bulwark como el instalador con el motor $1 y deja en $TMP/bloque el
@@ -2249,6 +2338,37 @@ preparar_015_acme
 ejecutar como_orden eval 'preparar_diagnostico && estado_bulwark'
 comprobar "sin avisos de contenedores que no existen" no_contiene "$SALIDA" "con Bulwark desactivado"
 comprobar "sin elegir con la 0.15: se activará tras migrar" contiene "$SALIDA" "Se activará en la primera actualización tras migrar el motor"
+
+echo "# El registro del motor se guarda una vez, antes de volver a crear su contenedor"
+CARPETA_REGISTROS="$TMP/deploy/.registros-motor"
+guardados() { find "$CARPETA_REGISTROS" -type f 2>/dev/null | wc -l | tr -d ' '; }
+reiniciar_estado "$PRUEBA_IMAGEN_1"
+rm -rf "$CARPETA_REGISTROS"
+marcha mailway-mail
+printf 'logs mailway-mail\n' >"$E/fallar"
+ejecutar conservar_registro_motor
+comprobar "si no se puede guardar, no se sigue" igual "$CODIGO" 1
+comprobar "lo dice" contiene "$SALIDA" "No se ha cambiado nada en el motor"
+comprobar "y no lo da por guardado" igual "$([ -e "$CARPETA_REGISTROS" ] || [ -e "$CARPETA_REGISTROS.parcial" ] || echo nada)" nada
+rm -f "$E/fallar"
+ejecutar conservar_registro_motor
+comprobar "guardado" igual "$CODIGO $(guardados)" "0 1"
+comprobar "con las dos salidas del contenedor" igual "$(gzip -dc "$CARPETA_REGISTROS"/mailway-motor-*.log.gz | wc -l | tr -d ' ')" 2
+comprobar "solo lo lee su dueño" igual "$(stat -c %a "$CARPETA_REGISTROS" "$CARPETA_REGISTROS"/*.log.gz | tr '\n' ' ')" "700 600 "
+: >"$REGISTRO"
+ejecutar conservar_registro_motor
+comprobar "la siguiente vez no se repite" igual "$CODIGO $(guardados)" "0 1"
+comprobar "ni se pide otra vez" no_contiene "$REGISTRO" "docker logs"
+touch -d '13 months ago' "$CARPETA_REGISTROS"/*.log.gz
+ejecutar conservar_registro_motor
+comprobar "pasados 12 meses, se elimina" igual "$CODIGO $(guardados)" "0 0"
+rm -rf "$CARPETA_REGISTROS"
+reiniciar_estado "$PRUEBA_IMAGEN_1"
+ejecutar conservar_registro_motor
+comprobar "en una instalación nueva no hay nada que guardar" igual "$CODIGO $(guardados)" "0 0"
+comprobar "y queda la constancia" igual "$([ -d "$CARPETA_REGISTROS" ] && echo sí)" sí
+comprobar "se guarda antes de retirar o crear contenedores" igual \
+  "$(sed -n '/^levantar_servicios() {/,/^}/p' "$AQUI/instalar.sh" | grep -oE '^ +(conservar_registro_motor|retirar_contenedores_anteriores|compose_q)' | head -n 1 | tr -d ' ')" conservar_registro_motor
 
 echo "# Ningún doble ha recibido una llamada que no esperaba"
 comprobar "ninguna llamada sin simular" igual "$(cat "$IMPREVISTOS")" ""

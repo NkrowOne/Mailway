@@ -161,11 +161,10 @@ export function RevisionCambios({
       {porRegistro && summary.conflict > 0 && (
         <div className="rounded-lg border border-[rgb(var(--fuera)/0.35)] bg-fuera-fondo px-3 py-2.5">
           <p className="max-w-[75ch] text-sm text-tinta">
-            Marca en cada conflicto si se reemplaza. Lo que se reemplace se eliminará o sustituirá en
-            Cloudflare y Mailway guardará una copia para poder deshacerlo. Si el dominio recibe hoy
-            correo en otro proveedor, dejará de recibirlo allí en cuanto se cambie el MX: hazlo solo
-            al trasladar el correo a este servidor. Los SPF duplicados y los registros bloqueados por
-            Email Routing nunca se modifican automáticamente.
+            Marca los registros que se reemplazan; Mailway guarda una copia para poder deshacerlo. Si el
+            dominio recibe hoy correo en otro proveedor, dejará de recibirlo allí en cuanto se cambie el
+            MX: hazlo solo al trasladar el correo a este servidor. Los SPF duplicados y los registros
+            bloqueados por Email Routing no se modifican.
           </p>
           {delCambio.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -173,7 +172,7 @@ export function RevisionCambios({
                 Hacer el cambio de proveedor
               </Button>
               <span className="text-sm text-tinta-2">
-                Marca solo el MX y lo que debe crearse con él; el resto se conserva.
+                Marca solo el MX y los registros que deben crearse con él; el resto se conserva.
               </span>
             </div>
           )}
@@ -193,11 +192,10 @@ export function RevisionCambios({
             <span className="text-base font-medium text-tinta">Reemplazar los registros en conflicto</span>
           </label>
           <p className="mt-1.5 max-w-[75ch] text-sm text-tinta">
-            Los registros en conflicto se eliminarán o sustituirán en Cloudflare. Si el dominio
-            recibe hoy correo en otro proveedor, dejará de recibirlo allí en cuanto se apliquen los
-            cambios: activa esta opción solo si estás trasladando el correo a este servidor. Los SPF
-            duplicados y los registros bloqueados por Email Routing nunca se modifican
-            automáticamente.
+            Los registros en conflicto se eliminarán o sustituirán en Cloudflare. Si el dominio recibe
+            hoy correo en otro proveedor, dejará de recibirlo allí en cuanto se apliquen los cambios:
+            activa esta opción solo si estás trasladando el correo a este servidor. Los SPF duplicados
+            y los registros bloqueados por Email Routing no se modifican.
           </p>
         </div>
       )}

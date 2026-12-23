@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { Cloud } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Client } from '../../lib/api';
 import {
@@ -12,7 +11,7 @@ import {
 import { formatDate, plural } from '../../lib/format';
 import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
-import { Dialogo, Hoja, MarcaFondo, Cargando, Vacio } from '../../ui/kit';
+import { Dialogo, Hoja, MarcaFondo, Cargando } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
 import { BandaAviso, BandaError, ResultadoCloudflare, claseEnlacePerfil } from '../cloudflare/comun';
 import { RevisionCambios } from '../cloudflare/RevisionCambios';
@@ -120,11 +119,8 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
             mismo elemento, la regla se cortaba a 80 caracteres. */}
         <div className="regla-fila px-4 py-3">
           <p className="max-w-[80ch] text-base text-tinta-2">
-            Conecta una cuenta de Cloudflare para que Mailway cree y corrija los registros DNS de
-            correo de {isAdmin ? 'los dominios' : 'tus dominios'} con un clic. Antes de aplicar se
-            muestran todos los cambios, los registros de correo nunca se activan con el proxy de
-            Cloudflare y lo que ya existe (otros proveedores, un SPF propio, un DMARC) no se modifica
-            sin tu confirmación.
+            Con una cuenta conectada, los registros DNS de {isAdmin ? 'los dominios' : 'tus dominios'} se crean y se
+            corrigen automáticamente. Los que ya existen no se modifican sin tu confirmación.
           </p>
         </div>
 
@@ -136,11 +132,7 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
               {mensaje(cuentas.error, 'No se han podido cargar las cuentas de Cloudflare.')}
             </BandaError>
           </div>
-        ) : lista.length === 0 ? (
-          <Vacio icono={Cloud} title="Todavía no hay ninguna cuenta conectada">
-            Sigue estos tres pasos: crea el token en Cloudflare, pégalo aquí y conecta la cuenta.
-          </Vacio>
-        ) : (
+        ) : lista.length === 0 ? null : (
           <>
             <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-1.5 sm:flex">
               <span className="rotulo min-w-0 flex-1">Cuenta</span>
@@ -170,7 +162,7 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
                       )}
                     </span>
                     {isAdmin && (
-                      <span className="min-w-0 shrink-0 sm:basis-40">
+                      <span className="min-w-0 sm:shrink-0 sm:basis-40">
                         <span className="rotulo mr-1.5 sm:hidden">Ámbito</span>
                         <span className="break-words text-sm text-tinta-2">
                           {cuenta.clientId ? nombreCliente.get(cuenta.clientId) ?? 'Cliente' : 'Toda la instancia'}
@@ -215,7 +207,7 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
         )}
 
         {!cuentas.isPending && !cuentas.isError && (
-          <div className="border-t border-regla px-4 py-4">
+          <div className={`px-4 py-4 ${lista.length > 0 ? 'border-t border-regla' : ''}`}>
             {mostrarFormulario ? (
               <FormularioConexion
                 isAdmin={isAdmin}
@@ -326,8 +318,8 @@ function FormularioConexion({
         <li className="flex flex-col gap-2">
           <p className="rotulo">Paso 1 · Crear el token en Cloudflare</p>
           <p className="max-w-[75ch] text-base text-tinta-2">
-            El enlace abre Cloudflare con los dos permisos necesarios ya seleccionados: «Zone · Zone ·
-            Read» y «Zone · DNS · Edit». En «Zone Resources», elige las zonas de{' '}
+            El enlace lleva ya los dos permisos: «Zone · Zone · Read» y «Zone · DNS · Edit». En «Zone
+            Resources», elige las zonas de{' '}
             {isAdmin ? 'los dominios' : 'tus dominios'} (o «All zones»), pulsa «Continue to summary»
             y, después, «Create Token».
           </p>
@@ -462,11 +454,8 @@ function HojaDnsPlataforma({ hayInstancia }: { hayInstancia: boolean }) {
       >
         <div className="flex flex-col gap-3">
           <p className="max-w-[80ch] text-base text-tinta-2">
-            Se crean en Cloudflare los registros del propio servidor: el nombre del servidor de correo, el
-            webmail y el panel apuntando a la IP pública (el servidor de correo, siempre sin proxy), y
-            autoconfig y autodiscover del dominio base apuntando al servidor. Con estos dos últimos,
-            Thunderbird configura automáticamente las cuentas de todos los clientes cuyo MX sea este
-            servidor, sin registros adicionales en sus dominios.
+            Crea en Cloudflare los registros del servidor: servidor de correo, webmail, panel, autoconfig y
+            autodiscover.
           </p>
           {!hayInstancia && (
             <p className="text-sm text-tinta-3">

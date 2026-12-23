@@ -84,7 +84,7 @@ export function TransicionCambio({
 
       <Seccion>
         <p className="max-w-[75ch] text-base text-tinta [overflow-wrap:anywhere]">
-          Desde ahora el correo se envía como @{hacia}. Lo que llegue a @{desde} sigue llegando a los mismos buzones.
+          Desde ahora el correo se envía como @{hacia}. El correo que llegue a @{desde} sigue entrando en los mismos buzones.
         </p>
       </Seccion>
 
@@ -172,7 +172,7 @@ function FilaPersona({ persona, onActualizar }: { persona: PersonaCambio; onActu
         {persona.pendiente ? (
           <MarcaFondo veredicto="vigilar">Pendiente de actualizar dispositivos</MarcaFondo>
         ) : (
-          <MarcaFondo veredicto="normal">Al día</MarcaFondo>
+          <MarcaFondo veredicto="normal">Actualizado</MarcaFondo>
         )}
       </span>
       {persona.pendiente && (

@@ -14,8 +14,10 @@ import {
   type DominioCorreo,
   type RespuestaAltaDominio,
 } from '../../lib/cloudflare';
+import { mensajeFaltaPropiedad, pedirPruebaPrevia, type PruebaPrevia } from '../../lib/dominios';
 import { formatDate } from '../../lib/format';
 import { BloqueCloudflare } from '../../components/cloudflare/BloqueCloudflare';
+import { AvisoComprobacion, PruebaAntesDelAlta } from '../../components/dominio/PruebaAntesDelAlta';
 import { BloquePropiedad, porVeredicto, RegistroMedido } from '../../components/dominio/RegistrosDominio';
 import { Casilla } from '../../components/gestion/comun';
 import { Button } from '../../ui/Button';
@@ -55,6 +57,8 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
   const [texto, setTexto] = useState('');
   const [autoDns, setAutoDns] = useState(true);
   const [error, setError] = useState('');
+  // El TXT que hay que añadir antes del alta.
+  const [prueba, setPrueba] = useState<PruebaPrevia | null>(null);
 
   const cuentas = useQuery({
     queryKey: ['cloudflare-accounts'],
@@ -66,12 +70,21 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
   const sinPlazas = ctx.panel.usage.domains >= plan.maxDomains;
 
   const alta = useMutation({
-    mutationFn: () =>
-      api.post<RespuestaAltaDominio>('/api/domains', {
+    mutationFn: async (): Promise<RespuestaAltaDominio | { prueba: PruebaPrevia }> => {
+      if (!prueba) {
+        const previa = await pedirPruebaPrevia(limpio, { autoDns: hayCloudflare && autoDns });
+        if (previa.necesaria) return { prueba: previa };
+      }
+      return api.post<RespuestaAltaDominio>('/api/domains', {
         domain: limpio,
         ...(hayCloudflare && autoDns ? { autoDns: true } : {}),
-      }),
+      });
+    },
     onSuccess: async (data) => {
+      if ('prueba' in data) {
+        setPrueba(data.prueba);
+        return;
+      }
       await invalidarTrasAltaOBaja(queryClient, data.domain.clientId);
       queryClient.setQueryData(['domain', data.domain.id], { domain: data.domain });
       const pedido = hayCloudflare && autoDns;
@@ -79,7 +92,8 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
       // El aviso genérico habla de «la ficha»; aquí la ficha es este mismo paso.
       toast(aviso.tono, pedido ? aviso.texto : 'Dominio añadido. Ahora hay que configurar su DNS.');
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'No se ha podido añadir el dominio.'),
+    onError: (err) =>
+      setError(mensajeFaltaPropiedad(err) ?? (err instanceof ApiError ? err.message : 'No se ha podido añadir el dominio.')),
   });
 
   function enviar(e: FormEvent) {
@@ -92,10 +106,38 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
     alta.mutate();
   }
 
+  if (prueba) {
+    return (
+      <>
+        <CabeceraPaso ref={tituloRef} titulo="Comprueba que el dominio es tuyo">
+          Solo es necesario una vez, antes de crear los buzones.
+        </CabeceraPaso>
+        <Hoja>
+          <form id={idFormulario} noValidate onSubmit={enviar} className="flex flex-col gap-4">
+            <PruebaAntesDelAlta dominio={prueba.domainUnicode} registro={prueba.record} />
+            {error && <AvisoComprobacion causa={alta.error} texto={error} />}
+          </form>
+        </Hoja>
+        <PieDePaso
+          principal={
+            <Button type="submit" form={idFormulario} variant="principal" busy={alta.isPending} disabled={ctx.suspendido}>
+              Comprobar y continuar
+            </Button>
+          }
+          atras="Usar otro dominio"
+          onAtras={() => {
+            setPrueba(null);
+            setError('');
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <CabeceraPaso ref={tituloRef} titulo="Indica el dominio de tu empresa">
-        Es lo que va detrás de la @ en las direcciones de correo de tu empresa. Con él se crean los
+        Es la parte que va detrás de la @ en las direcciones de correo de tu empresa. Con él se crean los
         buzones de todo el equipo.
       </CabeceraPaso>
 
@@ -291,11 +333,7 @@ function DnsDominio({
         {todoBien ? (
           'El dominio ya puede enviar y recibir correo. Sigue con los buzones de tu equipo.'
         ) : (
-          <>
-            Los registros DNS indican a Internet que el correo de tu dominio se entrega en este servidor.
-            Se cambian en el panel del proveedor donde gestionas el dominio, en el apartado «DNS» o «Zona
-            DNS».
-          </>
+          'Los registros se crean en el panel del proveedor del dominio, en «DNS» o «Zona DNS».'
         )}
       </CabeceraPaso>
 
@@ -315,7 +353,7 @@ function DnsDominio({
           estado={pendientePropiedad ? 'Pendiente' : 'Comprobado'}
           nota={
             pendientePropiedad
-              ? 'Es lo primero: sin esta comprobación no se pueden crear buzones.'
+              ? 'Es el primer paso: sin esta comprobación no se pueden crear buzones.'
               : 'Ya puedes crear los buzones de tu equipo.'
           }
         />
@@ -353,12 +391,11 @@ function DnsDominio({
           registro={dominio.ownershipRecord}
           midiendo={comprobar.isPending}
           onVerificar={() => comprobar.mutate()}
-          titulo="Primero, demuestra que el dominio es tuyo"
+          titulo="Comprobación de la propiedad del dominio"
           explicacion={
             <p>
               Crea este registro TXT en el DNS de tu dominio y pulsa «Verificar». No afecta al correo que ya
-              funcione. La propiedad también queda comprobada en cuanto el registro MX de la lista de abajo
-              apunte a este servidor.
+              funcione.
             </p>
           }
           pie={

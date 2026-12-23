@@ -136,9 +136,9 @@ function avisar(errores: string[]): void {
     type: 'engine_send_limit',
     dedupeKey: ALERTA,
     title: 'El límite de envío por buzón no está aplicado',
-    message: `El servidor de correo no ha aceptado el límite de envío por buzón de los planes. Detalle: ${errores.slice(0, 5).join(' · ')}`,
+    message: `Mientras tanto, un buzón puede superar por SMTP el límite de su plan. Detalle: ${errores.slice(0, 5).join(' · ')}`,
     remedy:
-      'Mientras tanto, un buzón puede enviar por SMTP más de lo que dice su plan. Se reintentará automáticamente; si no se resuelve, revisa el registro del servidor de correo y ejecuta «sudo mailway comprobar».',
+      'Se reintenta automáticamente. Si no se resuelve, revisa el registro del servidor de correo y ejecuta «sudo mailway comprobar».',
   });
 }
 

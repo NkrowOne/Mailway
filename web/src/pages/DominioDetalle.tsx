@@ -456,9 +456,8 @@ function FichaDominio({ id }: { id: string }) {
             flush
           >
             <p className="regla-fila px-4 py-3 text-sm text-tinta-2">
-              Para crearlos manualmente, copia cada valor en el panel DNS de tu
-              proveedor. Los cambios pueden tardar desde unos minutos hasta horas en propagarse; cuando
-              estén creados, vuelve a comprobar el DNS.
+              Copia cada valor en el panel DNS de tu proveedor y vuelve a comprobar el DNS. La propagación puede tardar
+              desde unos minutos hasta horas.
             </p>
             <ul>
               {porVeredicto(required).map((check) => (
@@ -525,7 +524,7 @@ function FichaDominio({ id }: { id: string }) {
               {migracion
                 ? // El servidor lo rechaza (domain_migrating): se dice antes de pulsar.
                   `${visible} está en un cambio de dominio. Gestiónalo desde el asistente.`
-                : 'Se eliminan el dominio, sus buzones con su correo, sus alias y los dominios de marca blanca que dependen de él. Los registros DNS no se modifican.'}
+                : 'Se eliminan el dominio, sus buzones con su correo, sus alias y las direcciones web propias que dependen de él. Los registros DNS no se modifican.'}
             </p>
             <Button variant="peligro" onClick={abrirEliminar} disabled={Boolean(migracion)}>
               Eliminar el dominio
@@ -540,7 +539,7 @@ function FichaDominio({ id }: { id: string }) {
             Se eliminarán el dominio, <strong className="text-tinta">todos sus buzones con su
             correo</strong> y sus alias, tanto del panel como del servidor de correo. Las claves de
             API que envían desde estos buzones dejarán de funcionar, los alias de otros dominios
-            que reenvían a ellos dejarán de hacerlo y los dominios de marca blanca que dependen de él
+            que reenvían a ellos dejarán de hacerlo y las direcciones web propias que dependen de él
             (por ejemplo, webmail.{visible}) dejarán de publicarse. Esta acción no se puede deshacer.
             Los registros DNS no se modifican.
           </p>
@@ -580,14 +579,14 @@ function FichaDominio({ id }: { id: string }) {
 const NIVELES = [
   {
     id: 'obligatorios' as const,
-    titulo: 'Solo lo obligatorio',
-    descripcion: 'MX, SPF, DKIM y DMARC: lo mínimo para enviar y recibir.',
+    titulo: 'Solo los registros obligatorios',
+    descripcion: 'MX, SPF, DKIM y DMARC: el mínimo para enviar y recibir.',
   },
   {
     id: 'recomendados' as const,
     titulo: 'Recomendado',
     descripcion:
-      'Lo anterior más la autoconfiguración (el móvil y Thunderbird configuran la cuenta automáticamente) y el registro de verificación de la propiedad.',
+      'Los registros obligatorios más la autoconfiguración (el móvil y Thunderbird configuran la cuenta automáticamente) y el registro de verificación de la propiedad.',
   },
   {
     id: 'completo' as const,
@@ -692,7 +691,7 @@ function DescargaZona({ domainId, domain }: { domainId: string; domain: string }
       </p>
 
       <fieldset className="mt-4">
-        <legend className="rotulo mb-1.5">Qué incluir</legend>
+        <legend className="rotulo mb-1.5">Registros incluidos</legend>
         <div className="flex flex-col">
           {NIVELES.map((n) => (
             <label

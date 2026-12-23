@@ -308,9 +308,16 @@ const PREFIJO_PROPIEDAD = '_mailway.';
  * Token de verificación de propiedad de un dominio (ya en ASCII). Derivado
  * del secreto de la instancia: es estable, no hay que guardarlo y nadie
  * puede calcularlo desde fuera para «demostrar» un dominio ajeno.
+ *
+ * Con `ref` (el cliente) el valor es de ese cliente: el TXT que alguien dejó
+ * publicado al irse no demuestra nada para otro. Sin ella es el de antes, que
+ * solo conservan los dominios ya comprobados y las altas de una integración
+ * que pidió la prueba sin decir para quién. «:» no cabe en un dominio: los
+ * dos valores nunca coinciden.
  */
-export function tokenPropiedad(domain: string): string {
-  return crypto.createHmac('sha256', config.secret).update(`propiedad:${domain}`).digest('hex').slice(0, 32);
+export function tokenPropiedad(domain: string, ref: string | null = null): string {
+  const mensaje = ref ? `propiedad:${domain}:${ref}` : `propiedad:${domain}`;
+  return crypto.createHmac('sha256', config.secret).update(mensaje).digest('hex').slice(0, 32);
 }
 
 /**
@@ -318,12 +325,12 @@ export function tokenPropiedad(domain: string): string {
  * tocar el MX: permite preparar los buzones antes de trasladar el correo
  * desde otro proveedor.
  */
-export function registroPropiedad(domain: string): EngineDnsRecord {
+export function registroPropiedad(domain: string, ref: string | null = null): EngineDnsRecord {
   const limpio = sinPunto(domain).toLowerCase();
   return {
     type: 'TXT',
     name: `${PREFIJO_PROPIEDAD}${limpio}`,
-    content: `mailway-verificacion=${tokenPropiedad(limpio)}`,
+    content: `mailway-verificacion=${tokenPropiedad(limpio, ref)}`,
   };
 }
 
@@ -338,10 +345,15 @@ export function esRegistroPropiedad(record: EngineDnsRecord): boolean {
  * exactamente lo mismo. La comprobación DNS del dominio usa la selección del
  * motor y mide la propiedad aparte (domains.ts): el TXT deja de importar en
  * cuanto la propiedad queda probada y no debe contar como registro pendiente.
+ * `propiedad` es el TXT de ese dominio (su `ownershipRecord`).
  */
-export function registrosDelDominio(domain: string, records: EngineDnsRecord[]): EngineDnsRecord[] {
+export function registrosDelDominio(
+  domain: string,
+  records: EngineDnsRecord[],
+  propiedad: EngineDnsRecord,
+): EngineDnsRecord[] {
   const seleccion = seleccionarRegistros(domain, records).filter((r) => !esRegistroPropiedad(r));
-  return [...seleccion, registroPropiedad(domain)];
+  return [...seleccion, propiedad];
 }
 
 export type CategoriaRegistro = 'obligatorio' | 'autoconfiguracion' | 'verificacion' | 'endurecimiento';
@@ -386,15 +398,15 @@ export type NivelZona = 'obligatorios' | 'recomendados' | 'completo';
 export const NIVELES: { id: NivelZona; titulo: string; descripcion: string }[] = [
   {
     id: 'obligatorios',
-    titulo: 'Solo lo obligatorio',
+    titulo: 'Solo los registros obligatorios',
     descripcion:
-      'Lo mínimo para enviar y recibir: MX, SPF, DKIM y DMARC. Es la opción más segura si el dominio ya tiene otros servicios.',
+      'Registros mínimos para enviar y recibir: MX, SPF, DKIM y DMARC. Es la opción más segura si el dominio ya tiene otros servicios.',
   },
   {
     id: 'recomendados',
     titulo: 'Recomendado',
     descripcion:
-      'Lo obligatorio más la autoconfiguración (los programas de correo y el móvil se configuran al introducir la dirección) y el registro de verificación de la propiedad del dominio.',
+      'Registros obligatorios más la autoconfiguración (los programas de correo y el móvil se configuran al introducir la dirección) y el registro de verificación de la propiedad del dominio.',
   },
   {
     id: 'completo',
@@ -445,6 +457,8 @@ function lineaRegistro(record: EngineDnsRecord, ttl: number): string {
 export interface OpcionesZona {
   domain: string;
   records: EngineDnsRecord[];
+  /** TXT de verificación del dominio (su `ownershipRecord`). */
+  propiedad: EngineDnsRecord;
   nivel: NivelZona;
   ttl?: number;
   /** Marca de tiempo del encabezado; se inyecta para poder fijarla en pruebas. */
@@ -453,7 +467,7 @@ export interface OpcionesZona {
 
 export function generarZona(opts: OpcionesZona): string {
   const ttl = opts.ttl ?? 3600;
-  const seleccion = filtrarPorNivel(registrosDelDominio(opts.domain, opts.records), opts.nivel);
+  const seleccion = filtrarPorNivel(registrosDelDominio(opts.domain, opts.records, opts.propiedad), opts.nivel);
   const nivelInfo = NIVELES.find((n) => n.id === opts.nivel)!;
   const incluyeMtaSts = seleccion.some((r) => r.name.includes('_mta-sts'));
 

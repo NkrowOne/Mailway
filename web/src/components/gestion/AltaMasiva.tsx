@@ -55,6 +55,7 @@ export function AltaMasiva({
   onResultado,
   etiquetaDominio,
   motivoBloqueo,
+  porContrato = () => false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,6 +65,8 @@ export function AltaMasiva({
   onResultado: (r: { dominio: string; respuesta: BulkResponse } | null) => void;
   etiquetaDominio: (d: DomainRecord) => string;
   motivoBloqueo?: MotivoBloqueoDominio;
+  /** Si el cliente de ese dominio paga por buzón: ocuparlos todos no se marca. */
+  porContrato?: (d: DomainRecord) => boolean;
 }) {
   const queryClient = useQueryClient();
   const esAdmin = useUsuario()?.role === 'admin';
@@ -76,6 +79,13 @@ export function AltaMasiva({
   const [conEnlaces, setConEnlaces] = useState(true);
 
   const dominio = domains.find((d) => d.id === domainId);
+  // Con buzones contratados, el límite solo cambia con las cuotas que lleva Skyway.
+  const contratados = dominio !== undefined && porContrato(dominio);
+  const ampliar = !esAdmin
+    ? 'solicita a tu proveedor una ampliación'
+    : contratados
+      ? 'añade su cuota en Skyway'
+      : 'amplía el límite del cliente';
   const lineas = useMemo(() => parsearLista(texto, dominio?.domain ?? ''), [texto, dominio?.domain]);
   // Solo viajan al servidor las líneas sin error local: algunos errores (una
   // dirección de otro dominio) el servidor no los vería, porque recibe solo
@@ -167,9 +177,11 @@ export function AltaMasiva({
       ) : revision ? (
         <div className="flex flex-col gap-4">
           <Escala
-            label={`Buzones del plan tras el alta (${plural(revision.valid, 'nuevo', 'nuevos')})`}
+            label={`Buzones tras el alta (${plural(revision.valid, 'nuevo', 'nuevos')})`}
             usado={revision.capacity.used + revision.valid}
             maximo={revision.capacity.max}
+            llenoEsNormal={contratados}
+            limiteEsFuera={revision.exceedsPlan}
           />
           {revision.ownershipPending && (
             <BandaError>
@@ -187,10 +199,9 @@ export function AltaMasiva({
           )}
           {revision.exceedsPlan && !revision.ownershipPending && (
             <BandaError>
-              El plan permite crear {revision.capacity.remaining} buzones más y la lista contiene{' '}
-              {revision.valid} válidos. Reduce la lista o{' '}
-              {esAdmin ? 'amplía el plan del cliente' : 'solicita a tu proveedor una ampliación del plan'}; no se
-              creará ninguno hasta que quepan todos.
+              {revision.capacity.remaining === 1 ? 'Se puede crear 1 buzón' : `Se pueden crear ${revision.capacity.remaining} buzones`}{' '}
+              más y la lista contiene {revision.valid} válidos. Reduce la lista o{' '}
+              {ampliar}. No se creará ningún buzón mientras la lista supere el límite.
             </BandaError>
           )}
           <div className="max-h-80 overflow-y-auto rounded-lg border border-regla">

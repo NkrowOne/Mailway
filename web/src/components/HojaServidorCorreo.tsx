@@ -82,7 +82,7 @@ export function HojaServidorCorreo() {
 
   if (estado.isPending) {
     return (
-      <Hoja title="Servidor de correo" className="min-w-0">
+      <Hoja title="Servidor de correo">
         <Cargando label="Cargando el servidor de correo…" />
       </Hoja>
     );
@@ -90,7 +90,7 @@ export function HojaServidorCorreo() {
 
   if (estado.isError || !estado.data) {
     return (
-      <Hoja title="Servidor de correo" className="min-w-0">
+      <Hoja title="Servidor de correo">
         <BandaError
           texto={
             estado.error instanceof ApiError
@@ -106,11 +106,11 @@ export function HojaServidorCorreo() {
   const data = estado.data;
   if (data.engine.kind !== 'stalwart') {
     return (
-      <Hoja title="Servidor de correo" className="min-w-0">
+      <Hoja title="Servidor de correo">
         <Vacio icono={Server} title={data.engine.kind === 'demo' ? 'Modo demostración' : 'Motor sin conectar'}>
           {data.engine.kind === 'demo'
-            ? 'No hay un servidor de correo real. El nombre del servidor y el certificado se configuran al conectar Stalwart en «Motor de correo».'
-            : 'Conecta el motor en «Motor de correo» para configurar el nombre del servidor y el certificado.'}
+            ? 'No hay un servidor de correo real conectado.'
+            : 'Conéctalo en «Conexión con el motor» para configurar su nombre y su certificado.'}
         </Vacio>
       </Hoja>
     );
@@ -118,6 +118,7 @@ export function HojaServidorCorreo() {
 
   const tls = data.tls;
   const filas = construirFilas(data);
+  const hayAvisos = data.maintenance.active || Boolean(data.engine.error) || data.restartRequired.length > 0;
   // Si el motor se anuncia con otro nombre, aplicar cambia el MX que se exige
   // a todos los dominios: se enseña antes lo que arrastra.
   const cambiaNombre = Boolean(
@@ -125,101 +126,103 @@ export function HojaServidorCorreo() {
   );
 
   return (
-    <Hoja
-      title="Servidor de correo"
-      meta={data.hostname.expected ?? 'Sin nombre de servidor'}
-      className="min-w-0"
-      flush
-    >
-      {data.maintenance.active && (
-        <div className="px-4 pt-4">
-          <BandaAviso>
-            <strong className="font-semibold">El servidor de correo se está actualizando.</strong> Hasta que termine
-            {data.maintenance.until ? ` (como muy tarde, ${formatDate(data.maintenance.until)})` : ''} no se pueden
-            hacer cambios en dominios, buzones, alias ni contraseñas, y no se notifica si el motor deja de responder.
-          </BandaAviso>
-        </div>
-      )}
-      {data.engine.error && (
-        <div className="px-4 pt-4">
-          <BandaError texto={`No se ha podido leer la configuración del motor: ${data.engine.error}`} />
-        </div>
-      )}
-      {data.restartRequired.length > 0 && (
-        <div className="px-4 pt-4">
-          <BandaAviso>
-            <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar lo que tiene guardado:{' '}
-            {data.restartRequired.join('; ')}. Reinicia su contenedor (por ejemplo,{' '}
-            <code className="codigo text-sm">docker restart mailway-mail</code>) y pulsa «Comprobar de nuevo».
-          </BandaAviso>
-        </div>
-      )}
-
-      <div className="regla-cabecera hidden items-baseline gap-x-4 px-4 pb-1.5 pt-3 sm:flex">
-        <span className="rotulo min-w-0 flex-1">Concepto</span>
-        <span className="rotulo shrink-0">Estado</span>
-      </div>
-      <div>
-        {filas.map((fila) => (
-          <FilaEstado key={fila.concepto} {...fila} />
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2 border-t border-regla px-4 py-3">
-        {(!data.recommendedApplied || data.hostname.runningOk === false) && (
-          <Button
-            variant="perfil"
-            busy={aplicar.isPending}
-            disabled={!data.hostname.expected}
-            onClick={() => (cambiaNombre ? setConfirmarAplicar(true) : aplicar.mutate())}
-          >
-            Aplicar ajustes recomendados
-          </Button>
+    <>
+      <Hoja title="Servidor de correo" meta={data.hostname.expected ?? 'Sin nombre de servidor'} flush>
+        {data.maintenance.active && (
+          <div className="px-4 pt-4">
+            <BandaAviso>
+              <strong className="font-semibold">El servidor de correo se está actualizando.</strong> Hasta que termine
+              {data.maintenance.until ? ` (como muy tarde, ${formatDate(data.maintenance.until)})` : ''} no se pueden
+              cambiar dominios, buzones, alias ni contraseñas.
+            </BandaAviso>
+          </div>
         )}
-        <Button variant="perfil" busy={recargar.isPending} onClick={() => recargar.mutate()}>
-          Recargar certificado
-        </Button>
-        <Button variant="plano" busy={estado.isFetching && !estado.isPending} onClick={refrescar}>
-          Comprobar de nuevo
-        </Button>
-      </div>
-      <AvisoEspera activo={aplicar.isPending} className="px-4 pb-3">
-        Aplicando los ajustes en el motor y recargándolo. Puede tardar un minuto o más.
-      </AvisoEspera>
-      {!data.hostname.expected && (
-        <p className="px-4 pb-3 text-sm text-tinta-3">
-          Indica el nombre del servidor de correo en «Identidad del servidor» para poder aplicar los
-          ajustes y emitir el certificado.
-        </p>
-      )}
+        {data.engine.error && (
+          <div className="px-4 pt-4">
+            <BandaError texto={`No se ha podido leer la configuración del motor: ${data.engine.error}`} />
+          </div>
+        )}
+        {data.restartRequired.length > 0 && (
+          <div className="px-4 pt-4">
+            <BandaAviso>
+              <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar:{' '}
+              {data.restartRequired.join('; ')}. Ejecuta{' '}
+              <code className="codigo text-sm">docker restart mailway-mail</code> en el servidor y pulsa «Comprobar de
+              nuevo».
+            </BandaAviso>
+          </div>
+        )}
 
-      {data.hostname.expected && data.acmeSupported && (
-        <EmisionCertificado
-          estado={data}
-          tlsOk={tls.ok}
-          onEmitido={refrescar}
-        />
-      )}
-      {!data.acmeSupported && (
-        <p className="max-w-[75ch] border-t border-regla px-4 py-3 text-sm text-tinta-2">
-          Desde Stalwart 0.16, Traefik obtiene el certificado del servidor de correo y el extractor lo copia al motor, que
-          lo recarga a diario: el motor ya no lo emite por sí mismo. Si caduca o aparece como autofirmado, revisa el
-          extractor (<code className="codigo text-sm">docker logs mailway-certs-dumper</code>) o ejecuta{' '}
-          <code className="codigo text-sm">sudo bash deploy/instalar.sh --comprobar</code>.
-        </p>
-      )}
+        <div className="regla-cabecera hidden items-baseline gap-x-4 px-4 pb-1.5 pt-3 sm:flex">
+          <span className="rotulo min-w-0 flex-1">Concepto</span>
+          <span className="rotulo shrink-0">Estado</span>
+        </div>
+        {/* En el móvil no hay cabecera de columnas: sin este margen, un aviso queda pegado a la primera fila. */}
+        <div className={hayAvisos ? 'mt-4 sm:mt-0' : undefined}>
+          {filas.map((fila) => (
+            <FilaEstado key={fila.concepto} {...fila} />
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2 border-t border-regla px-4 py-3">
+          {(!data.recommendedApplied || data.hostname.runningOk === false) && (
+            <Button
+              variant="perfil"
+              busy={aplicar.isPending}
+              disabled={!data.hostname.expected}
+              onClick={() => (cambiaNombre ? setConfirmarAplicar(true) : aplicar.mutate())}
+            >
+              Aplicar ajustes recomendados
+            </Button>
+          )}
+          <Button variant="perfil" busy={recargar.isPending} onClick={() => recargar.mutate()}>
+            Recargar certificado
+          </Button>
+          <Button variant="plano" busy={estado.isFetching && !estado.isPending} onClick={refrescar}>
+            Comprobar de nuevo
+          </Button>
+        </div>
+        <AvisoEspera activo={aplicar.isPending} className="px-4 pb-3">
+          Aplicando los ajustes en el motor y recargándolo. Puede tardar un minuto o más.
+        </AvisoEspera>
+        {!data.hostname.expected && (
+          <p className="px-4 pb-3 text-sm text-tinta-3">
+            Indica el nombre del servidor de correo en{' '}
+            <Link to="/ajustes" className="text-marca underline underline-offset-2 hover:text-tinta">
+              General
+            </Link>{' '}
+            para aplicar los ajustes y emitir el certificado.
+          </p>
+        )}
+
+        {data.hostname.expected && data.acmeSupported && (
+          <EmisionCertificado
+            estado={data}
+            tlsOk={tls.ok}
+            onEmitido={refrescar}
+          />
+        )}
+        {!data.acmeSupported && (
+          <div className="border-t border-regla px-4 py-3">
+            <p className="max-w-[75ch] text-sm text-tinta-2">
+              Traefik renueva el certificado y se copia al motor a diario. Si caduca o aparece como autofirmado, ejecuta{' '}
+              <code className="codigo text-sm">sudo bash deploy/instalar.sh --comprobar</code> en el servidor.
+            </p>
+          </div>
+        )}
+        {cambiaNombre && (
+          <DialogoCambioNombre
+            open={confirmarAplicar}
+            nombre={data.hostname.expected!}
+            accion="aplicar"
+            confirmando={aplicar.isPending}
+            onConfirmar={() => aplicar.mutate()}
+            onClose={() => setConfirmarAplicar(false)}
+          />
+        )}
+      </Hoja>
       <CorreoNoDeseado enMantenimiento={data.maintenance.active} />
-      {cambiaNombre && (
-        <DialogoCambioNombre
-          open={confirmarAplicar}
-          nombre={data.hostname.expected!}
-          accion="aplicar"
-          confirmando={aplicar.isPending}
-          onConfirmar={() => aplicar.mutate()}
-          onClose={() => setConfirmarAplicar(false)}
-        />
-      )}
-    </Hoja>
+    </>
   );
 }
 
@@ -260,8 +263,8 @@ function construirFilas(data: EngineStatus): Fila[] {
     nota: data.hostname.ok
       ? undefined
       : esperado
-        ? `El motor debe anunciarse como ${esperado}. Sin ese nombre, los registros MX y SRV que propone apuntan al identificador del contenedor.`
-        : 'Falta el nombre del servidor de correo en la identidad del servidor.',
+        ? `El motor debe anunciarse como ${esperado}: con otro nombre, los registros MX que propone no son válidos.`
+        : 'Falta el nombre del servidor de correo en «General».',
   });
 
   // Lo guardado no basta: el nombre que cuenta es con el que el motor genera
@@ -279,16 +282,14 @@ function construirFilas(data: EngineStatus): Fila[] {
     veredicto: data.engine.error ? 'sin-dato' : data.recommendedApplied ? 'normal' : 'vigilar',
     nota: data.recommendedApplied ? undefined : (
       <>
-        Confianza en la cabecera X-Forwarded-For de Traefik y exención de bloqueo automático para la
-        red interna del webmail
+        Evitan que los fallos de contraseña de una persona bloqueen el webmail de todas
         {data.trustedNetworks.length > 0 && (
           <>
             {' '}
-            (<span className="valor">{data.trustedNetworks.join(', ')}</span>)
+            (red interna: <span className="valor">{data.trustedNetworks.join(', ')}</span>)
           </>
         )}
-        . Sin ellos, un escáner puede bloquear la IP de Traefik y los errores de contraseña del
-        webmail acaban bloqueando al propio webmail.
+        .
       </>
     ),
   });
@@ -375,7 +376,8 @@ export function FilaEstado({ concepto, valor, veredicto, nota }: Fila) {
     <div className={`regla-fila flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 ${fondo}`}>
       <span className="min-w-0 flex-1 basis-40 text-base text-tinta">{concepto}</span>
       <span className="valor min-w-0 text-sm text-tinta [overflow-wrap:anywhere]">{valor}</span>
-      <span className="shrink-0 basis-28 text-right">
+      {/* En el móvil, en su propia línea y a la izquierda: al bajar sola quedaba a media fila. */}
+      <span className="shrink-0 basis-full sm:basis-28 sm:text-right">
         <Marca veredicto={veredicto} />
       </span>
       {nota && <p className="w-full max-w-[75ch] text-sm text-tinta-2">{nota}</p>}
@@ -466,9 +468,8 @@ function EmisionCertificado({
     <div className="border-t border-regla px-4 py-4">
       <h3 className="rotulo mb-2">Emitir certificado con Let’s Encrypt mediante Cloudflare</h3>
       <p className="mb-3 max-w-[75ch] text-sm text-tinta-2">
-        El motor solicita el certificado de {estado.hostname.expected} con un registro DNS temporal
-        en Cloudflare y lo renueva automáticamente 30 días antes de que caduque. No depende de Traefik ni del puerto
-        80, y sirve para IMAP y SMTP.
+        Certificado de {estado.hostname.expected} para IMAP y SMTP, con un registro DNS temporal en Cloudflare y
+        renovación automática.
       </p>
 
       {cuentas.isPending ? (
@@ -565,7 +566,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
     contenido = <Cargando label="Cargando el filtro de correo no deseado…" />;
   } else if (estado.isError || !estado.data) {
     contenido = (
-      <div className="px-4 pb-3">
+      <div className="px-4 pt-4">
         <BandaError
           texto={
             estado.error instanceof ApiError
@@ -578,7 +579,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
     );
   } else if (!estado.data.status) {
     contenido = (
-      <div className="px-4 pb-3">
+      <div className="px-4 pt-4">
         <BandaError
           texto={`No se ha podido leer el filtro en el servidor de correo: ${estado.data.error ?? 'sin respuesta'}.`}
           onRetry={() => void estado.refetch()}
@@ -620,7 +621,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
         veredicto: s.mailwayRules ? 'normal' : 'fuera',
         nota: s.mailwayRules
           ? undefined
-          : 'Reglas de Mailway para el remitente que dice ser un banco, Correos o Hacienda sin escribir desde su dominio.',
+          : 'Detecta al remitente que dice ser un banco, Correos o Hacienda sin escribir desde su dominio.',
       },
       {
         concepto: 'Listas de bloqueo',
@@ -633,7 +634,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
         veredicto: s.senderGuard ? 'normal' : 'fuera',
         nota: s.senderGuard
           ? undefined
-          : 'Comprobación de Mailway: cada buzón envía solo con su propia dirección como remitente, nunca con la de otra persona.',
+          : 'Cada buzón envía solo con su propia dirección, nunca con la de otra persona.',
       },
       {
         concepto: 'Eliminación de spam',
@@ -649,14 +650,14 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           s.reportsHeld === true
             ? undefined
             : s.reportsHeld === null
-              ? 'Stalwart 0.15 no distingue un informe de un mensaje normal: los informes de DMARC y de TLS que otros servidores envían a postmaster@ llegan a quien lo recibe. Con Stalwart 0.16 o 1.x se quedan en el servidor de correo.'
-              : 'Los informes de DMARC y de TLS que otros servidores envían a postmaster@ se quedan en el servidor de correo y no llegan a ningún buzón.',
+              ? 'Con Stalwart 0.15, los informes de DMARC y de TLS llegan a quien recibe postmaster@.'
+              : 'Los informes de DMARC y de TLS se conservan en el servidor de correo.',
       },
     ];
     contenido = (
       <>
         {d.errors.length > 0 && (
-          <div className="px-4 pb-3">
+          <div className="p-4">
             <BandaError texto={`La última aplicación tuvo errores: ${d.errors.join(' · ')}`} />
           </div>
         )}
@@ -666,24 +667,21 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           ))}
         </div>
         <p className="max-w-[75ch] px-4 pt-3 text-sm text-tinta-2">
-          El correo no deseado va a la carpeta «Junk Mail» de cada buzón («Spam» en Roundcube) y se elimina a los 30
-          días. El filtro aprende de lo que cada titular mueve a esa carpeta o retira de ella desde cualquier programa
-          de correo; en Roundcube, con «Marcar como spam» y «No es spam».
+          El correo no deseado va a la carpeta «Junk Mail» («Spam» en Roundcube) y se elimina a los 30 días. El
+          filtro aprende de los mensajes que cada titular mueve a esa carpeta o retira de ella.
         </p>
       </>
     );
   }
 
   return (
-    <div className="border-t border-regla pb-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pb-2 pt-4">
-        <h3 className="rotulo">Correo no deseado</h3>
-        {estado.data?.checkedAt ? (
-          <span className="text-sm text-tinta-3">Comprobado {formatDate(estado.data.checkedAt)}</span>
-        ) : null}
-      </div>
+    <Hoja
+      title="Correo no deseado"
+      meta={estado.data?.checkedAt ? `Comprobado ${formatDate(estado.data.checkedAt)}` : undefined}
+      flush
+    >
       {contenido}
-      <div className="flex flex-wrap gap-2 px-4 pt-3">
+      <div className="flex flex-wrap gap-2 px-4 py-3">
         <Button
           variant="perfil"
           busy={aplicar.isPending}
@@ -693,10 +691,10 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           Aplicar y actualizar reglas
         </Button>
       </div>
-      <AvisoEspera activo={aplicar.isPending} className="px-4 pt-2">
+      <AvisoEspera activo={aplicar.isPending} className="px-4 pb-3">
         Aplicando el filtro y descargando las reglas de Stalwart. Puede tardar un minuto.
       </AvisoEspera>
-    </div>
+    </Hoja>
   );
 }
 

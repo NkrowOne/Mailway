@@ -74,7 +74,7 @@ export function ConfiguracionManual({
           Calendario y contactos
         </h3>
         <Nota>
-          En el iPhone y el Mac ya los añade el perfil. En Android, la app DAVx⁵ los sincroniza con el teléfono (de pago en
+          En el iPhone y el Mac, el perfil los añade automáticamente. En Android, la app DAVx⁵ los sincroniza con el teléfono (de pago en
           Google Play y gratuita en F-Droid): pulsa <strong>+</strong>, elige «Acceder con URL y nombre de usuario» y copia
           estos datos.
         </Nota>

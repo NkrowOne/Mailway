@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type Client, type ClientUsage, type DomainRecord, type Mailbox, type Plan } from '../../../lib/api';
 import { formatDate, formatDay, plural } from '../../../lib/format';
-import { formatQuota, mensajeDe, vinculadoConSkyway, type SuspensionResult } from '../../../lib/gestion';
+import { formatQuota, limiteContratado, mensajeDe, vinculadoConSkyway, type SuspensionResult } from '../../../lib/gestion';
 import { dominiosQueCuentan } from '../../../lib/cambioDominio';
 import { lecturaDominio, nombreVisible } from '../../../lib/cloudflare';
 import { pesoVeredicto } from '../../../lib/dominios';
@@ -23,7 +23,7 @@ import { useRefrescarCliente, type ContextoCliente } from './datos';
 const DOMINIOS_EN_RESUMEN = 6;
 
 /**
- * Pestaña «Resumen» de la ficha del cliente: sus datos, el plan con la carga
+ * Pestaña «Resumen» de la ficha del cliente: sus datos, el plan con el uso
  * actual, el estado de sus dominios y el estado del servicio (suspender o
  * eliminar). Lo que tiene listas largas vive en su propia pestaña.
  */
@@ -109,14 +109,12 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Hoja title="Datos del cliente" flush>
-            <FilaDato rotulo="Nombre">{data.name}</FilaDato>
-            <FilaDato rotulo="Correo de contacto">
-              {data.contactEmail ? (
-                <span className="valor text-sm [overflow-wrap:anywhere]">{data.contactEmail}</span>
-              ) : (
+            {/* El nombre, el contacto y el vínculo con Skyway ya están en la cabecera de la ficha. */}
+            {!data.contactEmail && (
+              <FilaDato rotulo="Correo de contacto">
                 <span className="text-tinta-3">Sin indicar</span>
-              )}
-            </FilaDato>
+              </FilaDato>
+            )}
             <FilaDato rotulo="Alta">
               <span className="valor text-sm">{formatDay(data.createdAt)}</span>
             </FilaDato>
@@ -131,10 +129,9 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 </Link>
               </FilaDato>
             )}
-            {data.externalRef && (
-              <FilaDato rotulo="Vínculo externo">
-                {vinculadoConSkyway(data.externalRef) ? 'Vinculado con Skyway' : 'Vinculado'}{' '}
-                <span className="valor block text-sm text-tinta-3 [overflow-wrap:anywhere]">{data.externalRef}</span>
+            {data.externalRef && !vinculadoConSkyway(data.externalRef) && (
+              <FilaDato rotulo="Referencia externa">
+                <span className="valor text-sm [overflow-wrap:anywhere]">{data.externalRef}</span>
               </FilaDato>
             )}
             {data.cuentaNubimioObligatoria && (
@@ -151,7 +148,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
             </div>
           </Hoja>
 
-          <Hoja title="Plan y carga">
+          <Hoja title="Plan y uso">
             <div className="flex flex-col gap-4">
               {plans.isError ? (
                 <BandaError onRetry={() => void plans.refetch()}>No se han podido cargar los planes.</BandaError>
@@ -164,11 +161,10 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                     // No se aplica al elegir: primero se confirman los límites nuevos.
                     if (next && next.id !== data.planId) setDialogo({ plan: next });
                   }}
-                  help="Al elegir otro plan se muestran sus límites antes de aplicarlo."
                 >
                   {(plans.data?.plans ?? (plan ? [plan] : [])).map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} — {plural(p.maxMailboxes, 'buzón', 'buzones')}, {formatQuota(p.mailboxQuotaMb)} por buzón
+                      {p.name} · {plural(p.maxMailboxes, 'buzón', 'buzones')} de {formatQuota(p.mailboxQuotaMb)}
                     </option>
                   ))}
                 </Select>
@@ -177,7 +173,20 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 <>
                   <div className="flex flex-col gap-3">
                     <Escala label="Dominios" usado={usoPlan?.domains ?? usage.domains} maximo={plan.maxDomains} />
-                    <Escala label="Buzones" usado={usage.mailboxes} maximo={plan.maxMailboxes} />
+                    <div>
+                      <Escala
+                        label="Buzones"
+                        usado={usage.mailboxes}
+                        maximo={plan.maxMailboxes}
+                        llenoEsNormal={limiteContratado(data)}
+                      />
+                      {data.buzonesContratados != null && (
+                        <p className="mt-1.5 text-sm text-tinta-3">
+                          {plural(data.buzonesContratados, 'buzón contratado', 'buzones contratados')} en Skyway. Para
+                          cambiar el número, ajusta sus cuotas allí.
+                        </p>
+                      )}
+                    </div>
                     <Escala label="Alias" usado={usage.aliases} maximo={plan.maxAliases} />
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-regla pt-3">
@@ -224,7 +233,7 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                   </Link>
                 }
               >
-                Sin un dominio no hay buzones ni alias. Añade el primero en la pestaña «Dominios».
+                Sin un dominio no hay buzones ni alias.
               </Vacio>
             ) : (
               <ul>
@@ -269,8 +278,8 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 <p className="text-base text-tinta">{data.suspended ? 'Reactivar el cliente' : 'Suspender el cliente'}</p>
                 <p className="text-sm text-tinta-3">
                   {data.suspended
-                    ? 'Sus buzones vuelven a funcionar, salvo los que se suspendieron individualmente.'
-                    : 'Los titulares de sus buzones dejan de poder acceder y se bloquean las altas y los envíos por API. No se elimina ningún dato.'}
+                    ? 'Sus buzones vuelven a funcionar, salvo los suspendidos individualmente.'
+                    : 'Bloquea el acceso a sus buzones, las altas y los envíos por API. No se elimina ningún dato.'}
                 </p>
               </div>
               <Button variant={data.suspended ? 'perfil' : 'peligro'} onClick={() => setDialogo('suspender')}>
@@ -282,10 +291,10 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 <p className="text-base text-tinta">Eliminar el cliente</p>
                 <p className="text-sm text-tinta-3">
                   {domainList.length === 1
-                    ? 'Antes hay que eliminar su dominio (y con él, sus buzones).'
+                    ? 'Es necesario eliminar antes su dominio, con sus buzones.'
                     : domainList.length > 1
-                      ? `Antes hay que eliminar sus ${domainList.length} dominios (y con ellos, sus buzones).`
-                      : 'Se eliminan el cliente y sus usuarios del panel.'}
+                      ? `Es necesario eliminar antes sus ${domainList.length} dominios, con sus buzones.`
+                      : 'Elimina el cliente y sus usuarios del panel.'}
                 </p>
               </div>
               <Button
@@ -313,7 +322,8 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
       {dialogo !== null && typeof dialogo === 'object' && plan && usoPlan && (
         <CambiarPlan
           clientId={id}
-          actual={plan}
+          // El del catálogo: el de la ficha lleva ya el límite de los buzones contratados.
+          actual={plans.data?.plans.find((p) => p.id === plan.id) ?? plan}
           nuevo={dialogo.plan}
           usage={usoPlan}
           mailboxes={mailboxList}
@@ -467,13 +477,15 @@ function Suspender({
 
   const change = useMutation({
     mutationFn: () =>
-      api.patch<{ suspension?: SuspensionResult }>(`/api/clients/${client.id}`, { suspended: suspender }),
+      api.patch<{ suspension?: SuspensionResult; reception?: { applied: boolean } }>(`/api/clients/${client.id}`, { suspended: suspender }),
     onSuccess: async (data) => {
       await refrescar();
       const fallos = data.suspension?.failed ?? [];
       onFallos(fallos);
       if (fallos.length > 0) {
         toast('error', `No se ha podido aplicar el cambio en ${plural(fallos.length, 'buzón', 'buzones')}.`);
+      } else if (data.reception && !data.reception.applied) {
+        toast('error', 'Los buzones aún no reciben correo. El sistema volverá a intentarlo cada 10 minutos.');
       } else {
         toast('ok', suspender ? `Cliente ${client.name} suspendido.` : `Cliente ${client.name} reactivado.`);
       }
@@ -502,7 +514,8 @@ function Suspender({
           </>
         ) : (
           <p className="text-base text-tinta-2">
-            Al reactivar {client.name}, sus buzones vuelven a funcionar con sus contraseñas actuales.
+            Al reactivar {client.name}, sus buzones vuelven a funcionar con sus contraseñas actuales
+            {client.receptionClosedAt ? ' y a recibir correo.' : '.'}
             {individuales > 0 &&
               ` ${individuales === 1 ? 'El buzón que se suspendió' : `Los ${individuales} buzones que se suspendieron`} individualmente seguirán suspendidos.`}
           </p>
@@ -588,7 +601,9 @@ function EstadoPuesta({ clientId, buzones }: { clientId: string; buzones: Mailbo
   const sinConfigurar = lecturas.filter((l) => l.estado === 'sin-configurar').length;
   const enviados = lecturas.filter((l) => l.estado === 'enviado').length;
   const configurados = lecturas.filter((l) => l.estado === 'configurado').length;
-  const veredicto = sinConfigurar > 0 ? 'fuera' : enviados > 0 ? 'vigilar' : 'normal';
+  // Con todo configurado no hay nada que hacer: la pestaña sigue ahí para consultarlo.
+  if (sinConfigurar === 0 && enviados === 0) return null;
+  const veredicto = sinConfigurar > 0 ? 'fuera' : 'vigilar';
   return (
     <div className="mb-4">
       <Hoja>
@@ -599,14 +614,13 @@ function EstadoPuesta({ clientId, buzones }: { clientId: string; buzones: Mailbo
               <MarcaFondo veredicto={veredicto}>
                 {sinConfigurar > 0
                   ? `${sinConfigurar} sin configurar`
-                  : enviados > 0
-                    ? `${enviados} pendientes de terminar`
-                    : 'Todo configurado'}
+                  : enviados === 1
+                    ? '1 pendiente de terminar'
+                    : `${enviados} pendientes de terminar`}
               </MarcaFondo>
             </p>
             <p className="mt-1 max-w-[68ch] text-base text-tinta-2">
               {configurados} de {plural(activos.length, 'buzón configurado', 'buzones configurados')} por su titular.
-              {sinConfigurar > 0 && ' Desde «Puesta en marcha» se envía la configuración a quien le falte.'}
             </p>
           </div>
           <Link to={rutaCliente(clientId, 'puesta-en-marcha')} className={estiloBoton(sinConfigurar > 0 ? 'principal' : 'perfil')}>

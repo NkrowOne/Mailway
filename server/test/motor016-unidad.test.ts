@@ -5,6 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { HttpError } from '../src/core/errors';
+import { CADUCIDAD_BLOQUEO_MS, PERIODOS_BLOQUEO } from '../src/engine/bloqueos';
 import { RutaDeGestionAusente } from '../src/engine/errores';
 import { ClienteJmap } from '../src/engine/jmap';
 import { AJUSTE_REINICIOS, almacenReiniciosEnBase } from '../src/engine/reinicios';
@@ -100,6 +101,8 @@ interface Dominio {
   certificateManagement: any;
   /** Consultas de firmas que faltan para que la tarea DKIM las cree. */
   dkimPendiente: number | null;
+  /** 1.x: false, el motor deja de tenerlo por suyo. */
+  enable: boolean;
 }
 interface Firma {
   id: string;
@@ -166,6 +169,15 @@ class MotorFalso {
   trazadores: any[];
   roles: any[];
   redes: any[];
+  /** Bloqueos de IPs guardados, y los que el motor tiene en marcha: solo cambian con `ReloadBlockedIps`. */
+  bloqueos: { id: string; address: string; reason: string; expiresAt: string | null }[] = [];
+  bloqueosEnMarcha: string[] = [];
+  /** Fase RCPT, con su valor de serie, y los guiones de Sieve del sistema. */
+  faseRcpt: any = { script: { match: {}, else: 'false' } };
+  guiones: any[] = [];
+  /** La próxima recarga devuelve este error (el motor no la aplica). */
+  errorDeRecarga: string | null = null;
+  errorDeRecargaBloqueos: string | null = null;
   certificados: any[];
   proveedores: any[];
   nodos: any[];
@@ -196,6 +208,7 @@ class MotorFalso {
         dnsManagement: { '@type': 'Manual' },
         certificateManagement: { '@type': 'Manual' },
         dkimPendiente: null,
+        enable: true,
       });
     }
     this.servidor = http.createServer((req, res) => this.atender(req, res));
@@ -429,6 +442,7 @@ class MotorFalso {
       dnsManagement: d.dnsManagement,
       certificateManagement: d.certificateManagement,
       dnsZoneFile: this.zona(d),
+      ...(this.serie === '1' ? { enable: d.enable } : { isEnabled: d.enable }),
       id: d.id,
     }));
   }
@@ -451,6 +465,7 @@ class MotorFalso {
         dnsManagement: datos.dnsManagement ?? { '@type': 'Manual' },
         certificateManagement: datos.certificateManagement ?? { '@type': 'Manual' },
         dkimPendiente: dkim['@type'] === 'Automatic' ? this.pasosDkim : null,
+        enable: true,
       });
       (r.created ??= {})[clave] = { id };
     }
@@ -464,6 +479,13 @@ class MotorFalso {
         const antes = d.dkimManagement['@type'];
         d.dkimManagement = cambio.dkimManagement['@type'] === 'Automatic' ? { ...cambio.dkimManagement, algorithms: { Dkim1Ed25519Sha256: true, Dkim1RsaSha256: true } } : cambio.dkimManagement;
         if (antes !== 'Automatic' && d.dkimManagement['@type'] === 'Automatic') d.dkimPendiente = this.pasosDkim;
+      }
+      if ('enable' in cambio) {
+        if (this.serie !== '1') {
+          (r.notUpdated ??= {})[id] = { type: 'invalidPatch', description: 'Invalid property', properties: ['enable'] };
+          continue;
+        }
+        d.enable = cambio.enable;
       }
       (r.updated ??= {})[id] = null;
     }
@@ -554,9 +576,25 @@ class MotorFalso {
     for (const [clave, tarea] of Object.entries<any>(a.create ?? {})) {
       const d = this.dominios.get(tarea.domainId);
       if (tarea['@type'] === 'DkimManagement' && d?.dkimManagement['@type'] === 'Automatic') d.dkimPendiente = this.pasosDkim;
-      (r.created ??= {})[clave] = { id: this.nuevoId('t').id };
+      const id = this.nuevoId('t').id;
+      if (tarea['@type'] === 'StoreMaintenance') this.limpiezas.set(id, { tipo: tarea.maintenanceType, lecturas: 0 });
+      (r.created ??= {})[clave] = { id };
     }
     return r;
+  }
+
+  /** Limpiezas del almacén: el motor quita la tarea de la lista al completarla. */
+  limpiezas = new Map<string, { tipo: string; lecturas: number }>();
+  estadoLimpieza: 'termina' | 'falla' | 'atascada' = 'termina';
+  getTask(a: any): any {
+    const list: any[] = [];
+    const notFound: string[] = [];
+    for (const id of a.ids as string[]) {
+      const t = this.limpiezas.get(id);
+      if (!t || (this.estadoLimpieza === 'termina' && t.lecturas++ > 0)) notFound.push(id);
+      else list.push({ id, status: { '@type': this.estadoLimpieza === 'falla' ? 'Retry' : 'Pending' } });
+    }
+    return { list, notFound };
   }
 
   // Account
@@ -826,6 +864,22 @@ class MotorFalso {
     return this.setSingleton(this.seguridad, a);
   }
 
+  getMtaStageRcpt(a: any): any {
+    return this.singleton(this.faseRcpt, a);
+  }
+  setMtaStageRcpt(a: any): any {
+    return this.setSingleton(this.faseRcpt, a);
+  }
+  querySieveSystemScript(a: any): any {
+    return this.paginar(this.guiones.filter((g) => !a.filter?.name || g.name === a.filter.name).map((g, n) => ({ id: g.id, n })), a);
+  }
+  getSieveSystemScript(a: any): any {
+    return this.leer(this.guiones, a, (g) => g);
+  }
+  setSieveSystemScript(a: any): any {
+    return this.crearEn(this.guiones, 'g', a, (n, e) => n.name === e.name, 'SieveSystemScript');
+  }
+
   // Listas de ajustes
   private crearEn(lista: any[], prefijo: string, a: any, unico?: (nuevo: any, existente: any) => boolean, objeto = ''): any {
     const r: any = {};
@@ -895,13 +949,35 @@ class MotorFalso {
     return this.leer(this.nodos.map((n) => ({ ...n, id: String(n.id ?? 'a') })), a, (n) => n);
   }
 
+  queryBlockedIp(a: any): any {
+    return this.paginar(this.bloqueos.map((b, n) => ({ id: b.id, n })), a);
+  }
+  getBlockedIp(a: any): any {
+    return this.leer(this.bloqueos, a, (b) => b);
+  }
+  setBlockedIp(a: any): any {
+    const destroyed = (a.destroy ?? []).filter((id: string) => this.bloqueos.some((b) => b.id === id));
+    this.bloqueos = this.bloqueos.filter((b) => !destroyed.includes(b.id));
+    return { destroyed };
+  }
+
   // Action
   setAction(a: any): any {
     const r: any = {};
     for (const [clave, accion] of Object.entries<any>(a.create ?? {})) {
       if (accion['@type'] === 'ReloadSettings') {
         this.recargas++;
+        if (this.errorDeRecarga) {
+          (r.notCreated ??= {})[clave] = { type: 'validationFailed', description: this.errorDeRecarga };
+          continue;
+        }
         this.cargado = { sistema: copia(this.sistema), autenticacion: copia(this.autenticacion) };
+      } else if (accion['@type'] === 'ReloadBlockedIps') {
+        if (this.errorDeRecargaBloqueos) {
+          (r.notCreated ??= {})[clave] = { type: 'validationFailed', description: this.errorDeRecargaBloqueos };
+          continue;
+        }
+        this.bloqueosEnMarcha = this.bloqueos.map((b) => b.address);
       } else if (accion['@type'] !== 'ReloadTlsCertificates') {
         (r.notCreated ??= {})[clave] = { type: 'invalidProperties', properties: ['@type'] };
         continue;
@@ -941,7 +1017,7 @@ function ajustes(extra: Partial<EngineSettings> = {}): EngineSettings {
 }
 
 /** Esperas cortas: el falso crea las claves DKIM en unas pocas consultas. */
-const RAPIDOS = { esperaDkim: 500, esperaTareaEnCurso: 150, intervaloDkim: 20, esperaTrasLimite: 10 };
+const RAPIDOS = { esperaDkim: 500, esperaTareaEnCurso: 150, intervaloDkim: 20, esperaTrasLimite: 10, esperaPurga: 400, intervaloPurga: 20 };
 
 function crearMotor(extra: Partial<EngineSettings> = {}): Stalwart016Engine {
   return new Stalwart016Engine(ajustes(extra), { tiempos: RAPIDOS });
@@ -1507,8 +1583,8 @@ describe('ajustes recomendados y estado', () => {
     for (const p of ['sysAccountPasswordUpdate', 'sysAppPasswordCreate', 'sysAppPasswordDestroy', 'sysApiKeyCreate']) {
       assert.equal(rolUsuario.disabledPermissions[p], true, p);
     }
-    // El bloqueo por fallos de acceso caduca a la hora; sin Bulwark, sin CORS.
-    assert.equal(motorFalso.seguridad.authBanPeriod, 3_600_000);
+    // Los cuatro bloqueos automáticos caducan a la hora; sin Bulwark, sin CORS.
+    for (const periodo of PERIODOS_BLOQUEO) assert.equal(motorFalso.seguridad[periodo], CADUCIDAD_BLOQUEO_MS, periodo);
     assert.equal(motorFalso.http.usePermissiveCors, false);
 
     // Idempotente: la segunda vez solo recarga.
@@ -1637,24 +1713,31 @@ describe('ajustes recomendados y estado', () => {
     assert.equal((await motor.getSettingsStatus({ trustedNetworks: [], permissiveCors: true })).extra.permissiveCors, false);
   });
 
-  test('caducidad del bloqueo: para siempre o más de una hora se corrige; una más corta se respeta', async () => {
-    for (const [inicial, esperado, aplicado] of [
-      [null, 3_600_000, false],
-      [0, 3_600_000, false],
-      [86_400_000, 3_600_000, false],
-      [600_000, 600_000, true],
-      [3_600_000, 3_600_000, true],
-    ] as [number | null, number, boolean][]) {
-      motorFalso.seguridad.authBanPeriod = inicial;
-      assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, aplicado, String(inicial));
-      const antes = motorFalso.llamadas.length;
-      await motor.applyRecommended({ hostname: HOST, trustedNetworks: [], maxAppPasswords: 100, permissiveCors: false });
-      assert.equal(motorFalso.seguridad.authBanPeriod, esperado, String(inicial));
-      const escribio = motorFalso.llamadas.slice(antes).some(([m]) => m === 'x:Security/set');
-      assert.equal(escribio, !aplicado, `${inicial}: solo se escribe si hay que corregirlo`);
-      assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, true);
-    }
-  });
+  for (const periodo of PERIODOS_BLOQUEO) {
+    test(`${periodo}: para siempre o más de una hora se corrige; uno más corto se respeta`, async () => {
+      for (const clave of PERIODOS_BLOQUEO) motorFalso.seguridad[clave] = CADUCIDAD_BLOQUEO_MS;
+      for (const [inicial, esperado, aplicado] of [
+        [null, 3_600_000, false],
+        [0, 3_600_000, false],
+        [86_400_000, 3_600_000, false],
+        [600_000, 600_000, true],
+        [3_600_000, 3_600_000, true],
+      ] as [number | null, number, boolean][]) {
+        motorFalso.seguridad[periodo] = inicial;
+        assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, aplicado, String(inicial));
+        const antes = motorFalso.llamadas.length;
+        await motor.applyRecommended({ hostname: HOST, trustedNetworks: [], maxAppPasswords: 100, permissiveCors: false });
+        assert.equal(motorFalso.seguridad[periodo], esperado, String(inicial));
+        const escrito = motorFalso.llamadas.slice(antes).filter(([m]) => m === 'x:Security/set');
+        assert.deepEqual(
+          escrito.map(([, a]) => a.update.singleton),
+          aplicado ? [] : [{ [periodo]: esperado }],
+          `${inicial}: solo se escribe lo que hay que corregir`,
+        );
+        assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, true);
+      }
+    });
+  }
 
   test('límite de contraseñas de aplicación: no lo baja si ya es mayor; el estado compara con lo pedido', async () => {
     motorFalso.autenticacion.maxAppPasswords = 500;
@@ -1905,6 +1988,176 @@ describe('cambio de dominio (contrato de 0.15 sobre las cuentas y listas de 0.16
   });
 });
 
+/* ------------------- Dominios que ya no reciben correo (0.16 y 1.x) ------------------- */
+
+for (const serie of ['0.16', '1'] as const) {
+  describe(`recepción cerrada, Stalwart ${serie}`, () => {
+    const AQUI = { domain: 'Baja.test.', external: false };
+    const FUERA = { domain: 'fuera.test', external: true };
+    const USAR = "'mailway-recepcion-cerrada'";
+    const activo = (nombre: string) => [...motorFalso.dominios.values()].find((d) => d.name === nombre)!.enable;
+    const escrituras = () => motorFalso.metodos().filter((m) => m.endsWith('/set'));
+    let motor: Stalwart016Engine;
+    beforeEach(async () => {
+      motor = await nuevoMotor(serie);
+      for (const d of ['baja.test', 'fuera.test', 'otro.test']) await motor.createDomain(d);
+      motorFalso.llamadas = [];
+    });
+
+    test('cierra, no repite si no cambia y vuelve a abrir', async () => {
+      const r = await motor.syncClosedDomains([AQUI, FUERA]);
+      assert.equal(r.changed, true);
+      assert.deepEqual(r.errors, []);
+      const guion = motorFalso.guiones.find((g) => g.name === 'mailway-recepcion-cerrada')!;
+      assert.equal(guion.isActive, true);
+      assert.match(guion.contents, /reject "550 5\.2\.1 /);
+      assert.deepEqual(motorFalso.faseRcpt.script, {
+        match: {
+          0: { if: "(rcpt_domain == 'baja.test')", then: USAR },
+          1: { if: "is_empty(authenticated_as) && (rcpt_domain == 'fuera.test')", then: USAR },
+        },
+        else: 'false',
+      });
+      // El motor deja de tenerlos por suyos solo en 1.x: en 0.16 ese interruptor no cambia nada.
+      assert.deepEqual([activo('baja.test'), activo('fuera.test'), activo('otro.test')], serie === '1' ? [false, false, true] : [true, true, true]);
+      // El rechazo está en marcha antes de desactivar: nunca «Relay not allowed».
+      const orden = escrituras();
+      assert.ok(orden.indexOf('x:Action/set') > orden.indexOf('x:MtaStageRcpt/set'));
+      if (serie === '1') assert.ok(orden.indexOf('x:Domain/set') > orden.indexOf('x:Action/set'), orden.join(' '));
+
+      motorFalso.llamadas = [];
+      assert.equal((await motor.syncClosedDomains([AQUI, FUERA])).changed, false);
+      assert.deepEqual(escrituras(), [], 'sin cambios no se escribe ni se recarga');
+
+      const abierto = await motor.syncClosedDomains([FUERA], { reopen: ['baja.test', 'eliminado.test'] });
+      assert.equal(abierto.changed, true);
+      assert.equal(activo('baja.test'), true);
+      assert.deepEqual(Object.keys(motorFalso.faseRcpt.script.match).length, 1);
+      if (serie === '1') assert.equal(escrituras()[0], 'x:Domain/set', 'al abrir, primero se activa el dominio');
+
+      await motor.syncClosedDomains([], { reopen: ['fuera.test'] });
+      assert.equal(activo('fuera.test'), true);
+      assert.deepEqual(motorFalso.faseRcpt.script, { match: {}, else: 'false' }, 'el valor de serie del motor');
+    });
+
+    test('corrige el guion si alguien lo ha cambiado, sin duplicarlo', async () => {
+      await motor.syncClosedDomains([AQUI]);
+      motorFalso.guiones[0].contents = 'keep;';
+      assert.equal((await motor.syncClosedDomains([AQUI])).changed, true);
+      assert.match(motorFalso.guiones[0].contents, /reject/);
+      assert.equal(motorFalso.guiones.length, 1);
+    });
+
+    test('con un selector ajeno no se cierra, pero un dominio que vuelve sí se activa', async () => {
+      await motor.syncClosedDomains([AQUI]);
+      const ajeno = { match: { 0: { if: 'true', then: "'otro'" } }, else: 'false' };
+      motorFalso.faseRcpt.script = ajeno;
+      const r = await motor.syncClosedDomains([FUERA], { reopen: ['baja.test'] });
+      assert.equal(r.customized, true);
+      assert.deepEqual(motorFalso.faseRcpt.script, ajeno);
+      assert.equal(activo('baja.test'), true);
+      assert.equal(activo('fuera.test'), true);
+    });
+
+    test('si la recarga falla, el dominio no se desactiva y se repite con `reload`', async () => {
+      motorFalso.errorDeRecarga = 'Fallo simulado';
+      const r = await motor.syncClosedDomains([AQUI]);
+      assert.equal(r.errors.length, 1);
+      assert.equal(activo('baja.test'), true, 'sin el rechazo en marcha, sigue recibiendo');
+      motorFalso.errorDeRecarga = null;
+      const antes = motorFalso.recargas;
+      assert.deepEqual((await motor.syncClosedDomains([AQUI], { reload: true })).errors, []);
+      assert.equal(motorFalso.recargas, antes + 1);
+      assert.equal(activo('baja.test'), serie !== '1');
+    });
+  });
+}
+
+/* ------------------- Bloqueos automáticos de IPs (0.16 y 1.x) ------------------- */
+
+for (const serie of ['0.16', '1'] as const) {
+  describe(`bloqueos automáticos, Stalwart ${serie}`, () => {
+    const escrituras = () => motorFalso.metodos().filter((m) => m.endsWith('/set'));
+    const acciones = () => motorFalso.llamadas.filter(([m]) => m === 'x:Action/set').map(([, a]) => a.create.r['@type']);
+    const bloquear = (address: string, reason: string, expiresAt: string | null) => {
+      motorFalso.bloqueos.push({ id: `b${motorFalso.bloqueos.length}`, address, reason, expiresAt });
+      motorFalso.bloqueosEnMarcha.push(address);
+    };
+    const direcciones = () => motorFalso.bloqueos.map((b) => b.address);
+    const enUnaHora = () => new Date(Date.now() + 3_600_000).toISOString();
+    let motor: Stalwart016Engine;
+    beforeEach(async () => {
+      motor = await nuevoMotor(serie);
+      motorFalso.llamadas = [];
+    });
+
+    test('una instalación que ya existía: corrige la duración y retira solo los automáticos sin fecha de fin', async () => {
+      const motivos = ['authFailure', 'rcptToFailure', 'loitering', 'portScanning'];
+      motivos.forEach((motivo, i) => bloquear(`192.0.2.${i}`, motivo, null));
+      bloquear('198.51.100.1', 'manual', null);
+      bloquear('198.51.100.2', 'other', null);
+      bloquear('198.51.100.3', 'rcptToFailure', enUnaHora());
+      bloquear('198.51.100.4', 'authFailure', '2026-12-01T10:00:00Z');
+      bloquear('198.51.100.5', 'manual', '2026-12-01T10:00:00Z');
+
+      const r = await motor.syncAutoBans();
+      assert.deepEqual(r, { supported: true, changed: true, lifted: 4, errors: [] });
+      for (const periodo of PERIODOS_BLOQUEO) assert.equal(motorFalso.seguridad[periodo], CADUCIDAD_BLOQUEO_MS, periodo);
+      const quedan = ['198.51.100.1', '198.51.100.2', '198.51.100.3', '198.51.100.5'];
+      assert.deepEqual(direcciones(), quedan, 'los de la administración y el que aún no ha caducado');
+      assert.deepEqual(motorFalso.bloqueosEnMarcha, quedan, 'el motor deja de rechazarlas');
+      // Con la duración ya en marcha antes de retirar ninguno.
+      assert.deepEqual(escrituras(), ['x:Security/set', 'x:Action/set', 'x:BlockedIp/set', 'x:Action/set']);
+      assert.deepEqual(acciones(), ['ReloadSettings', 'ReloadBlockedIps']);
+
+      motorFalso.llamadas = [];
+      assert.deepEqual(await motor.syncAutoBans(), { supported: true, changed: false, lifted: 0, errors: [] });
+      assert.deepEqual(escrituras(), [], 'sin cambios no se escribe ni se recarga');
+    });
+
+    test('los caducados se borran sin recargar el motor ni contar como un cambio', async () => {
+      await motor.syncAutoBans();
+      motorFalso.llamadas = [];
+      bloquear('192.0.2.9', 'rcptToFailure', '2026-12-01T10:00:00Z');
+      assert.deepEqual(await motor.syncAutoBans(), { supported: true, changed: false, lifted: 0, errors: [] });
+      assert.deepEqual(direcciones(), []);
+      assert.deepEqual(escrituras(), ['x:BlockedIp/set']);
+    });
+
+    test('miles de bloqueos: por páginas y por lotes', async () => {
+      for (let i = 0; i < 1_203; i++) bloquear(`2001:db8::${i.toString(16)}`, 'rcptToFailure', null);
+      assert.equal((await motor.syncAutoBans()).lifted, 1_203);
+      assert.deepEqual(direcciones(), []);
+      assert.equal(acciones().filter((a) => a === 'ReloadBlockedIps').length, 1);
+    });
+
+    test('si la duración no se aplica, no se retira ninguno', async () => {
+      bloquear('192.0.2.1', 'rcptToFailure', null);
+      motorFalso.errorDeRecarga = 'Fallo simulado';
+      const r = await motor.syncAutoBans();
+      assert.equal(r.errors.length, 1);
+      assert.equal(r.lifted, 0);
+      assert.deepEqual(direcciones(), ['192.0.2.1']);
+
+      motorFalso.errorDeRecarga = null;
+      assert.deepEqual(await motor.syncAutoBans({ reload: true }), { supported: true, changed: true, lifted: 1, errors: [] });
+    });
+
+    test('si se borran y el motor no los recarga, `reload` lo termina', async () => {
+      bloquear('192.0.2.1', 'rcptToFailure', null);
+      motorFalso.errorDeRecargaBloqueos = 'Fallo simulado';
+      const r = await motor.syncAutoBans();
+      assert.equal(r.errors.length, 1);
+      assert.equal(r.lifted, 0, 'el motor sigue rechazando esa IP');
+      assert.deepEqual(motorFalso.bloqueosEnMarcha, ['192.0.2.1']);
+
+      motorFalso.errorDeRecargaBloqueos = null;
+      assert.deepEqual((await motor.syncAutoBans({ reload: true })).errors, []);
+      assert.deepEqual(motorFalso.bloqueosEnMarcha, []);
+    });
+  });
+}
+
 /* ------------------------------- Stalwart 1.x ------------------------------- */
 
 describe('Stalwart 1.x: la misma API con los cuatro nombres que cambian', () => {
@@ -2078,6 +2331,23 @@ describe('Stalwart 1.x: la misma API con los cuatro nombres que cambian', () => 
     assert.deepEqual((await motor.applyRecommended(recomendados)).errors, []);
     assert.equal(motorFalso.http.clientIpSource, 'xForwardedFor');
     assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES })).forwardedHeaders, true);
+  });
+
+  test('limpieza del correo eliminado: las dos tareas, en orden, y espera a que terminen', async () => {
+    const motor = await nuevoMotor('1');
+    await motor.purgeDeletedData();
+    assert.deepEqual([...motorFalso.limpiezas.values()].map((t) => t.tipo), ['purgeData', 'purgeBlob']);
+    assert.ok([...motorFalso.limpiezas.values()].every((t) => t.lecturas === 2));
+  });
+
+  test('limpieza del correo eliminado: falla si el motor no la completa, si no acaba a tiempo o si no es 1.x', async () => {
+    const motor = await nuevoMotor('1');
+    motorFalso.estadoLimpieza = 'falla';
+    await assert.rejects(motor.purgeDeletedData(), codigo('engine_error'));
+    motorFalso.estadoLimpieza = 'atascada';
+    await assert.rejects(motor.purgeDeletedData(), codigo('engine_error'));
+    await assert.rejects((await nuevoMotor('0.16')).purgeDeletedData(), codigo('engine_unsupported'));
+    assert.equal(motorFalso.limpiezas.size, 0);
   });
 
   test('el falso, como el motor real, rechaza los nombres de la otra serie', async () => {

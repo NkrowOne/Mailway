@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DominioCorreo } from '../../lib/cloudflare';
+import { textoFaltaPropiedad } from '../../lib/dominios';
 import {
   cambioDominio,
   claveCambio,
@@ -16,6 +17,7 @@ import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Field';
 import { AvisoError, Cargando } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
+import { AvisoRegistroPendiente, PruebaAntesDelAlta } from '../dominio/PruebaAntesDelAlta';
 import { BloqueosYAvisos, Seccion } from './comun';
 
 /*
@@ -54,6 +56,8 @@ export function ElegirDominio({ dominio, isAdmin }: { dominio: DominioCorreo; is
   const toast = useToast();
   const [texto, setTexto] = useState('');
   const [verDetalle, setVerDetalle] = useState(false);
+  // Dominio cuyo TXT ya se ha buscado a petición: solo entonces se dice que no está.
+  const [buscado, setBuscado] = useState('');
   const limpio = limpiarDominio(texto);
   const pedido = useDiferido(limpio, 450);
   const listoParaPedir = pareceDominio(pedido);
@@ -140,6 +144,9 @@ export function ElegirDominio({ dominio, isAdmin }: { dominio: DominioCorreo; is
             isAdmin={isAdmin}
             verDetalle={verDetalle}
             onVerDetalle={() => setVerDetalle((v) => !v)}
+            buscado={buscado === pedido && !plan.isFetching}
+            buscando={plan.isFetching}
+            onBuscar={() => void plan.refetch().then(() => setBuscado(pedido))}
           />
         )}
         {crear.isError && (
@@ -161,17 +168,37 @@ function ResumenPlan({
   isAdmin,
   verDetalle,
   onVerDetalle,
+  buscado,
+  buscando,
+  onBuscar,
 }: {
   plan: PlanCambioDominio;
   isAdmin: boolean;
   verDetalle: boolean;
   onVerDetalle: () => void;
+  buscado: boolean;
+  buscando: boolean;
+  onBuscar: () => void;
 }) {
+  // La falta del TXT no es un error que leer: es un registro que copiar.
+  const falta = plan.propiedad ? plan.bloqueos.find((b) => textoFaltaPropiedad(b.code)) : undefined;
+  const bloqueos = plan.bloqueos.filter((b) => b !== falta);
   const hayDetalle =
     plan.buzones.length > 0 || plan.alias.length > 0 || plan.formularios.length > 0 || Boolean(plan.webmail.viejo);
   return (
     <div className="revelar flex flex-col gap-3">
-      <BloqueosYAvisos bloqueos={plan.bloqueos} avisos={plan.avisos} />
+      <BloqueosYAvisos bloqueos={bloqueos} avisos={plan.avisos} />
+      {falta && plan.propiedad && bloqueos.length === 0 && (
+        <>
+          <PruebaAntesDelAlta dominio={plan.hacia.domain} registro={plan.propiedad} />
+          {buscado && <AvisoRegistroPendiente texto={textoFaltaPropiedad(falta.code)} />}
+          <div className="flex">
+            <Button type="button" busy={buscando} onClick={onBuscar}>
+              Comprobar el registro
+            </Button>
+          </div>
+        </>
+      )}
       {plan.bloqueos.length === 0 && (
         <div className="rounded-lg border border-regla bg-hoja-2 px-3 py-2.5">
           <p className="max-w-[75ch] text-base text-tinta [overflow-wrap:anywhere]">{resumenPlan(plan)}</p>

@@ -1,3 +1,4 @@
+import { anotarBorrado } from '../modules/borradoreal';
 import { exigirSinMantenimiento } from '../modules/mantenimiento';
 import { anotarApiDelMotor, anotarSerieDelMotor } from './apiconocida';
 import type {
@@ -19,11 +20,14 @@ import type {
   MailEngine,
   QueueSummary,
   RecommendedInput,
+  ClosedDomainsResult,
   RemoteDomainsResult,
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
+import type { AutoBansResult } from './bloqueos';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -102,7 +106,10 @@ export class MotorProtegido implements MailEngine {
   }
   async deleteDomain(domain: string): Promise<void> {
     exigirSinMantenimiento();
-    return this.motor.deleteDomain(domain);
+    // Antes y después: si el panel se corta a medias, el borrado queda anotado.
+    anotarBorrado();
+    await this.motor.deleteDomain(domain);
+    anotarBorrado();
   }
   async ensureDkim(domain: string, selector: string): Promise<void> {
     exigirSinMantenimiento();
@@ -122,7 +129,13 @@ export class MotorProtegido implements MailEngine {
   }
   async deleteMailbox(email: string): Promise<void> {
     exigirSinMantenimiento();
-    return this.motor.deleteMailbox(email);
+    anotarBorrado();
+    await this.motor.deleteMailbox(email);
+    anotarBorrado();
+  }
+  async purgeDeletedData(): Promise<void> {
+    exigirSinMantenimiento();
+    return this.motor.purgeDeletedData();
   }
   async upsertAlias(alias: string, destinations: string[], externalDestinations?: string[]): Promise<void> {
     exigirSinMantenimiento();
@@ -157,6 +170,13 @@ export class MotorProtegido implements MailEngine {
     exigirSinMantenimiento();
     return this.motor.syncRemoteDomains(domains, opts);
   }
+  async syncClosedDomains(
+    domains: ClosedDomain[],
+    opts?: { reopen?: string[]; reload?: boolean },
+  ): Promise<ClosedDomainsResult> {
+    exigirSinMantenimiento();
+    return this.motor.syncClosedDomains(domains, opts);
+  }
   // Leer el estado del filtro no escribe nada: vale también en mantenimiento.
   getAntispamStatus(): Promise<EngineAntispamStatus> {
     return this.motor.getAntispamStatus();
@@ -172,6 +192,10 @@ export class MotorProtegido implements MailEngine {
   async applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
     exigirSinMantenimiento();
     return this.motor.applyTrafficHook(input);
+  }
+  async syncAutoBans(opts?: { reload?: boolean }): Promise<AutoBansResult> {
+    exigirSinMantenimiento();
+    return this.motor.syncAutoBans(opts);
   }
   async setAddresses(name: string, ops: { add?: string[]; remove?: string[]; primary?: string }): Promise<string[]> {
     exigirSinMantenimiento();

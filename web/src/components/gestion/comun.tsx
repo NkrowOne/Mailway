@@ -69,11 +69,12 @@ export function CabeceraVista({
   enPestana?: boolean;
 }) {
   if (!enPestana) return <Membrete title={title} meta={meta} actions={actions} />;
+  if (!meta && !actions) return <h2 className="sr-only">{title}</h2>;
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl">
         <h2 className="sr-only">{title}</h2>
-        {meta && <div className="text-base text-tinta-2">{meta}</div>}
+        {meta && <div className="text-base text-tinta-2 [overflow-wrap:anywhere]">{meta}</div>}
       </div>
       {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -253,8 +254,7 @@ export function SelectorDominio({
               </Link>
             </span>
           ))}{' '}
-          {pendientes.length === 1 ? 'está pendiente' : 'están pendientes'} de comprobar la propiedad y no
-          admite{pendientes.length === 1 ? '' : 'n'} {uso} hasta completar la comprobación en su ficha.
+          no admite{pendientes.length === 1 ? '' : 'n'} {uso} hasta comprobar su propiedad en la ficha.
         </p>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError, type DomainRecord, type Mailbox } from './api';
+import type { RegistroPropiedad } from './cloudflare';
 import { plural } from './format';
 
 /*
@@ -50,6 +51,8 @@ export interface PlanCambioDominio {
   avisos: AvisoCambio[];
   /** No vacío: la creación respondería 409 o 400. */
   bloqueos: AvisoCambio[];
+  /** El TXT que falta para demostrar que el dominio nuevo es del cliente. Ausente en servidores anteriores. */
+  propiedad?: RegistroPropiedad | null;
 }
 
 export type IdCompuerta = 'motor' | 'cliente' | 'propiedad' | 'recepcion' | 'dns' | 'webmail';

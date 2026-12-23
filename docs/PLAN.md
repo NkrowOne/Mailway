@@ -1,6 +1,6 @@
 # Mailway — Plan técnico y decisiones de arquitectura
 
-> Versión de este documento: 1.16.0. Si el código y este documento discrepan,
+> Versión de este documento: 1.17.1. Si el código y este documento discrepan,
 > gana el código (`server/src/`, `deploy/`, `web/src/`).
 
 Este documento recoge las decisiones de arquitectura y su porqué, el modelo
@@ -130,7 +130,9 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
 ### 3.2 Límites, concurrencia y propiedad
 
 8. **Los límites del plan se imponen en el servidor.** `assertWithinLimit()`
-   antes de crear dominios, buzones y alias; el frontend solo los pinta.
+   antes de crear dominios, buzones y alias; el frontend solo los pinta. El
+   plan de un cliente se lee con `planDe()`, que aplica los buzones que tiene
+   contratados si son menos que los del plan (INTEGRACIONES.md, sección 3.6).
 9. **Cerrojos por cliente.** Las altas comprueban el plan, esperan al motor e
    insertan: sin serializarlas, peticiones simultáneas pasarían todas la
    comprobación. `withLock(clientLockKey(clientId))` (`core/locks.ts`) encadena
@@ -155,8 +157,9 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     cubierto) crea buzones ni alias hasta probar la propiedad: un MX que apunta
     al servidor de la instancia, o el TXT `_mailway.<dominio>` =
     `mailway-verificacion=<token>`, con `token` = primeros 32 hexadecimales de
-    HMAC-SHA256(clave maestra, `propiedad:<dominio>`). Es estable, no se
-    guarda y no se puede adivinar. Se comprueba al medir el DNS (también lo
+    HMAC-SHA256(clave maestra, `propiedad:<dominio>:<cliente>`; sin el cliente
+    en los dominios anteriores a #244 y en las altas de la administración). Es
+    estable, no se guarda y no se puede adivinar. Se comprueba al medir el DNS (también lo
     hace el vigilante mientras está pendiente); una vez probada no se pierde, y
     una consulta que falla no cuenta como «no». Cloudflare crea el TXT al
     aplicar el DNS y, si la zona está activa, la propiedad queda probada al
@@ -165,6 +168,15 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     (`ownershipVerifiedAt`, `ownershipRecord`) y en la tabla de registros con
     la categoría `verificacion`; sin propiedad, crear buzones o alias responde
     `409 domain_ownership_pending`.
+
+    **Un cliente la demuestra antes del alta** (desde #244). Exigirla solo antes
+    del primer buzón llegaba tarde: con dar de alta el dominio de otra empresa
+    bastaba para que el correo que le enviaran los demás clientes del servidor
+    no saliera. `propiedadprevia.ts` pide el TXT de ese cliente, una zona
+    activa en su cuenta de Cloudflare o que cuelgue de un dominio suyo ya
+    comprobado; el MX no vale, porque pudo dejarlo así un cliente anterior. A
+    la administración no se le exige: responde del servidor entero y Skyway
+    hace antes su propia comprobación.
 
     **El dominio existe en el motor desde su alta.** Con Stalwart 0.16 sus
     claves DKIM y los registros que hay que publicar (con los que también se
@@ -188,6 +200,15 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     verificó contra una 0.15.5 real. Si el administrador del motor ha
     personalizado esas claves, no se tocan y se avisa
     (`modules/recepcion.ts`, `engine/recepcion.ts`).
+
+    **Recepción cerrada.** Suspender un cliente cierra el acceso, no la
+    entrega. Cuando termina su contrato y pasa el plazo de descarga,
+    `clients.recepcion_cerrada_at` hace que el motor rechace cada mensaje para
+    sus dominios. Lo rechaza un guion de Sieve en la fase RCPT y no el propio
+    motor: quitar el permiso de recibir acepta el mensaje y lo devuelve
+    después, y quitar el dominio cuenta como destinatario fallido, con lo que
+    Stalwart bloquea la IP de quien envía. Comprobado con 0.15.5, 0.16.27 y
+    1.3.1 (`modules/recepcioncerrada.ts`, `engine/recepcioncerrada.ts`).
 12. **Marca blanca solo sobre dominios de correo del mismo cliente con la
     propiedad comprobada.** Traefik enruta cualquier nombre que se le
     publique: sin esta regla un cliente podría reclamar el nombre de otra
@@ -440,7 +461,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
 ### 3.10 Correo web: Roundcube y Bulwark
 
 35. **Dos opciones equivalentes, por cliente y solo en sus webmail
-    propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Bulwark
+    propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Correo web
     puede elegir Bulwark para ellos); los que ya existían conservan el suyo
     hasta que la administración los pasa, en su ficha o todos a la vez, y
     nunca cambian solos: cambia lo que ven todos sus usuarios. Roundcube
@@ -464,12 +485,15 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     activado, el motor recién migrado o reinstalado) y se cierra cuando ya
     nadie lo necesita: ni clientes con Bulwark ni clientes nuevos que vayan
     a nacer con él.
-    Con 0.16 los ajustes recomendados fijan además una hora de bloqueo por
-    fallos de acceso (`Security.authBanPeriod`; por defecto, para siempre):
-    con Bulwark los usuarios llegan al motor desde su IP real y una pestaña
-    abierta tras cambiar la contraseña sigue reintentando con la antigua, lo
-    que bloquearía para siempre una oficina entera tras NAT. «Mi buzón» pide
-    además cerrar el correo web tras el cambio.
+    Los bloqueos automáticos de direcciones IP del motor caducan a la hora (por
+    defecto, nunca): con Bulwark los usuarios llegan al motor desde su IP real
+    y una pestaña abierta tras cambiar la contraseña sigue reintentando con la
+    antigua, lo que bloquearía para siempre una oficina entera tras NAT; y 36
+    mensajes de un servidor ajeno a direcciones que no existen dejarían sin su
+    correo a todos los clientes. Lo mantiene el vigilante, también en las
+    instalaciones anteriores (`docs/SEGURIDAD.md`, «Bloqueos automáticos de
+    direcciones IP»). «Mi buzón» pide además cerrar el correo web tras el
+    cambio.
 37. **Imágenes de marca subidas a Bulwark, con nombre por contenido.** El
     panel las guarda (es la fuente de verdad) y las sube a Bulwark
     (`POST /api/admin/branding`), en lugar de servirlas él: así se ven en el
@@ -627,7 +651,9 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
 
 SQLite en `/data/mailway.db`. Migraciones incrementales en
 `server/src/core/db.ts`: cada una se ejecuta una vez, en orden, y nunca se
-edita una ya publicada.
+edita una ya publicada. Las dos bases (`mailway.db` y `trafico.db`) guardan con
+`synchronous = FULL`: lo que el panel confirma está en el disco y un corte de luz
+no se lo lleva.
 
 | Migración | Contenido |
 |---|---|
@@ -655,6 +681,9 @@ edita una ya publicada.
 | `028-accesos-de-un-solo-uso` | `sso_accesos`: accesos de un solo uso al panel de un cliente para el «Abrir mi correo» del Área de clientes (usuario, cliente, hash del token, quién lo pidió, creación, caducidad a 120 s y uso). Las filas duran una hora: cuentan para el tope de 30 por usuario y hora. |
 | `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
 | `030-limite-de-envio-por-buzon` | `plans.smtp_daily_limit`: destinatarios al día que el motor admite a cada buzón del plan por SMTP y correo web (1000 por defecto). Los planes que ya existían reciben 1000, salvo los que tienen la API sin límite diario, que reciben 1 000 000 (el máximo del motor) para no cortar sus envíos por API. |
+| `038-propiedad-por-cliente` | `domains.propiedad_ref`: el cliente con el que se calcula el TXT de verificación. Los dominios pendientes pasan a tener el de su cliente; los ya comprobados quedan como estaban (`NULL`, el TXT sin cliente). |
+| `039-buzones-contratados` | `clients.buzones_contratados`: buzones que paga el cliente cuando se cobran por unidades; los pone Skyway. `NULL` en todos los que ya existían: manda el máximo del plan. |
+| `040-recepcion-cerrada` | `clients.recepcion_cerrada_at`: cuándo dejaron de recibir correo los buzones de un cliente suspendido. `NULL`, lo reciben. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -672,7 +701,7 @@ plans              límites por plan (dominios, buzones, alias, cuota, API/día,
                    envíos por buzón al día)
 clients            cliente → plan, suspensión, notas internas (solo la administración),
                    external_ref (p. ej. skyway:project:<id>), webmail_motor
-                   (roundcube | bulwark)
+                   (roundcube | bulwark), buzones_contratados (NULL = los del plan)
 users              usuarios del panel: admin (todo) | client (su cliente); deshabilitables
 sessions           sesiones del panel (hash del token, caducidad, IP, agente)
 management_tokens  tokens de gestión: prefijo, hash, caducidad, último uso, revocación
@@ -714,6 +743,9 @@ cloudflare_accounts  cuentas de Cloudflare (token cifrado; client_id NULL = inst
 client_domains     dominios de marca blanca (webmail | panel) y su estado
 webmail_marca      marca de Bulwark de cada cliente (textos y enlaces)
 webmail_marca_imagenes  sus logotipos e iconos (PNG, JPEG o WebP; sha256 y dimensiones)
+traslados_correo   traslado del correo de otro proveedor: estado y cifras; servidor, usuario y
+                   contraseña cifrada solo mientras está abierto (uno por buzón); turno y
+                   última señal de la copia en curso
 credenciales_buzon copia cifrada del hash $6$ de la contraseña principal de cada buzón
 alerts             incidencias del vigilante (una abierta por dedupe_key, índice parcial)
 audit_log          quién hizo qué, cuándo, desde qué IP y con qué token (el cliente no ve
@@ -806,7 +838,7 @@ controles táctiles de 44 px y un paso a la vez.
   usa para la identidad del remitente y como avatar entre buzones del mismo
   cliente (complemento `mailway_perfil`).
 - El cliente como centro del panel de administración: su ficha agrupa en
-  pestañas dominios, buzones, alias, usuarios, marca blanca, API de envío,
+  pestañas dominios, buzones, alias, usuarios, correo web, API de envío,
   formularios y actividad.
 - Webmail con aspecto actual (capa `mailway_theme` sobre Elastic), también en
   modo oscuro.
@@ -959,8 +991,11 @@ controles táctiles de 44 px y un paso a la vez.
   se mide su MX, lo que este servidor envíe a ese dominio se entrega aquí (o
   se rechaza si la dirección no existe), y con Stalwart 0.16 y 1.x también después,
   porque la recepción en otro proveedor aún no se escribe en el motor.
-  Retrasar su creación hasta comprobar la propiedad exige que el panel
-  calcule los registros sin el motor.
+  Desde #244 solo le ocurre a lo que da de alta la administración: un cliente
+  demuestra antes que el dominio es suyo. Los servicios de correo públicos
+  (gmail.com…) no se pueden dar de alta, y quien integra puede pedir la prueba
+  antes de crear el dominio (`GET /api/integrations/propiedad`), como hace
+  Skyway.
 - Con un cambio de dominio sin terminar, o con buzones que siguen con el
   usuario del dominio anterior, no se puede migrar el motor de la 0.15 a la
   0.16 (decisión 41): antes hay que dar de baja el dominio anterior (o

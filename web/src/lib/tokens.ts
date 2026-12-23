@@ -81,6 +81,8 @@ export interface AnotacionActividad {
   userId: string | null;
   clientId: string | null;
   action: string;
+  /** Nombre legible de la acción; null si la anotó otra versión de Mailway. */
+  label: string | null;
   detail: Record<string, unknown>;
   ip: string;
   createdAt: number;
@@ -92,206 +94,6 @@ export interface PaginaActividad {
   entries: AnotacionActividad[];
   /** Id desde el que pedir la página siguiente, o null si no hay más. */
   nextBefore: number | null;
-}
-
-/** Nombre legible de cada acción auditada por el servidor. */
-const ETIQUETAS: Record<string, string> = {
-  // Sesión y cuenta
-  'auth.login': 'Acceso al panel',
-  'auth.login_rechazado': 'Acceso rechazado: se exige la cuenta Nubimio',
-  'auth.logout': 'Cierre de sesión',
-  'auth.password_changed': 'Cambio de contraseña',
-  'auth.password_reset': 'Contraseña restablecida desde la terminal',
-  'cuenta_nubimio.configurada': 'Cuenta Nubimio conectada',
-  'cuenta_nubimio.administracion': 'Acceso de la administración con la cuenta Nubimio cambiado',
-  'cuenta_nubimio.clientes': 'Exigencia de la cuenta Nubimio a los clientes cambiada',
-  'cuenta_nubimio.acceso_emitido': 'Acceso con la cuenta Nubimio emitido',
-  'cuenta_nubimio.salida': 'Sesiones de la cuenta Nubimio cerradas',
-  // Puesta en marcha y ajustes
-  'setup.admin_created': 'Administrador creado',
-  'setup.engine_configured': 'Motor configurado',
-  'setup.instance_configured': 'Identidad del servidor configurada',
-  'setup.completed': 'Puesta en marcha completada',
-  'settings.instance_updated': 'Identidad del servidor actualizada',
-  'settings.instance_env_adopted': 'Identidad del servidor actualizada con la del instalador',
-  'settings.engine_updated': 'Ajustes del motor actualizados',
-  // Motor de correo
-  'engine.recommended_applied': 'Ajustes recomendados aplicados en el motor',
-  'engine.acme_configured': 'Emisión del certificado configurada',
-  'engine.certificate_reloaded': 'Certificado del motor recargado',
-  'traffic.delivered': 'Datos de tráfico entregados con autorización judicial',
-  'engine.maintenance_on': 'Mantenimiento del motor activado',
-  'engine.maintenance_off': 'Mantenimiento del motor desactivado',
-  'engine.credentials_captured': 'Contraseñas copiadas del motor antes de migrarlo',
-  'engine.provisioned': 'Motor preparado tras su actualización',
-  'engine.post_migration': 'Tareas posteriores a la actualización del motor',
-  'engine.app_passwords_invalidated': 'Contraseñas de aplicación invalidadas por la actualización del motor',
-  'engine.app_passwords_restored': 'Contraseñas de aplicación recuperadas al volver a la versión anterior del motor',
-  'engine.suspensions_repaired': 'Buzones suspendidos y alias corregidos en el motor',
-  // Planes y clientes
-  'plan.created': 'Plan creado',
-  'plan.updated': 'Plan actualizado',
-  'plan.deleted': 'Plan eliminado',
-  'client.created': 'Cliente creado',
-  'client.updated': 'Cliente actualizado',
-  'client.suspended': 'Cliente suspendido',
-  'client.resumed': 'Cliente reactivado',
-  'client.deleted': 'Cliente eliminado',
-  'client.external_linked': 'Cliente vinculado a una integración',
-  'client.external_unlinked': 'Cliente desvinculado de la integración',
-  'client.user_created': 'Usuario del panel creado',
-  'client.user_updated': 'Usuario del panel actualizado',
-  'client.user_deleted': 'Usuario del panel eliminado',
-  'client.user_password_reset_sent': 'Enlace para restablecer la contraseña del panel enviado',
-  'client.user_password_reset_failed': 'Enlace para restablecer la contraseña del panel creado (correo no enviado)',
-  'client.user_password_reset_used': 'Contraseña del panel restablecida con el enlace',
-  // Dominios
-  'domain.created': 'Dominio dado de alta',
-  'domain.verified': 'Verificación de DNS',
-  'domain.ownership_verified': 'Propiedad del dominio comprobada',
-  'domain.ownership_simulated': 'Propiedad del dominio simulada (demostración)',
-  'domain.dkim_regenerated': 'DKIM regenerado',
-  'domain.zonefile_downloaded': 'Fichero de zona descargado',
-  'domain.deleted': 'Dominio eliminado',
-  'domain.delete_partial': 'Eliminación del dominio incompleta',
-  // Buzones y alias
-  'mailbox.created': 'Buzón creado',
-  'mailbox.bulk_created': 'Alta masiva de buzones',
-  'mailbox.updated': 'Buzón actualizado',
-  'mailbox.password_reset': 'Contraseña de buzón restablecida',
-  'mailbox.deleted': 'Buzón eliminado',
-  'mailbox.setup_link_created': 'Enlace de configuración creado',
-  'mailbox.setup_link_revoked': 'Enlace de configuración revocado',
-  'mailbox.app_password_created': 'Contraseña de aplicación creada',
-  'mailbox.app_password_revoked': 'Contraseña de aplicación revocada',
-  'mailbox.app_password_deleted': 'Contraseña de aplicación revocada eliminada de la lista',
-  'mailbox.roundcube_copied': 'Contactos, identidades y firmas copiados de Roundcube a Bulwark',
-  'mailbox.webmail_settings_moved': 'Ajustes de Bulwark trasladados al usuario nuevo',
-  'alias.created': 'Alias creado',
-  'alias.updated': 'Alias actualizado',
-  'alias.deleted': 'Alias eliminado',
-  // Portal del titular, webmail y autoconfiguración
-  'portal.login': 'Acceso a «Mi buzón»',
-  'portal.password_changed': 'Contraseña cambiada desde «Mi buzón»',
-  'webmail.password_changed': 'Contraseña cambiada desde el webmail',
-  'autoconfig.hosts_checked': 'Comprobación de los nombres de autoconfiguración',
-  'autoconfig.profile_downloaded': 'Perfil de configuración descargado',
-  // Automatización e integraciones
-  'apikey.created': 'Clave de API creada',
-  'apikey.revoked': 'Clave de API revocada',
-  'apikey.regenerated': 'Clave de API regenerada',
-  'apikey.deleted': 'Clave de API revocada eliminada de la lista',
-  'token.created': 'Token de gestión creado',
-  'token.revoked': 'Token de gestión revocado',
-  'token.deleted': 'Token de gestión revocado eliminado de la lista',
-  'cloudflare.account_connected': 'Cuenta de Cloudflare conectada',
-  'cloudflare.account_removed': 'Cuenta de Cloudflare retirada',
-  'cloudflare.account_updated': 'Cuenta de Cloudflare actualizada',
-  'cloudflare.account_token_replaced': 'Token de la cuenta de Cloudflare sustituido',
-  'cloudflare.dns_applied': 'Registros DNS aplicados en Cloudflare',
-  'cloudflare.instance_dns_applied': 'Registros DNS de la instancia aplicados en Cloudflare',
-  // Marca blanca y correo web
-  'whitelabel.domain_created': 'Dominio de marca blanca dado de alta',
-  'whitelabel.domain_verified': 'Dominio de marca blanca verificado',
-  'whitelabel.domain_deleted': 'Dominio de marca blanca eliminado',
-  'client.webmail_changed': 'Correo web del cliente cambiado',
-  'client.webmail_fallback': 'Cliente creado con Roundcube: el servidor de correo no estaba listo para Bulwark',
-  'client.webmail_brand_updated': 'Marca del correo web actualizada',
-  'client.webmail_brand_image_updated': 'Imagen de la marca del correo web actualizada',
-  'client.webmail_brand_image_removed': 'Imagen de la marca del correo web eliminada',
-  'bulwark.synced': 'Marca y política aplicadas en Bulwark',
-  // Vigilancia
-  'alert.dismissed': 'Aviso descartado',
-  'notify.channels_updated': 'Canales de aviso actualizados',
-  'notify.test_sent': 'Aviso de prueba enviado',
-};
-
-/** Áreas conocidas, para nombrar acciones nuevas que aún no tienen etiqueta. */
-const AREAS: Record<string, string> = {
-  auth: 'Sesión',
-  setup: 'Puesta en marcha',
-  settings: 'Ajustes',
-  engine: 'Motor de correo',
-  plan: 'Plan',
-  client: 'Cliente',
-  domain: 'Dominio',
-  mailbox: 'Buzón',
-  alias: 'Alias',
-  portal: '«Mi buzón»',
-  webmail: 'Webmail',
-  apikey: 'Clave de API',
-  token: 'Token de gestión',
-  cloudflare: 'Cloudflare',
-  autoconfig: 'Autoconfiguración',
-  bulwark: 'Bulwark',
-  whitelabel: 'Marca blanca',
-  alert: 'Aviso',
-  notify: 'Avisos',
-  integration: 'Integración',
-};
-
-/** Vocabulario habitual de los nombres de acción, para la traducción aproximada. */
-const PALABRAS: Record<string, string> = {
-  created: 'creado',
-  deleted: 'eliminado',
-  delete: 'eliminación',
-  partial: 'incompleta',
-  updated: 'actualizado',
-  revoked: 'revocado',
-  verified: 'verificado',
-  applied: 'aplicado',
-  changed: 'cambiado',
-  added: 'añadido',
-  removed: 'retirado',
-  connected: 'conectado',
-  disconnected: 'desconectado',
-  enabled: 'activado',
-  disabled: 'desactivado',
-  suspended: 'suspendido',
-  resumed: 'reactivado',
-  reset: 'restablecido',
-  sent: 'enviado',
-  checked: 'comprobado',
-  downloaded: 'descargado',
-  dismissed: 'descartado',
-  configured: 'configurado',
-  reloaded: 'recargado',
-  refreshed: 'actualizado',
-  linked: 'vinculado',
-  unlinked: 'desvinculado',
-  login: 'acceso',
-  logout: 'cierre de sesión',
-  password: 'contraseña',
-  profile: 'perfil',
-  host: 'nombre',
-  hosts: 'nombres',
-  domain: 'dominio',
-  link: 'enlace',
-  account: 'cuenta',
-  settings: 'ajustes',
-  certificate: 'certificado',
-  ownership: 'propiedad',
-  user: 'usuario',
-  dns: 'DNS',
-};
-
-/**
- * Etiqueta de una acción. Las que el servidor añada en el futuro no deben
- * mostrarse como un código crudo: se nombran por su área y se traducen las
- * palabras conocidas («autoconfig.host_added» → «Autoconfiguración: nombre añadido»).
- */
-export function etiquetaAccion(action: string): string {
-  const conocida = ETIQUETAS[action];
-  if (conocida) return conocida;
-  const [area = '', ...resto] = action.split('.');
-  const nombreArea = AREAS[area] ?? (area ? area.charAt(0).toUpperCase() + area.slice(1) : 'Acción');
-  const accion = resto
-    .join(' ')
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((palabra) => PALABRAS[palabra.toLowerCase()] ?? palabra)
-    .join(' ');
-  return accion ? `${nombreArea}: ${accion}` : nombreArea;
 }
 
 /** Nombre del token con el que se hizo la acción (detalle `via: 'token:<nombre>'`). */
@@ -369,6 +171,7 @@ const RECUENTOS: Record<string, [string, string]> = {
   count: ['creado', 'creados'],
   failed: ['fallido', 'fallidos'],
   mailboxes: ['buzón', 'buzones'],
+  contratados: ['buzón contratado', 'buzones contratados'],
   applied: ['registro aplicado', 'registros aplicados'],
   errors: ['error', 'errores'],
   zones: ['zona', 'zonas'],

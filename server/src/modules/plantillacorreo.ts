@@ -207,7 +207,9 @@ function tamanoLogo(logo: LogoCorreo): { ancho: number; alto: number } {
 
 const FUENTE = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
 
-const ESTILOS = `@media (max-width:620px){ .caja{border-radius:0!important} .pad{padding-left:22px!important;padding-right:22px!important} .mar{width:22px!important} .btn{width:100%!important} .btn a{display:block!important;text-align:center} h1{font-size:22px!important} }
+// `.fecha`: por debajo de 361 px no hay sitio para la fecha entera y la caja se saldría.
+const ESTILOS = `@media (min-width:361px){ .fecha{white-space:nowrap} }
+@media (max-width:620px){ .caja{border-radius:0!important} .pad{padding-left:22px!important;padding-right:22px!important} .mar{width:22px!important} .btn{width:100%!important} .btn a{display:block!important;text-align:center} h1{font-size:22px!important} }
 @media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important} .caja{background:#161b28!important;border-color:#262c3b!important} .txt,h1,.val,a.val{color:#eef1f6!important} .lbl,.sub{color:#a3aab8!important} .res{background:#1d2333!important} .btn td{background:#ffffff!important} .btn a{color:#131928!important} .lbl,.val{border-color:#2c3344!important} .linea{border-color:#2c3344!important} .cab{background:#0b0f19!important} }`;
 
 function trozos(parrafo: Parrafo): string {
@@ -236,6 +238,13 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   const pieDestacado = Boolean(contenido.pieDestacado && contenido.pie[0]?.trim());
   const notasLlenas = (contenido.notas ?? []).map((n) => n.trim()).filter(Boolean);
 
+  // Firma el equipo, nunca una persona. Solo con la marca de Nubimio: una marca
+  // blanca se identifica en su pie («Enviado por…») y no lleva despedida.
+  const firma = esNubimio ? ['Un saludo,', 'El equipo de Nubimio'] : [];
+  const firmaHtml = firma.length
+    ? `<p class="txt" style="margin:24px 0 0;font-size:16px;line-height:1.6;color:#131928;">${firma.map(e).join('<br>')}</p>`
+    : '';
+
   // Un JPEG ya es opaco: se lee sobre cualquier fondo y va suelto, como un PNG que no se pueda leer.
   const etiquetaTipo = contenido.etiqueta.replace(/\s+/g, ' ').trim();
   const piezas = marca.logo?.tipo === 'image/png' ? piezasCorreo(marca.logo.datos, tamanoLogo(marca.logo).ancho, marca.nombre, etiquetaTipo) : null;
@@ -250,10 +259,16 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
     .map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;">${trozos(p)}</p>`)
     .join('');
 
+  // Una fecha no se parte en el móvil («3 de marzo de / 2026»). Con espacios duros la
+  // partiría word-break, necesario para las direcciones largas.
+  const valorHtml = (valor: string): string =>
+    e(valor).replace(/\d{1,2} de [a-z]+ de \d{4}/g, '<span class="fecha">$&</span>');
+  // La última fila va sin raya: la caja ya la cierra.
+  const raya = (i: number): string => (i < resumenLleno.length - 1 ? 'border-bottom:1px solid #e3e6ec;' : '');
   const filas = resumenLleno
     .map(
-      (f) =>
-        `<tr><td class="lbl" style="padding:10px 16px 10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;border-bottom:1px solid #e3e6ec;font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;word-break:break-word;">${e(f.valor)}</td></tr>`,
+      (f, i) =>
+        `<tr><td class="lbl" style="padding:10px 16px 10px 0;${raya(i)}font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;${raya(i)}font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;word-break:break-word;">${valorHtml(f.valor)}</td></tr>`,
     )
     .join('');
   const resumen = filas
@@ -311,7 +326,7 @@ ${etiqueta}<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;font-weigh
 ${parrafos}
 ${resumen}
 ${boton}
-${enlaceEnTexto}${notas}
+${enlaceEnTexto}${notas}${firmaHtml}
 </td></tr>
 ${filaPie}
 </table></td></tr></table></body></html>
@@ -322,6 +337,7 @@ ${filaPie}
   if (resumenLleno.length) bloques.push(resumenLleno.map((f) => `${f.etiqueta}: ${f.valor}`).join('\n'));
   if (url && contenido.boton) bloques.push(`${contenido.boton.texto}:\n${url}`);
   bloques.push(...notasLlenas);
+  if (firma.length) bloques.push(firma.join('\n'));
   bloques.push(...lineasPie);
   const text = `${bloques.filter((b) => b.trim()).join('\n\n')}\n`;
 

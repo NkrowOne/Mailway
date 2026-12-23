@@ -25,7 +25,7 @@ import { rechazarSoloCliente } from './cloudflare';
 import { estadoMantenimiento, exigirSinMantenimiento } from './mantenimiento';
 import { getEngineSettings, getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
 import { corsPermisivoNecesario } from './webmailmotor';
-import { CADUCIDAD_BLOQUEO_MS } from '../engine/stalwart016';
+import { CADUCIDAD_BLOQUEO_MS } from '../engine/bloqueos';
 
 /**
  * Operaciones sobre el servidor de correo: ajustes recomendados del motor
@@ -123,7 +123,7 @@ function descripcionAplicados(input: RecommendedInput, api: EngineApi | null): s
   if (api === 'jmap016') {
     aplicados.push(`Máximo de contraseñas de aplicación por buzón: ${input.maxAppPasswords}`);
     aplicados.push(
-      `Bloqueo automático por fallos de acceso con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
+      `Bloqueos automáticos de direcciones IP con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
     );
     if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita Bulwark)');
   }
@@ -170,7 +170,7 @@ const ETIQUETAS_COMPROBACIONES: Record<string, string> = {
   selfServiceBlocked: 'Autoservicio del motor bloqueado',
   defaultDomain: 'Dominio por defecto de la instancia',
   logToStdout: 'Registro del motor en la salida estándar',
-  authBanExpiry: 'Caducidad del bloqueo por fallos de acceso',
+  authBanExpiry: 'Caducidad de los bloqueos automáticos de direcciones IP',
   permissiveCors: 'CORS del motor para Bulwark',
 };
 
@@ -379,10 +379,9 @@ const ALERT_WARNING = 'engine_tls_warning';
 const ALERT_CRITICAL = 'engine_tls_critical';
 
 const TLS_REMEDY =
-  'En Ajustes → Servidor de correo puedes recargar el certificado actual (y, con Stalwart 0.15, emitir uno de Let’s Encrypt mediante Cloudflare). ' +
-  'Si el motor renueva con Cloudflare, comprueba que el token de la cuenta que usa sigue activo en Cloudflare y tiene acceso a la zona del servidor (Conexiones → Cloudflare). ' +
-  'Si el certificado lo copia el extractor desde Traefik (perfil tls del compose; siempre desde Stalwart 0.16), ' +
-  'revisa «docker logs mailway-certs-dumper» o ejecuta «sudo bash deploy/instalar.sh --comprobar».';
+  'Recarga el certificado en Ajustes → Servidor de correo. ' +
+  'Si lo copia el extractor desde Traefik (siempre desde Stalwart 0.16), revisa «docker logs mailway-certs-dumper» o ejecuta «sudo bash deploy/instalar.sh --comprobar». ' +
+  'Si el motor lo renueva con Cloudflare, comprueba que el token de esa cuenta sigue activo (Conexiones → Cloudflare).';
 
 /**
  * Traduce el estado del certificado a avisos. Separado de la comprobación
@@ -532,7 +531,7 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
     delInstalador && delInstalador === actual
       ? `${actual} es el nombre que fijó el instalador (MAILWAY_MAIL_HOSTNAME del entorno del panel): si se ha cambiado con él el dominio de la plataforma, corrige el nombre en Ajustes → Identidad del servidor y no apliques los ajustes recomendados, que devolverían el motor a ${esperado}. ` +
         `Si el correcto es ${esperado}, pulsa «Aplicar ajustes recomendados» en Ajustes → Servidor de correo y vuelve a ejecutar el instalador con ese nombre (sección 8.4 de docs/DESPLIEGUE-SKYWAY.md), que es el que usan Traefik y el certificado. `
-      : `Si el nombre correcto es ${esperado}, en Ajustes → Servidor de correo pulsa «Aplicar ajustes recomendados» (antes muestra lo que cambia).${
+      : `Si el nombre correcto es ${esperado}, en Ajustes → Servidor de correo pulsa «Aplicar ajustes recomendados» (antes muestra los cambios).${
           // El identificador del contenedor nunca es el nombre correcto.
           isInternalHost(actual) ? '' : ` Si el correcto es ${actual}, corrígelo en Ajustes → Identidad del servidor.`
         } `;
@@ -542,13 +541,10 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
     dedupeKey: clave,
     title: `El servidor de correo se anuncia como ${actual}, no como ${esperado}`,
     message:
-      `El motor genera los registros DNS de los dominios (MX, SRV y autoconfiguración) con el nombre ${actual}, pero en Ajustes figura ${esperado}. ` +
-      `La comprobación de cada dominio exige esos registros: el MX apuntaría a un nombre distinto del que usan los titulares en sus datos de conexión.${consecuencia}`,
+      `Los registros DNS de los dominios (MX, SRV y autoconfiguración) se generan con ${actual}, pero en Ajustes figura ${esperado}, el nombre de los datos de conexión.${consecuencia}`,
     remedy:
       primerPaso +
-      'Si el motor ya tiene guardado el nombre correcto y sigue anunciándose con otro, ' +
-      'lo fija su configuración local (config.toml o las variables del contenedor): corrígela y reinicia el motor. ' +
-      'Mailway vuelve a medir los dominios con la frecuencia habitual; para hacerlo de inmediato, pulsa «Medir el DNS ahora» en su ficha.',
+      'Si el motor sigue anunciándose con otro nombre, lo fija su configuración local (config.toml o las variables del contenedor): corrígela y reinicia el motor.',
   });
 }
 

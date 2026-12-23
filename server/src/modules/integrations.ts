@@ -8,13 +8,15 @@ import { apiDelMotor } from '../engine';
 import { ultimaSerieDelMotor } from '../engine/apiconocida';
 import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
-import { getClient, getClientUsage, getPlan } from './clients';
+import { borradoReal } from './borradoreal';
+import { getClient, getClientUsage, planDe } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
 import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
-import { listDomains } from './domains';
+import { listDomains, normalizeDomain, propiedadSinAlta } from './domains';
 import { listMailboxes } from './mailboxes';
 import { getInstanceSettings } from './settings';
 import { caducidadDelToken } from './tokens';
+import { trasladoDisponible } from './traslado';
 import { getTraefikToken, webmailAutomaticoCliente, webmailAutomaticoGlobal, webmailsDelCliente } from './whitelabel';
 
 /**
@@ -73,7 +75,7 @@ function clientView(id: string) {
   return {
     ...client,
     externalRef: externalRefOf(id),
-    plan: getPlan(client.planId),
+    plan: planDe(client),
     usage: getClientUsage(id),
   };
 }
@@ -377,7 +379,28 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // JPEG o GIF en línea, para `<img src="cid:…">`): Skyway solo
         // incrusta el logotipo de sus correos si lo ve.
         inlineImages: true,
+        // Prueba de propiedad antes del alta (GET /api/integrations/propiedad):
+        // Skyway no crea el dominio de un cliente hasta que la supera.
+        propiedadPrevia: true,
+        // Esa prueba, con `clientId`, da un TXT que solo vale para ese cliente
+        // (y POST /api/domains admite `propiedadPorCliente`): el que dejó
+        // publicado quien se fue no sirve a otro.
+        propiedadPorCliente: true,
+        // `borradoReal` dice cuándo dejó de estar en los ficheros lo
+        // eliminado: Skyway no envía un certificado de supresión sin él.
+        borradoReal: true,
+        // Hay contenedor de traslado y GET /api/mailboxes/:id/traslado da sus
+        // cifras: Skyway solo las pide si lo ve en `true`.
+        traslado: trasladoDisponible(),
+        // PATCH /api/clients/:id admite `buzonesContratados`: Skyway solo lleva
+        // aquí los buzones que paga cada cliente si lo ve.
+        buzonesContratados: true,
+        // `PATCH /api/clients/:id` admite `receptionClosed`: los buzones de un
+        // cliente suspendido rechazan el correo que llega. Skyway solo lo
+        // pide, y solo ofrece el botón, si lo ve.
+        receptionClosed: true,
       },
+      borradoReal: user.role === 'admin' ? borradoReal() : null,
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
       // sesión): Skyway la muestra para renovarlo antes de recibir un 401.
       tokenExpiresAt: req.authVia?.kind === 'token' ? caducidadDelToken(req.authVia.tokenId) : null,
@@ -392,6 +415,21 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
    * cual (sin modificarlo: su nombre o plan pueden haberse cambiado a mano en
    * Mailway); si no, se crea. Repetir la llamada nunca duplica clientes.
    */
+  /**
+   * El TXT que demuestra la propiedad de un dominio que aún no está dado de alta
+   * y si ya está publicado. No crea nada. Con `clientId`, el TXT es el de ese
+   * cliente, y el alta se pide con `propiedadPorCliente: true`.
+   */
+  app.get('/api/integrations/propiedad', async (req) => {
+    requireAdmin(req);
+    const { domain, clientId } = z
+      .object({ domain: z.string().min(3, 'Introduce el dominio.').max(253), clientId: z.string().max(64).optional() })
+      .parse(req.query ?? {});
+    // Un cliente que no existe daría un TXT que después no serviría.
+    if (clientId) getClient(clientId);
+    return propiedadSinAlta(normalizeDomain(domain), clientId || null);
+  });
+
   app.post('/api/integrations/clients/ensure', async (req) => {
     requireAdmin(req);
     const body = ensureSchema.parse(req.body ?? {});
@@ -561,11 +599,13 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         slug: client.slug,
         externalRef: externalRefOf(id),
         suspended: client.suspended,
+        receptionClosedAt: client.receptionClosedAt,
         webmailAutomatico: webmailAutomaticoCliente(id),
+        buzonesContratados: client.buzonesContratados,
       },
       // Los webmail del cliente (los automáticos y los dados de alta a mano).
       webmailDomains: webmailsDelCliente(id),
-      plan: getPlan(client.planId),
+      plan: planDe(client),
       usage: getClientUsage(id),
       domains: listDomains(id),
       mailboxes: await summaryMailboxes(id),

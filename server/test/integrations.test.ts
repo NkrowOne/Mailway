@@ -1,5 +1,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { config } from '../src/config';
 import { db } from '../src/core/db';
 import { getEngine } from '../src/engine';
 import { createAppPassword } from '../src/modules/apppasswords';
@@ -70,7 +71,7 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   });
   assert.equal(res.statusCode, 200, res.body);
   const info = res.json() as Record<string, any>;
-  assert.equal(info.version, '1.16.0');
+  assert.equal(info.version, config.version);
   assert.equal(info.user.role, 'admin');
   assert.equal(info.imap.port, 993);
   assert.equal(info.smtp.port, 465);
@@ -94,6 +95,12 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   assert.equal(info.features.cuentaNubimioObligatoria, false);
   // Imágenes en línea en /v1/send (`contentId` en los adjuntos).
   assert.equal(info.features.inlineImages, true);
+  // La prueba de propiedad se puede pedir antes de dar de alta el dominio.
+  assert.equal(info.features.propiedadPrevia, true);
+  // El traslado del correo anterior solo se declara con su contenedor.
+  assert.equal(info.features.traslado, false);
+  // Los buzones de un cliente suspendido pueden rechazar el correo que llega.
+  assert.equal(info.features.receptionClosed, true);
   assert.equal(info.traefik.configPath, '/api/traefik/config');
   assert.ok(info.traefik.token.length > 10);
 
@@ -423,4 +430,34 @@ test('desvincular con externalRef esperada solo borra la referencia si sigue sie
   });
   assert.equal(igual.statusCode, 200, igual.body);
   assert.equal((igual.json() as { client: ClientView }).client.externalRef, null);
+});
+
+test('propiedad: da el TXT de un dominio sin darlo de alta y rechaza los servicios de correo públicos', async () => {
+  const pedir = (domain: string, token = adminToken) =>
+    ctx.app.inject({ method: 'GET', url: `/api/integrations/propiedad?domain=${encodeURIComponent(domain)}`, headers: bearer(token) });
+  const res = await pedir('Clinica-Previa.example.com');
+  assert.equal(res.statusCode, 200, res.body);
+  const { domain, record, verified } = res.json();
+  assert.equal(domain, 'clinica-previa.example.com');
+  // El modo sin red no contesta: no es un «no».
+  assert.equal(verified, null);
+  const lista = await ctx.app.inject({ method: 'GET', url: '/api/domains', headers: bearer(adminToken) });
+  assert.ok(!lista.json().domains.some((d: { domain: string }) => d.domain === domain));
+
+  // Es el mismo registro que tendrá al darlo de alta: el cliente lo añade una sola vez.
+  const cliente = await ctx.app.inject({ method: 'POST', url: '/api/integrations/clients/ensure', headers: bearer(adminToken), payload: { externalRef: 'skyway:previa', name: 'Clínica' } });
+  const alta = await ctx.app.inject({ method: 'POST', url: '/api/domains', headers: bearer(adminToken), payload: { domain, clientId: cliente.json().client.id } });
+  assert.equal(alta.statusCode, 200, alta.body);
+  assert.deepEqual(alta.json().domain.ownershipRecord, record);
+
+  for (const publico of ['gmail.com', 'HOTMAIL.es', 'correo.outlook.com']) {
+    const r = await pedir(publico);
+    assert.equal(r.statusCode, 400, publico);
+    assert.equal(r.json().code, 'domain_public_provider');
+    // Tampoco se puede dar de alta directamente, ni siquiera la administración.
+    const a = await ctx.app.inject({ method: 'POST', url: '/api/domains', headers: bearer(adminToken), payload: { domain: publico, clientId: cliente.json().client.id } });
+    assert.equal(a.json().code, 'domain_public_provider', a.body);
+  }
+  const sinToken = await ctx.app.inject({ method: 'GET', url: '/api/integrations/propiedad?domain=ejemplo.es' });
+  assert.equal(sinToken.statusCode, 401);
 });

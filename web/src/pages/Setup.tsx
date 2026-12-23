@@ -426,7 +426,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                     {engineKind === 'demo' && (
                       <p className="text-sm text-tinta-3">
                         El modo demostración permite recorrer el panel sin servidor de correo. El motor
-                        real se conecta más tarde en «Ajustes» → «Motor de correo».
+                        real se conecta más tarde en «Ajustes» → «Servidor de correo».
                       </p>
                     )}
                     {engineKind === 'stalwart' && (
@@ -504,7 +504,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                   label="Nombre del servicio"
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
-                  help="Aparece en el panel que ven los clientes y en el webmail (marca blanca)."
+                  help="Visible en el panel de los clientes y en el webmail."
                 />
                 <Input
                   label="Nombre del servidor de correo (FQDN)"
@@ -603,7 +603,7 @@ function sugerir(status: SetupStatus): { mailHostname: string; panelUrl: string;
 
 /* --------------------------- Comprobación final --------------------------- */
 
-const PASO_CLOUDFLARE = '«Conexiones» → «Cloudflare»: conecta una cuenta para publicar el DNS de los dominios con un clic.';
+const PASO_CLOUDFLARE = '«Conexiones» → «Cloudflare»: conecta una cuenta para publicar automáticamente el DNS de los dominios.';
 
 /**
  * Con una cuenta de la instancia ya conectada (la que deja el instalador con
@@ -620,7 +620,7 @@ function pasoCloudflare(cuentas: CuentaCloudflare[] | undefined): string {
 
 const PASOS_SIGUIENTES = [
   '«Ajustes» → «Servidor de correo»: emite el certificado de Let’s Encrypt si aún es autofirmado.',
-  '«Clientes» → «Dar de alta un cliente»: crea el primer cliente, su dominio y sus buzones.',
+  '«Clientes» → «Añadir cliente»: crea el primer cliente, su dominio y sus buzones.',
   '«Entregabilidad»: revisa el PTR y las listas negras antes de enviar en volumen.',
 ];
 
@@ -757,7 +757,7 @@ function Comprobacion({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-base text-tinta-2">
-        Estado de la instalación tal y como lo verán los clientes. Lo pendiente se puede resolver
+        Estado de la instalación tal y como lo verán los clientes. Los puntos pendientes se pueden resolver
         después desde el panel.
       </p>
 
@@ -781,7 +781,7 @@ function Comprobacion({
 
       {motor.data && motor.data.restartRequired.length > 0 && (
         <BandaAviso>
-          <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar lo que tiene guardado:{' '}
+          <strong className="font-semibold">El motor necesita reiniciarse</strong> para aplicar los ajustes guardados:{' '}
           {motor.data.restartRequired.join('; ')}. Reinicia su contenedor (por ejemplo,{' '}
           <code className="codigo text-sm">docker restart mailway-mail</code>) y pulsa «Comprobar de nuevo».
         </BandaAviso>

@@ -86,12 +86,12 @@ export const TEXTOS_LLAVES = {
     'Accede con la huella, la cara o el PIN de tu dispositivo, sin escribir la contraseña. Cada llave funciona solo en la dirección desde la que se añade',
   limite: `Has alcanzado el máximo de ${MAX_LLAVES} llaves de acceso. Elimina una para añadir otra.`,
   trasEliminar:
-    'Si sigue guardada en tu gestor de contraseñas, elimínala también allí para que no te la vuelva a ofrecer.',
+    'Si sigue guardada en tu gestor de contraseñas, elimínala también allí: así dejará de ofrecértela.',
   errorEliminar: 'No se ha podido eliminar la llave de acceso. Vuelve a intentarlo.',
   errorCargar: 'No se han podido cargar las llaves de acceso. Comprueba la conexión.',
   errorNombre: 'No se ha podido cambiar el nombre. Vuelve a intentarlo.',
   avisoTitulo: 'Accede sin contraseña',
-  avisoTexto: 'Añade una llave de acceso y accede con la huella, la cara o el PIN de tu dispositivo.',
+  avisoTexto: 'Con la huella, la cara o el PIN de tu dispositivo.',
 } as const;
 
 export const TEXTO_LLAVE_CANCELADA = 'Se ha cancelado la solicitud de la llave de acceso o ha caducado. Se puede volver a intentar.';

@@ -4,8 +4,14 @@ import { config } from '../config';
 export const db: Database.Database = new Database(config.dbPath);
 
 db.pragma('journal_mode = WAL');
+// Lo que se contesta como hecho ya está en el disco. Con el valor de fábrica
+// (`NORMAL`), un corte de luz se lleva lo último guardado: un buzón que el motor
+// y Skyway dan por creado, o la contraseña nueva que el motor sí tiene.
+db.pragma('synchronous = FULL');
 db.pragma('foreign_keys = ON');
 db.pragma('busy_timeout = 5000');
+// Lo borrado se sobrescribe: no queda en páginas libres (modules/borradoreal.ts).
+db.pragma('secure_delete = ON');
 
 /**
  * Migraciones incrementales: cada entrada se ejecuta una sola vez, en orden.
@@ -1130,6 +1136,102 @@ const migrations: Migracion[] = [
       CREATE INDEX IF NOT EXISTS idx_panel_password_resets_client_id ON panel_password_resets(client_id);
       CREATE INDEX IF NOT EXISTS idx_sso_accesos_client_id ON sso_accesos(client_id);
     `,
+  },
+  {
+    // Buzones eliminados cuyos datos siguen en Roundcube o Bulwark
+    // (modules/borradowebmail.ts). Se vacía al eliminarlos.
+    id: '034-borrado-en-el-correo-web',
+    sql: `
+      CREATE TABLE webmail_borrados (
+        nombre TEXT PRIMARY KEY,
+        borrado_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    // Traslado del correo de otro proveedor, pedido por el titular en «Mi
+    // buzón» (modules/traslado.ts). servidor, usuario y clave_cifrada se
+    // vacían al cerrarlo; el índice parcial deja uno abierto por buzón.
+    id: '035-traslados-de-correo',
+    sql: `
+      CREATE TABLE traslados_correo (
+        id TEXT PRIMARY KEY,
+        mailbox_id TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+        estado TEXT NOT NULL CHECK (estado IN
+          ('pendiente', 'en_curso', 'copiado', 'fallo', 'terminado', 'cancelado', 'caducado')),
+        servidor TEXT,
+        usuario TEXT,
+        clave_cifrada TEXT,
+        mensajes_origen INTEGER,
+        mensajes_copiados INTEGER NOT NULL DEFAULT 0,
+        mensajes_sin_copiar INTEGER NOT NULL DEFAULT 0,
+        pasadas INTEGER NOT NULL DEFAULT 0,
+        fallo TEXT,
+        creado_at INTEGER NOT NULL,
+        ultima_pasada_at INTEGER,
+        cerrado_at INTEGER,
+        CHECK (estado IN ('pendiente', 'en_curso', 'copiado', 'fallo')
+               OR (servidor IS NULL AND usuario IS NULL AND clave_cifrada IS NULL AND cerrado_at IS NOT NULL))
+      );
+      CREATE UNIQUE INDEX idx_traslados_abierto ON traslados_correo(mailbox_id)
+        WHERE estado IN ('pendiente', 'en_curso', 'copiado', 'fallo');
+      CREATE INDEX idx_traslados_mailbox_id ON traslados_correo(mailbox_id, creado_at);
+    `,
+  },
+  {
+    // Turno del contenedor que copia (modules/trasladocopia.ts): quién tiene
+    // el traslado, cuándo dio señal por última vez y cuántas veces seguidas se
+    // ha quedado a medias.
+    id: '036-turnos-de-traslado',
+    sql: `
+      ALTER TABLE traslados_correo ADD COLUMN turno TEXT;
+      ALTER TABLE traslados_correo ADD COLUMN latido_at INTEGER;
+      ALTER TABLE traslados_correo ADD COLUMN interrupciones INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
+  {
+    // La cuenta Nubimio como único acceso también de la administración
+    // (modules/cuentaobligatoria.ts). `cuenta_at` es la última vez que un
+    // administrador accedió con ella: solo entonces se le retira el acceso
+    // local, para que nadie se quede fuera sin haber comprobado que la cuenta
+    // le abre el panel. Se rellena con los accesos ya anotados en la
+    // Actividad, y a quien pasa a acceder así se le cierran las sesiones
+    // locales. `emergencia` distingue los accesos que se emiten desde la
+    // terminal del servidor (tools/acceso-emergencia.ts).
+    id: '037-cuenta-obligatoria-administracion',
+    sql: `
+      ALTER TABLE users ADD COLUMN cuenta_at INTEGER;
+      ALTER TABLE cuenta_accesos ADD COLUMN emergencia INTEGER NOT NULL DEFAULT 0;
+      UPDATE users SET cuenta_at = (
+        SELECT MAX(a.created_at) FROM audit_log a
+        WHERE a.user_id = users.id AND a.action = 'auth.login' AND a.detail LIKE '%"via":"cuenta-nubimio"%'
+      ) WHERE role = 'admin';
+      DELETE FROM sessions WHERE origen = 'local'
+        AND user_id IN (SELECT id FROM users WHERE role = 'admin' AND cuenta_at IS NOT NULL);
+    `,
+  },
+  {
+    // De quién es el TXT de verificación de un dominio (`tokenPropiedad`).
+    // Con el cliente dentro del valor, el registro que uno deja publicado al
+    // irse no sirve a otro. Los ya comprobados conservan el que publicaron
+    // (NULL); a los pendientes les corresponde desde ahora el de su cliente.
+    id: '038-propiedad-por-cliente',
+    sql: `
+      ALTER TABLE domains ADD COLUMN propiedad_ref TEXT;
+      UPDATE domains SET propiedad_ref = client_id WHERE owner_verified_at IS NULL;
+    `,
+  },
+  {
+    // Buzones que tiene contratados cada cliente, si se cobran por unidades
+    // (los pone Skyway con sus cuotas). NULL: manda el máximo de su plan.
+    id: '039-buzones-contratados',
+    sql: 'ALTER TABLE clients ADD COLUMN buzones_contratados INTEGER;',
+  },
+  {
+    // Cuándo dejaron de recibir correo los buzones de un cliente suspendido
+    // (modules/recepcioncerrada.ts); NULL, lo siguen recibiendo.
+    id: '040-recepcion-cerrada',
+    sql: `ALTER TABLE clients ADD COLUMN recepcion_cerrada_at INTEGER;`,
   },
 ];
 

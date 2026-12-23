@@ -26,6 +26,7 @@ import {
 } from '../ui/kit';
 import { Pestanas } from '../ui/Pestanas';
 import { useToast } from '../ui/toast';
+import { EnLinea } from '../ui/listas';
 import { DialogoEliminarRevocadas, PieRevocadas } from '../components/Revocadas';
 import { VariablesIntegracion } from '../components/VariablesIntegracion';
 import { formatDate } from '../lib/format';
@@ -152,7 +153,7 @@ const RESPUESTAS: { codigo: string; nota: string }[] = [
   { codigo: '413', nota: 'Los adjuntos superan 10 MB o la petición, 20 MB.' },
   {
     codigo: '429',
-    nota: 'Límite alcanzado: el del plan (por minuto o diario, compartido por todas las claves del cliente) o el diario propio de la clave. El campo error indica cuál. Reintenta con espera exponencial.',
+    nota: 'Límite alcanzado: el del plan (por minuto o al día) o el diario de la clave. El campo error indica cuál. Reintenta con espera exponencial.',
   },
 ];
 
@@ -420,13 +421,16 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                       {key.revokedAt && <MarcaFondo veredicto="fuera">Revocada</MarcaFondo>}
                     </p>
                     {/* Prefijo y remitente identifican la clave: nunca se recortan. */}
-                    <p className="mt-0.5 text-sm text-tinta-3 [overflow-wrap:anywhere]">
-                      <span className="codigo text-tinta-2">mw_{key.prefix}_••••</span>
-                      {' · remite '}
-                      <span className="valor text-tinta-2">{key.senderEmail}</span>
-                      {elegible && nombreCliente.get(key.clientId) && (
-                        <> · {nombreCliente.get(key.clientId)}</>
-                      )}
+                    <p className="mt-0.5 text-sm text-tinta-3">
+                      <EnLinea
+                        datos={[
+                          <span className="codigo text-tinta-2">mw_{key.prefix}_••••</span>,
+                          <>
+                            remite <span className="valor text-tinta-2">{key.senderEmail}</span>
+                          </>,
+                          elegible && nombreCliente.get(key.clientId),
+                        ]}
+                      />
                     </p>
                   </div>
 
@@ -478,8 +482,8 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
 
         {/* Guía de integración */}
         <Hoja
-          title="Cómo enviar"
-          meta="Ejemplo listo para pegar"
+          title="Envío por API"
+          meta="Ejemplo para copiar"
           actions={
             isAdmin ? (
               <a
@@ -496,10 +500,9 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
           <div className="flex flex-col gap-4">
             <p className="max-w-[75ch] text-base text-tinta-2">
               Una petición HTTP por mensaje a{' '}
-              <code className="valor text-sm text-tinta [overflow-wrap:anywhere]">{base}/v1/send</code>.
-              La clave viaja en la cabecera{' '}
-              <code className="valor text-sm text-tinta">Authorization</code> y el remitente es
-              siempre el buzón asociado a la clave. Guarda la clave en una variable de entorno (
+              <code className="valor text-sm text-tinta [overflow-wrap:anywhere]">{base}/v1/send</code>, con la
+              clave en la cabecera <code className="valor text-sm text-tinta">Authorization</code>. El remitente
+              es siempre el buzón de la clave. Guárdala en una variable de entorno (
               <code className="valor text-sm text-tinta">{VARIABLE}</code> en los ejemplos), nunca
               en el código.
             </p>
@@ -555,14 +558,13 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                 </ul>
                 <p className="mt-2 text-sm text-tinta-3">
                   Los errores devuelven <code className="valor">{'{ error, code }'}</code> con el
-                  motivo en español. Los límites del plan son del cliente: todas sus claves suman. El
-                  contador diario se reinicia a medianoche UTC.
+                  motivo en español. Los límites del plan suman todas las claves del cliente; el diario se
+                  reinicia a medianoche UTC.
                 </p>
                 <p className="mt-2 text-sm text-tinta-3">
                   Para reintentar sin duplicar, envía la cabecera{' '}
                   <code className="valor">Idempotency-Key</code> con un valor por mensaje (un UUID): durante
-                  24 horas, el mismo valor con la misma clave devuelve la respuesta original sin volver a
-                  enviar.
+                  24 horas, repetirlo devuelve la respuesta original sin volver a enviar.
                 </p>
               </div>
             </div>
@@ -710,7 +712,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
             }}
             placeholder="Límite del plan"
             error={limiteInvalido ? 'Indica un número entero mayor que cero.' : undefined}
-            help="Los límites del plan (diario y por minuto) cuentan los envíos de todas las claves del cliente. Este límite se aplica además solo a esta clave y no puede superar el del plan."
+            help="Se aplica solo a esta clave y no puede superar el límite del plan, que suma todas las claves del cliente."
           />
           {elegible && buzonesCliente.isError && (
             <AvisoError
@@ -746,7 +748,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
         confirmarCierre={{ pregunta: '¿Has guardado la clave?', detalle: 'No se podrá volver a ver.' }}
         pie={
           <Button variant="principal" onClick={() => setRevealed(null)}>
-            Ya la he guardado
+            Cerrar
           </Button>
         }
       >

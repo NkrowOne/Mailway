@@ -1587,7 +1587,7 @@ async function importarCambiosBuzon(
   exportadorResponde();
   if (resumen.ahora === undefined || (legado && resumen.filas.some((f) => !f.previos))) {
     // Un exportador de antes de esta versión (el webmail sin recrear): no sabe filtrar.
-    throw new EsperaDelBuzon('El exportador de Roundcube no admite aún la copia de lo cambiado: recrea el webmail.', CADA_INCREMENTAL_MS);
+    throw new EsperaDelBuzon('El exportador de Roundcube no admite aún la copia de los cambios: recrea el webmail.', CADA_INCREMENTAL_MS);
   }
   const ahora = resumen.ahora;
 
@@ -1667,9 +1667,9 @@ function pausar(err: ErrorGeneral): void {
       type: TIPO_ALERTA,
       dedupeKey: ALERTA_EXPORTADOR,
       title: 'No se pueden copiar los datos de Roundcube a Bulwark',
-      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark se copian desde Roundcube, y en este momento no es posible: ${err.message}`,
+      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark siguen en Roundcube. ${err.message}`,
       remedy:
-        'Los datos siguen en Roundcube y se copiarán automáticamente cuando sea posible. Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail con el compose actual (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail): su exportador escucha en el puerto 8081 de la red interna.',
+        'Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail). Después se copiarán automáticamente.',
     });
   }
 }
@@ -1767,7 +1767,7 @@ async function procesarCopia(fila: FilaTraspaso): Promise<'seguir' | 'parar'> {
         title: 'No se han podido copiar algunos datos de Roundcube',
         message: `Tras ${intentos} intentos no se han podido copiar a Bulwark los contactos, las identidades o las firmas de ${direccionDe(id) ?? 'un buzón'}. Último error: ${mensaje}`,
         remedy:
-          'Los datos siguen en Roundcube. Para volver a intentarlo con los buzones que fallaron, elige otra vez Bulwark para este cliente: lo ya copiado no se duplica.',
+          'Los datos siguen en Roundcube. Para volver a intentarlo con los buzones que fallaron, elige otra vez Bulwark para este cliente: los datos ya copiados no se duplican.',
       });
     } else {
       db.prepare(

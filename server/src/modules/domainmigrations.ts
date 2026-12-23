@@ -5,15 +5,16 @@ import { db, now } from '../core/db';
 import { randomId } from '../core/crypto';
 import { lookupA, lookupAaaa, lookupMx } from '../core/dns';
 import { badRequest, conflict, forbidden, HttpError, isUniqueViolation, notFound } from '../core/errors';
+import { esProveedorDeCorreo } from '../core/proveedorescorreo';
 import { canonicalIpv6 } from '../core/hostnames';
 import { cambioLockKey, clientLockKey, withLock } from '../core/locks';
 import { getEngine } from '../engine';
 import type { EngineDnsRecord, EngineHealth } from '../engine/types';
-import { fireAlert, resolveAlert } from './alerts';
+import { fireAlert, olvidarEnAvisos, resolveAlert } from './alerts';
 import { esperarTrasladosAjustes } from './ajustesbulwark';
 import { audit, auditSystem } from './audit';
 import { refreshAutoconfigHosts } from './autoconfig';
-import { requireAuth, requireClientAccess } from './auth';
+import { esIntegracionDeAdministracion, requireAuth, requireClientAccess } from './auth';
 import { getClient, getClientUsage, getPlan } from './clients';
 import { aplicarDnsDominio, aplicarDnsDominioPropio, claveCambio, permiteInstancia, pideSoloCliente } from './cloudflare';
 import { publicBaseUrl } from './connection';
@@ -31,6 +32,7 @@ import {
   altaDeDominioSinCerrojo,
   asegurarDominioEnMotor,
   assertDominioNoReservado,
+  assertNoEsProveedor,
   confirmarRecepcionExterna,
   esBuzonDeLaInstancia,
   getDomain,
@@ -43,6 +45,7 @@ import { normalizarOrigen } from './forms';
 import { exigirSinMantenimiento, mantenimientoActivo } from './mantenimiento';
 import { programarLimiteEnvio } from './limiteenvio';
 import { crearEnlaceConfiguracion } from './portal';
+import { errorDePruebaPrevia, pruebaPrevia, type PruebaPrevia } from './propiedadprevia';
 import { sincronizarRecepcionExterna } from './recepcion';
 import { borrarRemitenteConfiguracion } from './remitente';
 import { getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
@@ -113,6 +116,11 @@ export interface PlanCambioDominio {
   avisos: AvisoCambio[];
   /** No vacío: la creación responde 409 o 400 con el código del primero. */
   bloqueos: AvisoCambio[];
+  /**
+   * El TXT que falta en el DNS del dominio nuevo para demostrar que es del
+   * cliente (bloqueo `domain_ownership_required` o `…_unchecked`), o null.
+   */
+  propiedad: { type: 'TXT'; name: string; content: string } | null;
 }
 
 export type IdCompuerta = 'motor' | 'cliente' | 'propiedad' | 'recepcion' | 'dns' | 'webmail';
@@ -352,10 +360,6 @@ function estadoNoValido(): HttpError {
  * crea un usuario del cliente (POST /api/tokens solo pide su sesión) no lo
  * es, y con él se saltaría esta regla.
  */
-function esIntegracionDeAdministracion(req: FastifyRequest): boolean {
-  return req.authVia?.kind === 'token' && req.user?.role === 'admin';
-}
-
 function exigirOrigen(req: FastifyRequest, fila: FilaCambio): void {
   if (fila.origen === 'skyway' && !esIntegracionDeAdministracion(req)) {
     throw conflict(
@@ -882,7 +886,7 @@ function avisosDe(fila: FilaCambio, viejo: ClientDomain | null, nuevo: ClientDom
     if (usados >= MAX_WHITELABEL_PER_CLIENT) {
       avisos.push({
         code: 'whitelabel_limit',
-        mensaje: `No se ha creado ${hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain)}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios. Elimina uno que no se utilice y créalo en Marca blanca; mientras tanto, el webmail sigue en ${viejo.hostname}.`,
+        mensaje: `No se ha creado ${hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain)}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} direcciones web propias. Elimina una que no se utilice y créala en Correo web; mientras tanto, el webmail sigue en ${viejo.hostname}.`,
       });
     }
   }
@@ -1016,6 +1020,26 @@ interface OpcionesPlan {
    * es, y solo descarta el que se lleva desde el panel).
    */
   gestor?: { origen: 'panel' | 'skyway'; referencia?: string | null };
+  /** Prueba de que el dominio nuevo es del cliente, si hay que darlo de alta (`pruebaDelDestino`). */
+  prueba: PruebaPrevia | null;
+}
+
+const comoTxt = (r: EngineDnsRecord) => ({ type: 'TXT' as const, name: r.name, content: r.content });
+
+/**
+ * El cambio da de alta el dominio nuevo: la misma prueba que en un alta
+ * suelta. Pregunta al DNS, así que se hace antes de tomar los cerrojos. null
+ * si el dominio ya está dado de alta (dirá lo que haya que decir el plan) o si
+ * escribe un dominio que ni siquiera se puede consultar.
+ */
+async function pruebaDelDestino(
+  clientId: string,
+  to: string,
+  opts: { comoAdministrador: boolean; escribir: boolean },
+): Promise<PruebaPrevia | null> {
+  if (sinWwwSugerido(to) || esProveedorDeCorreo(to)) return null;
+  if (db.prepare('SELECT 1 FROM domains WHERE domain = ?').get(to)) return null;
+  return pruebaPrevia({ clientId, domain: to, ...opts });
 }
 
 /**
@@ -1101,6 +1125,7 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
   }
   if (!destino) {
     try {
+      assertNoEsProveedor(to);
       assertDominioNoReservado(to, from.clientId, opts.comoAdministrador);
     } catch (err) {
       if (err instanceof HttpError) bloquear(err.status, err.code, err.message);
@@ -1146,6 +1171,10 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
     }
   }
 
+  // Lo último: no se manda a nadie a tocar su DNS si el cambio no va a caber.
+  const falta = !destino && opts.prueba ? errorDePruebaPrevia(to, opts.prueba) : null;
+  if (falta) bloquear(falta.status, falta.code, falta.message);
+
   const buzones = (
     db
       .prepare('SELECT id, local_part FROM mailboxes WHERE domain_id = ? ORDER BY local_part')
@@ -1187,7 +1216,7 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
     if (!existe && usados >= MAX_WHITELABEL_PER_CLIENT) {
       avisos.push({
         code: 'whitelabel_limit',
-        mensaje: `No cabe ${nombreNuevo}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios. El webmail seguirá en ${viejo.hostname} hasta que elimines uno y lo crees.`,
+        mensaje: `No se puede crear ${nombreNuevo}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} direcciones web propias. El webmail seguirá en ${viejo.hostname} hasta que elimines una y la crees.`,
       });
     }
   }
@@ -1207,6 +1236,7 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
     webmail: { viejo: viejo?.hostname ?? null, nuevo: nombreNuevo },
     avisos,
     bloqueos: bloqueos.map(({ code, mensaje }) => ({ code, mensaje })),
+    propiedad: falta && opts.prueba && 'registro' in opts.prueba ? comoTxt(opts.prueba.registro) : null,
     bloqueosHttp: bloqueos,
   };
 }
@@ -1678,7 +1708,7 @@ function baseVolver(fila: FilaCambio): void {
 async function darDeAltaDestino(
   req: FastifyRequest,
   id: string,
-  alta: { clientId: string; to: string; comoAdministrador: boolean; esAdministrador: boolean },
+  alta: { clientId: string; to: string; comoAdministrador: boolean; esAdministrador: boolean; prueba: PruebaPrevia | null },
 ): Promise<void> {
   try {
     const destino = db.prepare('SELECT id FROM domains WHERE domain = ?').get(alta.to) as { id: string } | undefined;
@@ -1691,6 +1721,8 @@ async function darDeAltaDestino(
       domain: alta.to,
       comoAdministrador: alta.comoAdministrador,
       esAdministrador: alta.esAdministrador,
+      propiedadComprobada: alta.prueba?.estado === 'comprobada',
+      refPropiedad: alta.clientId,
       avisar: (err) => req.log.warn({ err, domain: alta.to }, 'No se ha podido generar el DKIM del dominio nuevo'),
     });
     actualizar(id, { to_domain_id: toId, creo_destino: 1, error: null });
@@ -1748,8 +1780,12 @@ export function registerDomainMigrationRoutes(app: FastifyInstance): void {
     const from = getDomain(body.fromDomainId);
     requireClientAccess(req, from.clientId);
     const to = normalizeDomain(body.toDomain);
+    const comoAdministrador = user.role === 'admin' && !pideSoloCliente(req.query);
+    const prueba = await pruebaDelDestino(from.clientId, to, { comoAdministrador, escribir: false });
     const { bloqueosHttp: _b, ...plan } = calcularPlan(from, to, {
-      comoAdministrador: user.role === 'admin' && !pideSoloCliente(req.query),
+      comoAdministrador,
+      // Lo que la creación puede hacer en el Cloudflare del cliente no bloquea.
+      prueba: prueba?.estado === 'se_puede' ? null : prueba,
       esAdministrador: user.role === 'admin',
       // El plan no dice el origen: con el token de la administración lo pide
       // Skyway, que no puede adoptar un cambio que se lleva desde el panel.
@@ -1775,7 +1811,8 @@ export function registerDomainMigrationRoutes(app: FastifyInstance): void {
     const to = normalizeDomain(body.toDomain);
     const comoAdministrador = user.role === 'admin' && !pideSoloCliente(req.query);
     const permitirInstancia = permiteInstancia(user, req.query);
-    const alta = { clientId, to, comoAdministrador, esAdministrador: user.role === 'admin' };
+    const prueba = await pruebaDelDestino(clientId, to, { comoAdministrador, escribir: body.autoDns !== false });
+    const alta = { clientId, to, comoAdministrador, esAdministrador: user.role === 'admin', prueba };
     const gestor = { origen: body.origen ?? 'panel', referencia: body.referenciaExterna || null } as const;
 
     const { id, creado, completado } = await withLock('altas:dominios', () =>
@@ -1785,7 +1822,7 @@ export function registerDomainMigrationRoutes(app: FastifyInstance): void {
         if (ajeno) throw new HttpError(ajeno.status, ajeno.mensaje, ajeno.code);
         if (existente?.to_domain_id) return { id: existente.id, creado: false, completado: false };
         const from = getDomain(inicial.id);
-        const { bloqueosHttp } = calcularPlan(from, to, { comoAdministrador, esAdministrador: alta.esAdministrador, gestor });
+        const { bloqueosHttp } = calcularPlan(from, to, { comoAdministrador, esAdministrador: alta.esAdministrador, gestor, prueba });
         const primero = bloqueosHttp[0];
         if (existente) {
           // Un reinicio cortó la creación mientras se daba de alta
@@ -2384,6 +2421,7 @@ async function cancelarSinCerrojo(
       db.prepare('DELETE FROM domains WHERE id = ?').run(to.id);
       programarLimiteEnvio();
       resolveAlert(`domain_dns:${to.id}`);
+      olvidarEnAvisos(to.domain);
       if (to.recepcionExterna) void sincronizarRecepcionExterna().catch(() => undefined);
       destinoEliminado = true;
       audit(req, 'domain.deleted', { id: to.id, domain: to.domain, migrationId: fila.id }, fila.client_id);
@@ -2498,6 +2536,7 @@ async function darDeBajaSinCerrojo(
   })();
   // El vigilante ya no volverá a medir este dominio.
   resolveAlert(`domain_dns:${fromId}`);
+  if (anterior) olvidarEnAvisos(anterior.domain);
   programarLimiteEnvio();
   return { forzados, propios, recepcionExterna: Boolean(anterior?.recepcionExterna) };
 }

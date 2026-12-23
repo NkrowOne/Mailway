@@ -81,6 +81,37 @@ export interface PortalMe {
   invalidatedAppPasswords: number;
   /** Su webmail es Bulwark: tras cambiar la contraseña hay que cerrarlo y volver a entrar. */
   newWebmail?: boolean;
+  /** Se ofrece traer el correo de otro proveedor (hay contenedor de traslado). */
+  traslado?: boolean;
+}
+
+export type EstadoTraslado = 'pendiente' | 'en_curso' | 'copiado' | 'fallo' | 'terminado' | 'cancelado' | 'caducado';
+export type FalloTraslado = 'credenciales' | 'conexion' | 'certificado' | 'espacio' | 'otro';
+
+/** GET /api/portal/traslado: el último traslado del buzón. La contraseña no se devuelve nunca. */
+export interface Traslado {
+  id: string;
+  status: EstadoTraslado;
+  /** null en uno cerrado: se eliminan con la contraseña. */
+  server: string | null;
+  username: string | null;
+  sourceMessages: number | null;
+  copiedMessages: number;
+  failedMessages: number;
+  passes: number;
+  failure: FalloTraslado | null;
+  requestedAt: number;
+  lastPassAt: number | null;
+  closedAt: number | null;
+  /** Cuándo se elimina la contraseña, como máximo. */
+  expiresAt: number | null;
+}
+
+/** GET /api/portal/descarga: la descarga del buzón en marcha y la última. */
+export interface EstadoDescarga {
+  enCurso: boolean;
+  /** `skipped`: los que ya no estaban en el buzón al ir a leerlos. */
+  ultima: { at: number; messages: number; skipped: number; complete: boolean } | null;
 }
 
 export interface ContrasenaAplicacion {

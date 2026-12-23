@@ -76,7 +76,7 @@ function confiarEnSaltos(saltos: number): TrustProxy {
 
 export const config = {
   /** Versión publicada; va sincronizada con los package.json y la documentación. */
-  version: '1.16.0',
+  version: '1.17.1',
   port,
   trustProxy: parseTrustProxy(),
   host: process.env.HOST || '0.0.0.0',
@@ -114,6 +114,13 @@ export const config = {
    * ruta está desactivada.
    */
   webmailToken: process.env.MAILWAY_WEBMAIL_TOKEN?.trim() || '',
+  /**
+   * Secreto compartido con el contenedor que copia el correo de otro
+   * proveedor (`mailway-traslado`). Sin él, el traslado no se ofrece en «Mi
+   * buzón» y sus rutas responden 404. Se lee al usarlo para que las pruebas
+   * puedan cambiarlo.
+   */
+  trasladoToken: process.env.MAILWAY_TRASLADO_TOKEN?.trim() || '',
   /** Token fijo para el proveedor HTTP de Traefik (si no, se genera y se guarda). */
   traefikTokenOverride: process.env.MAILWAY_TRAEFIK_TOKEN?.trim() || '',
   mailHostnameDefault: process.env.MAILWAY_MAIL_HOSTNAME || '',
@@ -176,6 +183,14 @@ export const config = {
    * MAILWAY_WEBMAIL_AUTOMATICO=0 lo deja apagado. Las pruebas lo apagan.
    */
   webmailAutomatico: process.env.MAILWAY_WEBMAIL_AUTOMATICO !== '0',
+
+  /**
+   * Un cliente demuestra que el dominio es suyo antes de darlo de alta
+   * (modules/propiedadprevia.ts). Sin variable de entorno a propósito: en un
+   * servidor de correo real no se desactiva. En la demostración no hay DNS
+   * que comprobar y se simula después, desde la ficha (modules/demo.ts).
+   */
+  propiedadAntesDelAlta: process.env.MAILWAY_DEMO !== '1',
 
   /** Vigilante: cada cuántos segundos se comprueba la salud del sistema. */
   watchdogIntervalSeconds: Number(process.env.MAILWAY_WATCHDOG_INTERVAL || 60),

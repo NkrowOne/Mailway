@@ -97,7 +97,7 @@ function AvisoCuentaRequerida({ id, cuenta }: { id: string; cuenta: CuentaNubimi
         Accede con tu cuenta <span translate="no">{cuenta.nombre}</span>.
       </p>
       <p className="mt-0.5">
-        Tu usuario administra el correo de un negocio y accede con la cuenta, no con el acceso de este panel.
+        Tu usuario accede con la cuenta, no con el acceso de este panel.
       </p>
     </div>
   );
@@ -111,10 +111,11 @@ function AvisoCuentaRequerida({ id, cuenta }: { id: string; cuenta: CuentaNubimi
  * porque las dos viven en la misma dirección y se confundían.
  *
  * Con la cuenta Nubimio conectada y exigida a los clientes, la pantalla son
- * tres puertas, de más a menos frecuente: la cuenta (quien administra el
- * correo de un negocio), «Mi buzón» (quien solo tiene un buzón) y, plegado,
- * el acceso propio de este panel, que ya solo sirve a la administración del
- * servicio. Sin la cuenta, o sin exigirla, queda el formulario de siempre.
+ * hasta tres puertas, de más a menos frecuente: la cuenta (quien administra el
+ * correo de un negocio y la administración del servicio), «Mi buzón» (quien
+ * solo tiene un buzón) y, plegado y solo si queda alguien que lo use, el
+ * acceso propio de este panel. Sin la cuenta, o sin exigirla, queda el
+ * formulario de siempre.
  */
 export default function Login({
   brand,
@@ -134,7 +135,7 @@ export default function Login({
   const [verContrasena, setVerContrasena] = useState(false);
   // El servidor ha respondido que ese usuario accede con la cuenta.
   const [requerida, setRequerida] = useState(false);
-  // El plegado del acceso de la administración (solo con las tres puertas).
+  // El plegado del acceso propio de este panel (solo con las tres puertas).
   const [abierto, setAbierto] = useState(false);
   const botonCuenta = useRef<HTMLAnchorElement>(null);
   const idAviso = useId();
@@ -144,6 +145,8 @@ export default function Login({
   const trasSalir = Boolean((location.state as EstadoAcceso | null)?.salida);
 
   const tresPuertas = Boolean(cuenta?.exigeClientes);
+  // Un servidor anterior no lo dice: se sigue ofreciendo.
+  const conAccesoLocal = cuenta?.accesoLocal !== false;
   const avisoCuenta = requerida && cuenta ? <AvisoCuentaRequerida id={idAviso} cuenta={cuenta} /> : null;
 
   useEffect(() => {
@@ -324,7 +327,7 @@ export default function Login({
             <p className="mt-2 text-base text-tinta-2">Dominios, buzones y envíos de tu servicio de correo.</p>
 
             {tresPuertas && cuenta ? (
-              /* Tres puertas y nada más: cada una dice para quién es. */
+              /* Una puerta por tipo de usuario: cada una dice para quién es. */
               <ul className="mt-8 flex flex-col">
                 <li className="flex flex-col gap-3">
                   {salida}
@@ -345,6 +348,7 @@ export default function Login({
                   </p>
                 </li>
 
+                {conAccesoLocal && (
                 <li className="mt-6 border-t border-regla pt-3">
                   <details
                     className="group"
@@ -358,9 +362,9 @@ export default function Login({
                     >
                       <span className="min-w-0">
                         <span className="block text-base font-medium">
-                          Acceso de la administración de <span translate="no">Mailway</span>
+                          Acceso con la contraseña de este panel
                         </span>
-                        <span className="block text-sm text-tinta-3">Solo para la administración del servicio.</span>
+                        <span className="block text-sm text-tinta-3">Para quien no accede con la cuenta <span translate="no">{cuenta.nombre}</span>.</span>
                       </span>
                       <ChevronDown
                         className="h-4 w-4 shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
@@ -370,6 +374,7 @@ export default function Login({
                     <div className="pb-1 pt-4">{accesoLocal}</div>
                   </details>
                 </li>
+                )}
               </ul>
             ) : (
               <>
@@ -378,8 +383,7 @@ export default function Login({
                     {avisoCuenta}
                     <BotonCuenta ref={botonCuenta} cuenta={cuenta} descritoPor={avisoCuenta ? idAviso : undefined} />
                     <p className="text-sm text-tinta-3">
-                      Una sola cuenta para tus servicios de <span translate="no">{cuenta.nombre}</span>: también abre
-                      este panel, con su contraseña o con su llave de acceso.
+                      Una sola cuenta para tus servicios de <span translate="no">{cuenta.nombre}</span>: también abre este panel, con la contraseña o la llave de acceso de esa cuenta.
                     </p>
                     {/* No es decorativo: dice que lo de debajo es otro acceso, el de este panel. */}
                     <p className="mt-3 flex items-center gap-3 text-sm text-tinta-3">

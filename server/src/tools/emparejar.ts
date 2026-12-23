@@ -1,7 +1,7 @@
 /**
  * Empareja este panel con Skyway desde la terminal del servidor.
  *
- *   node server/dist/tools/emparejar.js --email <correo del administrador> [--nombre <nombre>]
+ *   node server/dist/tools/emparejar.js --email <correo del administrador> [--nombre <nombre>] [--nombre-token <nombre>]
  *
  * La ejecuta el instalador (`deploy/instalar.sh`) dentro del contenedor del
  * panel con `docker exec`: quien llega aquí ya es root en el servidor. No abre
@@ -19,7 +19,10 @@
  *      administrador, lo crea con ese correo y una contraseña aleatoria (si
  *      ya existe, se usa el que tiene ese correo o, si no, el primero que se
  *      creó), y crea el token de gestión de administración «Skyway», sin
- *      caducidad, revocando antes el que hubiera activo con ese nombre.
+ *      caducidad, revocando antes el que hubiera activo con ese nombre. Con
+ *      `--nombre-token` se llama de otra forma: cuando el correo vive en un servidor
+ *      aparte, el Skyway de ese servidor tiene su propio token y no revoca el
+ *      del Skyway que lleva los clientes.
  *
  * Imprime por la salida estándar UNA línea JSON
  * `{"adminEmail","adminPassword"?,"token"}`: la contraseña solo si acaba de
@@ -56,7 +59,7 @@ export const NOMBRE_TOKEN_SKYWAY = 'Skyway';
 const ORIGEN = 'emparejado con Skyway';
 
 const USO =
-  'Uso: node server/dist/tools/emparejar.js --email <correo del administrador> [--nombre <nombre>]';
+  'Uso: node server/dist/tools/emparejar.js --email <correo del administrador> [--nombre <nombre>] [--nombre-token <nombre>]';
 
 const opcionesSchema = z.object({
   email: z
@@ -71,7 +74,17 @@ const opcionesSchema = z.object({
     .min(2, 'El nombre del administrador debe tener al menos 2 caracteres.')
     .max(80, 'El nombre del administrador no puede superar los 80 caracteres.')
     .default('Administración'),
+  nombreToken: z
+    .string()
+    .trim()
+    .min(2, 'El nombre del token debe tener al menos 2 caracteres.')
+    .max(80, 'El nombre del token no puede superar los 80 caracteres.')
+    // Un token pegado aquí por error quedaría a la vista en la lista del panel.
+    .refine((v) => !/mwt_/i.test(v), 'La opción --nombre-token es el nombre del token, no su valor.')
+    .default(NOMBRE_TOKEN_SKYWAY),
 });
+
+const OPCIONES = ['--email', '--nombre', '--nombre-token'];
 
 export type OpcionesEmparejado = z.input<typeof opcionesSchema>;
 
@@ -88,7 +101,7 @@ export interface ResultadoEmparejado {
 class ErrorEmparejado extends Error {}
 
 /**
- * Lee `--email` y `--nombre` (también como `--opcion=valor`) y nada más. Los
+ * Lee `--email`, `--nombre` y `--nombre-token` (también como `--opcion=valor`) y nada más. Los
  * mensajes no repiten lo escrito: si alguien pega un secreto donde no toca,
  * no acaba en el terminal ni en un registro.
  */
@@ -98,9 +111,9 @@ export function leerArgumentos(argv: string[]): OpcionesEmparejado {
     const arg = argv[i]!;
     const igual = arg.indexOf('=');
     const nombre = igual > 0 ? arg.slice(0, igual) : arg;
-    if (nombre !== '--email' && nombre !== '--nombre') {
+    if (!OPCIONES.includes(nombre)) {
       const opcion = /^--[a-z-]{1,30}$/.test(nombre) ? nombre : 'no reconocida';
-      throw new ErrorEmparejado(`Opción ${opcion}: solo se admiten --email y --nombre. ${USO}`);
+      throw new ErrorEmparejado(`Opción ${opcion}: solo se admiten --email, --nombre y --nombre-token. ${USO}`);
     }
     const clave = nombre.slice(2);
     if (clave in valores) throw new ErrorEmparejado(`La opción ${nombre} está repetida. ${USO}`);
@@ -115,7 +128,7 @@ export function leerArgumentos(argv: string[]): OpcionesEmparejado {
     valores[clave] = valor;
   }
   if (valores.email === undefined) throw new ErrorEmparejado(`Indica el correo del administrador. ${USO}`);
-  return { email: valores.email, nombre: valores.nombre };
+  return { email: valores.email, nombre: valores.nombre, nombreToken: valores['nombre-token'] };
 }
 
 /** 24 caracteres base64url (144 bits): se escribe y se copia sin problemas. */
@@ -258,13 +271,13 @@ async function completarPuestaEnMarcha(avisos: string[]): Promise<void> {
 }
 
 /**
- * Sustituye el token «Skyway»: revoca los activos con ese nombre (de
+ * Sustituye el token de ese nombre: revoca los activos que lo llevan (de
  * cualquier administrador, para que nunca queden dos vivos) y crea uno nuevo
  * sin caducidad para el administrador indicado, todo en una transacción.
  */
-function renovarTokenSkyway(admin: AuthedUser): string {
+function renovarToken(admin: AuthedUser, nombreToken: string): string {
   return db.transaction(() => {
-    for (const anterior of activeAdminTokensNamed(NOMBRE_TOKEN_SKYWAY)) {
+    for (const anterior of activeAdminTokensNamed(nombreToken)) {
       revokeManagementToken(anterior.id);
       const detalle: Record<string, unknown> = {
         id: anterior.id,
@@ -277,7 +290,7 @@ function renovarTokenSkyway(admin: AuthedUser): string {
     }
     const { token, info } = createManagementToken({
       userId: admin.id,
-      name: NOMBRE_TOKEN_SKYWAY,
+      name: nombreToken,
       expiresAt: null,
     });
     auditSystem('token.created', {
@@ -292,24 +305,24 @@ function renovarTokenSkyway(admin: AuthedUser): string {
 }
 
 /**
- * El administrador (si hay que crearlo) y el token «Skyway», a la vez: si
+ * El administrador (si hay que crearlo) y su token, a la vez: si
  * algo falla, no queda ni la cuenta ni el token, y repetir el emparejado
  * vuelve a empezar. La contraseña sale solo en la línea JSON final.
  */
-function administradorYToken(email: string, nombre: string): { admin: AuthedUser; password?: string; token: string } {
+function administradorYToken({ email, nombre, nombreToken }: z.output<typeof opcionesSchema>): { admin: AuthedUser; password?: string; token: string } {
   return db.transaction(() => {
     const { admin, password } = asegurarAdministrador(email, nombre);
-    return { admin, password, token: renovarTokenSkyway(admin) };
+    return { admin, password, token: renovarToken(admin, nombreToken) };
   })();
 }
 
 /** El emparejado completo; la herramienta de terminal solo le añade la entrada y la salida. */
 export async function emparejar(opciones: OpcionesEmparejado): Promise<ResultadoEmparejado> {
-  const { email, nombre } = opcionesSchema.parse(opciones);
+  const datos = opcionesSchema.parse(opciones);
   const avisos: string[] = [];
-  comprobarAdministrador(email);
+  comprobarAdministrador(datos.email);
   await completarPuestaEnMarcha(avisos);
-  const { admin, password, token } = administradorYToken(email, nombre);
+  const { admin, password, token } = administradorYToken(datos);
   if (config.demoMode) {
     avisos.push('El panel está en modo demostración (MAILWAY_DEMO=1): no gestiona ningún motor de correo real.');
   }

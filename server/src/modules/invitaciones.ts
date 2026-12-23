@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { decryptSecret, encryptSecret, hashPassword, hashToken, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../core/errors';
@@ -461,10 +462,11 @@ export function registerInviteRoutes(app: FastifyInstance): void {
     // audit() toma el actor de la sesión de la petición, que aún no existía.
     db.prepare(
       `INSERT INTO audit_log (user_id, client_id, action, detail, ip, created_at)
-       VALUES (?, ?, 'client.invite_accepted', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(
       user.id,
       user.clientId,
+      'client.invite_accepted' satisfies AccionRegistro,
       JSON.stringify({ inviteId: user.inviteId, email: user.email, existing: user.existing }),
       req.ip || '',
       now(),

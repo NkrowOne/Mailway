@@ -18,6 +18,8 @@
 #   sudo bash deploy/instalar.sh --activar-bulwark     # Bulwark (activo por defecto con Stalwart 0.16 y 1.x)
 #   sudo bash deploy/instalar.sh --desactivar-bulwark  # sin borrar sus datos
 #   sudo bash deploy/instalar.sh --estado-bulwark      # solo lectura
+#   sudo bash deploy/instalar.sh --activar-traslado  # traer el correo de otro proveedor desde «Mi buzón»
+#   sudo bash deploy/instalar.sh --desactivar-traslado  # con --con-abiertos, cierra los que haya
 #   sudo bash deploy/instalar.sh --retirar-roundcube  # sin Roundcube en /roundcube/ de los webmail con Bulwark
 #   bash deploy/instalar.sh --ayuda
 #
@@ -29,7 +31,7 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 
-VERSION_INSTALADOR="1.16.0"
+VERSION_INSTALADOR="1.17.1"
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="$RAIZ/deploy"
 ENV_FILE="${MAILWAY_ENV_FILE:-$DEPLOY_DIR/.env}"
@@ -54,7 +56,9 @@ MAILWAY_BULWARK_GW_HASH=$(huella_carpeta "$DEPLOY_DIR/bulwark/nginx")
 MAILWAY_BULWARK_MARCA_HASH=$(huella_carpeta "$DEPLOY_DIR/bulwark/marca/mailway")
 # El resolutor DNS del motor (unbound) tampoco relee la suya.
 MAILWAY_DNS_HASH=$(huella_carpeta "$DEPLOY_DIR/dns")
-export MAILWAY_MAIL_GW_HASH MAILWAY_BULWARK_GW_HASH MAILWAY_BULWARK_MARCA_HASH MAILWAY_DNS_HASH
+# Ni los dos contenedores del traslado, sus programas.
+MAILWAY_TRASLADO_HASH=$(huella_carpeta "$DEPLOY_DIR/traslado")
+export MAILWAY_MAIL_GW_HASH MAILWAY_BULWARK_GW_HASH MAILWAY_BULWARK_MARCA_HASH MAILWAY_DNS_HASH MAILWAY_TRASLADO_HASH
 IMAGEN_JQ="ghcr.io/jqlang/jq:1.7.1"
 # Motor de correo (MAILWAY_MOTOR en deploy/.env): elige el fichero
 # motor/<motor>/compose.yml que completa el servicio mailway-mail.
@@ -95,6 +99,10 @@ RETIRAR_MOTOR_ANTERIOR=0
 # --ofrecer-roundcube o --retirar-roundcube: activar, desactivar, estado,
 # ofrecer-roundcube o retirar-roundcube.
 BULWARK_ORDEN=""
+# --activar-traslado, --desactivar-traslado o --estado-traslado.
+TRASLADO_ORDEN=""
+# --con-abiertos: desactivarlo aunque algún titular tenga un traslado abierto.
+TRASLADO_CON_ABIERTOS=0
 # -y: sin confirmación en las órdenes del motor (las demás no preguntan nada
 # que no se pueda responder con variables de entorno).
 SIN_CONFIRMAR=0
@@ -165,6 +173,11 @@ EMPAREJADO_ADMIN_EMAIL=""
 # La contraseña del administrador que crea el emparejado: solo vive en esta
 # variable hasta que el resumen la muestra (una vez) y la borra.
 EMPAREJADO_ADMIN_PASSWORD=""
+# Nombre del token con el que el Skyway de este servidor gestiona el panel. Vacío:
+# «Skyway», y es el que lleva la cuenta Nubimio. Con otro nombre, el correo vive
+# en un servidor aparte: el Skyway de aquí solo lo cuida, y el que lleva los
+# clientes conserva su token y la cuenta (ver nombre_del_emparejado).
+EMPAREJADO_NOMBRE=""
 # Ficheros temporales que hay que borrar al salir, pase lo que pase.
 ENV_TMP=""
 ERR_TMP=""
@@ -266,6 +279,15 @@ Opciones:
                     lo usaba pasa a Bulwark. El resto, como --actualizar.
   --ofrecer-roundcube
                     Lo vuelve a ofrecer (es lo predeterminado).
+  --activar-traslado
+                    Permite traer el correo de otro proveedor desde «Mi buzón»: pone en marcha
+                    los dos contenedores que lo copian (perfil «traslado») y da al panel su
+                    secreto. Desactivado de serie. El resto, como --actualizar.
+  --desactivar-traslado
+                    Retira sus contenedores y su secreto. No lo hace mientras algún titular
+                    tenga un traslado abierto; con --con-abiertos, los cierra.
+  --estado-traslado Si está activo, sus contenedores, si el panel tiene el secreto y cuántos
+                    traslados hay abiertos. No cambia nada.
   -y, --si          Sin confirmación en --migrar-motor y --revertir-motor (en
                     --retirar-motor-anterior, además MAILWAY_RETIRAR_VOLUMEN=<volumen>).
   --ayuda           Muestra esta ayuda.
@@ -308,6 +330,9 @@ Variables de entorno (ejecución desatendida):
                             administrador se configure automáticamente. Nunca se escribe en deploy/.env.
   MAILWAY_ADMIN_EMAIL       Correo de la cuenta de administración del panel que crea el emparejado
                             con Skyway (por defecto, el de Let's Encrypt).
+  MAILWAY_EMPAREJADO_NOMBRE Nombre del token de gestión del Skyway de este servidor (por defecto,
+                            «Skyway»). Solo si el correo está en un servidor aparte y otro Skyway lleva
+                            los clientes: con otro nombre, no sustituye su token ni la cuenta Nubimio.
   SKYWAY_TOKEN              Token de API de Skyway (sky_…). Si falta y Skyway corre en este servidor
                             (contenedor «skyway»), se crea uno temporal (60 min) que se revoca al
                             terminar. Sin él ni Skyway en este servidor, no se despliega el panel.
@@ -379,6 +404,10 @@ while [ $# -gt 0 ]; do
     --activar-bulwark) BULWARK_ORDEN=activar ;;
     --desactivar-bulwark) BULWARK_ORDEN=desactivar ;;
     --estado-bulwark) BULWARK_ORDEN=estado ;;
+    --activar-traslado) TRASLADO_ORDEN=activar ;;
+    --desactivar-traslado) TRASLADO_ORDEN=desactivar ;;
+    --estado-traslado) TRASLADO_ORDEN=estado ;;
+    --con-abiertos) TRASLADO_CON_ABIERTOS=1 ;;
     --ofrecer-roundcube) BULWARK_ORDEN="ofrecer-roundcube" ;;
     --retirar-roundcube) BULWARK_ORDEN="retirar-roundcube" ;;
     -y | --si | --yes) SIN_CONFIRMAR=1 ;;
@@ -393,11 +422,16 @@ done
 
 ORDEN_BULWARK=0
 if [ -n "$BULWARK_ORDEN" ]; then ORDEN_BULWARK=1; fi
-if [ "$((ACTUALIZAR + COMPROBAR + PROBAR_ACCESO + EMPAREJAR + MIGRAR_MOTOR + REVERTIR_MOTOR + RETIRAR_MOTOR_ANTERIOR + ORDEN_BULWARK))" -gt 1 ]; then
-  fallo "Las opciones --actualizar, --comprobar, --probar-acceso, --emparejar, --migrar-motor, --revertir-motor, --retirar-motor-anterior y las de Bulwark no se combinan: usa una."
+ORDEN_TRASLADO=0
+if [ -n "$TRASLADO_ORDEN" ]; then ORDEN_TRASLADO=1; fi
+if [ "$((ACTUALIZAR + COMPROBAR + PROBAR_ACCESO + EMPAREJAR + MIGRAR_MOTOR + REVERTIR_MOTOR + RETIRAR_MOTOR_ANTERIOR + ORDEN_BULWARK + ORDEN_TRASLADO))" -gt 1 ]; then
+  fallo "Las opciones --actualizar, --comprobar, --probar-acceso, --emparejar, --migrar-motor, --revertir-motor, --retirar-motor-anterior y las de Bulwark y del traslado no se combinan: usa una."
 fi
 if [ "$SIN_CONFIRMAR" = 1 ] && [ "$((MIGRAR_MOTOR + REVERTIR_MOTOR + RETIRAR_MOTOR_ANTERIOR))" = 0 ]; then
   fallo "-y solo sirve con --migrar-motor, --revertir-motor o --retirar-motor-anterior."
+fi
+if [ "$TRASLADO_CON_ABIERTOS" = 1 ] && [ "$TRASLADO_ORDEN" != desactivar ]; then
+  fallo "--con-abiertos solo sirve con --desactivar-traslado."
 fi
 if [ "$EMPAREJAR" = 1 ] && [ "$CON_SKYWAY" = 0 ]; then
   fallo "El emparejado solo existe junto a Skyway: --emparejar no se combina con --sin-skyway."
@@ -405,6 +439,7 @@ fi
 # Activar o desactivar Bulwark (o Roundcube dentro de él) es una actualización
 # con ese cambio en deploy/.env: tampoco pregunta nada.
 case "$BULWARK_ORDEN" in activar | desactivar | ofrecer-roundcube | retirar-roundcube) ACTUALIZAR=1 ;; esac
+case "$TRASLADO_ORDEN" in activar | desactivar) ACTUALIZAR=1 ;; esac
 # --emparejar usa lo que ya está en deploy/.env: no pregunta nada.
 if [ "$ACTUALIZAR" = 1 ] || [ "$EMPAREJAR" = 1 ]; then INTERACTIVO=0; fi
 if [ -n "${MAILWAY_COMPOSE_EXTRA:-}" ] && [ ! -f "$MAILWAY_COMPOSE_EXTRA" ]; then
@@ -874,13 +909,14 @@ puerto25_abierto() { timeout 6 bash -c 'exec 3<>/dev/tcp/gmail-smtp-in.l.google.
 # el instalador, nunca uno que llegue exportado. MAILWAY_COMPOSE_EXTRA añade
 # un fichero que se aplica encima (ajustes locales; la prueba de la pila de la
 # CI lo usa para la CA de laboratorio). Con Bulwark activo (y solo entonces),
-# el perfil «bulwark»: así cualquier «up» lo levanta y ninguno lo crea sin
+# el perfil «bulwark», y lo mismo con el traslado: así cualquier «up» lo levanta y ninguno lo crea sin
 # que se haya pedido.
 compose() {
   local ficheros=(-f "$COMPOSE_MAIL")
   if [ "$CON_SKYWAY" = 0 ]; then ficheros=(-f "$COMPOSE_SOLO"); fi
   if [ -n "${MAILWAY_COMPOSE_EXTRA:-}" ]; then ficheros+=(-f "$MAILWAY_COMPOSE_EXTRA"); fi
   if bulwark_activo; then ficheros+=(--profile bulwark); fi
+  if traslado_activo; then ficheros+=(--profile traslado); fi
   env -u LETSENCRYPT_EMAIL MAILWAY_MOTOR="${MOTOR:-$MOTOR_015}" docker compose --env-file "$ENV_FILE" "${ficheros[@]}" "$@"
 }
 
@@ -1763,6 +1799,7 @@ escribir_env() {
   DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
   DNS_RESPALDO=${DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
   DNS_RESPALDO_2=${DNS_RESPALDO_2:-$(leer_env MAILWAY_DNS_RESPALDO_2)}
+  nombre_del_emparejado
   umask_previa=$(umask)
   umask 077
   tmp=$(mktemp "$(dirname "$ENV_FILE")/.env.XXXXXX")
@@ -1784,6 +1821,10 @@ escribir_env() {
     linea_env MAILWAY_BRAND "$MARCA"
     linea_env LETSENCRYPT_EMAIL "$LE_EMAIL"
     if [ -n "$ADMIN_EMAIL" ]; then linea_env MAILWAY_ADMIN_EMAIL "$ADMIN_EMAIL"; fi
+    if [ -n "$EMPAREJADO_NOMBRE" ]; then
+      printf '# Token propio del Skyway de este servidor, que solo cuida el correo. Sin esta línea sustituiría al que lleva los clientes.\n'
+      linea_env MAILWAY_EMPAREJADO_NOMBRE "$EMPAREJADO_NOMBRE"
+    fi
     printf '\n# Motor de correo (%s). Para pasar a la serie siguiente (de la 0.15 a la 0.16, o de la 0.16 a la 1.x):\n' "$(nombre_motor "$MOTOR")"
     printf '# sudo mailway migrar-motor. Los volúmenes, las fechas y el estado de cada migración los escriben sus órdenes.\n'
     if [ -n "$MOTOR" ]; then linea_env MAILWAY_MOTOR "$MOTOR"; fi
@@ -1836,6 +1877,7 @@ escribir_env() {
     if [ -n "$MAILWAY_WEBMAIL_DB_VOLUME" ]; then linea_env MAILWAY_WEBMAIL_DB_VOLUME "$MAILWAY_WEBMAIL_DB_VOLUME"; fi
     if [ -n "$MAILWAY_PANEL_VOLUME" ]; then linea_env MAILWAY_PANEL_VOLUME "$MAILWAY_PANEL_VOLUME"; fi
     escribir_env_bulwark
+    escribir_env_traslado
     if [ -n "$ADOPTAR_EN_PANEL" ]; then
       printf '\n%s\n' "$COMENTARIO_ADOPCION"
       linea_env MAILWAY_ADOPCION_PENDIENTE "$ADOPTAR_EN_PANEL"
@@ -1843,7 +1885,7 @@ escribir_env() {
   } >"$tmp"
 
   # Las claves añadidas a mano se conservan.
-  claves=" MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME WEBMAIL_HOSTNAME_ANTERIOR PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
+  claves=" MAILWAY_EMPAREJADO_NOMBRE MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME WEBMAIL_HOSTNAME_ANTERIOR PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
   claves+=" MAILWAY_ADMIN_EMAIL MAILWAY_MOTOR MAILWAY_STALWART_ETC_VOLUME MAILWAY_STALWART_DATA_VOLUME MAILWAY_MOTOR_MIGRADO"
   claves+=" MAILWAY_STALWART1_ETC_VOLUME MAILWAY_STALWART1_DATA_VOLUME MAILWAY_MOTOR_MIGRADO_1 MAILWAY_MIGRACION_ESTADO_VOLUME"
   claves+=" MAILWAY_STALWART_PERMISOS_ROLES"
@@ -1851,7 +1893,7 @@ escribir_env() {
   claves+=" MAILWAY_SECRET MAILWAY_SETUP_TOKEN MAILWAY_TRAEFIK_TOKEN MAILWAY_WEBMAIL_TOKEN MAILWAY_INTERNAL_SUBNET"
   claves+=" MAILWAY_MAIL_INTERNAL_IP TRAEFIK_ACME_VOLUME MAILWAY_MAIL_VOLUME MAILWAY_WEBMAIL_DB_VOLUME MAILWAY_PANEL_VOLUME"
   claves+=" MAILWAY_BULWARK BULWARK_SESSION_SECRET BULWARK_ADMIN_PASSWORD MAILWAY_BULWARK_URL MAILWAY_BULWARK_BACKEND_URL"
-  claves+=" MAILWAY_DISENO_ANTERIOR "
+  claves+=" MAILWAY_DISENO_ANTERIOR MAILWAY_TRASLADO MAILWAY_TRASLADO_TOKEN "
   claves+=" MAILWAY_ADOPCION_PENDIENTE MAILWAY_DNS_INTERNAL_IP MAILWAY_DNS_RESPALDO MAILWAY_DNS_RESPALDO_2 "
   if [ -f "$ENV_FILE" ]; then
     local extra=""
@@ -2239,7 +2281,7 @@ preparar_bulwark() {
   fi
   ok "Bulwark activo: lo pone en marcha el perfil «bulwark» y el panel recibe sus variables."
   if [ "$por_defecto" = 1 ]; then
-    info "Bulwark se activa por defecto con Stalwart 0.16 y 1.x (MAILWAY_BULWARK=1 en $ENV_FILE). El correo web de los clientes nuevos se elige en el panel (Ajustes → Bulwark); los que ya existían siguen con Roundcube hasta que se cambian en el panel. Para desactivarlo: sudo mailway bulwark off"
+    info "Bulwark se activa por defecto con Stalwart 0.16 y 1.x (MAILWAY_BULWARK=1 en $ENV_FILE). El correo web de los clientes nuevos se elige en el panel (Ajustes → Correo web); los que ya existían siguen con Roundcube hasta que se cambian en el panel. Para desactivarlo: sudo mailway bulwark off"
   fi
 }
 
@@ -2275,6 +2317,130 @@ retirar_bulwark() {
     ok "Bulwark desactivado: contenedores retirados; sus volúmenes (${BULWARK_VOLUMENES[*]}) y sus secretos se conservan."
   else
     aviso "No se han podido retirar los contenedores de Bulwark. Retíralos manualmente: docker rm -f mailway-bulwark mailway-bulwark-gw"
+  fi
+}
+
+# --------------------------------------------------------------- traslado --
+#
+# Traer el correo de otro proveedor desde «Mi buzón» (deploy/traslado/README.md):
+# dos contenedores del perfil «traslado» y un secreto que comparten con el
+# panel. Desactivado de serie: solo lo cambian --activar-traslado y
+# --desactivar-traslado (sudo mailway traslado on|off). Sin el secreto, el panel
+# no lo ofrece: por eso deploy/.env solo lo guarda mientras está activo.
+
+traslado_activo() { [ "$(leer_env MAILWAY_TRASLADO)" = 1 ]; }
+
+# El secreto (generado una vez; nunca se muestra), si está activo.
+preparar_traslado() {
+  MAILWAY_TRASLADO_TOKEN=""
+  traslado_activo || return 0
+  MAILWAY_TRASLADO_TOKEN=$(leer_env MAILWAY_TRASLADO_TOKEN)
+  # El panel no acepta uno de menos de 32 caracteres (trasladoDisponible).
+  if [ "${#MAILWAY_TRASLADO_TOKEN}" -lt 32 ] || tiene_control "$MAILWAY_TRASLADO_TOKEN"; then
+    MAILWAY_TRASLADO_TOKEN=$(aleatorio_hex 24)
+  fi
+}
+
+escribir_env_traslado() {
+  traslado_activo || return 0
+  printf '\n# Traer el correo de otro proveedor desde «Mi buzón»: sudo mailway traslado on|off.\n'
+  linea_env MAILWAY_TRASLADO 1
+  linea_env MAILWAY_TRASLADO_TOKEN "${MAILWAY_TRASLADO_TOKEN:-$(leer_env MAILWAY_TRASLADO_TOKEN)}"
+}
+
+# Traslados abiertos según el panel $1 (server/dist/tools/traslado.js), en
+# TRASLADOS_ABIERTOS; falla si no lo puede decir.
+contar_traslados() {
+  local salida
+  TRASLADOS_ABIERTOS=""
+  salida=$(timeout 60 docker exec -i -u node "$1" node server/dist/tools/traslado.js </dev/null 2>/dev/null) || return 1
+  TRASLADOS_ABIERTOS=$(printf '%s\n' "$salida" | sed -n '$p' | jqr -r 'select(.ok) | .abiertos' 2>/dev/null) || return 1
+  [[ $TRASLADOS_ABIERTOS =~ ^[0-9]+$ ]]
+}
+
+# Al desactivar se cierran los traslados abiertos: quien lo ha pedido se
+# quedaría a medias sin saberlo.
+exigir_sin_traslados_abiertos() {
+  local panel
+  panel=$(contenedor_panel_conocido)
+  if ! contar_traslados "$panel"; then
+    fallo "No se ha podido comprobar en el panel ($panel) si hay traslados abiertos: no se ha cambiado nada. Para desactivarlo sin comprobarlo: sudo mailway traslado off --con-abiertos"
+  fi
+  [ "$TRASLADOS_ABIERTOS" = 0 ] ||
+    fallo "Traslados abiertos: $TRASLADOS_ABIERTOS. No se ha cambiado nada: espera a que terminen o avisa a sus titulares (están en Actividad, «Traslado del correo anterior solicitado»). Para cerrarlos y desactivarlo: sudo mailway traslado off --con-abiertos"
+}
+
+# --activar-traslado y --desactivar-traslado: el cambio en deploy/.env; lo
+# aplica a continuación la actualización de siempre.
+cambiar_traslado() {
+  [ -f "$ENV_FILE" ] || fallo "No existe $ENV_FILE: Mailway no está instalado aquí (sudo bash deploy/instalar.sh)."
+  tomar_cerrojo_motor
+  if [ "$1" = activar ]; then
+    fijar_en_env MAILWAY_TRASLADO 1
+    info "Activando el traslado del correo de otro proveedor (MAILWAY_TRASLADO=1 en $ENV_FILE); a continuación se aplica como --actualizar."
+  else
+    if traslado_activo && [ "$TRASLADO_CON_ABIERTOS" = 0 ]; then exigir_sin_traslados_abiertos; fi
+    fijar_en_env MAILWAY_TRASLADO "" MAILWAY_TRASLADO_TOKEN ""
+    info "Desactivando el traslado del correo de otro proveedor; a continuación se aplica como --actualizar."
+  fi
+}
+
+# Desactivado: fuera sus contenedores, si los hay. No guardan nada.
+retirar_traslado() {
+  local c hay=0
+  for c in mailway-traslado mailway-traslado-salida; do
+    if docker inspect --type container "$c" >/dev/null 2>&1; then hay=1; fi
+  done
+  [ "$hay" = 1 ] || return 0
+  if compose_q --profile traslado rm -s -f mailway-traslado mailway-traslado-salida; then
+    ok "Traslado de correo desactivado: contenedores retirados."
+  else
+    aviso "No se han podido retirar los contenedores del traslado. Retíralos manualmente: docker rm -f mailway-traslado mailway-traslado-salida"
+  fi
+}
+
+# --estado-traslado: solo lectura.
+estado_traslado() {
+  local c panel fallos=0 tiene=0
+  titulo "Traslado del correo de otro proveedor"
+  if ! traslado_activo; then
+    info "Desactivado. Para activarlo: sudo mailway traslado on"
+  else
+    ok "Activo (MAILWAY_TRASLADO=1)."
+    for c in mailway-traslado mailway-traslado-salida; do
+      comprobar_contenedor "$c" || fallos=$((fallos + 1))
+    done
+  fi
+  panel=$(contenedor_panel_conocido)
+  if ! en_marcha "$panel"; then
+    info "El panel ($panel) no está en marcha en este servidor: no se comprueba su secreto."
+    return "$fallos"
+  fi
+  if grep -qE '^MAILWAY_TRASLADO_TOKEN=.' <<<"$(entorno_contenedor "$panel")"; then tiene=1; fi
+  if traslado_activo && [ "$tiene" = 0 ]; then
+    aviso "El panel ($panel) no tiene el secreto: no ofrece el traslado. Repite sudo mailway update -y --reaplicar."
+    fallos=$((fallos + 1))
+  elif traslado_activo; then
+    ok "El panel ($panel) tiene el secreto."
+  elif [ "$tiene" = 1 ]; then
+    aviso "El panel ($panel) aún tiene el secreto y ofrece el traslado: repite sudo mailway update -y --reaplicar."
+    fallos=$((fallos + 1))
+  fi
+  if contar_traslados "$panel"; then
+    info "Traslados abiertos: $TRASLADOS_ABIERTOS."
+  else
+    aviso "El panel ($panel) no ha podido decir cuántos traslados hay abiertos."
+  fi
+  return "$fallos"
+}
+
+# Espera a los dos contenedores del traslado, si está activo.
+comprobar_traslado_levantado() {
+  traslado_activo || return 0
+  if esperar_sano mailway-traslado-salida 120 && esperar_sano mailway-traslado 120; then
+    ok "Traslado del correo de otro proveedor en marcha (mailway-traslado y mailway-traslado-salida)."
+  else
+    aviso "El traslado del correo de otro proveedor aún no está sano. Revisa: docker logs mailway-traslado y docker logs mailway-traslado-salida"
   fi
 }
 
@@ -2380,8 +2546,35 @@ estado_bulwark() {
 
 # ------------------------------------------------------------ contenedores --
 
+# Una sola vez, antes de volver a crear el motor: conserva 12 meses el registro
+# de su contenedor, que Docker elimina con él. El almacén de tráfico del panel
+# (Ley 25/2007) existe desde la 1.16; de lo anterior no hay otra copia. La
+# carpeta es la constancia de que ya se ha hecho: una instalación nueva la crea
+# vacía. Si no se puede guardar, no se sigue: aún no se ha tocado el motor.
+CARPETA_REGISTROS_MOTOR="$DEPLOY_DIR/.registros-motor"
+conservar_registro_motor() {
+  local carpeta=$CARPETA_REGISTROS_MOTOR nueva="$CARPETA_REGISTROS_MOTOR.parcial"
+  if [ -d "$carpeta" ]; then
+    # Vencido el plazo, se elimina.
+    find "$carpeta" -maxdepth 1 -type f -name 'mailway-motor-*.log.gz' -mtime +365 -delete
+    return 0
+  fi
+  rm -rf "$nueva"
+  (umask 077 && mkdir "$nueva") || fallo "No se ha podido crear $nueva."
+  if docker inspect --type container mailway-mail >/dev/null 2>&1; then
+    # En un subshell con pipefail: un registro a medias no cuenta como guardado.
+    if ! (set -o pipefail; umask 077; docker logs mailway-mail 2>&1 | gzip -c >"$nueva/mailway-motor-$(date -u +%Y%m%d-%H%M%S).log.gz"); then
+      rm -rf "$nueva"
+      fallo "No se ha podido guardar el registro del motor (¿espacio en disco?). No se ha cambiado nada en el motor: libera espacio y repite la actualización."
+    fi
+    ok "Registro anterior del motor guardado en $carpeta (12 meses; solo lo lee root)."
+  fi
+  mv "$nueva" "$carpeta"
+}
+
 levantar_servicios() {
   titulo "Motor de correo y webmail"
+  conservar_registro_motor
   retirar_contenedores_anteriores
   local perfiles=()
   if [ "$CON_SKYWAY" = 0 ] && [ "$USAR_PROXY_PROPIO" = 1 ]; then perfiles+=(--profile proxy); fi
@@ -2424,6 +2617,7 @@ levantar_servicios() {
     aviso "El webmail aún no está sano. Revisa: docker logs mailway-webmail"
   fi
   comprobar_bulwark_levantado
+  comprobar_traslado_levantado
   if [ "$CON_SKYWAY" = 0 ]; then
     if esperar_sano mailway-panel 120; then ok "Panel en marcha (mailway-panel)."; else aviso "El panel aún no está sano. Revisa: docker logs mailway-panel"; fi
   fi
@@ -3583,6 +3777,14 @@ desplegar_en_skyway() {
       "MAILWAY_BULWARK_BACKEND_URL=$BULWARK_DESTINO_TRAEFIK")" | jqr -s -c 'add' 2>/dev/null || true)
     [ -n "$variables" ] || fallo "No se han podido preparar las variables de Bulwark para el panel."
   fi
+  # Traslado: su secreto mientras está activo; desactivado, se quita.
+  local traslado=false
+  if traslado_activo; then
+    traslado=true
+    variables=$(printf '%s\n%s' "$variables" "$(env_json \
+      "MAILWAY_TRASLADO_TOKEN=${MAILWAY_TRASLADO_TOKEN:-$(leer_env MAILWAY_TRASLADO_TOKEN)}")" | jqr -s -c 'add' 2>/dev/null || true)
+    [ -n "$variables" ] || fallo "No se ha podido preparar el secreto del traslado para el panel."
+  fi
 
   local despliegue_inicial
   if [ -z "$servicio" ]; then
@@ -3613,10 +3815,11 @@ desplegar_en_skyway() {
     # anterior a la 1.0 los guarda en /data y en su base de datos) no se
     # añaden. Con otra clave perdería sus secretos y sus tokens; con otro
     # token, quien consulta sus rutas de Traefik dejaría de tener acceso.
-    fusion=$(printf '%s\n%s' "$RESP_BODY" "$variables" | jqr -s -c --argjson retirar "$retirar" --argjson bulwark "$bulwark" \
+    fusion=$(printf '%s\n%s' "$RESP_BODY" "$variables" | jqr -s -c --argjson retirar "$retirar" --argjson bulwark "$bulwark" --argjson traslado "$traslado" \
       '(.[0].vars // {}) as $antes | {vars: (reduce ("MAILWAY_SECRET", "MAILWAY_TRAEFIK_TOKEN") as $k
         ($antes + .[1] | if $retirar then del(.MAILWAY_SMTP_ALLOW_SELF_SIGNED) else . end
-          | if $bulwark then . else del(.MAILWAY_BULWARK_URL, .MAILWAY_BULWARK_ADMIN_PASSWORD, .MAILWAY_BULWARK_BACKEND_URL) end;
+          | if $bulwark then . else del(.MAILWAY_BULWARK_URL, .MAILWAY_BULWARK_ADMIN_PASSWORD, .MAILWAY_BULWARK_BACKEND_URL) end
+          | if $traslado then . else del(.MAILWAY_TRASLADO_TOKEN) end;
           if ($antes | has($k)) then .[$k] = $antes[$k] else del(.[$k]) end))}' \
       2>/dev/null || true)
     [ -n "$fusion" ] || fallo "Respuesta inesperada de Skyway al leer las variables del panel."
@@ -4062,12 +4265,32 @@ adoptar_identidad_en_panel() {
   ok "Identidad del servidor: $RESUMEN_IDENTIDAD."
 }
 
+# El nombre del token del emparejado: MAILWAY_EMPAREJADO_NOMBRE del entorno o,
+# si no, el de deploy/.env. «Skyway» es el de siempre: no se guarda, y con él el
+# Skyway de este servidor vuelve a ser el que lleva los clientes y la cuenta.
+nombre_del_emparejado() {
+  local re='^[A-Za-z0-9][A-Za-z0-9 ._()-]{1,79}$'
+  EMPAREJADO_NOMBRE=${MAILWAY_EMPAREJADO_NOMBRE:-$(leer_env MAILWAY_EMPAREJADO_NOMBRE)}
+  if [ "$EMPAREJADO_NOMBRE" = Skyway ]; then EMPAREJADO_NOMBRE=""; fi
+  [ -z "$EMPAREJADO_NOMBRE" ] || [[ $EMPAREJADO_NOMBRE =~ $re ]] ||
+    fallo "MAILWAY_EMPAREJADO_NOMBRE no es válido: usa letras sin acentos, números, espacios y «.», «_», «-» o paréntesis (2 a 80 caracteres)."
+}
+
 # Empareja el panel con Skyway: la herramienta del panel crea (si falta) el
 # administrador, completa la puesta en marcha y emite el token de gestión
 # «Skyway», que pasa por la entrada estándar a la herramienta de Skyway. Nunca
 # interrumpe la instalación: si algo falla, avisa y explica cómo repetirlo.
 emparejar_con_skyway() {
   titulo "Emparejado del panel con Skyway"
+  nombre_del_emparejado
+  local -a del_token=() de_la_cuenta=()
+  if [ -n "$EMPAREJADO_NOMBRE" ]; then
+    del_token=(--nombre-token "$EMPAREJADO_NOMBRE")
+    de_la_cuenta=(--cuenta no)
+  elif [ "${MAILWAY_EMPAREJADO_NOMBRE:-}" = Skyway ]; then
+    # Pedido expresamente: el Skyway de este servidor vuelve a llevar la cuenta.
+    de_la_cuenta=(--cuenta si)
+  fi
   local salida="" conexion="" token="" correo="" clave="" version marca
   local re_token='"token":"(mwt_[0-9a-f]{8}_[A-Za-z0-9_-]{43})"'
   local re_correo='"adminEmail":"([^"\\]{3,254})"' re_clave='"adminPassword":"([A-Za-z0-9_-]{10,200})"'
@@ -4084,6 +4307,11 @@ emparejar_con_skyway() {
     aviso_emparejado "Esta versión de Skyway no conecta Mailway desde el servidor: actualiza Skyway o conéctalo en Ajustes → Correo (Mailway)."
     return 0
   fi
+  # Antes de renovar el token: un Skyway que rechazara la opción se quedaría con el anterior, ya revocado.
+  if [ "${#de_la_cuenta[@]}" -gt 0 ] && ! docker exec skyway grep -q -e --cuenta server/dist/tools/mailway.js 2>/dev/null; then
+    aviso_emparejado "Esta versión de Skyway no admite que la cuenta Nubimio la lleve otro Skyway: actualízalo («sudo skyway update»). No se ha cambiado nada."
+    return 0
+  fi
   info "Esperando a que el panel ($PANEL_CONTENEDOR) esté sano…"
   if ! esperar_sano "$PANEL_CONTENEDOR" 180; then
     aviso_emparejado "El panel ($PANEL_CONTENEDOR) no está en marcha y sano. Revisa: docker logs $PANEL_CONTENEDOR"
@@ -4094,10 +4322,16 @@ emparejar_con_skyway() {
     return 0
   fi
 
+  # El nombre queda en deploy/.env antes de emitir el token: la siguiente
+  # actualización, también la automática, tiene que emparejar igual.
+  if [ -f "$ENV_FILE" ] && [ "$(leer_env MAILWAY_EMPAREJADO_NOMBRE)" != "$EMPAREJADO_NOMBRE" ]; then
+    fijar_en_env MAILWAY_EMPAREJADO_NOMBRE "$EMPAREJADO_NOMBRE"
+  fi
+
   # Como el usuario del panel («node»): lo que toque en /data debe seguir siendo suyo.
   preparar_errores_herramienta
   if ! salida=$(docker exec -i -u node "$PANEL_CONTENEDOR" node server/dist/tools/emparejar.js \
-    --email "$ADMIN_EMAIL" </dev/null 2>"$ERR_TMP"); then
+    --email "$ADMIN_EMAIL" ${del_token[@]+"${del_token[@]}"} </dev/null 2>"$ERR_TMP"); then
     mostrar_errores_herramienta
     aviso_emparejado "La herramienta de emparejado del panel ha fallado."
     return 0
@@ -4111,7 +4345,7 @@ emparejar_con_skyway() {
   olvidar_coincidencias
   # El correo no se vuelve a validar como dirección: es el de una cuenta que
   # el panel ya admitió (puede llevar, por ejemplo, un apóstrofo) y, a estas
-  # alturas, el token «Skyway» anterior ya está revocado. La expresión ya
+  # alturas, el token anterior de ese nombre ya está revocado. La expresión ya
   # excluye comillas y barras; basta con que se pueda mostrar.
   if [ -z "$token" ] || [ -z "$correo" ] || tiene_control "$correo"; then
     token=""
@@ -4132,15 +4366,16 @@ emparejar_con_skyway() {
   # asistente del panel lo retoma al entrar y --emparejar lo vuelve a intentar.
   if [ "$HERRAMIENTA_CON_AVISOS" = 1 ]; then
     puesta="puesta en marcha del panel con avisos"
-    aviso "Puesta en marcha del panel completada con avisos (arriba) y token de gestión «Skyway» emitido. Lo pendiente se retoma al acceder al panel o al repetir: sudo bash deploy/instalar.sh --emparejar"
+    aviso "Puesta en marcha del panel completada con avisos (arriba) y token de gestión «${EMPAREJADO_NOMBRE:-Skyway}» emitido. Lo pendiente se retoma al acceder al panel o al repetir: sudo bash deploy/instalar.sh --emparejar"
   else
     puesta=""
-    ok "Puesta en marcha del panel completada con el entorno y token de gestión «Skyway» emitido."
+    ok "Puesta en marcha del panel completada con el entorno y token de gestión «${EMPAREJADO_NOMBRE:-Skyway}» emitido."
   fi
 
   preparar_errores_herramienta
   if ! conexion=$(printf '%s' "$token" | docker exec -i skyway node server/dist/tools/mailway.js conectar \
-    --servicio "$PANEL_SERVICIO_ID" --proyecto "$PANEL_PROYECTO_ID" --url "https://$PANEL_HOSTNAME" 2>"$ERR_TMP"); then
+    --servicio "$PANEL_SERVICIO_ID" --proyecto "$PANEL_PROYECTO_ID" --url "https://$PANEL_HOSTNAME" \
+    ${de_la_cuenta[@]+"${de_la_cuenta[@]}"} 2>"$ERR_TMP"); then
     token=""
     mostrar_errores_herramienta
     aviso_emparejado "Skyway no ha podido guardar la conexión con el panel."
@@ -4451,7 +4686,7 @@ resumen() {
   info "Certificado IMAP/SMTP: $RESUMEN_CERT"
   if motor_jmap && [ -n "$RESUMEN_AJUSTES" ]; then info "Ajustes de Mailway en el motor: $RESUMEN_AJUSTES"; fi
   if bulwark_activo; then
-    info "Bulwark:             activo; el correo web de cada cliente (Bulwark o Roundcube) se elige en el panel (Ajustes → Bulwark)"
+    info "Bulwark:             activo; el correo web de cada cliente (Bulwark o Roundcube) se elige en el panel (Ajustes → Correo web)"
     if [ "$CON_SKYWAY" = 1 ] && [ -z "$PANEL_CONTENEDOR" ]; then
       # Sin el despliegue del panel, nadie le ha dado sus variables.
       info "                     el panel necesita sus tres variables (sin ellas no lo ofrece): MAILWAY_BULWARK_URL y"
@@ -4806,11 +5041,18 @@ ayudante() {
 # Descarga una URL fijada y comprueba su sha256 antes de dejarla en su sitio.
 #   descargar_verificado <url> <sha256> <destino>
 descargar_verificado() {
-  local suma
-  if ! curl -fsSL --max-time 180 -o "$3.parcial" "$1"; then
+  local suma intento
+  # Un corte momentáneo de la conexión no debe parar una migración. «curl
+  # --retry» no repite tras un fallo de TLS, y su --retry-all-errors falta en
+  # las versiones anteriores a la 7.71.
+  for intento in 1 2 3 4; do
+    if curl -fsSL --max-time 180 -o "$3.parcial" "$1"; then break; fi
     rm -f "$3.parcial"
-    fallo "No se ha podido descargar $1. Comprueba la conexión del servidor y vuelve a intentarlo."
-  fi
+    if [ "$intento" = 4 ]; then
+      fallo "No se ha podido descargar $1. Comprueba la conexión del servidor y vuelve a intentarlo."
+    fi
+    sleep "$((intento * 2))"
+  done
   suma=$(sha256sum "$3.parcial" | cut -d' ' -f1)
   if [ "$suma" != "$2" ]; then
     rm -f "$3.parcial"
@@ -6731,14 +6973,15 @@ ejecutar_comprobacion() {
 # Ajustes del motor 0.16 o 1.x que necesita Mailway, con UNA sola petición JMAP
 # autenticada (cada contraseña incorrecta cuenta para el bloqueo automático):
 # nombre del servidor, X-Forwarded-For, exención de la red interna, la escucha
-# del 587 con STARTTLS y el certificado; con Bulwark, además, el HTTPS
-# interno (443) y la caducidad del bloqueo. Devuelve el número de incidencias.
+# del 587 con STARTTLS, el certificado y la caducidad de los bloqueos
+# automáticos; con Bulwark, además, el HTTPS interno (443). Devuelve el número
+# de incidencias.
 # Lo que cambia de nombre en la 1.x se pide con los dos nombres (una
 # propiedad que no conoce, el motor la omite sin error): useXForwarded es
 # clientIpSource (xForwardedFor) con forwardedHops, y tlsImplicit, implicitTls.
 comprobar_motor_016() {
   local incidencias=0 nombre certificado
-  jmap_motor "$(jmap_cuerpo '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultCertificateId"]},"s"],["x:Http/get",{"ids":["singleton"],"properties":["useXForwarded","clientIpSource","forwardedHops"]},"h"],["x:AllowedIp/query",{},"aq"],["x:AllowedIp/get",{"#ids":{"resultOf":"aq","name":"x:AllowedIp/query","path":"/ids"},"properties":["address"]},"a"],["x:NetworkListener/query",{},"lq"],["x:NetworkListener/get",{"#ids":{"resultOf":"lq","name":"x:NetworkListener/query","path":"/ids"},"properties":["protocol","bind","tlsImplicit","implicitTls"]},"l"],["x:Certificate/query",{},"cq"],["x:Certificate/get",{"#ids":{"resultOf":"cq","name":"x:Certificate/query","path":"/ids"},"properties":["subjectAlternativeNames","notValidAfter"]},"c"],["x:Security/get",{"ids":["singleton"],"properties":["authBanPeriod"]},"g"]]')"
+  jmap_motor "$(jmap_cuerpo '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultCertificateId"]},"s"],["x:Http/get",{"ids":["singleton"],"properties":["useXForwarded","clientIpSource","forwardedHops"]},"h"],["x:AllowedIp/query",{},"aq"],["x:AllowedIp/get",{"#ids":{"resultOf":"aq","name":"x:AllowedIp/query","path":"/ids"},"properties":["address"]},"a"],["x:NetworkListener/query",{},"lq"],["x:NetworkListener/get",{"#ids":{"resultOf":"lq","name":"x:NetworkListener/query","path":"/ids"},"properties":["protocol","bind","tlsImplicit","implicitTls"]},"l"],["x:Certificate/query",{},"cq"],["x:Certificate/get",{"#ids":{"resultOf":"cq","name":"x:Certificate/query","path":"/ids"},"properties":["subjectAlternativeNames","notValidAfter"]},"c"],["x:Security/get",{"ids":["singleton"],"properties":["authBanPeriod","abuseBanPeriod","loiterBanPeriod","scanBanPeriod"]},"g"]]')"
   case "$RESP_CODE" in
     200) ;;
     401 | 403)
@@ -6805,14 +7048,15 @@ comprobar_motor_016() {
       aviso "El motor no escucha HTTPS en su 443 interno: Bulwark no puede comprobar las contraseñas por la red exenta (sus comprobaciones dan «inconclusive»)."
       incidencias=$((incidencias + 1))
     fi
-    # La caducidad del bloqueo la aplica el panel (ajustes recomendados); sin
-    # ella, una pestaña de Bulwark abierta tras cambiar la contraseña bloquea
-    # para siempre la IP del usuario. Se avisa sin contarlo como incidencia.
-    if [ "$(campo_json '.methodResponses[8][1].list[0].authBanPeriod // "nulo"')" = nulo ]; then
-      aviso "El bloqueo por fallos de acceso del motor es para siempre: con Bulwark conviene que caduque. Lo aplica el panel con sus ajustes recomendados (sudo mailway update -y --reaplicar, o Ajustes → Servidor de correo)."
-    else
-      ok "El bloqueo por fallos de acceso del motor caduca."
-    fi
+  fi
+  # Sin fecha de fin, 36 mensajes a direcciones que no existen cierran para
+  # siempre la IP de quien los envía (un servidor de Google, por ejemplo). La
+  # pone el panel al arrancar y la revisa cada hora: recién actualizado puede
+  # faltar unos minutos, así que no se cuenta como incidencia.
+  if [ "$(campo_json '.methodResponses[8][1].list[0] | [.authBanPeriod, .abuseBanPeriod, .loiterBanPeriod, .scanBanPeriod] | all(. != null)')" = true ]; then
+    ok "Los bloqueos automáticos de direcciones IP del motor caducan."
+  else
+    aviso "Los bloqueos automáticos de direcciones IP del motor no tienen fecha de fin. El panel la añade automáticamente en su próxima revisión (cada hora). Si este aviso continúa, revisa Avisos en el panel."
   fi
   return "$incidencias"
 }
@@ -6828,6 +7072,7 @@ comprobar_instalacion() {
     if [ -n "$panel" ]; then contenedores+=("$panel"); fi
   fi
   if bulwark_activo; then contenedores+=(mailway-bulwark mailway-bulwark-gw); fi
+  if traslado_activo; then contenedores+=(mailway-traslado-salida mailway-traslado); fi
 
   titulo "Contenedores"
   if [ "$solo_motor" = 0 ] && [ -z "$panel" ]; then
@@ -7077,6 +7322,12 @@ main() {
     exit 1
   fi
   if [ -n "$BULWARK_ORDEN" ]; then cambiar_bulwark "$BULWARK_ORDEN"; fi
+  if [ "$TRASLADO_ORDEN" = estado ]; then
+    preparar_diagnostico
+    if estado_traslado; then exit 0; fi
+    exit 1
+  fi
+  if [ -n "$TRASLADO_ORDEN" ]; then cambiar_traslado "$TRASLADO_ORDEN"; fi
   if [ "$COMPROBAR" = 1 ] || [ "$PROBAR_ACCESO" = 1 ]; then
     preparar_diagnostico
     if [ "$CON_SKYWAY" = 1 ]; then info "Modo: junto a Skyway."; else info "Modo: instalación autónoma (sin Skyway)."; fi
@@ -7106,6 +7357,7 @@ main() {
   elegir_motor
   preparar_secretos
   preparar_bulwark
+  preparar_traslado
 
   USAR_PROXY_PROPIO=0
   if [ "$CON_SKYWAY" = 0 ]; then
@@ -7151,6 +7403,7 @@ main() {
       PANEL_INTERNAL_URL="http://$PANEL_CONTENEDOR:4100"
       escribir_env
       compose_q up -d mailway-webmail
+      if traslado_activo; then compose_q up -d mailway-traslado-salida; fi
       ok "Webmail enlazado con el panel ($PANEL_INTERNAL_URL)."
     fi
     configurar_proveedor_traefik
@@ -7172,6 +7425,7 @@ main() {
   # ya no lo ofrece (autónoma: recreado sin sus variables al levantar los
   # servicios; junto a Skyway, redesplegado arriba).
   if ! bulwark_activo; then retirar_bulwark; fi
+  if ! traslado_activo; then retirar_traslado; fi
 
   # Orden «mailway» (update, comprobar…) en el PATH para las próximas veces.
   bash "$DEPLOY_DIR/mailway.sh" instalar-comando || true

@@ -4,8 +4,11 @@ import { db, now } from '../core/db';
 import { buzonLockKey, clientLockKey, mailboxStateLockKey, withLock } from '../core/locks';
 import { generateMailboxPassword, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, isUniqueViolation, notFound } from '../core/errors';
+import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
+import { olvidarEnAvisos } from './alerts';
 import { audit } from './audit';
+import { anotarBuzonEnWebmail } from './borradowebmail';
 import { requireAuth, requireClientAccess, type AuthedUser } from './auth';
 import {
   DIRECCIONES_OBLIGATORIAS,
@@ -15,6 +18,7 @@ import {
   getClient,
   getClientUsage,
   getPlan,
+  planDe,
 } from './clients';
 import { cambiarContrasenaBuzon, crearBuzonEnMotor, guardarHashBuzon } from './credenciales';
 import {
@@ -31,6 +35,7 @@ import { programarIdentidadBuzon } from './identidades';
 import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { alCambiarContrasenaBuzon, enlaceConContrasena, olvidarBuzonConfigurado } from './portal';
+import { cancelarTrasladosSuspendidos } from './traslado';
 import { MENSAJE_DIRECCION_RESERVADA, assertDireccionNoReservada, esDireccionReservada } from './remitente';
 
 export interface Mailbox {
@@ -350,16 +355,13 @@ const quotaSchema = z
   .min(64, 'La cuota mínima es de 64 MB.')
   .max(1048576, 'La cuota no puede superar 1 TB (1048576 MB).');
 
-const displayNameSchema = z
-  .string()
-  .trim()
-  .max(80, 'El nombre visible no puede superar los 80 caracteres.');
+const displayNameSchema = nombreLimpio(z.string().max(80, 'El nombre visible no puede superar los 80 caracteres.'));
 
 const createSchema = z.object({
   domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
   localPart: z
-    .string({ required_error: 'Indica el nombre del buzón (lo que va antes de la @).' })
-    .min(1, 'Indica el nombre del buzón (lo que va antes de la @).'),
+    .string({ required_error: 'Indica el nombre del buzón (la parte anterior a la @).' })
+    .min(1, 'Indica el nombre del buzón (la parte anterior a la @).'),
   displayName: displayNameSchema.optional().default(''),
   password: passwordSchema.optional(),
   quotaMb: quotaSchema.optional(),
@@ -665,7 +667,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       return { localPart, email, displayName: entry.displayName, error };
     });
     const valid = checked.filter((c) => !c.error);
-    const plan = getPlan(client.planId);
+    const plan = planDe(client);
     const usage = getClientUsage(client.id);
     const capacity = {
       used: usage.mailboxes,
@@ -825,6 +827,8 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
            WHERE id = ?`,
         ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
       });
+      // La contraseña del proveedor anterior no se conserva en un buzón suspendido.
+      if (patch.suspended) cancelarTrasladosSuspendidos();
       // El remitente de Bulwark (identidad JMAP) sigue al nombre visible.
       if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
 
@@ -989,7 +993,9 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       }
 
       await engine.deleteMailbox(login);
+      anotarBuzonEnWebmail(id);
       db.prepare('DELETE FROM mailboxes WHERE id = ?').run(id);
+      olvidarEnAvisos(mailbox.email);
       audit(req, 'mailbox.deleted', { id, email: mailbox.email, aliasesUpdated, aliasesDeleted }, domain.clientId);
       return { ok: true, aliasesUpdated, aliasesDeleted };
     });

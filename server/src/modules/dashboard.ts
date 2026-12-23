@@ -3,7 +3,7 @@ import { db, now } from '../core/db';
 import { badRequest } from '../core/errors';
 import { getEngine, engineConfigured } from '../engine';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
-import { getClient, getClientUsage, getPlan } from './clients';
+import { getClient, getClientUsage, planDe } from './clients';
 import { webmailUrlForClient } from './connection';
 import { resumenCorreoWebNuevo } from './correoweb';
 import { listDomains } from './domains';
@@ -66,7 +66,7 @@ export function registerDashboardRoutes(app: FastifyInstance): void {
     requireClientAccess(req, clientId);
 
     const client = getClient(clientId);
-    const plan = getPlan(client.planId);
+    const plan = planDe(client);
     const usage = getClientUsage(clientId);
     const domains = listDomains(clientId);
     const weekAgo = now() - 7 * 24 * 3600_000;
@@ -84,7 +84,12 @@ export function registerDashboardRoutes(app: FastifyInstance): void {
       verificados.every((d) => direccionesObligatorias(d).every((a) => a.kind !== null));
 
     return {
-      client: { id: client.id, name: client.name, suspended: client.suspended },
+      client: {
+        id: client.id,
+        name: client.name,
+        suspended: client.suspended,
+        buzonesContratados: client.buzonesContratados,
+      },
       plan,
       usage,
       domains,

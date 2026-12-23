@@ -1101,8 +1101,7 @@ export function registerLlavesRoutes(app: FastifyInstance): void {
       registrarFalloLlave(req);
       throw llaveNoValida();
     }
-    // La llave es buena, pero quien administra un cliente enlazado a Skyway
-    // accede con su cuenta Nubimio: una llave registrada antes no es un atajo.
+    // La llave es buena, pero a este usuario se le exige su cuenta Nubimio: una llave registrada antes no es un atajo.
     if (exigeCuentaNubimio(aUsuario(fila))) {
       anotarAccesoRechazado(req.ip || '', aUsuario(fila), 'llave');
       throw cuentaNubimioRequerida();
