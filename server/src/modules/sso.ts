@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { claveIp } from '../core/claveip';
 import { db, now } from '../core/db';
 import { hashToken, randomId } from '../core/crypto';
 import { HttpError, conflict, tooMany } from '../core/errors';
@@ -124,7 +125,7 @@ function asegurarUsuario(clientId: string, email: string, nombre: string | undef
 export function registerSsoRoutes(app: FastifyInstance): void {
   const limite = crearLimitador(60, 60_000);
   function limitar(req: FastifyRequest): void {
-    if (!limite(req.ip || '')) {
+    if (!limite(claveIp(req.ip || ''))) {
       throw tooMany('Se han realizado demasiadas peticiones. Espera un minuto y vuelve a intentarlo.');
     }
   }

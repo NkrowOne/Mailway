@@ -10,6 +10,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { claveIp } from '../core/claveip';
 import { decryptSecret, encryptSecret, hashToken, randomId } from '../core/crypto';
 import { db, now } from '../core/db';
 import { HttpError, badRequest, conflict, notFound, tooMany, unauthorized } from '../core/errors';
@@ -317,7 +318,7 @@ function consumirDesafio(id: string, proposito: Proposito, origen: OrigenWebauth
 /* ------------------------------ Límite de fallos -------------------------- */
 
 function claveFallos(req: FastifyRequest): string {
-  return `llave:${req.ip || ''}`;
+  return `llave:${claveIp(req.ip || '')}`;
 }
 
 /**
