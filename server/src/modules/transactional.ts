@@ -344,12 +344,33 @@ export function smtpTlsOptions(
 type FabricaTransporte = (options: SMTPPool.Options) => Transporter;
 
 /**
+ * Conexiones nuevas con el motor en un mismo segundo. Stalwart admite cinco desde
+ * una IP y cierra las demás sin decir nada; las claves y los formularios de todos
+ * los clientes salen desde la del panel, así que con muchas webs enviando a la vez
+ * se perdían correos. La quinta queda libre para lo que no pasa por aquí.
+ */
+const CONEXIONES_POR_SEGUNDO = 4;
+/** Turnos ya dados, en milisegundos de `performance.now()`: no retroceden si cambia la hora. */
+let turnos: number[] = [];
+
+/** Da turno a una conexión nueva y devuelve cuánto tiene que esperar. */
+export function esperaDeConexion(ahora = performance.now()): number {
+  const previo = turnos.at(-CONEXIONES_POR_SEGUNDO);
+  const turno = previo === undefined ? ahora : Math.max(ahora, previo + 1000);
+  turnos = [...turnos, turno].slice(-CONEXIONES_POR_SEGUNDO);
+  return turno - ahora;
+}
+
+/**
  * nodemailer lee el contenido cuando el servidor acepta recibirlo. Quien envía
  * con `alAbrirContenido` recibe ese flujo, y `readableDidRead` le dice si un
  * envío cortado llegó a empezar (ver `sePuedeRepetir`).
  */
 const fabricaPorDefecto: FabricaTransporte = (options) => {
-  const transport = nodemailer.createTransport(options);
+  const transport = nodemailer.createTransport({
+    ...options,
+    getSocket: (_options, seguir) => void setTimeout(() => seguir(null, false), esperaDeConexion()),
+  });
   transport.use('stream', (mail, seguir) => {
     const { alAbrirContenido } = mail.data as { alAbrirContenido?: (flujo: Readable) => void };
     if (alAbrirContenido) {

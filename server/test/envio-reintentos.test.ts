@@ -7,6 +7,7 @@ import { setEngineSettings } from '../src/modules/settings';
 import {
   cifrarCredencialSmtp,
   describeSmtpError,
+  esperaDeConexion,
   forgetApiKey,
   getTransport,
   parseSmtpCredentials,
@@ -198,4 +199,11 @@ test('si la conexión se corta con el contenido ya enviado, no se repite: podrí
 test('el límite de mensajes por conexión del servidor se explica', () => {
   const err = new Error('Mail command failed: 452 4.4.5 Maximum number of messages per session exceeded.');
   assert.match(describeSmtpError(err, 'mail.ejemplo.com'), /al menos 10 en los límites de sesión del servidor de correo/);
+});
+
+test('las conexiones nuevas esperan su turno: nunca más de cuatro en un mismo segundo', () => {
+  const inicio = performance.now() + 60_000; // la última prueba: da turnos por delante de los de las demás
+  const salidas = Array.from({ length: 10 }, (_, i) => i * 10 + esperaDeConexion(inicio + i * 10));
+  assert.deepEqual(salidas.map((t) => Math.round(t)), [0, 10, 20, 30, 1000, 1010, 1020, 1030, 2000, 2010]);
+  assert.equal(esperaDeConexion(inicio + 10_000), 0, 'pasada la ráfaga, no se espera');
 });

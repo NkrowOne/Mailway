@@ -1236,6 +1236,10 @@ los clientes, a las listas de bloqueo.
   de Stalwart no se tocan: uno admite 25 correos por hora desde un mismo
   dominio a una misma dirección, y responde lo mismo que el del buzón. Por eso
   el error de Mailway nombra los dos.
+  Otro admite cinco conexiones nuevas por segundo desde una misma IP y cierra
+  las demás sin responder: como todas las claves y los formularios salen desde
+  la del panel, Mailway da turno a cada conexión (cuatro por segundo,
+  `esperaDeConexion`) y ningún envío simultáneo se pierde.
 - **La API suma su cupo.** `/v1/send` se autentica en el SMTP del motor como
   el buzón remitente y el motor no distingue esos envíos. Por eso el tope del
   motor es el del plan **más** el cupo diario de la API del plan
