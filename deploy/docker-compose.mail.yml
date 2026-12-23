@@ -293,6 +293,12 @@ services:
       - traefik.http.routers.mailway-webmail-secure.rule=Host(`${WEBMAIL_HOSTNAME}`)
       - traefik.http.routers.mailway-webmail-secure.entrypoints=websecure
       - traefik.http.routers.mailway-webmail-secure.tls.certresolver=le
+      # Cabeceras del webmail general: el navegador no vuelve a probar sin cifrar
+      # (como en el panel y en los webmails de marca) y PHP no dice su versión
+      # (en Traefik, un valor vacío retira la cabecera).
+      - traefik.http.middlewares.mailway-webmail-cabeceras.headers.stsSeconds=31536000
+      - traefik.http.middlewares.mailway-webmail-cabeceras.headers.customResponseHeaders.X-Powered-By=
+      - traefik.http.routers.mailway-webmail-secure.middlewares=mailway-webmail-cabeceras
       # Nombre anterior del webmail (WEBMAIL_HOSTNAME_ANTERIOR, lo deja el
       # instalador tras cambiarlo): redirige al nuevo con la misma ruta.
       # Temporal (302) para que nadie lo guarde como definitivo. Va aquí y no
