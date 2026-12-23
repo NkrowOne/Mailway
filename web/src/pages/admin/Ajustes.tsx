@@ -875,8 +875,8 @@ function HojaTraefik() {
         <div className="flex flex-col gap-4">
           <p className="max-w-[75ch] text-sm text-tinta-2">
             Crea este fichero junto al <span className="valor">docker-compose.yml</span> de Skyway y ejecuta{' '}
-            <span className="valor">docker compose up -d</span>. Compose sustituye la lista completa de comandos:
-            conserva los parámetros de tu versión de Skyway. No lo instales con Skyway 0.34 o posterior, porque
+            <span className="valor">docker compose up -d</span>. Conserva los parámetros de tu versión de Skyway,
+            porque Compose sustituye la lista completa de comandos. No lo instales con Skyway 0.34 o posterior:
             sustituiría su conexión con Mailway.
           </p>
           <Muestra rotulo="docker-compose.override.yml" copiar={s.overrideSnippet}>

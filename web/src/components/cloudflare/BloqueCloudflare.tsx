@@ -395,9 +395,8 @@ export function BloqueCloudflare({
       <Dialogo open={confirmarDeshacer} onClose={() => setConfirmarDeshacer(false)} title="Deshacer el cambio">
         <div className="flex flex-col gap-4">
           <p className="text-base text-tinta-2">
-            Se volverán a crear en Cloudflare todos los registros reemplazados que aparecen en la
-            ficha (con su proxy, su TTL y su comentario) y se retirarán los que Mailway creó en su
-            lugar, en una sola operación. Si el MX vuelve al proveedor anterior, el correo dejará de
+            Se volverán a crear los registros reemplazados que aparecen en la ficha y se retirarán los
+            que Mailway creó en su lugar. Si el MX vuelve al proveedor anterior, el correo dejará de
             llegar a este servidor en cuanto se propague el DNS.
           </p>
           {deshacer.isError && <BandaError>{mensajeError(deshacer.error, 'No se ha podido deshacer el cambio.')}</BandaError>}

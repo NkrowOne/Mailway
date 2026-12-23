@@ -893,9 +893,8 @@ function HojaCambioContrasena({ correoWebNuevo }: { correoWebNuevo: boolean }) {
           <AvisoAtencion titulo="Vuelve a acceder a tu correo en el navegador">
             <p>
               Si tienes tu correo abierto en el navegador, en alguna pestaña o dispositivo, ciérralo y vuelve a
-              acceder con la contraseña nueva. Mientras sigue abierto, intentará conectar con la anterior y el
-              servidor de correo puede bloquear tu conexión durante una hora; en ese tiempo, desde esa red tampoco se
-              sincronizarán tu móvil ni tu ordenador.
+              acceder con la contraseña nueva. Si sigue abierto, el servidor de correo puede bloquear tu conexión
+              durante una hora, también para tu móvil y tu ordenador en la misma red.
             </p>
           </AvisoAtencion>
         )}

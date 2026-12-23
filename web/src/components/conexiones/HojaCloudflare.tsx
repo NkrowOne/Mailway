@@ -120,8 +120,7 @@ export function HojaCloudflare({ isAdmin }: { isAdmin: boolean }) {
         <div className="regla-fila px-4 py-3">
           <p className="max-w-[80ch] text-base text-tinta-2">
             Con una cuenta conectada, los registros DNS de {isAdmin ? 'los dominios' : 'tus dominios'} se crean y se
-            corrigen automáticamente. Los cambios se muestran antes de aplicarlos y los registros que ya existen no se
-            modifican sin tu confirmación.
+            corrigen automáticamente. Los que ya existen no se modifican sin tu confirmación.
           </p>
         </div>
 
@@ -456,8 +455,7 @@ function HojaDnsPlataforma({ hayInstancia }: { hayInstancia: boolean }) {
         <div className="flex flex-col gap-3">
           <p className="max-w-[80ch] text-base text-tinta-2">
             Crea en Cloudflare los registros del servidor: servidor de correo, webmail, panel, autoconfig y
-            autodiscover. Con los dos últimos, Thunderbird configura automáticamente las cuentas de los clientes cuyo MX
-            es este servidor.
+            autodiscover.
           </p>
           {!hayInstancia && (
             <p className="text-sm text-tinta-3">

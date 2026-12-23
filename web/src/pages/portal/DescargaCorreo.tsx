@@ -72,8 +72,8 @@ export function HojaDescarga() {
       <iframe name={MARCO} title="Descarga del correo" hidden />
       <div className="flex flex-col gap-4">
         <p className="max-w-[70ch] text-base text-tinta-2">
-          Guarda en tu ordenador una copia de todos tus mensajes, por ejemplo si cambias de proveedor. Es un archivo ZIP
-          con un fichero MBOX por carpeta, el formato que importan los programas de correo. Tu buzón no cambia.
+          Guarda en tu ordenador una copia de todos tus mensajes: un archivo ZIP con un fichero MBOX por carpeta, el
+          formato que importan los programas de correo. Tu buzón no cambia.
         </p>
         <div role="status">
           {enCurso ? (

@@ -535,9 +535,9 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
               </label>
               <p className="mt-1 max-w-[70ch] text-sm text-tinta-2">
                 La zona del dominio debe estar en una cuenta conectada (
-                {utilizables.map((c) => c.label).join(', ')}). Solo se crean los registros que
-                faltan; los que ya existen no se modifican. Si el correo llega ahora a otro
-                proveedor, el SPF y el DMARC se crean con el MX, al hacer el cambio desde la ficha.
+                {utilizables.map((c) => c.label).join(', ')}). Los registros que ya existen no se
+                modifican. Si el correo llega ahora a otro proveedor, el SPF y el DMARC se crean al
+                cambiar el MX, desde la ficha.
               </p>
             </div>
           )}
