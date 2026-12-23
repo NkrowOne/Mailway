@@ -132,6 +132,10 @@ Idempotency-Key: 0b8f2c1e-4d5a-4f7e-9a61-3c2d1e0f9b8a
 - Un envío con `status: "failed"` por un motivo pasajero (el servidor de correo
   no responde, contesta con un error `4xx` o rechaza el acceso) no se guarda: el
   reintento con el mismo valor **vuelve a enviar** el mensaje.
+- Si el servidor rechaza la credencial de una clave de API, Mailway no la vuelve
+  a probar durante 15 minutos, después 30 y desde ahí una hora: mientras, cada
+  envío con esa clave responde `failed` y el error dice cuánto falta. Con una
+  clave nueva se envía al momento.
 - Sí se guarda, como un envío correcto, el `failed` que no conviene repetir: el
   servidor rechaza el propio mensaje (por ejemplo, el destinatario no existe) o
   la conexión se corta con el contenido a medias, y el mensaje pudo salir. Para

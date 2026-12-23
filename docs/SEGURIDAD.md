@@ -1190,6 +1190,15 @@ Por eso, con Stalwart 0.16 y 1.x (`engine/bloqueos.ts`, `modules/bloqueos.ts`):
 Con Stalwart 0.15 los bloqueos no admiten fecha de fin: se retiran como indica
 `docs/DESPLIEGUE-SKYWAY.md`, «Una IP legítima no puede conectar al motor».
 
+El propio panel también puede llegar a esos 100 fallos: envía desde una sola IP
+el correo por API y de los formularios de todos los clientes, y junto a Skyway
+esa IP no está entre las exentas. Por eso una credencial de envío que el motor
+rechaza (5xx al autenticar) no se vuelve a probar enseguida, aunque la
+aplicación reintente: espera 15 minutos, después 30 y desde ahí una hora
+(`modules/transactional.ts`). Mientras, `/v1/send` responde `failed` sin contactar
+con el motor. La espera es de esa credencial: una renovada se prueba al momento y
+las demás claves no lo notan.
+
 ### Límite de envío por buzón
 
 Un buzón con la contraseña robada (la suya o una de aplicación) no puede

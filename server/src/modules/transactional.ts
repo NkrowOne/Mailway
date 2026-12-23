@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream';
 import type { ConnectionOptions } from 'node:tls';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import nodemailer, { type Transporter } from 'nodemailer';
+import type Mail from 'nodemailer/lib/mailer';
 import type SMTPPool from 'nodemailer/lib/smtp-pool';
 import { z } from 'zod';
 import { db, now } from '../core/db';
@@ -370,11 +371,69 @@ export function setTransportFactoryForTests(factory: FabricaTransporte | null): 
   fabricaTransporte = factory ?? fabricaPorDefecto;
 }
 
+/** Lo que usa quien envía: el pool lo abre y lo cierra este módulo. */
+export interface Envio {
+  sendMail(mensaje: Mail.Options): Promise<{ messageId?: string }>;
+}
+
 interface TransporteCacheado {
   /** Ajustes y credencial con los que se creó; si cambian, se rehace. */
   huella: string;
   transport: Transporter;
+  envio: Envio;
   usadoEn: number;
+}
+
+/**
+ * Credenciales que el motor ha rechazado, por su huella (una renovada se prueba
+ * al momento). A los 100 accesos rechazados en un día el motor bloquea la IP del
+ * panel, y entonces no sale el correo de ningún cliente: la misma credencial no
+ * se vuelve a probar en 15 minutos, después en 30 y desde ahí cada hora.
+ */
+const rechazadas = new Map<string, { veces: number; hasta: number; motivo: string }>();
+const PAUSA_RECHAZO_MS = 15 * 60_000;
+const PAUSA_RECHAZO_MAX_MS = 3600_000;
+
+function anotarRechazo(huella: string, motivo: string): void {
+  const previa = rechazadas.get(huella);
+  // Los que salían a la vez con esa credencial cuentan como un solo rechazo.
+  if (previa && Date.now() < previa.hasta) return;
+  const veces = (previa?.veces ?? 0) + 1;
+  const pausa = Math.min(PAUSA_RECHAZO_MS * 2 ** (veces - 1), PAUSA_RECHAZO_MAX_MS);
+  rechazadas.set(huella, { veces, hasta: Date.now() + pausa, motivo });
+}
+
+function exigirSinRechazo(huella: string, nowMs: number): void {
+  const r = rechazadas.get(huella);
+  if (!r || nowMs >= r.hasta) return;
+  const minutos = Math.ceil((r.hasta - nowMs) / 60_000);
+  throw Object.assign(
+    new Error(
+      `el servidor de correo ha rechazado la credencial de envío, que no se vuelve a probar hasta dentro de ${minutos} min. Si continúa, crea una clave nueva (${r.motivo.slice(0, 200)})`,
+    ),
+    { code: 'EAUTH' },
+  );
+}
+
+/** Envía por el pool y lleva la cuenta de los accesos rechazados. */
+function envioPor(keyId: string, huella: string, transport: Transporter): Envio {
+  return {
+    sendMail: async (mensaje) => {
+      try {
+        const resultado = await transport.sendMail(mensaje);
+        rechazadas.delete(huella);
+        return resultado;
+      } catch (err) {
+        const { code, responseCode = 0, message } = err as Error & { code?: string; responseCode?: number };
+        if (code === 'EAUTH' && responseCode >= 500) {
+          anotarRechazo(huella, message);
+          // Los que esperan en el mismo pool volverían a probar la credencial uno a uno.
+          if (transports.get(keyId)?.transport === transport) cerrarTransporte(keyId);
+        }
+        throw err;
+      }
+    },
+  };
 }
 
 /** Un transporte (con su pool de conexiones) por clave de API. */
@@ -405,6 +464,9 @@ function podarTransportes(nowMs: number): void {
   for (const [keyId, entry] of transports) {
     if (nowMs - entry.usadoEn > TRANSPORTE_INACTIVO_MS) cerrarTransporte(keyId);
   }
+  for (const [huella, r] of rechazadas) {
+    if (nowMs - r.hasta > PAUSA_RECHAZO_MAX_MS) rechazadas.delete(huella);
+  }
   // El mapa mantiene el orden de inserción y cada uso reinserta la entrada:
   // la primera es siempre la usada hace más tiempo.
   while (transports.size >= MAX_TRANSPORTES) {
@@ -417,7 +479,8 @@ function podarTransportes(nowMs: number): void {
 /**
  * Pool SMTP de una credencial (una clave de API o un formulario). `usuario` es
  * el usuario del motor con el que se autentica y `remitente`, la dirección con
- * la que sale el correo: durante un cambio de dominio no coinciden.
+ * la que sale el correo: durante un cambio de dominio no coinciden. Lanza un
+ * EAUTH, sin contactar con el motor, si acaba de rechazar esa credencial.
  */
 export function getTransport(
   keyId: string,
@@ -426,7 +489,7 @@ export function getTransport(
   engineSettings: Pick<EngineSettings, 'smtpHost' | 'smtpPort' | 'smtpSecure'>,
   mailHostname: string,
   nowMs = Date.now(),
-): Transporter {
+): Envio {
   const allowSelfSigned = process.env.MAILWAY_SMTP_ALLOW_SELF_SIGNED === '1';
   // La huella incluye host/puerto/seguridad y la credencial: si el admin
   // cambia los ajustes del motor, el pool anterior se cierra y se rehace.
@@ -444,12 +507,14 @@ export function getTransport(
     allowSelfSigned,
   ].join(':');
 
+  exigirSinRechazo(huella, nowMs);
+
   const cached = transports.get(keyId);
   if (cached && cached.huella === huella) {
     transports.delete(keyId);
     cached.usadoEn = nowMs;
     transports.set(keyId, cached);
-    return cached.transport;
+    return cached.envio;
   }
   if (cached) cerrarTransporte(keyId);
   podarTransportes(nowMs);
@@ -464,8 +529,9 @@ export function getTransport(
     maxMessages: MENSAJES_POR_CONEXION,
     tls: smtpTlsOptions(engineSettings.smtpHost, mailHostname, allowSelfSigned),
   });
-  transports.set(keyId, { huella, transport, usadoEn: nowMs });
-  return transport;
+  const envio = envioPor(keyId, huella, transport);
+  transports.set(keyId, { huella, transport, envio, usadoEn: nowMs });
+  return envio;
 }
 
 /** Número de transportes abiertos (para las pruebas de la poda). */
