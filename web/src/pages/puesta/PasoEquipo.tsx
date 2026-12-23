@@ -278,7 +278,7 @@ function Equipo({
       }
       if (previa.exceedsPlan) {
         setErrorGeneral(
-          `Puedes crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación.`,
+          `Puedes crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista contiene ${usadas.length}. Reduce la lista o solicita a tu proveedor una ampliación.`,
         );
         return;
       }
@@ -406,7 +406,7 @@ function Equipo({
         <div ref={altaRef} className="scroll-mt-6">
         <Hoja
           title={ctx.buzones.length > 0 ? 'Añadir buzones' : 'Tu equipo'}
-          meta={plural(plazas, 'buzón libre', 'buzones libres')}
+          meta={plural(plazas, 'buzón disponible', 'buzones disponibles')}
           actions={
             ctx.buzones.length > 0 && usadas.length === 0 ? (
               <Button
@@ -428,12 +428,13 @@ function Equipo({
               usado={usage.mailboxes + usadas.length}
               maximo={plan.maxMailboxes}
               llenoEsNormal={limiteContratado({ ...ctx.panel.client, plan })}
+              limiteEsFuera={excede}
             />
             {excede && (
               <AvisoError>
                 {plazas === 0
                   ? `${plan.maxMailboxes === 0 ? 'No hay ningún buzón contratado.' : `Se ha alcanzado el máximo de buzones (${plan.maxMailboxes}).`} Para añadir a más personas, solicita a tu proveedor una ampliación.`
-                  : `Puedes crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación.`}
+                  : `Puedes crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista contiene ${usadas.length}. Reduce la lista o solicita a tu proveedor una ampliación.`}
               </AvisoError>
             )}
             <fieldset>
@@ -488,7 +489,7 @@ function Equipo({
               </Button>
             </div>
             {usadas.length >= plazas && plazas > 0 && !excede && (
-              <p className="text-sm text-tinta-2">La lista ya ocupa todos los buzones libres.</p>
+              <p className="text-sm text-tinta-2">La lista ya ocupa todos los buzones disponibles.</p>
             )}
             {pegando && (
               <div className="revelar flex flex-col gap-3 rounded-lg border border-regla bg-hoja-2 p-3">

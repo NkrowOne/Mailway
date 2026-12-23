@@ -773,7 +773,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     if (body.buzonesContratados !== undefined && body.buzonesContratados !== current.buzonesContratados) {
       audit(req, 'client.contracted_mailboxes', {
         id,
-        ...(body.buzonesContratados === null ? { limite: 'el del plan' } : { contratados: body.buzonesContratados }),
+        ...(body.buzonesContratados === null ? { limite: 'Límite del plan' } : { contratados: body.buzonesContratados }),
       }, id);
     }
 
@@ -963,9 +963,11 @@ export function assertWithinLimit(
       throw badRequest(
         adding === 1
           ? `${limiteDeContratados(limit.max, limit.used)} ${
-              viewerIsAdmin ? 'El número cambia con las cuotas del cliente en Skyway.' : 'Solicita a tu proveedor una ampliación.'
+              viewerIsAdmin ? 'Para cambiar el número, ajusta las cuotas del cliente en Skyway.' : 'Solicita a tu proveedor una ampliación.'
             }`
-          : `Hay ${contar(limit.max, 'buzón contratado', 'buzones contratados')} y ${limit.used} en uso: no es posible crear ${adding} más (quedan ${remaining}). No se ha creado ninguno.`,
+          : `Hay ${contar(limit.max, 'buzón contratado', 'buzones contratados')} y ${limit.used} en uso. ${
+              remaining === 0 ? `No es posible crear ${adding} más.` : `Solo se ${remaining === 1 ? 'puede' : 'pueden'} crear ${remaining} más.`
+            } No se ha creado ninguno.`,
         'plan_limit_reached',
       );
     }

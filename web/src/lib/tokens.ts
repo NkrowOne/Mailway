@@ -160,7 +160,6 @@ const ROTULOS_DETALLE: Record<string, string> = {
   url: 'dirección',
   hostname: 'nombre',
   displayName: 'nombre visible',
-  limite: 'límite',
   de: 'de',
   a: 'a',
 };

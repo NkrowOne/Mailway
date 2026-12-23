@@ -174,6 +174,7 @@ export function AltaMasiva({
             usado={revision.capacity.used + revision.valid}
             maximo={revision.capacity.max}
             llenoEsNormal={dominio !== undefined && porContrato(dominio)}
+            limiteEsFuera={revision.exceedsPlan}
           />
           {revision.ownershipPending && (
             <BandaError>
@@ -191,10 +192,10 @@ export function AltaMasiva({
           )}
           {revision.exceedsPlan && !revision.ownershipPending && (
             <BandaError>
-              Se pueden crear {plural(revision.capacity.remaining, 'buzón', 'buzones')} más y la lista contiene{' '}
-              {revision.valid} válidos. Reduce la lista o{' '}
-              {esAdmin ? 'amplía el límite del cliente' : 'solicita a tu proveedor una ampliación'}; no se creará
-              ninguno hasta que quepan todos.
+              {revision.capacity.remaining === 1 ? 'Se puede crear 1 buzón' : `Se pueden crear ${revision.capacity.remaining} buzones`}{' '}
+              más y la lista contiene {revision.valid} válidos. Reduce la lista o{' '}
+              {esAdmin ? 'amplía el límite del cliente' : 'solicita a tu proveedor una ampliación'}. No se creará ningún
+              buzón mientras la lista supere el límite.
             </BandaError>
           )}
           <div className="max-h-80 overflow-y-auto rounded-lg border border-regla">

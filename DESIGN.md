@@ -445,7 +445,8 @@ lo que necesita atención primero.
 
 Barra de uso de 8 px con extremos redondeados sobre `hoja-3`: verde hasta el
 80 %, ámbar desde el 80 % y roja por encima del límite (o al alcanzarlo con
-`limiteEsFuera`).
+`limiteEsFuera`). Con `llenoEsNormal` (lo que se paga por unidades) sigue verde
+hasta el límite y pasa a ámbar por encima.
 
 ### `Muestra` y `BotonCopiar`
 

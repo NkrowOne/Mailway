@@ -56,16 +56,18 @@ test('el límite es lo contratado en todas las vías, y el del plan si es menor'
   });
   const deAdmin = await admin('POST', '/api/mailboxes', { domainId: c.domainId, localPart: 'tres' });
   assert.equal(deAdmin.json().code, 'plan_limit_reached');
-  assert.match(deAdmin.json().error, /El número cambia con las cuotas del cliente en Skyway\.$/);
+  assert.match(deAdmin.json().error, /Para cambiar el número, ajusta las cuotas del cliente en Skyway\.$/);
   const lote = { domainId: c.domainId, entries: [{ localPart: 'tres' }, { localPart: 'cuatro' }] };
   const ensayo = await c.cliente('POST', '/api/mailboxes/bulk', { ...lote, dryRun: true });
   assert.deepEqual(ensayo.json().capacity, { used: 2, max: 2, remaining: 0 });
   assert.equal(ensayo.json().exceedsPlan, true);
   const masiva = await c.cliente('POST', '/api/mailboxes/bulk', lote);
   assert.equal(masiva.statusCode, 400);
+  assert.equal(masiva.json().error, 'Hay 2 buzones contratados y 2 en uso. No es posible crear 2 más. No se ha creado ninguno.');
+  await contratar(c.id, 3);
   assert.equal(
-    masiva.json().error,
-    'Hay 2 buzones contratados y 2 en uso: no es posible crear 2 más (quedan 0). No se ha creado ninguno.',
+    (await c.cliente('POST', '/api/mailboxes/bulk', lote)).json().error,
+    'Hay 3 buzones contratados y 2 en uso. Solo se puede crear 1 más. No se ha creado ninguno.',
   );
 
   // Con más contratados que el plan, manda el plan y su mensaje.

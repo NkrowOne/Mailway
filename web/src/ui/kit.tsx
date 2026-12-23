@@ -321,7 +321,7 @@ export function Escala({
   maximo: number;
   unidad?: string;
   limiteEsFuera?: boolean;
-  /** Se paga por unidades: usarlas todas es lo habitual y no se marca. */
+  /** Se paga por unidades: usarlas todas es lo habitual, y con más de las pagadas nada se detiene: basta con vigilarlo. */
   llenoEsNormal?: boolean;
   /** Sin el nombre a la vista: en una columna ya lo dice la cabecera. */
   soloCifra?: boolean;
@@ -330,7 +330,11 @@ export function Escala({
   const bruto = maximo > 0 ? usado / maximo : usado > 0 ? Infinity : 0;
   const ratio = Math.min(1, bruto);
   const veredicto: Veredicto =
-    bruto > 1 || (limiteEsFuera && bruto >= 1) ? 'fuera' : bruto >= 0.8 && !llenoEsNormal ? 'vigilar' : 'normal';
+    limiteEsFuera && bruto >= 1
+      ? 'fuera'
+      : llenoEsNormal
+        ? bruto > 1 ? 'vigilar' : 'normal'
+        : bruto > 1 ? 'fuera' : bruto >= 0.8 ? 'vigilar' : 'normal';
   const relleno = { normal: 'bg-normal', vigilar: 'bg-vigilar', fuera: 'bg-fuera', 'sin-dato': 'bg-tinta-3' }[
     veredicto
   ];
