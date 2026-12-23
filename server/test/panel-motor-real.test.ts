@@ -823,12 +823,56 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     }
     assert.equal(await hasta(() => correo.imapBuscar(beto.email, beto.password, seguido), (n) => n === 12, 60_000), 12);
 
+    // Límite de serie del motor: 25 correos por hora desde un dominio a una misma
+    // dirección. El error lo dice, y a las demás direcciones se sigue enviando.
+    const { api_per_minute_limit: porMinuto } = db.prepare('SELECT api_per_minute_limit FROM plans LIMIT 1').get() as { api_per_minute_limit: number };
+    db.prepare('UPDATE plans SET api_per_minute_limit = 0').run();
+    try {
+      const enviarA = async (to: string) =>
+        esperarOk(
+          await ctx.app.inject({
+            method: 'POST',
+            url: '/v1/send',
+            headers: { authorization: `Bearer ${creada.key}` },
+            payload: { to, subject: `Tope ${sufijo}`, text: 'Mismo destinatario.' },
+          }),
+          `/v1/send a ${to}`,
+        );
+      for (let i = 1; i <= 25; i++) assert.equal((await enviarA(EXTERNO)).status, 'sent', `correo ${i}`);
+      const pasado = await enviarA(EXTERNO);
+      assert.equal(pasado.status, 'failed');
+      assert.match(pasado.error, /25 correos por hora desde un mismo dominio a una misma dirección.*452 4\.4\.5/);
+      assert.equal((await enviarA(`otra-${EXTERNO}`)).status, 'sent');
+
+      // El motor cierra sin decir nada las conexiones de una misma IP a partir de la
+      // sexta en un segundo, y las webs de todos los clientes salen desde la del panel.
+      const claves: string[] = [];
+      for (let i = 1; i <= 24; i++) {
+        claves.push(esperarOk(await admin('POST', '/api/apikeys', { clientId, name: `Ráfaga ${i}`, senderMailboxId: ana.id }), 'clave de API').key);
+      }
+      const aLaVez = await Promise.all(
+        claves.map((clave, i) =>
+          ctx.app.inject({
+            method: 'POST',
+            url: '/v1/send',
+            headers: { authorization: `Bearer ${clave}` },
+            payload: { to: `rafaga-${i}-${EXTERNO}`, subject: `Ráfaga ${sufijo}`, text: 'Todas las webs a la vez.' },
+          }),
+        ),
+      );
+      assert.deepEqual(aLaVez.map((r) => r.json().error).filter(Boolean), []);
+      assert.ok(aLaVez.every((r) => r.json().status === 'sent'));
+    } finally {
+      db.prepare('UPDATE plans SET api_per_minute_limit = ?').run(porMinuto);
+    }
+
     // La credencial SMTP interna de la clave es una contraseña de aplicación
     // del remitente: al revocar la clave deja de valer en el motor.
     const fila = db.prepare('SELECT smtp_password_enc FROM api_keys WHERE id = ?').get(apiKeyId) as {
       smtp_password_enc: string;
     };
     const interna = parseSmtpCredentials(fila.smtp_password_enc).plain;
+    await new Promise((r) => setTimeout(r, 1000)); // las conexiones de la prueba cuentan para el mismo límite
     assert.equal(await correo.smtpLogin(587, ana.email, interna), 'ok');
     esperarOk(await admin('DELETE', `/api/apikeys/${apiKeyId}`), 'revocar la clave');
     assert.equal(await correo.smtpLogin(587, ana.email, interna), 'rechazado');
@@ -1009,7 +1053,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
       '/v1/send con el tope gastado',
     );
     assert.equal(porApi.status, 'failed', JSON.stringify(porApi));
-    assert.match(porApi.error, /límite de envío de hoy/);
+    assert.match(porApi.error, /ha alcanzado uno de sus límites de envío/);
 
     // Cada buzón tiene su contador, y el de otro cliente va con su plan.
     assert.deepEqual(await codigos(teo.email, teo.password, 2), [250, 250], 'otro buzón del mismo dominio');

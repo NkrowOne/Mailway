@@ -2422,7 +2422,7 @@ Por orden:
    incluido que el `hostname` que devuelve sea el de un origen permitido
    (`400 turnstile_failed`). Si Cloudflare no responde,
    `503 turnstile_unavailable`.
-8. Límite por formulario: **30 mensajes por hora** (`429 rate_limited`) y
+8. Límite por formulario: **20 mensajes por hora** (`429 rate_limited`) y
    **200 al día** (UTC; `429 daily_limit_reached`, con un texto para el
    visitante sin detalles del plan). Ese cupo diario es **propio de cada
    formulario y no gasta el de la API del plan**: el `Origin` se falsea con

@@ -693,6 +693,59 @@ test('el mensaje sale con el remitente del buzón y la dirección del visitante 
   assert.equal(m.html, undefined, 'solo texto');
 });
 
+test('dos envíos fallidos seguidos avisan a la administración; un envío correcto o eliminar el formulario cierran el aviso', async () => {
+  const form = await crearFormulario({ name: 'Reservas' });
+  const abierto = () =>
+    db.prepare("SELECT client_id, title, message FROM alerts WHERE type = 'form_failing' AND resolved_at IS NULL").get() as
+      | { client_id: string; title: string; message: string }
+      | undefined;
+  let falla = true;
+  setTransportFactoryForTests(
+    () =>
+      ({
+        sendMail: async () => {
+          if (falla) throw new Error('451 4.3.0 Vuelve a intentarlo más tarde.');
+          return { messageId: '<form@mailway>' };
+        },
+        close: () => undefined,
+      }) as unknown as Transporter,
+  );
+  config.demoMode = false;
+  setEngineSettings({
+    kind: 'stalwart',
+    url: 'http://mailway-mail:8080',
+    adminUser: 'admin',
+    adminPassword: 'x',
+    smtpHost: 'mailway-mail',
+    smtpPort: 587,
+    smtpSecure: false,
+  });
+  const enviarDos = async () => {
+    for (let i = 0; i < 2; i++) assert.equal((await enviar(form.publicKey)).statusCode, 502);
+  };
+  try {
+    assert.equal((await enviar(form.publicKey)).statusCode, 502);
+    assert.equal(abierto(), undefined, 'un fallo suelto no avisa');
+    assert.equal((await enviar(form.publicKey)).statusCode, 502);
+    assert.equal(abierto()?.client_id, clientId);
+    assert.equal(abierto()?.title, 'Los mensajes del formulario «Reservas» no llegan');
+    assert.match(abierto()!.message, /2 envíos seguidos.*451 4\.3\.0/);
+    falla = false;
+    assert.equal((await enviar(form.publicKey)).statusCode, 200);
+    assert.equal(abierto(), undefined);
+
+    falla = true;
+    await enviarDos();
+    assert.ok(abierto());
+  } finally {
+    config.demoMode = true;
+    setTransportFactoryForTests(null);
+  }
+  const res = await ctx.app.inject({ method: 'DELETE', url: `/api/forms/${form.id}`, headers: { cookie: userCookie } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(abierto(), undefined, 'sin formulario no queda nada que arreglar');
+});
+
 /* ------------------------------ Unidad: mensaje ----------------------------- */
 
 test('componerMensajeFormulario nunca usa al visitante como remitente ni admite cabeceras inyectadas', () => {

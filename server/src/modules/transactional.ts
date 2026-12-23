@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream';
 import type { ConnectionOptions } from 'node:tls';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import nodemailer, { type Transporter } from 'nodemailer';
+import type Mail from 'nodemailer/lib/mailer';
 import type SMTPPool from 'nodemailer/lib/smtp-pool';
 import { z } from 'zod';
 import { db, now } from '../core/db';
@@ -343,12 +344,33 @@ export function smtpTlsOptions(
 type FabricaTransporte = (options: SMTPPool.Options) => Transporter;
 
 /**
+ * Conexiones nuevas con el motor en un mismo segundo. Stalwart admite cinco desde
+ * una IP y cierra las demás sin decir nada; las claves y los formularios de todos
+ * los clientes salen desde la del panel, así que con muchas webs enviando a la vez
+ * se perdían correos. La quinta queda libre para lo que no pasa por aquí.
+ */
+const CONEXIONES_POR_SEGUNDO = 4;
+/** Turnos ya dados, en milisegundos de `performance.now()`: no retroceden si cambia la hora. */
+let turnos: number[] = [];
+
+/** Da turno a una conexión nueva y devuelve cuánto tiene que esperar. */
+export function esperaDeConexion(ahora = performance.now()): number {
+  const previo = turnos.at(-CONEXIONES_POR_SEGUNDO);
+  const turno = previo === undefined ? ahora : Math.max(ahora, previo + 1000);
+  turnos = [...turnos, turno].slice(-CONEXIONES_POR_SEGUNDO);
+  return turno - ahora;
+}
+
+/**
  * nodemailer lee el contenido cuando el servidor acepta recibirlo. Quien envía
  * con `alAbrirContenido` recibe ese flujo, y `readableDidRead` le dice si un
  * envío cortado llegó a empezar (ver `sePuedeRepetir`).
  */
 const fabricaPorDefecto: FabricaTransporte = (options) => {
-  const transport = nodemailer.createTransport(options);
+  const transport = nodemailer.createTransport({
+    ...options,
+    getSocket: (_options, seguir) => void setTimeout(() => seguir(null, false), esperaDeConexion()),
+  });
   transport.use('stream', (mail, seguir) => {
     const { alAbrirContenido } = mail.data as { alAbrirContenido?: (flujo: Readable) => void };
     if (alAbrirContenido) {
@@ -370,11 +392,72 @@ export function setTransportFactoryForTests(factory: FabricaTransporte | null): 
   fabricaTransporte = factory ?? fabricaPorDefecto;
 }
 
+/** Lo que usa quien envía: el pool lo abre y lo cierra este módulo. */
+export interface Envio {
+  sendMail(mensaje: Mail.Options): Promise<{ messageId?: string }>;
+}
+
 interface TransporteCacheado {
   /** Ajustes y credencial con los que se creó; si cambian, se rehace. */
   huella: string;
   transport: Transporter;
+  envio: Envio;
   usadoEn: number;
+}
+
+/**
+ * Credenciales que el motor ha rechazado, por su huella (una renovada se prueba
+ * al momento). A los 100 accesos rechazados en un día el motor bloquea la IP del
+ * panel, y entonces no sale el correo de ningún cliente: la misma credencial no
+ * se vuelve a probar en 15 minutos, después en 30, dos veces en una hora y, desde
+ * el quinto rechazo seguido, en 4 horas.
+ */
+const rechazadas = new Map<string, { veces: number; hasta: number; motivo: string }>();
+const PAUSAS_RECHAZO_MS = [15, 30, 60, 60].map((min) => min * 60_000);
+const PAUSA_RECHAZO_MAX_MS = 4 * 3600_000;
+
+function anotarRechazo(huella: string, motivo: string): void {
+  const previa = rechazadas.get(huella);
+  // Los que salían a la vez con esa credencial cuentan como un solo rechazo.
+  if (previa && Date.now() < previa.hasta) return;
+  const veces = (previa?.veces ?? 0) + 1;
+  const pausa = PAUSAS_RECHAZO_MS[veces - 1] ?? PAUSA_RECHAZO_MAX_MS;
+  rechazadas.set(huella, { veces, hasta: Date.now() + pausa, motivo });
+}
+
+function exigirSinRechazo(id: string, huella: string, nowMs: number): void {
+  const r = rechazadas.get(huella);
+  if (!r || nowMs >= r.hasta) return;
+  const minutos = Math.ceil((r.hasta - nowMs) / 60_000);
+  // Un formulario no tiene clave que renovar: solo se le dice el motivo.
+  const consejo = id.startsWith('key_')
+    ? `. Esta clave no puede enviar durante ${minutos} min. Si el error continúa, crea una clave nueva`
+    : '';
+  throw Object.assign(
+    new Error(`el servidor de correo ha rechazado la credencial de envío${consejo} (${r.motivo.slice(0, 200)})`),
+    { code: 'EAUTH' },
+  );
+}
+
+/** Envía por el pool y lleva la cuenta de los accesos rechazados. */
+function envioPor(keyId: string, huella: string, transport: Transporter): Envio {
+  return {
+    sendMail: async (mensaje) => {
+      try {
+        const resultado = await transport.sendMail(mensaje);
+        rechazadas.delete(huella);
+        return resultado;
+      } catch (err) {
+        const { code, responseCode = 0, message } = err as Error & { code?: string; responseCode?: number };
+        if (code === 'EAUTH' && responseCode >= 500) {
+          anotarRechazo(huella, message);
+          // Los que esperan en el mismo pool volverían a probar la credencial uno a uno.
+          if (transports.get(keyId)?.transport === transport) cerrarTransporte(keyId);
+        }
+        throw err;
+      }
+    },
+  };
 }
 
 /** Un transporte (con su pool de conexiones) por clave de API. */
@@ -405,6 +488,9 @@ function podarTransportes(nowMs: number): void {
   for (const [keyId, entry] of transports) {
     if (nowMs - entry.usadoEn > TRANSPORTE_INACTIVO_MS) cerrarTransporte(keyId);
   }
+  for (const [huella, r] of rechazadas) {
+    if (nowMs - r.hasta > PAUSA_RECHAZO_MAX_MS) rechazadas.delete(huella);
+  }
   // El mapa mantiene el orden de inserción y cada uso reinserta la entrada:
   // la primera es siempre la usada hace más tiempo.
   while (transports.size >= MAX_TRANSPORTES) {
@@ -417,7 +503,8 @@ function podarTransportes(nowMs: number): void {
 /**
  * Pool SMTP de una credencial (una clave de API o un formulario). `usuario` es
  * el usuario del motor con el que se autentica y `remitente`, la dirección con
- * la que sale el correo: durante un cambio de dominio no coinciden.
+ * la que sale el correo: durante un cambio de dominio no coinciden. Lanza un
+ * EAUTH, sin contactar con el motor, si acaba de rechazar esa credencial.
  */
 export function getTransport(
   keyId: string,
@@ -426,7 +513,7 @@ export function getTransport(
   engineSettings: Pick<EngineSettings, 'smtpHost' | 'smtpPort' | 'smtpSecure'>,
   mailHostname: string,
   nowMs = Date.now(),
-): Transporter {
+): Envio {
   const allowSelfSigned = process.env.MAILWAY_SMTP_ALLOW_SELF_SIGNED === '1';
   // La huella incluye host/puerto/seguridad y la credencial: si el admin
   // cambia los ajustes del motor, el pool anterior se cierra y se rehace.
@@ -444,12 +531,14 @@ export function getTransport(
     allowSelfSigned,
   ].join(':');
 
+  exigirSinRechazo(keyId, huella, nowMs);
+
   const cached = transports.get(keyId);
   if (cached && cached.huella === huella) {
     transports.delete(keyId);
     cached.usadoEn = nowMs;
     transports.set(keyId, cached);
-    return cached.transport;
+    return cached.envio;
   }
   if (cached) cerrarTransporte(keyId);
   podarTransportes(nowMs);
@@ -464,8 +553,9 @@ export function getTransport(
     maxMessages: MENSAJES_POR_CONEXION,
     tls: smtpTlsOptions(engineSettings.smtpHost, mailHostname, allowSelfSigned),
   });
-  transports.set(keyId, { huella, transport, usadoEn: nowMs });
-  return transport;
+  const envio = envioPor(keyId, huella, transport);
+  transports.set(keyId, { huella, transport, envio, usadoEn: nowMs });
+  return envio;
 }
 
 /** Número de transportes abiertos (para las pruebas de la poda). */
@@ -473,9 +563,11 @@ export function transportCount(): number {
   return transports.size;
 }
 
-/** Cierra el pool SMTP de una credencial (una clave o un formulario) que ya no existe. */
+/** Cierra el pool SMTP de una credencial (una clave o un formulario) que ya no existe, y su aviso de envíos fallidos. */
 export function forgetTransport(id: string): void {
   cerrarTransporte(id);
+  fallosEnvio.delete(id);
+  resolveAlert(claveAvisoEnvio(id));
 }
 
 /**
@@ -484,7 +576,7 @@ export function forgetTransport(id: string): void {
  */
 export function forgetApiKey(keyId: string): void {
   minuteBuckets.delete(keyId);
-  cerrarTransporte(keyId);
+  forgetTransport(keyId);
 }
 
 /**
@@ -497,11 +589,13 @@ export function describeSmtpError(err: unknown, host: string): string {
   if (/certificate|self[- ]signed|altname|does not match/i.test(message)) {
     return `el certificado TLS del servidor de correo no es válido para ${host || 'el nombre configurado'}. El administrador debe completar la emisión del certificado del servidor de correo (${message.slice(0, 200)})`;
   }
-  // «452 4.4.5 Rate limit exceeded»: el límite de envío por buzón del motor
-  // (modules/limiteenvio.ts). Solo se llega aquí si el buzón remitente ya
-  // había gastado el suyo por SMTP o desde el correo web.
+  // «452 4.4.5 Rate limit exceeded»: el motor responde lo mismo en sus dos
+  // límites, así que se nombran los dos. Uno es el de serie por destinatario
+  // (25 a la hora desde un mismo dominio). Al del buzón remitente
+  // (modules/limiteenvio.ts) solo se llega si ya lo gastó por SMTP o desde el
+  // correo web.
   if (/rate limit exceeded/i.test(message)) {
-    return `el buzón remitente ha alcanzado su límite de envío de hoy en el servidor de correo (cuentan también sus envíos por SMTP y desde el correo web). El contador se reinicia a medianoche UTC (${message.slice(0, 200)})`;
+    return `el servidor de correo ha alcanzado uno de sus límites de envío: 25 correos por hora desde un mismo dominio a una misma dirección, o los destinatarios al día del buzón remitente. En el segundo cuentan también los envíos por SMTP y desde el correo web, y se reinicia a medianoche UTC (${message.slice(0, 200)})`;
   }
   if (/number of messages per session/i.test(message)) {
     return `el servidor de correo admite menos de ${MENSAJES_POR_CONEXION} mensajes por conexión y ha rechazado este envío. El administrador debe permitir al menos ${MENSAJES_POR_CONEXION} en los límites de sesión del servidor de correo (${message.slice(0, 200)})`;
@@ -1254,24 +1348,31 @@ interface RespuestaEnvio {
   messageId?: string;
 }
 
-/** Fallos seguidos de una clave a partir de los que se avisa. */
-const FALLOS_ENVIO_PARA_AVISAR = 5;
 const fallosEnvio = new Map<string, number>();
+/** Aviso de una clave de API o de un formulario cuyos correos no salen. */
+export const claveAvisoEnvio = (id: string): string => `send_failing:${id}`;
 
 /**
- * Lleva la cuenta de los fallos seguidos de cada clave. La web que envía suele
- * guardarse el error, así que sin este aviso los correos pueden dejar de salir
+ * Fallos seguidos de una clave o de un formulario. La web que envía suele
+ * guardarse el error, así que sin un aviso los correos pueden dejar de salir
  * durante días sin que nadie lo vea. Un envío correcto cierra el aviso.
  */
-function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
-  const dedupeKey = `send_failing:${keyRow.id}`;
-  if (fallo === null) {
-    fallosEnvio.delete(keyRow.id);
-    resolveAlert(dedupeKey, { notify: true });
-    return;
+export function contarFalloEnvio(id: string, fallo: boolean): number {
+  if (!fallo) {
+    fallosEnvio.delete(id);
+    resolveAlert(claveAvisoEnvio(id), { notify: true });
+    return 0;
   }
-  const seguidos = (fallosEnvio.get(keyRow.id) ?? 0) + 1;
-  fallosEnvio.set(keyRow.id, seguidos);
+  const seguidos = (fallosEnvio.get(id) ?? 0) + 1;
+  fallosEnvio.set(id, seguidos);
+  return seguidos;
+}
+
+/** Fallos seguidos de una clave a partir de los que se avisa. */
+const FALLOS_ENVIO_PARA_AVISAR = 5;
+
+function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
+  const seguidos = contarFalloEnvio(keyRow.id, fallo !== null);
   if (seguidos < FALLOS_ENVIO_PARA_AVISAR) return;
   fireAlert({
     severity: 'warning',
@@ -1280,7 +1381,7 @@ function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
     title: `Los correos enviados con la clave «${keyRow.name}» no salen`,
     message: `Han fallado ${seguidos} envíos seguidos por la API. Último motivo: ${fallo}`,
     remedy: 'Revisa la web o la aplicación que usa esta clave. El aviso se cierra automáticamente con el primer envío correcto.',
-    dedupeKey,
+    dedupeKey: claveAvisoEnvio(keyRow.id),
   });
 }
 

@@ -575,9 +575,10 @@ describe('panel', () => {
   });
 });
 
-test('la API explica el rechazo del motor cuando el buzón remitente ya gastó su límite', () => {
+test('la API explica el rechazo del motor por un límite: el de una misma dirección o el del buzón remitente', () => {
   const texto = describeSmtpError(new Error("Can't send mail - all recipients were rejected: 452 4.4.5 Rate limit exceeded, try again later."), 'mail.test');
-  assert.match(texto, /límite de envío de hoy/);
+  assert.match(texto, /25 correos por hora desde un mismo dominio a una misma dirección/);
+  assert.match(texto, /destinatarios al día del buzón remitente/);
   assert.match(texto, /medianoche UTC/);
   assert.match(texto, /452 4\.4\.5/);
 });
