@@ -1,4 +1,7 @@
+import { useEffect, useRef } from 'react';
 import type { RegistroPropiedad } from '../../lib/cloudflare';
+import { mensajeFaltaPropiedad } from '../../lib/dominios';
+import { AvisoError } from '../../ui/kit';
 import { MuestraPropiedad } from './RegistrosDominio';
 
 /**
@@ -23,5 +26,29 @@ export function PruebaAntesDelAlta({ dominio, registro }: { dominio: string; reg
         dominio, escribe solo {parte}. Puedes cerrar esta página: el registro no cambia.
       </p>
     </div>
+  );
+}
+
+/**
+ * Respuesta a «Comprobar» cuando no se da el dominio de alta. Si solo falta el
+ * registro va en ámbar: el plazo del proveedor de DNS no es un error.
+ */
+export function AvisoComprobacion({ causa, texto }: { causa: unknown; texto: string }) {
+  const pendiente = mensajeFaltaPropiedad(causa);
+  return pendiente ? <AvisoRegistroPendiente texto={pendiente} /> : <AvisoError>{texto}</AvisoError>;
+}
+
+export function AvisoRegistroPendiente({ texto }: { texto: string | null }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  // En el móvil aparece debajo del registro, tapado por los botones fijos de la ventana: el margen los salva.
+  useEffect(() => ref.current?.scrollIntoView({ block: 'nearest' }), []);
+  return (
+    <p
+      ref={ref}
+      role="alert"
+      className="revelar scroll-mb-32 rounded-lg border border-[rgb(var(--vigilar)/0.45)] bg-vigilar-fondo px-3 py-2 text-base text-tinta"
+    >
+      {texto}
+    </p>
   );
 }

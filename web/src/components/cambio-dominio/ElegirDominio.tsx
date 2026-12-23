@@ -17,7 +17,7 @@ import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Field';
 import { AvisoError, Cargando } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
-import { PruebaAntesDelAlta } from '../dominio/PruebaAntesDelAlta';
+import { AvisoRegistroPendiente, PruebaAntesDelAlta } from '../dominio/PruebaAntesDelAlta';
 import { BloqueosYAvisos, Seccion } from './comun';
 
 /*
@@ -191,7 +191,7 @@ function ResumenPlan({
       {falta && plan.propiedad && bloqueos.length === 0 && (
         <>
           <PruebaAntesDelAlta dominio={plan.hacia.domain} registro={plan.propiedad} />
-          {buscado && <AvisoError>{textoFaltaPropiedad(falta.code)}</AvisoError>}
+          {buscado && <AvisoRegistroPendiente texto={textoFaltaPropiedad(falta.code)} />}
           <div className="flex">
             <Button type="button" busy={buscando} onClick={onBuscar}>
               Comprobar el registro

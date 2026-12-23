@@ -22,7 +22,7 @@ import { formatDate, plural } from '../lib/format';
 import { ordenarPor, type Columna } from '../lib/orden';
 import { opcionesCliente, useAltaDesdeEnlace, useClientes, useUsuario } from '../components/gestion/consultas';
 import { BandaAviso } from '../components/cloudflare/comun';
-import { PruebaAntesDelAlta } from '../components/dominio/PruebaAntesDelAlta';
+import { AvisoComprobacion, PruebaAntesDelAlta } from '../components/dominio/PruebaAntesDelAlta';
 import { Botonera, CabeceraVista, rutaCliente } from '../components/gestion/comun';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
@@ -474,7 +474,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
         {prueba ? (
           <form id={idPrueba} onSubmit={submit} className="flex flex-col gap-4">
             <PruebaAntesDelAlta dominio={prueba.domainUnicode} registro={prueba.record} />
-            {error && <AvisoError>{error}</AvisoError>}
+            {error && <AvisoComprobacion causa={create.error} texto={error} />}
           </form>
         ) : (
         <form onSubmit={submit} className="flex flex-col gap-4">

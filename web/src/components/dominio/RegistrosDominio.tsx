@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { CheckStatus, DnsCheck } from '../../lib/api';
 import type { RegistroPropiedad } from '../../lib/cloudflare';
 import { Button } from '../../ui/Button';
-import { Hoja, MarcaFondo, Muestra, type Veredicto } from '../../ui/kit';
+import { BotonCopiar, Hoja, MarcaFondo, Muestra, type Veredicto } from '../../ui/kit';
 
 /*
   Piezas de la ficha del dominio que también usa la puesta en marcha del
@@ -54,18 +54,45 @@ export function esEndurecimiento(check: DnsCheck): boolean {
 /** Los valores largos (claves DKIM) se parten; en móvil nunca se desplaza en horizontal. */
 const partible = 'block break-all';
 
+/**
+ * Los datos de un registro, cada uno con su botón: el proveedor de DNS pide el
+ * nombre y el valor en dos casillas distintas.
+ */
+export function DatosRegistro({ tipo, nombre, valor }: { tipo?: string; nombre: string; valor: string }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-1.5">
+      {tipo && (
+        <>
+          <dt className="rotulo sm:pt-px">Tipo</dt>
+          <dd className="codigo min-w-0 text-sm text-tinta">{tipo}</dd>
+        </>
+      )}
+      <DatoCopiable rotulo="Nombre" sobre="el nombre" texto={nombre} />
+      <DatoCopiable rotulo="Valor" sobre="el valor" texto={valor} />
+    </dl>
+  );
+}
+
+function DatoCopiable({ rotulo, sobre, texto }: { rotulo: string; sobre: string; texto: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  return (
+    <>
+      <dt className="rotulo mt-1 sm:mt-0 sm:pt-[5px]">{rotulo}</dt>
+      <dd className="flex min-w-0 items-start gap-3">
+        <span ref={ref} className={`codigo min-w-0 grow pt-1 text-sm text-tinta ${partible}`}>
+          {texto}
+        </span>
+        <BotonCopiar text={texto} sobre={sobre} objetivo={ref} />
+      </dd>
+    </>
+  );
+}
+
 /** El TXT de verificación, para copiarlo en el DNS del dominio. */
 export function MuestraPropiedad({ registro }: { registro: RegistroPropiedad }) {
   return (
-    <Muestra rotulo="Registro TXT de verificación" copiar={registro.content}>
-      <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
-        <dt className="rotulo sm:pt-px">Tipo</dt>
-        <dd className="codigo min-w-0 text-sm text-tinta">{registro.type}</dd>
-        <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Nombre</dt>
-        <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.name}</dd>
-        <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Valor</dt>
-        <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.content}</dd>
-      </dl>
+    <Muestra rotulo="Registro TXT de verificación">
+      <DatosRegistro tipo={registro.type} nombre={registro.name} valor={registro.content} />
     </Muestra>
   );
 }
@@ -180,15 +207,9 @@ export function RegistroMedido({
         // copia el valor completo con el que sustituirlo, no el del servidor.
         <Muestra
           rotulo={check.suggested ? 'Sustituye el registro actual por' : 'Valor que hay que crear'}
-          copiar={check.suggested ?? check.expected}
           className="mt-2.5"
         >
-          <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <dt className="rotulo sm:pt-px">Nombre</dt>
-            <dd className={`valor min-w-0 text-sm text-tinta ${partible}`}>{check.name}</dd>
-            <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Valor</dt>
-            <dd className={`valor min-w-0 text-sm text-tinta ${partible}`}>{check.suggested ?? check.expected}</dd>
-          </dl>
+          <DatosRegistro nombre={check.name} valor={check.suggested ?? check.expected} />
         </Muestra>
       )}
 

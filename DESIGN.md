@@ -451,6 +451,8 @@ Barra de uso de 8 px con extremos redondeados sobre `hoja-3`: verde hasta el
 Bloque embutido (`hoja-2`, borde `regla`, 8 px) con etiqueta y botón «Copiar»
 arriba y el valor debajo en monoespaciada. El botón dice «Copiado» solo si la
 copia ha funcionado; si no, deja el texto seleccionado y lo anuncia.
+Un registro DNS (`DatosRegistro`) lleva un botón en el nombre y otro en el
+valor: el proveedor los pide por separado.
 
 ### `Dialogo`
 

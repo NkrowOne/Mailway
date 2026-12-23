@@ -17,7 +17,7 @@ import {
 import { mensajeFaltaPropiedad, pedirPruebaPrevia, type PruebaPrevia } from '../../lib/dominios';
 import { formatDate } from '../../lib/format';
 import { BloqueCloudflare } from '../../components/cloudflare/BloqueCloudflare';
-import { PruebaAntesDelAlta } from '../../components/dominio/PruebaAntesDelAlta';
+import { AvisoComprobacion, PruebaAntesDelAlta } from '../../components/dominio/PruebaAntesDelAlta';
 import { BloquePropiedad, porVeredicto, RegistroMedido } from '../../components/dominio/RegistrosDominio';
 import { Casilla } from '../../components/gestion/comun';
 import { Button } from '../../ui/Button';
@@ -115,7 +115,7 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
         <Hoja>
           <form id={idFormulario} noValidate onSubmit={enviar} className="flex flex-col gap-4">
             <PruebaAntesDelAlta dominio={prueba.domainUnicode} registro={prueba.record} />
-            {error && <AvisoError>{error}</AvisoError>}
+            {error && <AvisoComprobacion causa={alta.error} texto={error} />}
           </form>
         </Hoja>
         <PieDePaso
