@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { Readable } from 'node:stream';
 import type { ConnectionOptions } from 'node:tls';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import nodemailer, { type Transporter } from 'nodemailer';
@@ -341,7 +342,27 @@ export function smtpTlsOptions(
 
 type FabricaTransporte = (options: SMTPPool.Options) => Transporter;
 
-const fabricaPorDefecto: FabricaTransporte = (options) => nodemailer.createTransport(options);
+/**
+ * nodemailer lee el contenido cuando el servidor acepta recibirlo. Quien envía
+ * con `alAbrirContenido` recibe ese flujo, y `readableDidRead` le dice si un
+ * envío cortado llegó a empezar (ver `sePuedeRepetir`).
+ */
+const fabricaPorDefecto: FabricaTransporte = (options) => {
+  const transport = nodemailer.createTransport(options);
+  transport.use('stream', (mail, seguir) => {
+    const { alAbrirContenido } = mail.data as { alAbrirContenido?: (flujo: Readable) => void };
+    if (alAbrirContenido) {
+      const abrir = mail.message.createReadStream.bind(mail.message);
+      mail.message.createReadStream = (...opciones) => {
+        const flujo = abrir(...opciones);
+        alAbrirContenido(flujo);
+        return flujo;
+      };
+    }
+    seguir();
+  });
+  return transport;
+};
 let fabricaTransporte: FabricaTransporte = fabricaPorDefecto;
 
 /** Sustituye la creación de transportes (solo pruebas: evita abrir conexiones SMTP). */
@@ -362,6 +383,12 @@ const transports = new Map<string, TransporteCacheado>();
 const TRANSPORTE_INACTIVO_MS = 10 * 60_000;
 /** Tope de pools abiertos a la vez, para que la memoria y los sockets estén acotados. */
 const MAX_TRANSPORTES = 100;
+/**
+ * Mensajes por conexión. Stalwart admite 10 en cada una y rechaza los siguientes
+ * («452 4.4.5 Maximum number of messages per session exceeded»); nodemailer la
+ * reutiliza hasta 100, así que del undécimo correo seguido en adelante no salía ninguno.
+ */
+const MENSAJES_POR_CONEXION = 10;
 
 function cerrarTransporte(keyId: string): void {
   const entry = transports.get(keyId);
@@ -434,6 +461,7 @@ export function getTransport(
     secure: engineSettings.smtpSecure,
     auth: { user: cred.usuario, pass: smtpPassword },
     maxConnections: 3,
+    maxMessages: MENSAJES_POR_CONEXION,
     tls: smtpTlsOptions(engineSettings.smtpHost, mailHostname, allowSelfSigned),
   });
   transports.set(keyId, { huella, transport, usadoEn: nowMs });
@@ -462,7 +490,7 @@ export function forgetApiKey(keyId: string): void {
 /**
  * Traduce a un mensaje accionable los errores del SMTP que no dicen qué
  * hacer: los de certificado («self-signed certificate», «Hostname/IP does not
- * match…») y el del límite de envío por buzón del motor.
+ * match…») y los de los límites del motor (envíos por buzón y mensajes por conexión).
  */
 export function describeSmtpError(err: unknown, host: string): string {
   const message = err instanceof Error ? err.message : String(err);
@@ -475,7 +503,24 @@ export function describeSmtpError(err: unknown, host: string): string {
   if (/rate limit exceeded/i.test(message)) {
     return `el buzón remitente ha alcanzado su límite de envío de hoy en el servidor de correo (cuentan también sus envíos por SMTP y desde el correo web). El contador se reinicia a medianoche UTC (${message.slice(0, 200)})`;
   }
+  if (/number of messages per session/i.test(message)) {
+    return `el servidor de correo admite menos de ${MENSAJES_POR_CONEXION} mensajes por conexión y ha rechazado este envío. El administrador debe permitir al menos ${MENSAJES_POR_CONEXION} en los límites de sesión del servidor de correo (${message.slice(0, 200)})`;
+  }
   return message.slice(0, 500);
+}
+
+/**
+ * Indica si un envío fallido se puede repetir con la misma Idempotency-Key: el
+ * mensaje no ha salido y el motivo es pasajero o ajeno a él (el motor no
+ * responde, un 4xx, un acceso rechazado). No se puede si el servidor rechaza el
+ * propio mensaje (volvería a hacerlo) ni si la conexión se corta con el
+ * contenido a medias: quizá salió, y repetirlo lo duplicaría.
+ */
+export function sePuedeRepetir(err: unknown, contenidoEmpezado: boolean): boolean {
+  const { code, responseCode = 0 } = err as { code?: string; responseCode?: number };
+  const delMensaje = code === 'EENVELOPE' || code === 'EMESSAGE';
+  if (responseCode >= 400) return !delMensaje || responseCode < 500;
+  return !delMensaje && !contenidoEmpezado;
 }
 
 /* --------------------------------- Rutas ---------------------------------- */
@@ -939,9 +984,10 @@ type ResultadoIdempotencia =
  * Reserva la Idempotency-Key de una clave de API o devuelve la respuesta ya
  * guardada. Comprobar e insertar es síncrono (better-sqlite3), así que dos
  * reintentos simultáneos no pasan los dos: el segundo ve la fila en curso.
- * Solo se guardan los envíos que llegaron a ejecutarse (enviados o
- * rechazados por el SMTP); un 429 o un error interno anulan la reserva para
- * que el reintento con la misma clave funcione. Completar y anular solo
+ * Solo se guardan los envíos que salieron, los que pudieron salir y los que
+ * el SMTP rechaza por el propio mensaje; un 429, un error interno o un motor
+ * que no responde anulan la reserva para que el reintento con la misma clave
+ * funcione. Completar y anular solo
  * tocan la reserva propia (por su created_at): si se dio por abandonada y
  * otra petición la sustituyó, no la pisan.
  */
@@ -1227,6 +1273,12 @@ function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
   });
 }
 
+interface ResultadoEnvio {
+  respuesta: RespuestaEnvio;
+  /** Ha fallado y la misma Idempotency-Key puede volver a intentarlo (ver `sePuedeRepetir`). */
+  repetible: boolean;
+}
+
 /** La petición repetida ya tiene su respuesta (o la tendrá): no es un correo perdido. */
 const esConflictoIdempotencia = (err: unknown): boolean => err instanceof HttpError && err.code.startsWith('idempotency_');
 
@@ -1318,9 +1370,10 @@ export function registerSendRoutes(app: FastifyInstance): void {
       }
 
       try {
-        const respuesta = await enviar(req, keyRow, mailbox, usuario, body, adjuntos, unidades);
+        const { respuesta, repetible } = await enviar(req, keyRow, mailbox, usuario, body, adjuntos, unidades);
         if (respuesta.status === 'sent') anotarUsoConocido(usuario, req.ip, 'api');
-        reserva?.completar(200, respuesta);
+        if (repetible) reserva?.anular();
+        else reserva?.completar(200, respuesta);
         return respuesta;
       } finally {
         liberarCupoCliente();
@@ -1341,7 +1394,7 @@ async function enviar(
   body: z.infer<typeof sendSchema>,
   adjuntos: { adjuntos: AdjuntoPreparado[]; bytes: number },
   destinatarios: number,
-): Promise<RespuestaEnvio> {
+): Promise<ResultadoEnvio> {
   const from = body.fromName
     ? { name: body.fromName, address: mailbox.email }
     : mailbox.email;
@@ -1350,6 +1403,7 @@ async function enviar(
   const engineSettings = getEngineSettings();
   let status: 'sent' | 'failed' = 'sent';
   let error = '';
+  let repetible = false;
   let smtpMessageId = '';
   const sizeBytes = messageSizeBytes(body) + adjuntos.bytes;
 
@@ -1358,8 +1412,10 @@ async function enviar(
   } else if (!engineSettings) {
     status = 'failed';
     error = 'el servidor de correo no está configurado';
+    repetible = true;
   } else {
     const { mailHostname } = getInstanceSettings();
+    const contenidos: Readable[] = [];
     try {
       // Autentica con el usuario del motor y el mensaje sale con la dirección
       // vigente: Stalwart admite como remitente cualquier dirección del buzón.
@@ -1370,7 +1426,7 @@ async function enviar(
         engineSettings,
         mailHostname,
       );
-      const result = await transport.sendMail({
+      const mensaje = {
         from,
         to: body.to,
         cc: body.cc,
@@ -1388,11 +1444,14 @@ async function enviar(
             ? { cid: a.contentId, contentDisposition: 'inline' as const }
             : { contentDisposition: 'attachment' as const }),
         })),
-      });
+        alAbrirContenido: (flujo: Readable) => contenidos.push(flujo),
+      };
+      const result = await transport.sendMail(mensaje);
       smtpMessageId = result.messageId || '';
     } catch (err) {
       status = 'failed';
       error = describeSmtpError(err, mailHostname || engineSettings.smtpHost);
+      repetible = sePuedeRepetir(err, contenidos.some((c) => c.readableDidRead));
       req.log.warn({ err, key: keyRow.prefix }, 'Envío por API rechazado por el SMTP del motor');
     }
   }
@@ -1412,10 +1471,13 @@ async function enviar(
 
   if (status === 'failed') {
     return {
-      id: messageId,
-      status,
-      error: `No se ha podido entregar al servidor SMTP: ${error}`,
+      respuesta: {
+        id: messageId,
+        status,
+        error: `No se ha podido entregar al servidor SMTP: ${error}`,
+      },
+      repetible,
     };
   }
-  return { id: messageId, status, messageId: smtpMessageId };
+  return { respuesta: { id: messageId, status, messageId: smtpMessageId }, repetible: false };
 }

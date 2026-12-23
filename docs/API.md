@@ -129,10 +129,15 @@ Idempotency-Key: 0b8f2c1e-4d5a-4f7e-9a61-3c2d1e0f9b8a
   **vuelve a enviar** el mensaje: si el servidor llegó a entregarlo al SMTP
   antes de detenerse, el destinatario puede recibirlo dos veces, que es
   preferible a no recibirlo nunca.
-- Solo se guardan los envíos que se ejecutaron (`status: "sent"` o
-  `"failed"`). Un rechazo por límites (`429`), autenticación o validación no
-  reserva el valor, así que el reintento con la misma clave funciona. Para
-  reintentar un envío con `status: "failed"`, usa un valor nuevo.
+- Un envío con `status: "failed"` por un motivo pasajero (el servidor de correo
+  no responde, contesta con un error `4xx` o rechaza el acceso) no se guarda: el
+  reintento con el mismo valor **vuelve a enviar** el mensaje.
+- Sí se guarda, como un envío correcto, el `failed` que no conviene repetir: el
+  servidor rechaza el propio mensaje (por ejemplo, el destinatario no existe) o
+  la conexión se corta con el contenido a medias, y el mensaje pudo salir. Para
+  volver a intentarlo hace falta un valor nuevo.
+- Un rechazo por límites (`429`), autenticación o validación no reserva el
+  valor, así que el reintento con el mismo funciona.
 - Del valor solo se guarda su hash.
 
 ### 1.5 Ejemplos
@@ -288,7 +293,7 @@ añaden `issues: [{ path, message }]`.
 | HTTP | `code` | Significado | Qué hacer |
 |---|---|---|---|
 | `200` | — | `{ id, status: "sent", messageId }`: entregado al motor | Nada |
-| `200` | — | `{ id, status: "failed", error }`: el servidor SMTP rechazó el mensaje | Revisar `error`. El envío queda en el historial y **cuenta** para el cupo diario |
+| `200` | — | `{ id, status: "failed", error }`: el servidor SMTP no responde o rechazó el mensaje | Reintentar más tarde con la misma `Idempotency-Key` (sección 1.4) y revisar `error`. Cada intento queda en el historial y **cuenta** para el cupo diario |
 | `200` | — | Con la cabecera `Idempotent-Replayed: true`: repetición de un envío ya hecho con la misma `Idempotency-Key` | Nada: es la respuesta original |
 | `400` | `validation` | Algún campo no es válido (también más de 5 adjuntos); `error` indica cuál | Corregir la petición |
 | `400` | `bad_request` | Falta el contenido (`html` o `text`), o el cuerpo no es JSON válido | Corregir la petición |
@@ -468,12 +473,10 @@ otra vez. Qué hacer según la respuesta:
   clave. Ninguno de estos casos la deja guardada, salvo el envío que llegó a
   hacerse, que es justo el que no se debe repetir.
 - **`200` con `status: "failed"`**: el servidor de correo no aceptó el
-  mensaje (lo rechazó o no se pudo conectar con él) y esa respuesta **queda
-  guardada 24 horas** con la clave (sección 1.4): un reintento con la misma
-  recibe el mismo `failed` sin intentarlo de nuevo. Para reintentarlo hace
-  falta una clave nueva, por ejemplo con el número de intento
-  (`aviso-<id>-<intento>`). Revisa `error`: si rechaza el destinatario,
-  reintentar no sirve.
+  mensaje. Reintentar más tarde con **la misma** clave: si el motivo es
+  pasajero, se vuelve a enviar; si no lo es, el reintento recibe el mismo
+  `failed` con la cabecera `Idempotent-Replayed: true` (sección 1.4) y repetirlo
+  no sirve. Revisa entonces `error`.
 - **`400`, `401`, `403`, `409 idempotency_conflict` y `413`**: reintentar no
   lo arregla; hay que revisar la clave o el mensaje.
 
@@ -502,15 +505,14 @@ class Reintentar(Exception):
     """La cola vuelve a intentar el aviso más tarde."""
 
 def enviar_aviso(aviso):
-    """aviso: dict con id (estable), intento (0 al crearlo), para, asunto y texto.
-    La cola guarda el aviso con su «intento» y, si salta Reintentar, lo vuelve
-    a intentar más tarde, con un máximo de intentos."""
+    """aviso: dict con id (estable), para, asunto y texto. Si salta Reintentar,
+    la cola lo vuelve a intentar más tarde, con un máximo de intentos."""
     try:
         r = requests.post(
             f"{os.environ['MAILWAY_API_URL']}/v1/send",
             headers={
                 "Authorization": f"Bearer {os.environ['MAILWAY_API_KEY']}",
-                "Idempotency-Key": f"aviso-{aviso['id']}-{aviso['intento']}",
+                "Idempotency-Key": f"aviso-{aviso['id']}",
             },
             json={"to": aviso["para"], "subject": aviso["asunto"], "text": aviso["texto"]},
             timeout=30,
@@ -525,9 +527,8 @@ def enviar_aviso(aviso):
     codigo = data.get("code")
     if r.status_code == 200 and data.get("status") == "sent":
         return data
-    if r.status_code == 200:
-        # «failed»: esta respuesta queda guardada con la clave; el reintento lleva otra.
-        aviso["intento"] += 1
+    if r.status_code == 200 and "Idempotent-Replayed" not in r.headers:
+        # «failed»: si el motivo es pasajero, el reintento lo vuelve a enviar.
         raise Reintentar(data.get("error"))
     if (
         r.status_code == 429
@@ -536,7 +537,7 @@ def enviar_aviso(aviso):
     ):
         # Nada quedó guardado: misma clave en el reintento.
         raise Reintentar(codigo)
-    # 400, 401, 403, 409 idempotency_conflict, 413: reintentar no lo arregla.
+    # «failed» repetido, 400, 401, 403, 409 idempotency_conflict, 413: reintentar no lo arregla.
     raise RuntimeError(codigo, data.get("error"))
 ```
 
