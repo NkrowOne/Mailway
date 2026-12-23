@@ -43,7 +43,7 @@ function indice(n: number): string {
 }
 
 /** `(rcpt_domain == 'a.es' || rcpt_domain == 'b.es')` */
-function condicionDominios(dominios: string[]): string {
+export function condicionDominios(dominios: string[]): string {
   return `(${dominios.map((d) => `rcpt_domain == '${d}'`).join(' || ')})`;
 }
 

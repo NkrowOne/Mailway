@@ -22,12 +22,14 @@ import {
   type MailEngine,
   type QueueSummary,
   type RecommendedInput,
+  type ClosedDomainsResult,
   type RemoteDomainsResult,
   type SettingsStatusInput,
   type UpdateMailboxPatch,
 } from './types';
 import { normalizarDominiosRemotos } from './recepcion';
 import { normalizarLimites, type SendLimitsInput, type SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -125,6 +127,8 @@ export class DemoEngine implements MailEngine {
   dkimBorrados: string[] = [];
   /** Dominios que el motor de demostración «entrega por MX» (para las pruebas). */
   remoteDomains: string[] = [];
+  /** Dominios que ya no reciben correo (syncClosedDomains). */
+  closedDomains: ClosedDomain[] = [];
   /** El filtro de correo no deseado ya tiene lo de Mailway (applyAntispam). */
   antispamAplicado = false;
   /** Lo último que se pidió con applySendLimits (dominios en orden), o null si nunca. */
@@ -187,6 +191,7 @@ export class DemoEngine implements MailEngine {
     this.recargas = 0;
     this.dkimBorrados = [];
     this.remoteDomains = [];
+    this.closedDomains = [];
     this.antispamAplicado = false;
     this.identidadesJmap = false;
     this.limitesEnvio = null;
@@ -540,6 +545,13 @@ export class DemoEngine implements MailEngine {
     const nuevos = normalizarDominiosRemotos(domains);
     const changed = nuevos.join(',') !== this.remoteDomains.join(',');
     this.remoteDomains = nuevos;
+    return { changed, customized: false, errors: [], warnings: [] };
+  }
+
+  async syncClosedDomains(domains: ClosedDomain[]): Promise<ClosedDomainsResult> {
+    this.fallo('syncClosedDomains');
+    const changed = JSON.stringify(domains) !== JSON.stringify(this.closedDomains);
+    this.closedDomains = domains;
     return { changed, customized: false, errors: [], warnings: [] };
   }
 

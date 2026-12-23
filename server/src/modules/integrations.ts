@@ -395,6 +395,10 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // PATCH /api/clients/:id admite `buzonesContratados`: Skyway solo lleva
         // aquí los buzones que paga cada cliente si lo ve.
         buzonesContratados: true,
+        // `PATCH /api/clients/:id` admite `receptionClosed`: los buzones de un
+        // cliente suspendido rechazan el correo que llega. Skyway solo lo
+        // pide, y solo ofrece el botón, si lo ve.
+        receptionClosed: true,
       },
       borradoReal: user.role === 'admin' ? borradoReal() : null,
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
@@ -595,6 +599,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         slug: client.slug,
         externalRef: externalRefOf(id),
         suspended: client.suspended,
+        receptionClosedAt: client.receptionClosedAt,
         webmailAutomatico: webmailAutomaticoCliente(id),
         buzonesContratados: client.buzonesContratados,
       },

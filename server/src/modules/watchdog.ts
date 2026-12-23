@@ -23,6 +23,7 @@ import { mantenimientoActivo } from './mantenimiento';
 import { aplicarAntispam } from './antispam';
 import { aplicarLimiteEnvio, limiteEnvioAlDia } from './limiteenvio';
 import { sincronizarRecepcionExterna } from './recepcion';
+import { sincronizarRecepcionCerrada } from './recepcioncerrada';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import { getSetting, setSetting } from './settings';
 import { repararSuspensiones } from './suspensiones';
@@ -630,14 +631,15 @@ async function checkCopiaDeContrasenas(): Promise<void> {
 }
 
 /**
- * Reglas de entrega de los dominios con el correo en otro proveedor (cada 10
- * minutos): repara lo que no se pudo aplicar al medir (motor caído, recarga
+ * Reglas de entrega de los dominios con el correo en otro proveedor y rechazo
+ * de los que ya no reciben (cada 10 minutos): repara lo que no se pudo aplicar al medir (motor caído, recarga
  * con errores) y lo que se haya perdido en el motor (una reinstalación).
  */
 async function checkRecepcionExterna(): Promise<void> {
   if (!due('recepcion_externa', 10 * MINUTE)) return;
   markRun('recepcion_externa');
   await sincronizarRecepcionExterna();
+  await sincronizarRecepcionCerrada();
 }
 
 /**

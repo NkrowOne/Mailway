@@ -163,6 +163,8 @@ export interface Client {
   contactEmail: string;
   planId: string;
   suspended: boolean;
+  /** Desde cuándo sus buzones rechazan el correo que llega; null, lo reciben. */
+  receptionClosedAt?: number | null;
   notes: string;
   createdAt: number;
   /** Referencia en un sistema externo; «skyway:…» si lo gestiona Skyway. */

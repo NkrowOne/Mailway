@@ -630,3 +630,47 @@ test('syncRemoteDomains informa de una recarga con errores y la repite si se pid
   assert.deepEqual(repetida.errors, []);
   assert.ok(llamadas.some((l) => l.path === '/api/reload'), 'sin cambios, pero con la recarga pendiente');
 });
+
+/* --------------------- Dominios que ya no reciben correo -------------------- */
+
+test('syncClosedDomains escribe el rechazo, no repite si no cambia y lo retira', async () => {
+  const cerrados = [
+    { domain: 'Baja.es.', external: false },
+    { domain: 'fuera.es', external: true },
+  ];
+  ajustes.set('session.rcpt.max-recipients', '100');
+  const r = await motor.syncClosedDomains(cerrados);
+  assert.deepEqual(r, { changed: true, customized: false, errors: [], warnings: [] });
+  assert.match(ajustes.get('sieve.trusted.scripts.mailway-recepcion-cerrada.contents')!, /reject "550 5\.2\.1 /);
+  assert.equal(ajustes.get('session.rcpt.script.0000.if'), "(rcpt_domain == 'baja.es')");
+  assert.equal(ajustes.get('session.rcpt.script.0000.then'), "'mailway-recepcion-cerrada'");
+  assert.equal(
+    ajustes.get('session.rcpt.script.0001.if'),
+    "is_empty(authenticated_as) && (rcpt_domain == 'fuera.es')",
+    'lo que se envía desde aquí tiene que salir hacia su otro proveedor',
+  );
+  assert.equal(ajustes.get('session.rcpt.script.0002.else'), 'false');
+  assert.ok(llamadas.some((l) => l.path === '/api/reload'));
+
+  llamadas.length = 0;
+  assert.equal((await motor.syncClosedDomains([...cerrados].reverse())).changed, false);
+  assert.ok(!llamadas.some((l) => l.method === 'POST'), 'sin cambios no se escribe ni se recarga');
+  await motor.syncClosedDomains(cerrados, { reload: true });
+  assert.ok(llamadas.some((l) => l.path === '/api/reload'), 'sin cambios, pero con la recarga pendiente');
+
+  await motor.syncClosedDomains([{ domain: 'baja.es', external: false }]);
+  assert.equal(ajustes.get('session.rcpt.script.0001.else'), 'false');
+  assert.equal(ajustes.has('session.rcpt.script.0001.if'), false, 'no queda la condición del que ya no está');
+
+  assert.equal((await motor.syncClosedDomains([])).changed, true);
+  assert.deepEqual([...ajustes.keys()], ['session.rcpt.max-recipients'], 'lo demás no se toca');
+});
+
+test('syncClosedDomains no toca un guion que no es de Mailway', async () => {
+  for (const ajeno of [{ 'session.rcpt.script': "'otro'" }, { 'session.rcpt.script.0000.if': 'true', 'session.rcpt.script.0000.then': "'otro'" }]) {
+    ajustes.clear();
+    for (const [k, v] of Object.entries(ajeno)) ajustes.set(k, v);
+    assert.equal((await motor.syncClosedDomains([{ domain: 'baja.es', external: false }])).customized, true);
+    assert.deepEqual(Object.fromEntries(ajustes), ajeno);
+  }
+});

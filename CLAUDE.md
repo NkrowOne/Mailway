@@ -63,7 +63,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     motor de cada buzón, cambios abiertos y su conciliador),
     `domainmigrations` (cambio de dominio: plan, preparar, pasar, volver,
     cancelar y dar de baja), `recepcion` (dominios con el correo en otro
-    proveedor y sus reglas en el motor), `apppasswords`, `credencialesrevocadas`
+    proveedor y sus reglas en el motor), `recepcioncerrada` (clientes
+    suspendidos cuyos buzones rechazan el correo que llega: el motor se deja
+    como dice la base de datos), `apppasswords`, `credencialesrevocadas`
     (eliminar de las listas claves, tokens y contraseñas de aplicación ya
     revocadas, nunca activas, y regenerar una clave de API), `perfil`
     (nombre visible y foto del buzón), `portal` (enlaces de configuración y

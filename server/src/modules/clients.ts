@@ -13,6 +13,7 @@ import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { dominiosExentos, loginParaMotor } from './direcciones';
 import { MAX_TOPE_ENVIO } from '../engine/limiteenvio';
 import { ENVIOS_POR_BUZON_POR_DEFECTO, programarLimiteEnvio } from './limiteenvio';
+import { sincronizarRecepcionCerrada, type ReceptionResult } from './recepcioncerrada';
 import { cancelarTrasladosSuspendidos } from './traslado';
 
 /* --------------------------------- Planes -------------------------------- */
@@ -99,6 +100,8 @@ export interface Client {
   contactEmail: string;
   planId: string;
   suspended: boolean;
+  /** Desde cuándo sus buzones rechazan el correo que llega (recepcioncerrada.ts); null, lo reciben. */
+  receptionClosedAt: number | null;
   notes: string;
   createdAt: number;
   /** Referencia en un sistema externo (p. ej. "skyway:project:<id>"), o null. */
@@ -123,6 +126,7 @@ interface ClientRow {
   contact_email: string;
   plan_id: string;
   suspended: number;
+  recepcion_cerrada_at: number | null;
   notes: string;
   created_at: number;
   external_ref: string | null;
@@ -138,6 +142,7 @@ function toClient(row: ClientRow): Client {
     contactEmail: row.contact_email,
     planId: row.plan_id,
     suspended: row.suspended === 1,
+    receptionClosedAt: row.recepcion_cerrada_at,
     notes: row.notes,
     createdAt: row.created_at,
     externalRef: row.external_ref ?? null,
@@ -492,6 +497,7 @@ const clientPatchSchema = z
       .min(0, 'El número de buzones contratados no puede ser negativo.')
       .max(100000, 'El número de buzones contratados no puede superar 100000.')
       .nullable(),
+    receptionClosed: z.boolean({ invalid_type_error: 'Estado no válido.' }),
   })
   .partial();
 
@@ -712,7 +718,14 @@ export function registerClientRoutes(app: FastifyInstance): void {
     // La suspensión se lleva a los buzones del motor DESPUÉS de guardarla:
     // durante el mantenimiento del motor el cliente quedaría suspendido solo
     // en el panel, con sus buzones entrando en el motor.
-    if (body.suspended !== undefined) exigirSinMantenimiento();
+    if (body.suspended !== undefined || body.receptionClosed !== undefined) exigirSinMantenimiento();
+    // Un cliente activo siempre recibe su correo: al reactivarlo, la recepción se abre con él.
+    const suspendido = body.suspended ?? current.suspended;
+    if (body.receptionClosed && !suspendido) {
+      throw conflict('El cliente está activo. Suspéndelo antes de cerrar la recepción de su correo.', 'client_active');
+    }
+    const cerrar = suspendido && (body.receptionClosed ?? current.receptionClosedAt !== null);
+    const cerradaAt = cerrar ? (current.receptionClosedAt ?? now()) : null;
 
     if (body.planId && body.planId !== current.planId) {
       const nextPlan = getPlan(body.planId);
@@ -727,17 +740,31 @@ export function registerClientRoutes(app: FastifyInstance): void {
 
     db.prepare(
       `UPDATE clients SET name = ?, contact_email = ?, plan_id = ?, notes = ?, suspended = ?,
-         buzones_contratados = ?
+         buzones_contratados = ?, recepcion_cerrada_at = ?
        WHERE id = ?`,
     ).run(
       body.name ?? current.name,
       body.contactEmail ?? current.contactEmail,
       body.planId ?? current.planId,
       body.notes ?? current.notes,
-      body.suspended === undefined ? (current.suspended ? 1 : 0) : body.suspended ? 1 : 0,
+      suspendido ? 1 : 0,
       body.buzonesContratados === undefined ? current.buzonesContratados : body.buzonesContratados,
+      cerradaAt,
       id,
     );
+
+    // Como la suspensión, se aplica aunque el valor no cambie: repetir la petición reintenta.
+    let reception: ReceptionResult | undefined;
+    if (body.receptionClosed !== undefined || cerradaAt !== current.receptionClosedAt) {
+      reception = await sincronizarRecepcionCerrada();
+      if ((cerradaAt === null) !== (current.receptionClosedAt === null)) {
+        audit(req, cerradaAt === null ? 'client.reception_opened' : 'client.reception_closed', {
+          id,
+          name: current.name,
+          applied: reception.applied,
+        }, id);
+      }
+    }
 
     // La suspensión se aplica también a los buzones en el motor. Se hace
     // aunque el valor no cambie: así, repetir la petición reintenta los
@@ -781,6 +808,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     return {
       client: { ...updated, plan: planDe(updated), usage: getClientUsage(id) },
       suspension,
+      reception,
     };
   });
 

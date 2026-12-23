@@ -38,6 +38,7 @@ import { canonicalIpv6 } from '../core/hostnames';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { programarLimiteEnvio } from './limiteenvio';
 import { sincronizarRecepcionExterna } from './recepcion';
+import { sincronizarRecepcionCerrada } from './recepcioncerrada';
 import { dominiosPropiosDe, eliminarDominioPropio } from './whitelabel';
 import { cambioAbiertoDeDominio, loginParaMotor, nombreEnMotor } from './direcciones';
 import { getInstanceSettings } from './settings';
@@ -498,6 +499,8 @@ export async function medirDominio(domainId: string): Promise<MedicionDominio> {
     // El correo del dominio ha cambiado de servidor (traslado, baja): el
     // motor debe entregar ya donde dice el MX. En segundo plano y sin lanzar.
     void sincronizarRecepcionExterna().catch(() => undefined);
+    // De si el MX está aquí depende también qué se rechaza en un dominio sin recepción.
+    void sincronizarRecepcionCerrada().catch(() => undefined);
   }
   return { domain: getDomain(domainId), propiedad };
 }
@@ -1123,6 +1126,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     }
     // Sin el dominio en el motor, su regla de entrega por MX ya no sirve.
     if (domain.recepcionExterna) void sincronizarRecepcionExterna().catch(() => undefined);
+    void sincronizarRecepcionCerrada().catch(() => undefined);
     // El vigilante ya no volverá a mirar este dominio: su alerta quedaría
     // abierta para siempre en el panel del administrador y del cliente.
     resolveAlert(`domain_dns:${id}`);

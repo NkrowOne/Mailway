@@ -99,6 +99,8 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   assert.equal(info.features.propiedadPrevia, true);
   // El traslado del correo anterior solo se declara con su contenedor.
   assert.equal(info.features.traslado, false);
+  // Los buzones de un cliente suspendido pueden rechazar el correo que llega.
+  assert.equal(info.features.receptionClosed, true);
   assert.equal(info.traefik.configPath, '/api/traefik/config');
   assert.ok(info.traefik.token.length > 10);
 

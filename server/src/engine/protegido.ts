@@ -20,11 +20,13 @@ import type {
   MailEngine,
   QueueSummary,
   RecommendedInput,
+  ClosedDomainsResult,
   RemoteDomainsResult,
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -166,6 +168,13 @@ export class MotorProtegido implements MailEngine {
   async syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult> {
     exigirSinMantenimiento();
     return this.motor.syncRemoteDomains(domains, opts);
+  }
+  async syncClosedDomains(
+    domains: ClosedDomain[],
+    opts?: { reopen?: string[]; reload?: boolean },
+  ): Promise<ClosedDomainsResult> {
+    exigirSinMantenimiento();
+    return this.motor.syncClosedDomains(domains, opts);
   }
   // Leer el estado del filtro no escribe nada: vale también en mantenimiento.
   getAntispamStatus(): Promise<EngineAntispamStatus> {

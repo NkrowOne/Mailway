@@ -23,11 +23,13 @@ import type {
   MailEngine,
   QueueSummary,
   RecommendedInput,
+  ClosedDomainsResult,
   RemoteDomainsResult,
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -317,6 +319,12 @@ export class MotorStalwart implements MailEngine {
   }
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult> {
     return this.llamar((d) => d.syncRemoteDomains(domains, opts));
+  }
+  syncClosedDomains(
+    domains: ClosedDomain[],
+    opts?: { reopen?: string[]; reload?: boolean },
+  ): Promise<ClosedDomainsResult> {
+    return this.llamar((d) => d.syncClosedDomains(domains, opts));
   }
   getAntispamStatus(): Promise<EngineAntispamStatus> {
     return this.llamar((d) => d.getAntispamStatus());

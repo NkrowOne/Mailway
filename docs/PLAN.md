@@ -200,6 +200,15 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     verificó contra una 0.15.5 real. Si el administrador del motor ha
     personalizado esas claves, no se tocan y se avisa
     (`modules/recepcion.ts`, `engine/recepcion.ts`).
+
+    **Recepción cerrada.** Suspender un cliente cierra el acceso, no la
+    entrega. Cuando termina su contrato y pasa el plazo de descarga,
+    `clients.recepcion_cerrada_at` hace que el motor rechace cada mensaje para
+    sus dominios. Lo rechaza un guion de Sieve en la fase RCPT y no el propio
+    motor: quitar el permiso de recibir acepta el mensaje y lo devuelve
+    después, y quitar el dominio cuenta como destinatario fallido, con lo que
+    Stalwart bloquea la IP de quien envía. Comprobado con 0.15.5, 0.16.27 y
+    1.3.1 (`modules/recepcioncerrada.ts`, `engine/recepcioncerrada.ts`).
 12. **Marca blanca solo sobre dominios de correo del mismo cliente con la
     propiedad comprobada.** Traefik enruta cualquier nombre que se le
     publique: sin esta regla un cliente podría reclamar el nombre de otra
@@ -669,6 +678,7 @@ edita una ya publicada.
 | `030-limite-de-envio-por-buzon` | `plans.smtp_daily_limit`: destinatarios al día que el motor admite a cada buzón del plan por SMTP y correo web (1000 por defecto). Los planes que ya existían reciben 1000, salvo los que tienen la API sin límite diario, que reciben 1 000 000 (el máximo del motor) para no cortar sus envíos por API. |
 | `038-propiedad-por-cliente` | `domains.propiedad_ref`: el cliente con el que se calcula el TXT de verificación. Los dominios pendientes pasan a tener el de su cliente; los ya comprobados quedan como estaban (`NULL`, el TXT sin cliente). |
 | `039-buzones-contratados` | `clients.buzones_contratados`: buzones que paga el cliente cuando se cobran por unidades; los pone Skyway. `NULL` en todos los que ya existían: manda el máximo del plan. |
+| `040-recepcion-cerrada` | `clients.recepcion_cerrada_at`: cuándo dejaron de recibir correo los buzones de un cliente suspendido. `NULL`, lo reciben. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las

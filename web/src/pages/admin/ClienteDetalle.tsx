@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { api, ApiError, type Client, type User } from '../../lib/api';
+import { formatDay } from '../../lib/format';
 import { esCorreoValido, mensajeDe, vinculadoConSkyway } from '../../lib/gestion';
 import { Button } from '../../ui/Button';
 import { Input, Textarea } from '../../ui/Field';
@@ -169,8 +170,9 @@ export default function ClienteDetalle({ user }: { user: User }) {
       {data.suspended && (
         <div className="mb-4">
           <BandaError>
-            Cliente suspendido: sin acceso a sus buzones, sin altas y sin envíos por API. Se reactiva desde
-            «Resumen».
+            Cliente suspendido: sin acceso a sus buzones, sin altas y sin envíos por API.
+            {data.receptionClosedAt && ` Desde el ${formatDay(data.receptionClosedAt)}, sus buzones rechazan el correo que llega.`} Se
+            reactiva desde «Resumen».
           </BandaError>
         </div>
       )}
