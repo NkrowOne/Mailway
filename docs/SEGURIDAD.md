@@ -1242,9 +1242,9 @@ los clientes, a las listas de bloqueo.
   (`topeDelPlan()`): la API nunca choca con el motor antes que con su propio
   cupo, y un buzón comprometido envía por SMTP, como mucho, esa suma. Si el
   buzón remitente ya gastó su tope por SMTP, `/v1/send` falla y lo dice
-  (`status: "failed"`, «ha alcanzado un límite de envío»). Con la API
-  sin límite diario (0) no hay cupo que sumar: el tope es el del plan y acota
-  también lo que ese buzón envía por API.
+  (`status: "failed"`, «ha alcanzado uno de sus límites de
+  envío»). Con la API sin límite diario (0) no hay cupo que sumar: el tope es
+  el del plan y acota también lo que ese buzón envía por API.
 - **Planes que ya existían.** Reciben 1000. La excepción son los que tienen
   la API sin límite diario: sus buzones pueden estar enviando por API más que
   eso, así que la migración les deja 1 000 000, el máximo de Stalwart, que en

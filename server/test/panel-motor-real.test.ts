@@ -841,7 +841,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
       for (let i = 1; i <= 25; i++) assert.equal((await enviarA(EXTERNO)).status, 'sent', `correo ${i}`);
       const pasado = await enviarA(EXTERNO);
       assert.equal(pasado.status, 'failed');
-      assert.match(pasado.error, /25 correos por hora a una misma dirección.*452 4\.4\.5/);
+      assert.match(pasado.error, /25 correos por hora desde un mismo dominio a una misma dirección.*452 4\.4\.5/);
       assert.equal((await enviarA(`otra-${EXTERNO}`)).status, 'sent');
     } finally {
       db.prepare('UPDATE plans SET api_per_minute_limit = ?').run(porMinuto);
