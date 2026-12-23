@@ -81,6 +81,8 @@ FAKE_IPS="172.18.0.5 "
 # Herramienta de Cloudflare: si existe en el panel y en Skyway, si falla y qué responde.
 FAKE_CF_PANEL=1
 FAKE_CF_SKYWAY=1
+# Si el Skyway de este servidor admite «--cuenta» al conectar.
+FAKE_SKYWAY_CUENTA=1
 FAKE_CF_FALLA=""
 FAKE_CF_SALIDA='{"ok":true,"id":"cf_1","label":"Instalador de Mailway","zones":3,"creada":true}'
 docker() {
@@ -93,6 +95,7 @@ docker() {
       [ "$FAKE_CF_PANEL" = 1 ]
       ;;
     "exec skyway test -f "* | "exec panel-c test -f "*) return 0 ;;
+    "exec skyway grep -q -e --cuenta server/dist/tools/mailway.js") [ "$FAKE_SKYWAY_CUENTA" = 1 ] ;;
     "exec -i -u node "*" node server/dist/tools/cloudflare.js conectar"*)
       # Lo que llega por la entrada estándar queda en el registro (no es una línea «docker»).
       echo "CF_PANEL_RECIBIDO=$(cat)" >>"$REGISTRO"
@@ -227,15 +230,39 @@ comprobar "no la muestra antes del resumen" no_contiene "$SALIDA" "Abcdefghijklm
 
 echo "# El correo en un servidor aparte: token propio, y la cuenta Nubimio la lleva el otro Skyway"
 comprobar "sin nombre propio, el de siempre" no_contiene "$REGISTRO" "--nombre-token"
-comprobar "y lleva la cuenta" no_contiene "$REGISTRO" "--cuenta no"
-reiniciar
-MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)"
-emparejar_con_skyway >"$SALIDA" 2>&1
-unset MAILWAY_EMPAREJADO_NOMBRE
+comprobar "y no cambia quién lleva la cuenta" no_contiene "$REGISTRO" "--cuenta"
+ENV_ANTERIOR=$ENV_FILE
+ENV_FILE="$TMP/env-emparejado"
+printf "PANEL_HOSTNAME='panel.ejemplo.test'\nMAILWAY_SECRET='secreto-de-prueba'\n" >"$ENV_FILE"
+emparejar_como() {
+  reiniciar
+  MAILWAY_EMPAREJADO_NOMBRE=$1
+  emparejar_con_skyway >"$SALIDA" 2>&1
+  unset MAILWAY_EMPAREJADO_NOMBRE
+}
+FAKE_SKYWAY_CUENTA=0
+emparejar_como "Skyway (correo)"
+comprobar "con un Skyway anterior no se renueva ningún token" no_contiene "$REGISTRO" "emparejar.js --email"
+comprobar "y dice qué hacer" contiene "$SALIDA" "sudo skyway update"
+comprobar "ni se toca deploy/.env" no_contiene "$ENV_FILE" "MAILWAY_EMPAREJADO_NOMBRE"
+FAKE_SKYWAY_CUENTA=1
+emparejar_como "Skyway (correo)"
 comprobar "la herramienta del panel recibe el nombre" contiene "$REGISTRO" "--nombre-token Skyway (correo)"
 comprobar "Skyway no se presenta como la cuenta" contiene "$REGISTRO" "--cuenta no"
 comprobar "el aviso dice qué token es" contiene "$SALIDA" "token de gestión «Skyway (correo)» emitido"
 comprobar "queda emparejado" igual "$EMPAREJADO_OK" 1
+comprobar "el nombre queda en deploy/.env" tiene_linea "$ENV_FILE" "MAILWAY_EMPAREJADO_NOMBRE='Skyway (correo)'"
+comprobar "con lo que ya había" tiene_linea "$ENV_FILE" "MAILWAY_SECRET='secreto-de-prueba'"
+comprobar "y solo para root" igual "$(stat -c %a "$ENV_FILE")" 600
+emparejar_como ""
+comprobar "la vez siguiente, sin la variable, sigue con su nombre" contiene "$REGISTRO" "--nombre-token Skyway (correo)"
+comprobar "y sin llevar la cuenta" contiene "$REGISTRO" "--cuenta no"
+comprobar "la línea no se repite" igual "$(grep -c '^MAILWAY_EMPAREJADO_NOMBRE=' "$ENV_FILE")" 1
+emparejar_como Skyway
+comprobar "con «Skyway» vuelve el token de siempre" no_contiene "$REGISTRO" "--nombre-token"
+comprobar "y la cuenta" contiene "$REGISTRO" "--cuenta si"
+comprobar "sin la línea" no_contiene "$ENV_FILE" "MAILWAY_EMPAREJADO_NOMBRE"
+ENV_FILE=$ENV_ANTERIOR
 EMPAREJADO_NOMBRE=""
 
 echo "# Respuesta sin token: no se conecta nada"

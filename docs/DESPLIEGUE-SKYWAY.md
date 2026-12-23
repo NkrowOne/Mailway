@@ -392,22 +392,6 @@ si se ha revocado el token «Skyway»):
 sudo bash deploy/instalar.sh --emparejar
 ```
 
-**El correo en un servidor aparte.** Mailway admite dos Skyway conectados a la
-vez: el que lleva los clientes y el de su propio servidor, que lo despliega, le
-da los certificados y hace las copias. Para que no se quiten el puesto, el del
-servidor de correo se empareja con otro nombre:
-
-```bash
-sudo MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)" bash deploy/instalar.sh --emparejar
-```
-
-Ese Skyway recibe su propio token de gestión, no revoca el «Skyway» del otro y
-no se presenta como la cuenta Nubimio, que sigue llevando el de los clientes.
-El nombre se guarda en `deploy/.env` al instalar o actualizar; con
-`MAILWAY_EMPAREJADO_NOMBRE=Skyway` vuelve a ser el principal. Necesita un
-Skyway que admita `--cuenta no`; si no, el emparejado avisa y no cambia nada
-en Skyway.
-
 Toma de `deploy/.env` el correo de la cuenta de administración
 (`MAILWAY_ADMIN_EMAIL`, o el de Let's Encrypt), la URL del panel y su
 contenedor (`MAILWAY_PANEL_INTERNAL_URL`); el servicio y el proyecto de
@@ -418,6 +402,28 @@ nombres o de IP confirmado (`MAILWAY_ADOPCION_PENDIENTE` en `deploy/.env`):
 aplicaría en el motor los ajustes del panel, que aún tiene la identidad
 anterior. Tanto la instalación como `--emparejar` intentan antes esa
 adopción y solo emparejan si se completa (sección 8.4).
+
+**El correo en un servidor aparte.** Mailway admite dos Skyway conectados a la
+vez: el que lleva los clientes y el de su propio servidor, que lo despliega, le
+da los certificados y hace las copias. Para que no se quiten el puesto, el del
+servidor de correo se empareja con otro nombre:
+
+```bash
+sudo MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)" bash deploy/instalar.sh
+```
+
+La variable va en la **primera** ejecución del instalador en ese servidor: sin
+ella, el primer emparejado ya revoca el token del Skyway de los clientes. Lo
+mismo si `deploy/.env` llega de una copia del servidor anterior, que no lleva
+esa línea.
+
+Ese Skyway recibe su propio token de gestión, no revoca el «Skyway» del otro y
+no se presenta como la cuenta Nubimio, que sigue llevando el de los clientes.
+El nombre se guarda en `deploy/.env` antes de emitir el token, así que las
+actualizaciones siguientes lo conservan. Con `MAILWAY_EMPAREJADO_NOMBRE=Skyway`
+vuelve a ser el principal y a llevar la cuenta. Necesita un Skyway que admita
+`mailway.js conectar --cuenta`; con uno anterior, el instalador avisa antes de
+renovar ningún token.
 
 A mano, el mismo emparejado es (con `jq` instalado en el servidor):
 

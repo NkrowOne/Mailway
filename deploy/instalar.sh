@@ -1822,8 +1822,7 @@ escribir_env() {
     linea_env LETSENCRYPT_EMAIL "$LE_EMAIL"
     if [ -n "$ADMIN_EMAIL" ]; then linea_env MAILWAY_ADMIN_EMAIL "$ADMIN_EMAIL"; fi
     if [ -n "$EMPAREJADO_NOMBRE" ]; then
-      printf '# El correo está en un servidor aparte: el Skyway de este servidor usa un token con este nombre y no lleva\n'
-      printf '# la cuenta Nubimio. Sin esta línea sustituiría al Skyway que lleva los clientes.\n'
+      printf '# Token propio del Skyway de este servidor, que solo cuida el correo. Sin esta línea sustituiría al que lleva los clientes.\n'
       linea_env MAILWAY_EMPAREJADO_NOMBRE "$EMPAREJADO_NOMBRE"
     fi
     printf '\n# Motor de correo (%s). Para pasar a la serie siguiente (de la 0.15 a la 0.16, o de la 0.16 a la 1.x):\n' "$(nombre_motor "$MOTOR")"
@@ -4288,6 +4287,9 @@ emparejar_con_skyway() {
   if [ -n "$EMPAREJADO_NOMBRE" ]; then
     del_token=(--nombre-token "$EMPAREJADO_NOMBRE")
     de_la_cuenta=(--cuenta no)
+  elif [ "${MAILWAY_EMPAREJADO_NOMBRE:-}" = Skyway ]; then
+    # Pedido expresamente: el Skyway de este servidor vuelve a llevar la cuenta.
+    de_la_cuenta=(--cuenta si)
   fi
   local salida="" conexion="" token="" correo="" clave="" version marca
   local re_token='"token":"(mwt_[0-9a-f]{8}_[A-Za-z0-9_-]{43})"'
@@ -4305,6 +4307,11 @@ emparejar_con_skyway() {
     aviso_emparejado "Esta versión de Skyway no conecta Mailway desde el servidor: actualiza Skyway o conéctalo en Ajustes → Correo (Mailway)."
     return 0
   fi
+  # Antes de renovar el token: un Skyway que rechazara la opción se quedaría con el anterior, ya revocado.
+  if [ "${#de_la_cuenta[@]}" -gt 0 ] && ! docker exec skyway grep -q -e --cuenta server/dist/tools/mailway.js 2>/dev/null; then
+    aviso_emparejado "Esta versión de Skyway no admite que la cuenta Nubimio la lleve otro Skyway: actualízalo («sudo skyway update»). No se ha cambiado nada."
+    return 0
+  fi
   info "Esperando a que el panel ($PANEL_CONTENEDOR) esté sano…"
   if ! esperar_sano "$PANEL_CONTENEDOR" 180; then
     aviso_emparejado "El panel ($PANEL_CONTENEDOR) no está en marcha y sano. Revisa: docker logs $PANEL_CONTENEDOR"
@@ -4313,6 +4320,12 @@ emparejar_con_skyway() {
   if ! docker exec "$PANEL_CONTENEDOR" test -f server/dist/tools/emparejar.js 2>/dev/null; then
     aviso_emparejado "El panel desplegado no incluye la herramienta de emparejado: despliega la versión actual de Mailway en Skyway."
     return 0
+  fi
+
+  # El nombre queda en deploy/.env antes de emitir el token: la siguiente
+  # actualización, también la automática, tiene que emparejar igual.
+  if [ -f "$ENV_FILE" ] && [ "$(leer_env MAILWAY_EMPAREJADO_NOMBRE)" != "$EMPAREJADO_NOMBRE" ]; then
+    fijar_en_env MAILWAY_EMPAREJADO_NOMBRE "$EMPAREJADO_NOMBRE"
   fi
 
   # Como el usuario del panel («node»): lo que toque en /data debe seguir siendo suyo.
