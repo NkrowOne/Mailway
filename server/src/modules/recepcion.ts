@@ -86,7 +86,7 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
           dedupeKey: ALERTA_PERSONALIZADA,
           title: 'El servidor de correo tiene personalizada la entrega de los mensajes',
           message:
-            `Mailway no modifica las reglas session.rcpt.directory, queue.strategy.route ni queue.strategy.schedule si no las ha escrito. ` +
+            `Las reglas session.rcpt.directory, queue.strategy.route o queue.strategy.schedule tienen valores ajenos a Mailway y no se han modificado. ` +
             `Mientras tanto, el correo enviado desde aquí a ${dominios.join(', ')}, que reciben en otro proveedor, se entrega en los buzones de este servidor o se rechaza.`,
           remedy:
             'Elimina esas claves en la administración de Stalwart y Mailway escribirá las suyas. Si la personalización es necesaria, añade las reglas de docs/INTEGRACIONES.md («Recepción en otro proveedor»).',

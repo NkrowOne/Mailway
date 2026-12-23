@@ -390,7 +390,7 @@ obligatorio y cada vista pasa el de lo que falta:
 | API de envío (claves) | `KeyRound` |
 | Últimos envíos | `Send` |
 | Formularios | `FormInput` |
-| Correo web (dominios propios) | `AppWindow` |
+| Correo web (direcciones web propias) | `AppWindow` |
 | Tokens de gestión | `Cable` |
 | Cuenta de Cloudflare | `Cloud` |
 | Planes | `ClipboardList` |

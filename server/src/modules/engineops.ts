@@ -544,7 +544,7 @@ export function evaluateHostnameAlert(expected: string, running: string | null):
       `Los registros DNS de los dominios (MX, SRV y autoconfiguración) se generan con ${actual}, pero en Ajustes figura ${esperado}, el nombre de los datos de conexión.${consecuencia}`,
     remedy:
       primerPaso +
-      'Si después se sigue anunciando con otro, lo fija su configuración local (config.toml o las variables del contenedor): corrígela y reinicia el motor.',
+      'Si el motor sigue anunciándose con otro nombre, lo fija su configuración local (config.toml o las variables del contenedor): corrígela y reinicia el motor.',
   });
 }
 

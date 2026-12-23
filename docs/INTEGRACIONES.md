@@ -1836,7 +1836,7 @@ correo (`/api/webmail/llave/estado` y `/alta`) es solo de Roundcube.
 
 ## 7. Marca blanca y rutas de Traefik
 
-### 7.1 Dominios propios de los clientes
+### 7.1 Direcciones web propias de los clientes
 
 En **Correo web**, un cliente sirve el webmail en su propio dominio
 (`webmail.sucliente.com`) con certificado automático.
@@ -1889,7 +1889,7 @@ webmail que siguen esperando al DNS. Barandillas:
   vea la zona, solo si su DNS ya apunta aquí.
 - Un nombre eliminado a mano no se vuelve a crear; darlo de alta a mano lo
   vuelve a activar.
-- Respeta el máximo de 5 dominios propios por cliente y los nombres
+- Respeta el máximo de 5 direcciones web propias por cliente y los nombres
   reservados.
 - **Interruptores.** Uno general, en **Ajustes → Correo web**
   (apagado, no se crea el de ningún dominio, pero no se retiran los que ya

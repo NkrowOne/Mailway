@@ -1279,7 +1279,7 @@ export function crearDominioPropio(clientId: string, hostnameEntrada: string, ki
   ).c;
   if (count >= MAX_WHITELABEL_PER_CLIENT) {
     throw badRequest(
-      `Se ha alcanzado el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios por cliente. Elimina uno que no se utilice para añadir otro.`,
+      `Se ha alcanzado el máximo de ${MAX_WHITELABEL_PER_CLIENT} direcciones web propias por cliente. Elimina una que no se utilice para añadir otra.`,
       'whitelabel_limit',
     );
   }

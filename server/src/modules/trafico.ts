@@ -286,7 +286,7 @@ export async function aplicarAvisoTrafico(): Promise<TrafficHookResult | null> {
     const url = urlDeAviso();
     const guardar = (e: Omit<EstadoAviso, 'comprobadoEn'>) => setJsonSetting(CLAVE_ESTADO, { comprobadoEn: now(), ...e } satisfies EstadoAviso);
     if (!url) {
-      const error = 'Falta MAILWAY_PANEL_BACKEND_URL: el motor no sabe a dónde avisar.';
+      const error = 'Falta MAILWAY_PANEL_BACKEND_URL, la dirección a la que el motor envía estos datos.';
       guardar({ huella: null, compatible: true, errores: [error] });
       alertar(error);
       return { supported: true, changed: false, errors: [error] };

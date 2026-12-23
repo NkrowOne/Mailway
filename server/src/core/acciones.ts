@@ -150,10 +150,10 @@ const ACCIONES = {
   'cloudflare.account_token_replaced': 'Token de la cuenta de Cloudflare sustituido',
   'cloudflare.dns_applied': 'Registros DNS aplicados en Cloudflare',
   'cloudflare.dns_undone': 'Registros DNS deshechos en Cloudflare',
-  // Correo web y dominios propios
-  'whitelabel.domain_created': 'Dominio propio añadido',
-  'whitelabel.domain_verified': 'Dominio propio verificado',
-  'whitelabel.domain_deleted': 'Dominio propio eliminado',
+  // Correo web y direcciones web propias
+  'whitelabel.domain_created': 'Dirección web propia añadida',
+  'whitelabel.domain_verified': 'Dirección web propia verificada',
+  'whitelabel.domain_deleted': 'Dirección web propia eliminada',
   'whitelabel.primary_changed': 'Webmail principal del cliente cambiado',
   'whitelabel.automatico_changed': 'Webmail automático del cliente cambiado',
   'client.webmail_changed': 'Correo web del cliente cambiado',

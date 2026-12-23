@@ -163,7 +163,7 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
         enPestana={Boolean(clienteFijo)}
         actions={
           <Button variant="principal" onClick={() => setAbierto(true)} disabled={!me.isSuccess}>
-            Añadir dominio propio
+            Añadir dirección web propia
           </Button>
         }
       />
@@ -177,7 +177,7 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
               onChange={(e) =>
                 setParams(e.target.value ? { cliente: e.target.value } : {}, { replace: true })
               }
-              help="Al elegir uno se puede cambiar también su correo web y su marca."
+              help="Elige un cliente para cambiar también su correo web y su marca."
             >
               <option value="">Todos los clientes</option>
               {(clients.data?.clients ?? []).map((c) => (
@@ -207,24 +207,24 @@ export default function MarcaBlanca({ isAdmin, clienteFijo }: { isAdmin: boolean
             void domains.refetch();
           }}
         >
-          No se han podido cargar los dominios propios. Comprueba la conexión y vuelve a intentarlo.
+          No se han podido cargar las direcciones web propias. Comprueba la conexión y vuelve a intentarlo.
         </AvisoError>
       ) : me.isPending || domains.isPending ? (
         <Hoja>
-          <Cargando label="Cargando los dominios propios…" />
+          <Cargando label="Cargando las direcciones web propias…" />
         </Hoja>
       ) : lista.length === 0 ? (
         <Hoja>
           <Vacio icono={AppWindow}
-            title="Todavía no hay dominios propios"
+            title="Todavía no hay direcciones web propias"
             action={
               <Button variant="perfil" onClick={() => setAbierto(true)}>
-                Añadir el primero
+                Añadir la primera
               </Button>
             }
           >
-            Con un dominio propio, por ejemplo <span className="valor">webmail.{ejemploDominio}</span>, el webmail
-            muestra {isAdmin ? 'la marca del cliente' : 'tu marca'}. Sin él, se usa la dirección general.
+            Con una dirección web propia, por ejemplo <span className="valor">webmail.{ejemploDominio}</span>, el
+            webmail muestra {isAdmin ? 'la marca del cliente' : 'tu marca'}. Sin ella, se usa la dirección general.
           </Vacio>
         </Hoja>
       ) : (
@@ -355,7 +355,7 @@ function DialogoAlta({
       onCreado(data);
     },
     onError: (err) =>
-      setError(err instanceof ApiError ? err.message : 'No se ha podido añadir el dominio.'),
+      setError(err instanceof ApiError ? err.message : 'No se ha podido añadir la dirección.'),
   });
 
   function submit(e: FormEvent) {
@@ -367,7 +367,7 @@ function DialogoAlta({
   const sinCliente = isAdmin && !clientId;
 
   return (
-    <Dialogo open={open} onClose={onClose} title="Añadir dominio propio">
+    <Dialogo open={open} onClose={onClose} title="Añadir dirección web propia">
       <form onSubmit={submit} className="flex flex-col gap-4">
         {isAdmin && !clienteFijo && (
           <Select
@@ -444,7 +444,7 @@ function DialogoAlta({
               </span>
             </Muestra>
             <p className="text-sm text-tinta-2">
-              Después se indica el registro DNS que hay que crear. Máximo {MAX_DOMINIOS_PROPIOS} dominios propios
+              Después se indica el registro DNS necesario. Máximo {MAX_DOMINIOS_PROPIOS} direcciones web propias
               {isAdmin ? ' por cliente' : ''}.
             </p>
           </>
@@ -585,7 +585,7 @@ function FichaDominio({
       toast('ok', `Se ha eliminado ${domain.hostname}.`);
     },
     onError: (err) =>
-      toast('error', err instanceof ApiError ? err.message : 'No se ha podido eliminar el dominio.'),
+      toast('error', err instanceof ApiError ? err.message : 'No se ha podido eliminar la dirección.'),
   });
 
   const instrucciones = detalle.data?.instructions ?? [];
@@ -651,7 +651,7 @@ function FichaDominio({
         </p>
       ) : detalle.isError ? (
         <AvisoError className="mt-3" onRetry={() => void detalle.refetch()} retrying={detalle.isFetching}>
-          No se han podido cargar las instrucciones de DNS de este dominio.
+          No se han podido cargar las instrucciones de DNS de esta dirección.
         </AvisoError>
       ) : (
         instrucciones.length > 0 && (
@@ -669,13 +669,13 @@ function FichaDominio({
         )
       )}
 
-      <Dialogo open={confirmar} onClose={() => setConfirmar(false)} title="Eliminar dominio propio">
+      <Dialogo open={confirmar} onClose={() => setConfirmar(false)} title="Eliminar dirección web propia">
         <div className="flex flex-col gap-4">
           <p className="text-base text-tinta-2">
             Se eliminará <span className="valor [overflow-wrap:anywhere]">{domain.hostname}</span>. El webmail dejará de
             responder en esa dirección en unos segundos; los buzones y el correo no se ven afectados.
             {principal &&
-              ' Es el webmail principal: los enlaces pasarán a usar el siguiente dominio en servicio o, si no hay ninguno, la dirección general del webmail.'}
+              ' Es el webmail principal: los enlaces pasarán a usar la siguiente dirección en servicio o, si no hay ninguna, la general.'}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="plano" onClick={() => setConfirmar(false)}>

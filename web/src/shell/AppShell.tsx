@@ -105,7 +105,7 @@ function buildNav(user: User): NavGroup[] {
           { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
           { to: '/buzones', label: 'Buzones', icon: <Inbox className={iconClass} /> },
           { to: '/alias', label: 'Alias', icon: <Split className={iconClass} /> },
-          { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dominio propio Roundcube Bulwark' },
+          { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dirección web propia dominio propio Roundcube Bulwark' },
           { to: '/api-envio', label: 'API de envío', icon: <KeyRound className={iconClass} /> },
           { to: '/formularios', label: 'Formularios', icon: <FormInput className={iconClass} /> },
         ],
@@ -132,7 +132,7 @@ function buildNav(user: User): NavGroup[] {
         { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
         { to: '/buzones', label: 'Buzones', icon: <Inbox className={iconClass} /> },
         { to: '/alias', label: 'Alias', icon: <Split className={iconClass} /> },
-        { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dominio propio Roundcube Bulwark' },
+        { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dirección web propia dominio propio Roundcube Bulwark' },
       ],
     },
     {

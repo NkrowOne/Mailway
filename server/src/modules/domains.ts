@@ -1026,7 +1026,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
       }
       if (propios.length > 0) {
         partes.push(
-          `${propios.length === 1 ? 'el dominio propio' : 'los dominios propios'} ${propios.map((p) => p.hostname).join(', ')} (${propios.length === 1 ? 'dejará' : 'dejarán'} de publicarse)`,
+          `${propios.length === 1 ? 'la dirección web propia' : 'las direcciones web propias'} ${propios.map((p) => p.hostname).join(', ')} (${propios.length === 1 ? 'dejará' : 'dejarán'} de publicarse)`,
         );
       }
       throw conflict(

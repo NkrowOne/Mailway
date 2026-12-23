@@ -118,6 +118,7 @@ export function HojaServidorCorreo() {
 
   const tls = data.tls;
   const filas = construirFilas(data);
+  const hayAvisos = data.maintenance.active || Boolean(data.engine.error) || data.restartRequired.length > 0;
   // Si el motor se anuncia con otro nombre, aplicar cambia el MX que se exige
   // a todos los dominios: se enseña antes lo que arrastra.
   const cambiaNombre = Boolean(
@@ -156,7 +157,8 @@ export function HojaServidorCorreo() {
           <span className="rotulo min-w-0 flex-1">Concepto</span>
           <span className="rotulo shrink-0">Estado</span>
         </div>
-        <div>
+        {/* En el móvil no hay cabecera de columnas: sin este margen, un aviso queda pegado a la primera fila. */}
+        <div className={hayAvisos ? 'mt-4 sm:mt-0' : undefined}>
           {filas.map((fila) => (
             <FilaEstado key={fila.concepto} {...fila} />
           ))}
@@ -201,10 +203,12 @@ export function HojaServidorCorreo() {
           />
         )}
         {!data.acmeSupported && (
-          <p className="max-w-[75ch] border-t border-regla px-4 py-3 text-sm text-tinta-2">
-            Traefik renueva el certificado y se copia al motor a diario. Si caduca o aparece como autofirmado, ejecuta{' '}
-            <code className="codigo text-sm">sudo bash deploy/instalar.sh --comprobar</code> en el servidor.
-          </p>
+          <div className="border-t border-regla px-4 py-3">
+            <p className="max-w-[75ch] text-sm text-tinta-2">
+              Traefik renueva el certificado y se copia al motor a diario. Si caduca o aparece como autofirmado, ejecuta{' '}
+              <code className="codigo text-sm">sudo bash deploy/instalar.sh --comprobar</code> en el servidor.
+            </p>
+          </div>
         )}
         {cambiaNombre && (
           <DialogoCambioNombre
@@ -372,7 +376,8 @@ export function FilaEstado({ concepto, valor, veredicto, nota }: Fila) {
     <div className={`regla-fila flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 ${fondo}`}>
       <span className="min-w-0 flex-1 basis-40 text-base text-tinta">{concepto}</span>
       <span className="valor min-w-0 text-sm text-tinta [overflow-wrap:anywhere]">{valor}</span>
-      <span className="shrink-0 basis-28 text-right">
+      {/* En el móvil, en su propia línea y a la izquierda: al bajar sola quedaba a media fila. */}
+      <span className="shrink-0 basis-full sm:basis-28 sm:text-right">
         <Marca veredicto={veredicto} />
       </span>
       {nota && <p className="w-full max-w-[75ch] text-sm text-tinta-2">{nota}</p>}
@@ -652,7 +657,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
     contenido = (
       <>
         {d.errors.length > 0 && (
-          <div className="px-4 pt-4">
+          <div className="p-4">
             <BandaError texto={`La última aplicación tuvo errores: ${d.errors.join(' · ')}`} />
           </div>
         )}

@@ -278,9 +278,9 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 <p className="text-base text-tinta">Eliminar el cliente</p>
                 <p className="text-sm text-tinta-3">
                   {domainList.length === 1
-                    ? 'Es necesario eliminar antes su dominio.'
+                    ? 'Es necesario eliminar antes su dominio, con sus buzones.'
                     : domainList.length > 1
-                      ? `Es necesario eliminar antes sus ${domainList.length} dominios.`
+                      ? `Es necesario eliminar antes sus ${domainList.length} dominios, con sus buzones.`
                       : 'Elimina el cliente y sus usuarios del panel.'}
                 </p>
               </div>

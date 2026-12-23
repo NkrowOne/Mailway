@@ -924,7 +924,10 @@ function TokenTraefik({ token, desdeEntorno }: { token: string; desdeEntorno?: b
           {visible ? 'Ocultar' : 'Mostrar'}
         </Button>
       </div>
-      {desdeEntorno && <p className="mt-1 text-sm text-tinta-3">Fijado por la variable MAILWAY_TRAEFIK_TOKEN.</p>}
+      <p className="mt-1 text-sm text-tinta-3">
+        El token protege la lista de nombres publicados: no lo compartas.
+        {desdeEntorno && ' Lo fija la variable MAILWAY_TRAEFIK_TOKEN.'}
+      </p>
     </Muestra>
   );
 }
