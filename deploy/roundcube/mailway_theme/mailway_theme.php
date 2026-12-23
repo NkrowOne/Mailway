@@ -104,6 +104,15 @@ class mailway_theme extends rcube_plugin
         'senttooquickly' => 'Espera $sec segundos antes de enviar este mensaje.',
     ];
 
+    /**
+     * Erratas de la traducción española de Roundcube 1.7. Se quitan de aquí
+     * cuando su imagen las traiga corregidas (lo avisa la prueba).
+     */
+    private const ERRATAS_ES = [
+        // Decía «incio», en la respuesta automática.
+        'managesieve.vacation.start' => 'Fecha y hora de inicio de ausencia',
+    ];
+
     public function init()
     {
         // Las reglas están escritas contra el marcado de Elastic; con otro
@@ -194,7 +203,9 @@ class mailway_theme extends rcube_plugin
         // de sesión llega con la tarea «logout» y la sesión caducada, también
         // en las peticiones del correo.
         if ($espanol) {
-            $rcmail->load_language(null, [], self::AVISOS_ES);
+            // Las erratas van aquí aunque managesieve cargue después sus
+            // textos: los de un complemento no sustituyen a los que ya están.
+            $rcmail->load_language(null, [], self::AVISOS_ES + self::ERRATAS_ES);
             // Roundcube pasa estas dos al navegador al preparar la página,
             // antes de cargar los complementos: se vuelven a pasar con el
             // texto nuevo. Las demás se piden después y ya salen con él.

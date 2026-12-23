@@ -764,6 +764,24 @@ comprobar(
     '«Instalar como aplicación» va en los ajustes rápidos y en el cajón, oculto hasta que el navegador lo permite'
 );
 
+/* ------------------------ Erratas de la traducción ------------------------- */
+
+require_once $tema . '/mailway_theme.php';
+$erratas = (new ReflectionClassConstant('mailway_theme', 'ERRATAS_ES'))->getValue();
+foreach ($erratas as $clave => $corregido) {
+    [$complemento, $etiqueta] = explode('.', $clave, 2);
+    $labels = [];
+    include INSTALL_PATH . "plugins/{$complemento}/localization/es_ES.inc";
+    $original = $labels[$etiqueta] ?? null;
+    comprobar(is_string($original), "el texto «{$clave}» existe en Roundcube");
+    comprobar($original !== $corregido, "Roundcube sigue sin corregir «{$clave}» (si falla, quítalo de ERRATAS_ES)");
+    // En el mismo orden que en una petición: primero el tema y después el complemento con sus textos.
+    $textos = rcube::get_instance();
+    $textos->load_language('es_ES', [], [$clave => $corregido]);
+    $textos->load_language('es_ES', [$clave => $original]);
+    comprobar($textos->gettext($clave) === $corregido, "se lee «{$corregido}»", $textos->gettext($clave));
+}
+
 /* ---------------------------------- Final ----------------------------------- */
 
 $errores = (string) @file_get_contents(TMP . '/registro/errors.log');

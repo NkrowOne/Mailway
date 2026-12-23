@@ -99,7 +99,7 @@ Qué cambia:
   titular (conexión, servidor, destinatarios, adjuntos que aún se suben…):
   «No se ha podido conectar con el servidor. Comprueba tu conexión.» en vez
   de «¡Error de conexión (fallo al intentar alcanzar el servidor)!»
-  (`AVISOS_ES` en `mailway_theme.php`).
+  (`AVISOS_ES` en `mailway_theme.php`). Las erratas de su traducción, en `ERRATAS_ES`.
 - El enlace de soporte, que `mailway.php` apunta a «Mi buzón», se llama
   «Mi buzón» en lugar de «Obtener soporte» (si el operador cambia
   `support_url`, conserva la etiqueta de Roundcube).
