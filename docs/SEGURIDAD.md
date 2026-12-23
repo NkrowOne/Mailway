@@ -206,7 +206,10 @@ cliente puede usar la API directamente, no solo la interfaz.
   aleatoria del primer administrador solo salen por su salida estándar: no
   pasan por argumentos, registros ni auditoría, que anota cada paso como
   «Sistema» y sin secretos. El instalador pasa el token a Skyway por la
-  entrada estándar y muestra la contraseña una sola vez.
+  entrada estándar y muestra la contraseña una sola vez. Con
+  `--nombre-token` (el correo en un servidor aparte, `MAILWAY_EMPAREJADO_NOMBRE`
+  en el instalador) emite y revoca solo los de ese nombre: puede lo mismo que
+  el «Skyway», así que se revoca en **Conexiones** al apagar ese servidor.
 - **Identidad del servidor desde el instalador**
   (`server/src/tools/identidad.ts`): también solo desde la terminal, tras un
   cambio de dominio o de IP que quien instala ha confirmado. Hace que Ajustes

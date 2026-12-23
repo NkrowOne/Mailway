@@ -225,6 +225,19 @@ comprobar "dice que la puesta en marcha se completó" contiene "$SALIDA" "Puesta
 comprobar "guarda la contraseña para el resumen" igual "$EMPAREJADO_ADMIN_PASSWORD" "Abcdefghijklmnopqrstuvwx"
 comprobar "no la muestra antes del resumen" no_contiene "$SALIDA" "Abcdefghijklmnopqrstuvwx"
 
+echo "# El correo en un servidor aparte: token propio, y la cuenta Nubimio la lleva el otro Skyway"
+comprobar "sin nombre propio, el de siempre" no_contiene "$REGISTRO" "--nombre-token"
+comprobar "y lleva la cuenta" no_contiene "$REGISTRO" "--cuenta no"
+reiniciar
+MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)"
+emparejar_con_skyway >"$SALIDA" 2>&1
+unset MAILWAY_EMPAREJADO_NOMBRE
+comprobar "la herramienta del panel recibe el nombre" contiene "$REGISTRO" "--nombre-token Skyway (correo)"
+comprobar "Skyway no se presenta como la cuenta" contiene "$REGISTRO" "--cuenta no"
+comprobar "el aviso dice qué token es" contiene "$SALIDA" "token de gestión «Skyway (correo)» emitido"
+comprobar "queda emparejado" igual "$EMPAREJADO_OK" 1
+EMPAREJADO_NOMBRE=""
+
 echo "# Respuesta sin token: no se conecta nada"
 reiniciar
 FAKE_SALIDA='{"adminEmail":"admin@ejemplo.test"}'
@@ -1141,6 +1154,19 @@ comprobar "y lo dice" contiene "$SALIDA" "Se retira la redirección de webmail.e
 unset MAILWAY_WEBMAIL_ANTERIOR
 MAILWAY_WEBMAIL_HOST=webmail.ejemplo.test MAILWAY_CAMBIAR_NOMBRES=1 datos_con
 comprobar "volver al nombre anterior no se redirige a sí mismo" tiene_linea "$SALIDA" "WEBMAIL_ANTERIOR=webmail.nubimio.test"
+
+echo "# El nombre del emparejado se guarda en deploy/.env: la siguiente actualización no vuelve a «Skyway»"
+(
+  datos_instalacion
+  MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)" escribir_env >/dev/null 2>&1
+  escribir_env >/dev/null 2>&1
+  cat "$ENV_FILE"
+) >"$SALIDA" 2>&1
+comprobar "se conserva al repetir" contiene "$SALIDA" "MAILWAY_EMPAREJADO_NOMBRE='Skyway (correo)'"
+comprobar "una sola vez" igual "$(grep -c '^MAILWAY_EMPAREJADO_NOMBRE=' "$SALIDA")" 1
+(datos_instalacion; MAILWAY_EMPAREJADO_NOMBRE=Skyway escribir_env >/dev/null 2>&1; cat "$ENV_FILE") >"$SALIDA" 2>&1
+comprobar "con «Skyway» vuelve a ser el principal" no_contiene "$SALIDA" "MAILWAY_EMPAREJADO_NOMBRE="
+comprobar "uno no válido se rechaza" contiene <( (MAILWAY_EMPAREJADO_NOMBRE='a"b'; nombre_del_emparejado) 2>&1) "no es válido"
 
 echo "# escribir_env guarda el webmail anterior y lo conserva aunque no pase por recoger_datos"
 reiniciar_datos

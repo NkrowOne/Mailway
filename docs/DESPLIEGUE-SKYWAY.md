@@ -293,6 +293,7 @@ el instalador no pregunta: usa estas variables o los valores por defecto.
 | `MAILWAY_MARCA` | Nombre del servicio en el webmail (por defecto `Webmail`). |
 | `LETSENCRYPT_EMAIL` | Correo de contacto para Let's Encrypt. |
 | `CLOUDFLARE_API_TOKEN` | Token de Cloudflare. Vacío = sin Cloudflare. Se guarda también en el panel (cuenta de la instancia) y en Skyway (sección 2.7); nunca en `deploy/.env`. |
+| `MAILWAY_EMPAREJADO_NOMBRE` | Nombre del token de gestión del Skyway de este servidor (por defecto, «Skyway»). Solo si el correo está en un servidor aparte y otro Skyway lleva los clientes (sección 2.6). Se guarda en `deploy/.env`. |
 | `MAILWAY_ADMIN_EMAIL` | Correo de la cuenta de administración del panel que crea el emparejado (por defecto, el de Let's Encrypt). Se comprueba al principio con las mismas reglas que el panel (sin `%`, sin `..` ni un punto al principio o al final de la parte local). Se guarda en `deploy/.env`; la contraseña, no. |
 | `SKYWAY_TOKEN` | Token de API de Skyway (`sky_…`). Sin él, si Skyway corre en este servidor, se crea uno temporal; si no, no se despliega el panel. |
 | `SKYWAY_URL` | API de Skyway (por defecto `http://127.0.0.1:4000`; si ahí no responde, se prueba la IP del contenedor `skyway`). |
@@ -390,6 +391,22 @@ si se ha revocado el token «Skyway»):
 ```bash
 sudo bash deploy/instalar.sh --emparejar
 ```
+
+**El correo en un servidor aparte.** Mailway admite dos Skyway conectados a la
+vez: el que lleva los clientes y el de su propio servidor, que lo despliega, le
+da los certificados y hace las copias. Para que no se quiten el puesto, el del
+servidor de correo se empareja con otro nombre:
+
+```bash
+sudo MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)" bash deploy/instalar.sh --emparejar
+```
+
+Ese Skyway recibe su propio token de gestión, no revoca el «Skyway» del otro y
+no se presenta como la cuenta Nubimio, que sigue llevando el de los clientes.
+El nombre se guarda en `deploy/.env` al instalar o actualizar; con
+`MAILWAY_EMPAREJADO_NOMBRE=Skyway` vuelve a ser el principal. Necesita un
+Skyway que admita `--cuenta no`; si no, el emparejado avisa y no cambia nada
+en Skyway.
 
 Toma de `deploy/.env` el correo de la cuenta de administración
 (`MAILWAY_ADMIN_EMAIL`, o el de Let's Encrypt), la URL del panel y su

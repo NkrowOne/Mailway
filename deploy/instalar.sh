@@ -173,6 +173,11 @@ EMPAREJADO_ADMIN_EMAIL=""
 # La contraseña del administrador que crea el emparejado: solo vive en esta
 # variable hasta que el resumen la muestra (una vez) y la borra.
 EMPAREJADO_ADMIN_PASSWORD=""
+# Nombre del token con el que el Skyway de este servidor gestiona el panel. Vacío:
+# «Skyway», y es el que lleva la cuenta Nubimio. Con otro nombre, el correo vive
+# en un servidor aparte: el Skyway de aquí solo lo cuida, y el que lleva los
+# clientes conserva su token y la cuenta (ver nombre_del_emparejado).
+EMPAREJADO_NOMBRE=""
 # Ficheros temporales que hay que borrar al salir, pase lo que pase.
 ENV_TMP=""
 ERR_TMP=""
@@ -325,6 +330,9 @@ Variables de entorno (ejecución desatendida):
                             administrador se configure automáticamente. Nunca se escribe en deploy/.env.
   MAILWAY_ADMIN_EMAIL       Correo de la cuenta de administración del panel que crea el emparejado
                             con Skyway (por defecto, el de Let's Encrypt).
+  MAILWAY_EMPAREJADO_NOMBRE Nombre del token de gestión del Skyway de este servidor (por defecto,
+                            «Skyway»). Solo si el correo está en un servidor aparte y otro Skyway lleva
+                            los clientes: con otro nombre, no sustituye su token ni la cuenta Nubimio.
   SKYWAY_TOKEN              Token de API de Skyway (sky_…). Si falta y Skyway corre en este servidor
                             (contenedor «skyway»), se crea uno temporal (60 min) que se revoca al
                             terminar. Sin él ni Skyway en este servidor, no se despliega el panel.
@@ -1791,6 +1799,7 @@ escribir_env() {
   DNS_INTERNAL_IP=${DNS_INTERNAL_IP:-$(leer_env MAILWAY_DNS_INTERNAL_IP)}
   DNS_RESPALDO=${DNS_RESPALDO:-$(leer_env MAILWAY_DNS_RESPALDO)}
   DNS_RESPALDO_2=${DNS_RESPALDO_2:-$(leer_env MAILWAY_DNS_RESPALDO_2)}
+  nombre_del_emparejado
   umask_previa=$(umask)
   umask 077
   tmp=$(mktemp "$(dirname "$ENV_FILE")/.env.XXXXXX")
@@ -1812,6 +1821,11 @@ escribir_env() {
     linea_env MAILWAY_BRAND "$MARCA"
     linea_env LETSENCRYPT_EMAIL "$LE_EMAIL"
     if [ -n "$ADMIN_EMAIL" ]; then linea_env MAILWAY_ADMIN_EMAIL "$ADMIN_EMAIL"; fi
+    if [ -n "$EMPAREJADO_NOMBRE" ]; then
+      printf '# El correo está en un servidor aparte: el Skyway de este servidor usa un token con este nombre y no lleva\n'
+      printf '# la cuenta Nubimio. Sin esta línea sustituiría al Skyway que lleva los clientes.\n'
+      linea_env MAILWAY_EMPAREJADO_NOMBRE "$EMPAREJADO_NOMBRE"
+    fi
     printf '\n# Motor de correo (%s). Para pasar a la serie siguiente (de la 0.15 a la 0.16, o de la 0.16 a la 1.x):\n' "$(nombre_motor "$MOTOR")"
     printf '# sudo mailway migrar-motor. Los volúmenes, las fechas y el estado de cada migración los escriben sus órdenes.\n'
     if [ -n "$MOTOR" ]; then linea_env MAILWAY_MOTOR "$MOTOR"; fi
@@ -1872,7 +1886,7 @@ escribir_env() {
   } >"$tmp"
 
   # Las claves añadidas a mano se conservan.
-  claves=" MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME WEBMAIL_HOSTNAME_ANTERIOR PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
+  claves=" MAILWAY_EMPAREJADO_NOMBRE MAILWAY_INSTALACION MAIL_HOSTNAME WEBMAIL_HOSTNAME WEBMAIL_HOSTNAME_ANTERIOR PANEL_HOSTNAME MAILWAY_PUBLIC_IP MAILWAY_BRAND LETSENCRYPT_EMAIL"
   claves+=" MAILWAY_ADMIN_EMAIL MAILWAY_MOTOR MAILWAY_STALWART_ETC_VOLUME MAILWAY_STALWART_DATA_VOLUME MAILWAY_MOTOR_MIGRADO"
   claves+=" MAILWAY_STALWART1_ETC_VOLUME MAILWAY_STALWART1_DATA_VOLUME MAILWAY_MOTOR_MIGRADO_1 MAILWAY_MIGRACION_ESTADO_VOLUME"
   claves+=" MAILWAY_STALWART_PERMISOS_ROLES"
@@ -4252,12 +4266,29 @@ adoptar_identidad_en_panel() {
   ok "Identidad del servidor: $RESUMEN_IDENTIDAD."
 }
 
+# El nombre del token del emparejado: MAILWAY_EMPAREJADO_NOMBRE del entorno o,
+# si no, el de deploy/.env. «Skyway» es el de siempre: no se guarda, y con él el
+# Skyway de este servidor vuelve a ser el que lleva los clientes y la cuenta.
+nombre_del_emparejado() {
+  local re='^[A-Za-z0-9][A-Za-z0-9 ._()-]{1,79}$'
+  EMPAREJADO_NOMBRE=${MAILWAY_EMPAREJADO_NOMBRE:-$(leer_env MAILWAY_EMPAREJADO_NOMBRE)}
+  if [ "$EMPAREJADO_NOMBRE" = Skyway ]; then EMPAREJADO_NOMBRE=""; fi
+  [ -z "$EMPAREJADO_NOMBRE" ] || [[ $EMPAREJADO_NOMBRE =~ $re ]] ||
+    fallo "MAILWAY_EMPAREJADO_NOMBRE no es válido: usa letras sin acentos, números, espacios y «.», «_», «-» o paréntesis (2 a 80 caracteres)."
+}
+
 # Empareja el panel con Skyway: la herramienta del panel crea (si falta) el
 # administrador, completa la puesta en marcha y emite el token de gestión
 # «Skyway», que pasa por la entrada estándar a la herramienta de Skyway. Nunca
 # interrumpe la instalación: si algo falla, avisa y explica cómo repetirlo.
 emparejar_con_skyway() {
   titulo "Emparejado del panel con Skyway"
+  nombre_del_emparejado
+  local -a del_token=() de_la_cuenta=()
+  if [ -n "$EMPAREJADO_NOMBRE" ]; then
+    del_token=(--nombre-token "$EMPAREJADO_NOMBRE")
+    de_la_cuenta=(--cuenta no)
+  fi
   local salida="" conexion="" token="" correo="" clave="" version marca
   local re_token='"token":"(mwt_[0-9a-f]{8}_[A-Za-z0-9_-]{43})"'
   local re_correo='"adminEmail":"([^"\\]{3,254})"' re_clave='"adminPassword":"([A-Za-z0-9_-]{10,200})"'
@@ -4287,7 +4318,7 @@ emparejar_con_skyway() {
   # Como el usuario del panel («node»): lo que toque en /data debe seguir siendo suyo.
   preparar_errores_herramienta
   if ! salida=$(docker exec -i -u node "$PANEL_CONTENEDOR" node server/dist/tools/emparejar.js \
-    --email "$ADMIN_EMAIL" </dev/null 2>"$ERR_TMP"); then
+    --email "$ADMIN_EMAIL" ${del_token[@]+"${del_token[@]}"} </dev/null 2>"$ERR_TMP"); then
     mostrar_errores_herramienta
     aviso_emparejado "La herramienta de emparejado del panel ha fallado."
     return 0
@@ -4301,7 +4332,7 @@ emparejar_con_skyway() {
   olvidar_coincidencias
   # El correo no se vuelve a validar como dirección: es el de una cuenta que
   # el panel ya admitió (puede llevar, por ejemplo, un apóstrofo) y, a estas
-  # alturas, el token «Skyway» anterior ya está revocado. La expresión ya
+  # alturas, el token anterior de ese nombre ya está revocado. La expresión ya
   # excluye comillas y barras; basta con que se pueda mostrar.
   if [ -z "$token" ] || [ -z "$correo" ] || tiene_control "$correo"; then
     token=""
@@ -4322,15 +4353,16 @@ emparejar_con_skyway() {
   # asistente del panel lo retoma al entrar y --emparejar lo vuelve a intentar.
   if [ "$HERRAMIENTA_CON_AVISOS" = 1 ]; then
     puesta="puesta en marcha del panel con avisos"
-    aviso "Puesta en marcha del panel completada con avisos (arriba) y token de gestión «Skyway» emitido. Lo pendiente se retoma al acceder al panel o al repetir: sudo bash deploy/instalar.sh --emparejar"
+    aviso "Puesta en marcha del panel completada con avisos (arriba) y token de gestión «${EMPAREJADO_NOMBRE:-Skyway}» emitido. Lo pendiente se retoma al acceder al panel o al repetir: sudo bash deploy/instalar.sh --emparejar"
   else
     puesta=""
-    ok "Puesta en marcha del panel completada con el entorno y token de gestión «Skyway» emitido."
+    ok "Puesta en marcha del panel completada con el entorno y token de gestión «${EMPAREJADO_NOMBRE:-Skyway}» emitido."
   fi
 
   preparar_errores_herramienta
   if ! conexion=$(printf '%s' "$token" | docker exec -i skyway node server/dist/tools/mailway.js conectar \
-    --servicio "$PANEL_SERVICIO_ID" --proyecto "$PANEL_PROYECTO_ID" --url "https://$PANEL_HOSTNAME" 2>"$ERR_TMP"); then
+    --servicio "$PANEL_SERVICIO_ID" --proyecto "$PANEL_PROYECTO_ID" --url "https://$PANEL_HOSTNAME" \
+    ${de_la_cuenta[@]+"${de_la_cuenta[@]}"} 2>"$ERR_TMP"); then
     token=""
     mostrar_errores_herramienta
     aviso_emparejado "Skyway no ha podido guardar la conexión con el panel."
