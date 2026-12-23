@@ -16,7 +16,7 @@
 #   mailway probar-acceso       # abre un buzón desde el webmail (instalar.sh --probar-acceso)
 #   mailway migrar-motor        # Stalwart 0.16 → 1.x (o 0.15 → 0.16), con vuelta atrás (instalar.sh --migrar-motor)
 #   mailway bulwark on|off|status  # Bulwark (instalar.sh --activar-bulwark…)
-#   mailway traslado on|off|status  # traer el correo de otro proveedor (instalar.sh --activar-traslado…)
+#   mailway traslado on|off|status  # traer el correo de otro proveedor (off no lo cierra a medias: --con-abiertos)
 #   mailway bulwark roundcube on|off  # Roundcube en /roundcube/ de los webmail con Bulwark (instalar.sh --retirar-roundcube…)
 #   mailway copias [orden]      # copias externas: las hace Skyway (sudo skyway copias [orden])
 #   mailway version
@@ -184,9 +184,12 @@ Uso: mailway <orden> [opciones]
   traslado on                Permite traer el correo de otro proveedor desde «Mi
                              buzón». Desactivado de serie. Aplica la
                              configuración como «update --reaplicar».
-  traslado off               Lo desactiva y retira sus contenedores.
-  traslado status            Si está activo, sus contenedores y si el panel tiene
-                             el secreto. No cambia nada.
+  traslado off               Lo desactiva y retira sus contenedores. No lo hace
+                             mientras algún titular tenga un traslado abierto;
+                             con «--con-abiertos», los cierra.
+  traslado status            Si está activo, sus contenedores, si el panel tiene
+                             el secreto y cuántos traslados hay abiertos. No
+                             cambia nada.
   copias [orden]             Copias de seguridad externas (S3, cifradas): las hace
                              Skyway, y esto es «sudo skyway copias [orden]»
                              (configurar, estado, copia, restaurar correo, kit…).
@@ -1139,8 +1142,12 @@ main() {
       case "$#:${1:-}" in
         1:on | 1:activar) exec bash "$RAIZ/deploy/instalar.sh" --activar-traslado ;;
         1:off | 1:desactivar) exec bash "$RAIZ/deploy/instalar.sh" --desactivar-traslado ;;
+        2:off | 2:desactivar)
+          [ "$2" = --con-abiertos ] || fallo "Uso: mailway traslado off [--con-abiertos]"
+          exec bash "$RAIZ/deploy/instalar.sh" --desactivar-traslado --con-abiertos
+          ;;
         1:status | 1:estado | 0:) exec bash "$RAIZ/deploy/instalar.sh" --estado-traslado ;;
-        *) fallo "Uso: mailway traslado on | off | status" ;;
+        *) fallo "Uso: mailway traslado on | off [--con-abiertos] | status" ;;
       esac
       ;;
     copias)

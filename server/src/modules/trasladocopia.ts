@@ -9,7 +9,13 @@ import { resolverServidorImap } from '../core/servidorimap';
 import { crearTemporal, retirarTemporales } from './apppasswords';
 import { loginParaMotor } from './direcciones';
 import { mantenimientoActivo } from './mantenimiento';
-import { revisarTraslados, trasladoDisponible, type FalloTraslado, type FilaTraslado } from './traslado';
+import {
+  cerrarTrasladosSinServicio,
+  revisarTraslados,
+  trasladoDisponible,
+  type FalloTraslado,
+  type FilaTraslado,
+} from './traslado';
 import { direccionesPropias } from './trasladorutas';
 
 /**
@@ -75,6 +81,7 @@ function eliminarClavesTemporales(): Promise<void> {
 
 /** Vencidos, copias sin señal y contraseñas temporales que sobran. Lo llaman el vigilante y el contenedor al pedir trabajo. */
 export async function revisarCopiasDeTraslado(): Promise<void> {
+  cerrarTrasladosSinServicio();
   revisarTraslados();
   const sinSenal = db
     .prepare("SELECT turno FROM traslados_correo WHERE estado = 'en_curso' AND COALESCE(latido_at, 0) < ?")

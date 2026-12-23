@@ -10,6 +10,7 @@ import { Button } from '../../../ui/Button';
 import { Input } from '../../../ui/Field';
 import { Dialogo, Hoja, MarcaFondo, Muestra, Vacio } from '../../../ui/kit';
 import { useToast } from '../../../ui/toast';
+import { EnLinea } from '../../../ui/listas';
 import { BandaAviso, BandaError, Botonera, CabeceraVista, Opcion } from '../../../components/gestion/comun';
 import { useDireccionPanel, useNombreCuentaNubimio } from '../../../components/gestion/consultas';
 import { DialogoBienvenida, HojaInvitaciones } from '../../../components/EnlaceBienvenida';
@@ -422,8 +423,14 @@ function FilaUsuario({
           {user.disabled && <MarcaFondo veredicto="fuera">Deshabilitado</MarcaFondo>}
         </p>
         <p className="text-sm text-tinta-3">
-          <span className="valor [overflow-wrap:anywhere]">{user.email}</span> · último acceso{' '}
-          <span className="valor">{formatDate(user.lastLoginAt)}</span>
+          <EnLinea
+            datos={[
+              <span className="valor">{user.email}</span>,
+              <>
+                último acceso <span className="valor">{formatDate(user.lastLoginAt)}</span>
+              </>,
+            ]}
+          />
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1">

@@ -14,6 +14,8 @@ export interface ZonaDns {
   mx?: Record<string, { priority: number; exchange: string }[]>;
   txt?: Record<string, string[]>;
   a?: Record<string, string[]>;
+  /** Servidores de nombres de una zona. */
+  ns?: Record<string, string[]>;
   aaaa?: Record<string, string[]>;
   srv?: Record<string, { priority: number; weight: number; port: number; name: string }[]>;
   cname?: Record<string, string[]>;
@@ -41,6 +43,7 @@ export function instalarDnsFalso(t: TestContext, zona: ZonaDns): void {
   // Node devuelve cada TXT troceado en cadenas; aquí, una sola por registro.
   t.mock.method(Resolver.prototype, 'resolveTxt', async (n: string) => de(zona.txt, n).map((txt) => [txt]));
   t.mock.method(Resolver.prototype, 'resolve4', async (n: string) => de(zona.a, n));
+  t.mock.method(Resolver.prototype, 'resolveNs', async (n: string) => de(zona.ns, n));
   t.mock.method(Resolver.prototype, 'resolve6', async (n: string) => de(zona.aaaa, n));
   t.mock.method(Resolver.prototype, 'resolveSrv', async (n: string) => de(zona.srv, n));
   t.mock.method(Resolver.prototype, 'resolveCname', async (n: string) => de(zona.cname, n));

@@ -778,7 +778,9 @@ volumenes_fuera_de_compose() {
 }
 
 # Ficheros con estado que no están en un volumen ni en git (con ruta
-# absoluta, los que existen): deploy/.env, la configuración y sus secretos.
+# absoluta, los que existen): deploy/.env, la configuración y sus secretos, y
+# el registro del motor anterior al almacén de tráfico, que se conserva 12
+# meses (ver conservar_registro_motor en instalar.sh).
 # Un fichero nuevo con estado se añade aquí. No se copian, a propósito, los
 # que solo describen esta copia de trabajo: .env.anterior (la versión
 # anterior de deploy/.env), .actualizacion (el estado de «mailway update»,
@@ -786,6 +788,10 @@ volumenes_fuera_de_compose() {
 # motor).
 ficheros_con_estado() {
   if [ -f "$ENV_FILE" ]; then printf '%s\n' "$ENV_FILE"; fi
+  local f
+  for f in "$DEPLOY_DIR"/.registros-motor/mailway-motor-*.log.gz; do
+    if [ -f "$f" ]; then printf '%s\n' "$f"; fi
+  done
 }
 
 # Contenedores de la pila: con Docker, los del proyecto que existen; sin él,

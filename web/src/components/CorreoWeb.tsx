@@ -34,9 +34,9 @@ import { useToast } from '../ui/toast';
 import { BandaAviso, Botonera } from './gestion/comun';
 
 /*
-  Correo web de un cliente: Bulwark o Roundcube, y la marca de Bulwark. Va en «Marca blanca»,
-  porque solo cambia los webmail propios del cliente: la dirección general
-  del webmail sigue siendo Roundcube. Los clientes nuevos empiezan con el que
+  Correo web de un cliente: Bulwark o Roundcube, y la marca de Bulwark. Va en
+  la pestaña «Correo web» de su ficha, junto a sus dominios propios: solo cambia
+  los webmail propios del cliente, la dirección general sigue siendo Roundcube. Los clientes nuevos empiezan con el que
   fijan los Ajustes; los que ya existían siguen con Roundcube hasta que la
   administración los pasa.
   - La administración elige (con lo que se gana y se pierde) y edita la marca.
@@ -195,18 +195,14 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
             <ListaCambios titulo="Funciones no disponibles" elementos={SE_PIERDE} />
           </div>
         </details>
-        <p className="max-w-[75ch] text-sm text-tinta-3">
+        <p className="max-w-[75ch] text-sm text-tinta-3 [overflow-wrap:anywhere]">
           {enServicio.length === 0
-            ? 'El cliente aún no tiene ningún webmail propio en servicio: lo elegido se aplicará cuando lo tenga. La dirección general del webmail sigue siendo Roundcube.'
-            : `Se aplica a ${enServicio.map((w) => w.hostname).join(', ')}. La dirección general del webmail sigue siendo Roundcube.`}
-        </p>
-        <p className="max-w-[75ch] text-sm text-tinta-3">
-          El correo web de los clientes nuevos y las funciones de Bulwark (comunes a todos los clientes)
-          se eligen en{' '}
+            ? 'Se aplicará cuando el cliente tenga un webmail propio en servicio.'
+            : `Se aplica a ${enServicio.map((w) => w.hostname).join(', ')}.`}{' '}
+          La dirección general usa siempre Roundcube.{' '}
           <Link to={RUTA_AJUSTES_CORREO_WEB} className="text-marca underline underline-offset-2 hover:text-tinta">
-            «Ajustes» → «Bulwark»
+            Ajustes para todos los clientes
           </Link>
-          .
         </p>
       </div>
 
@@ -237,8 +233,8 @@ function HojaEleccion({ clientId, estado }: { clientId: string; estado: EstadoCo
                 tendrá que volver a acceder. El correo, el calendario y los contactos siguen en el servidor.
               </p>
               <p>
-                Si el servidor de correo aún no tiene abierto el acceso desde el navegador (CORS), se aplican también
-                sus ajustes recomendados: puede tardar hasta un minuto y medio.
+                Si es necesario, se aplican también los ajustes recomendados del servidor de correo: puede tardar
+                hasta un minuto y medio.
               </p>
               <ListaCambios titulo="Funciones no disponibles" elementos={SE_PIERDE} />
             </>

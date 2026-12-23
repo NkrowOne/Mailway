@@ -29,6 +29,7 @@ const metodos: Record<string, (a: Args) => Record<string, unknown>> = {
   }),
   'Email/query': (a) => ({
     queryState: String(estado),
+    total: buzon[a.filter.inMailbox]!.length,
     ids: buzon[a.filter.inMailbox]!.slice(a.position, a.position + Math.min(a.limit, 2)),
   }),
   'Email/get': (a) => ({
@@ -160,4 +161,23 @@ test('uno que pasa a una carpeta ya leída durante la descarga no se pierde', as
     if (metodo === 'Email/get' && args.ids.includes('1')) buzon = { A: ['1', '2'], B: ['3'] };
   };
   assert.deepEqual(await leerTodo(), { A: ['1'], B: ['2', '3'] });
+});
+
+test('una lista con mensajes repetidos y otros sin salir se reúne de nuevo', async () => {
+  // Lo que hace Stalwart 0.16 mientras indexa: la segunda página repite el «2» y se salta el «3», con el mismo estado.
+  let veces = 1;
+  alResponder = (metodo, args, respuesta) => {
+    if (metodo === 'Email/query' && args.position === 2 && veces-- > 0) respuesta.ids = ['2', '4'];
+  };
+  assert.deepEqual(await leerTodo(), { A: ['1', '2', '3', '4', '5'] });
+});
+
+test('una lista que nunca sale entera hace fallar la lectura', async () => {
+  for (const romper of [
+    (r: Record<string, unknown>) => (r.ids = ['2', '4']),
+    (r: Record<string, unknown>) => (r.ids = []),
+  ]) {
+    alResponder = (metodo, args, respuesta) => void (metodo === 'Email/query' && args.position === 2 && romper(respuesta));
+    await assert.rejects(leerTodo(), /no ha entregado los mensajes/);
+  }
 });

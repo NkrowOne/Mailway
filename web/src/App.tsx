@@ -84,7 +84,7 @@ const PRECARGAS: [RegExp, () => Promise<unknown>][] = [
   [/^\/entregabilidad$/, () => import('./pages/admin/Entregabilidad')],
   [/^\/avisos$/, () => import('./pages/admin/Avisos')],
   [/^\/planes$/, () => import('./pages/admin/Planes')],
-  [/^\/ajustes$/, () => import('./pages/admin/Ajustes')],
+  [/^\/ajustes(\/|$)/, () => import('./pages/admin/Ajustes')],
   [/^\/puesta-en-marcha$/, () => import('./pages/PuestaEnMarcha')],
   [/^\/dominios$/, () => import('./pages/Dominios')],
   [/^\/dominios\//, () => import('./pages/DominioDetalle')],
@@ -244,7 +244,7 @@ function PanelApp() {
                 <Route path="/entregabilidad" element={<Entregabilidad />} />
                 <Route path="/avisos" element={<Avisos />} />
                 <Route path="/planes" element={<Planes />} />
-                <Route path="/ajustes" element={<Ajustes />} />
+                <Route path="/ajustes/*" element={<Ajustes />} />
                 {/* La puesta en marcha es del cliente: la administración tiene su resumen. */}
                 <Route path="/puesta-en-marcha" element={<Navigate to="/" replace />} />
               </>

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type EstadoIpPublica, type InstanceSettings } from '../../lib/api';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { api, ApiError, esSesionLocal, type EstadoIpPublica, type InstanceSettings, type Yo } from '../../lib/api';
+import { SECCIONES_AJUSTES } from '../../lib/ajustes';
 import { formatDate, plural } from '../../lib/format';
 import {
   etiquetaHost,
@@ -21,8 +23,10 @@ import { HojaCorreoWebGeneral } from '../../components/CorreoWebGeneral';
 import { DialogoCambioNombre } from '../../components/CambioNombreServidor';
 import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
-import { AvisoError, Hoja, Marca, MarcaFondo, Membrete, Cargando, Muestra } from '../../ui/kit';
+import { AvisoError, Hoja, HojaPlegable, Marca, MarcaFondo, Membrete, Cargando, Muestra } from '../../ui/kit';
+import { PestanasRuta } from '../../ui/PestanasRuta';
 import { useToast } from '../../ui/toast';
+import { useTituloVista } from '../../shell/AppShell';
 
 interface SettingsResponse {
   instance: InstanceSettings;
@@ -38,21 +42,28 @@ interface SettingsResponse {
   demoMode: boolean;
 }
 
-const META =
-  'Identidad del servidor, conexión con el motor de correo y rutas que Traefik publica para los dominios de los clientes.';
-
+/** Cada sección es una ruta («/ajustes/correo-web») y solo pide sus datos al abrirla. */
 export default function Ajustes() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { pathname } = useLocation();
+  const seccion = SECCIONES_AJUSTES.find((s) => s.to === pathname)?.label ?? 'General';
+  useTituloVista(`${seccion} · Ajustes`);
   const settings = useQuery({
     queryKey: ['settings'],
     queryFn: () => api.get<SettingsResponse>('/api/settings'),
   });
 
+  const cabecera = (
+    <>
+      <Membrete title="Ajustes" />
+      <PestanasRuta pestanas={SECCIONES_AJUSTES} etiqueta="Secciones de Ajustes" />
+    </>
+  );
   if (settings.isPending) {
     return (
       <>
-        <Membrete title="Ajustes" meta={META} />
+        {cabecera}
         <Hoja>
           <Cargando label="Cargando los ajustes…" />
         </Hoja>
@@ -62,7 +73,7 @@ export default function Ajustes() {
   if (settings.isError || !settings.data) {
     return (
       <>
-        <Membrete title="Ajustes" meta={META} />
+        {cabecera}
         <AvisoError onRetry={() => void settings.refetch()} retrying={settings.isFetching}>
           No se han podido cargar los ajustes. Comprueba que el servicio está en marcha y vuelve a intentarlo.
         </AvisoError>
@@ -98,19 +109,35 @@ export default function Ajustes() {
 
   return (
     <>
-      <Membrete title="Ajustes" meta={META} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <HojaIdentidad initial={settings.data.instance} onSaved={refrescarIdentidad} />
-        <HojaMotor data={settings.data} onSaved={refrescarMotor} toast={toast} />
-        {/* Hoja propia del área del motor; si no tiene nada que mostrar, no ocupa sitio. */}
-        <div className="min-w-0 empty:hidden lg:col-span-2">
-          <HojaServidorCorreo />
-        </div>
-        <HojaAutoconfiguracion />
-        <HojaWebmailAutomaticoGeneral />
-        <HojaCorreoWebGeneral />
-        <HojaTraefik />
-        <HojaTrafico />
+      {cabecera}
+      {/* La clave hace entrar cada pestaña con el fundido de las vistas. */}
+      <div key={seccion} className="vista-entrada flex flex-col gap-4">
+        <Routes>
+          <Route index element={<HojaIdentidad initial={settings.data.instance} onSaved={refrescarIdentidad} />} />
+          <Route
+            path="servidor-de-correo"
+            element={
+              <>
+                <HojaServidorCorreo />
+                <HojaMotor data={settings.data} onSaved={refrescarMotor} toast={toast} />
+              </>
+            }
+          />
+          <Route
+            path="correo-web"
+            element={
+              <>
+                <HojaWebmailGeneral guardada={settings.data.instance.webmailUrl} onSaved={refrescarIdentidad} />
+                <HojaWebmailAutomaticoGeneral />
+                <HojaCorreoWebGeneral />
+              </>
+            }
+          />
+          <Route path="autoconfiguracion" element={<HojaAutoconfiguracion />} />
+          <Route path="traefik" element={<HojaTraefik />} />
+          <Route path="datos-de-trafico" element={<HojaTrafico />} />
+          <Route path="*" element={<Navigate to="/ajustes" replace />} />
+        </Routes>
       </div>
     </>
   );
@@ -126,6 +153,9 @@ function Aviso({ children }: { children: ReactNode }) {
 }
 
 /* ------------------------------- Identidad -------------------------------- */
+
+/** El ancho de los formularios de Ajustes: campos legibles, no toda la hoja. */
+const FORMULARIO = 'flex max-w-2xl flex-col gap-4';
 
 function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSaved: () => void }) {
   const toast = useToast();
@@ -144,7 +174,12 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
 
   const [confirmarNombre, setConfirmarNombre] = useState(false);
   const save = useMutation({
-    mutationFn: () => api.put('/api/settings/instance', form),
+    mutationFn: () => {
+      // La dirección general del webmail se guarda en su pestaña: aquí no se
+      // envía, para no reponer la que hubiera al abrir esta.
+      const { brandName, panelUrl, mailHostname, publicIp } = form;
+      return api.put('/api/settings/instance', { brandName, panelUrl, mailHostname, publicIp });
+    },
     onSuccess: () => {
       setError('');
       setModificado(false);
@@ -217,13 +252,13 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
   };
 
   return (
-    <Hoja title="Identidad del servidor" className="min-w-0">
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <Hoja title="Identidad del servidor">
+      <form onSubmit={submit} noValidate className={FORMULARIO}>
         <Input
           label="Nombre del servicio"
           value={form.brandName}
           onChange={set('brandName')}
-          help="Aparece en el panel, en los perfiles de configuración y en los avisos."
+          help="Visible en el panel, los perfiles de configuración y los avisos."
         />
         <Input
           label="URL pública del panel"
@@ -233,20 +268,20 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
           placeholder="https://panel.tuempresa.com"
           help={
             propuesta && form.panelUrl === propuesta
-              ? 'Propuesta a partir de la dirección actual del navegador. Guarda los cambios para confirmarla.'
-              : 'Se usa en los enlaces que reciben los titulares de los buzones (perfil de Apple, «Mi buzón», enlaces de configuración).'
+              ? 'Propuesta según la dirección actual. Guarda los cambios para confirmarla.'
+              : 'Base de los enlaces que reciben los titulares de los buzones.'
           }
         />
         <Input
-          label="Servidor de correo (FQDN)"
+          label="Nombre del servidor de correo"
           mono
           value={form.mailHostname}
           onChange={set('mailHostname')}
           placeholder="mail.tuempresa.com"
           help={
             nombreCambia
-              ? 'Al guardar se muestran los cambios: el MX de los dominios, el registro A y el PTR del nombre nuevo, el certificado y la orden del instalador.'
-              : 'Figura en los datos de conexión de los buzones y en los registros DNS de los dominios.'
+              ? 'Al guardar se muestran los cambios necesarios en el DNS, el certificado y el instalador.'
+              : 'Visible en los datos de conexión y en los registros DNS.'
           }
         />
         <div className="flex items-end gap-2">
@@ -281,10 +316,7 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
                 </>
               ) : null}
               , pero aquí figura <span className="valor">{initial.publicIp}</span>. Si la IP ha cambiado,
-              actualízala: con la anterior, «Entregabilidad» comprueba el PTR y las listas negras de otra máquina.
-              {estadoIp?.mailHostname
-                ? ''
-                : ' Si el servidor tiene varias IP y usa otra de forma intencionada, no es necesario cambiar nada.'}
+              actualízala.{estadoIp?.mailHostname ? '' : ' Si usa varias IP de forma intencionada, no es necesario cambiar nada.'}
             </p>
             <Button
               type="button"
@@ -301,16 +333,7 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
             </Button>
           </Aviso>
         )}
-        <Input
-          label="URL general del webmail"
-          mono
-          value={form.webmailUrl}
-          onChange={set('webmailUrl')}
-          placeholder="https://webmail.tuempresa.com"
-          help="Para los clientes sin un webmail propio en servicio (se configura en «Marca blanca»). Si se deja vacía, esos clientes no ven enlaces al webmail."
-        />
         {error && <AvisoError>{error}</AvisoError>}
-        {/* Única acción principal de la vista: el resto de hojas usan filete. */}
         <Button type="submit" variant="principal" busy={save.isPending} className="self-start">
           Guardar cambios
         </Button>
@@ -327,6 +350,60 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
   );
 }
 
+/* --------------------------- Webmail general ------------------------------- */
+
+/** La dirección del webmail de quien no tiene uno propio en servicio. */
+function HojaWebmailGeneral({ guardada, onSaved }: { guardada: string; onSaved: () => void }) {
+  const toast = useToast();
+  const [url, setUrl] = useState(guardada);
+  const [error, setError] = useState('');
+  const guardar = useMutation({
+    mutationFn: () => api.put('/api/settings/instance', { webmailUrl: url.trim() }),
+    onSuccess: () => {
+      toast('ok', 'Se ha guardado la dirección general del webmail.');
+      onSaved();
+    },
+    onError: (err) => setError(err instanceof ApiError ? err.message : 'No se ha podido guardar la dirección.'),
+  });
+
+  return (
+    <Hoja title="Webmail general">
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError('');
+          guardar.mutate();
+        }}
+        className={FORMULARIO}
+      >
+        <Input
+          label="Dirección"
+          type="url"
+          mono
+          value={url}
+          onChange={(e) => {
+            setError('');
+            setUrl(e.target.value);
+          }}
+          placeholder="https://webmail.tuempresa.com"
+          help="Para los clientes sin webmail propio. Si se deja vacía, no ven enlaces al webmail."
+          error={error || undefined}
+        />
+        <Button
+          type="submit"
+          variant="perfil"
+          busy={guardar.isPending}
+          disabled={url.trim() === guardada}
+          className="self-start"
+        >
+          Guardar
+        </Button>
+      </form>
+    </Hoja>
+  );
+}
+
 /* --------------------------------- Motor ---------------------------------- */
 
 function HojaMotor({
@@ -339,6 +416,9 @@ function HojaMotor({
   toast: (tone: 'ok' | 'error', text: string) => void;
 }) {
   const engine = data.engine;
+  const me = useQuery({ queryKey: ['me'], queryFn: () => api.get<Yo>('/api/auth/me') });
+  // Con la cuenta Nubimio el servidor rechaza el cambio (local_session_required).
+  const local = esSesionLocal(me.data);
   const [kind, setKind] = useState<'stalwart' | 'demo'>(engine?.kind ?? 'stalwart');
   const [url, setUrl] = useState(engine?.url ?? 'http://mailway-mail:8080');
   const [adminUser, setAdminUser] = useState(engine?.adminUser ?? 'admin');
@@ -361,7 +441,7 @@ function HojaMotor({
   const errorContrasena =
     intentado && faltaContrasena
       ? destinoCambia
-        ? 'Para cambiar la URL, el usuario o el servidor SMTP del motor, indica también la contraseña.'
+        ? 'Indica la contraseña: es obligatoria al cambiar la URL, el usuario o el servidor SMTP.'
         : 'Indica la contraseña del administrador del motor.'
       : undefined;
 
@@ -398,8 +478,7 @@ function HojaMotor({
 
   return (
     <Hoja
-      title="Motor de correo"
-      className="min-w-0"
+      title="Conexión con el motor"
       actions={
         data.demoMode ? (
           <MarcaFondo veredicto="vigilar">Demostración (MAILWAY_DEMO)</MarcaFondo>
@@ -424,93 +503,97 @@ function HojaMotor({
           if (faltaContrasena) return;
           save.mutate();
         }}
-        className="flex flex-col gap-4"
       >
-        <Select
-          label="Tipo"
-          value={kind}
-          onChange={(e) => setKind(e.target.value as 'stalwart' | 'demo')}
-          disabled={data.demoMode}
-        >
-          <option value="stalwart">Stalwart (producción)</option>
-          <option value="demo">Demostración (sin motor real)</option>
-        </Select>
-        {kind === 'stalwart' && (
-          <>
-            <Input
-              label="URL de la API de gestión"
-              mono
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="http://mailway-mail:8080"
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label="Usuario administrador"
-                value={adminUser}
-                onChange={(e) => setAdminUser(e.target.value)}
-              />
-              <Input
-                label="Contraseña"
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                placeholder={engine?.hasPassword && !destinoCambia ? '(sin cambios)' : ''}
-                error={errorContrasena}
-                help={
-                  engine?.hasPassword
-                    ? destinoCambia
-                      ? 'Obligatoria: has cambiado la URL, el usuario o el servidor SMTP.'
-                      : 'Déjala vacía para conservar la actual. Es obligatoria si cambias la URL, el usuario o el servidor SMTP.'
-                    : undefined
-                }
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label="Host SMTP (envíos por API)"
-                mono
-                value={smtpHost}
-                onChange={(e) => setSmtpHost(e.target.value)}
-              />
-              <Input
-                label="Puerto SMTP"
-                inputMode="numeric"
-                value={smtpPort}
-                onChange={(e) => setSmtpPort(e.target.value)}
-                help="587 STARTTLS · 465 SSL"
-              />
-            </div>
-          </>
-        )}
-        {testResult && (
-          <p
-            role="status"
-            className={`revelar rounded-lg border px-3 py-2 text-sm ${
-              testResult.ok
-                ? 'border-[rgb(var(--normal)/0.35)] bg-normal-fondo text-normal'
-                : 'border-[rgb(var(--fuera)/0.35)] bg-fuera-fondo text-fuera'
-            }`}
+        <fieldset disabled={!local} className={FORMULARIO}>
+          <Select
+            label="Tipo"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as 'stalwart' | 'demo')}
+            disabled={data.demoMode}
           >
-            {testResult.ok
-              ? `La conexión con el motor es correcta${testResult.api ? `: ${nombreMotor(testResult.api, testResult.serie)}` : ''}.`
-              : `No se ha podido conectar con el motor${testResult.detail ? `: ${testResult.detail}` : '.'}`}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
+            <option value="stalwart">Stalwart (producción)</option>
+            <option value="demo">Demostración (sin motor real)</option>
+          </Select>
           {kind === 'stalwart' && (
-            <Button type="button" variant="perfil" busy={test.isPending} onClick={() => test.mutate()}>
-              Probar conexión
-            </Button>
+            <>
+              <Input
+                label="URL de la API de gestión"
+                mono
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="http://mailway-mail:8080"
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Usuario administrador"
+                  value={adminUser}
+                  onChange={(e) => setAdminUser(e.target.value)}
+                />
+                <Input
+                  label="Contraseña"
+                  type="password"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  placeholder={engine?.hasPassword && !destinoCambia ? '(sin cambios)' : ''}
+                  error={errorContrasena}
+                  help={
+                    engine?.hasPassword
+                      ? destinoCambia
+                        ? 'Obligatoria al cambiar la URL, el usuario o el servidor SMTP.'
+                        : 'Déjala vacía para conservar la actual.'
+                      : undefined
+                  }
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Host SMTP (envíos por API)"
+                  mono
+                  value={smtpHost}
+                  onChange={(e) => setSmtpHost(e.target.value)}
+                />
+                <Input
+                  label="Puerto SMTP"
+                  inputMode="numeric"
+                  value={smtpPort}
+                  onChange={(e) => setSmtpPort(e.target.value)}
+                  help="587 STARTTLS · 465 SSL"
+                />
+              </div>
+            </>
           )}
-          <Button type="submit" variant="perfil" busy={save.isPending} disabled={data.demoMode}>
-            Guardar conexión
-          </Button>
-        </div>
-        <p className="text-sm text-tinta-3">
-          Probar y guardar la conexión con el motor requiere una sesión en el panel: un token de gestión no
-          puede hacerlo.
-        </p>
+          {testResult && (
+            <p
+              role="status"
+              className={`revelar rounded-lg border px-3 py-2 text-sm ${
+                testResult.ok
+                  ? 'border-[rgb(var(--normal)/0.35)] bg-normal-fondo text-normal'
+                  : 'border-[rgb(var(--fuera)/0.35)] bg-fuera-fondo text-fuera'
+              }`}
+            >
+              {testResult.ok
+                ? `La conexión con el motor es correcta${testResult.api ? `: ${nombreMotor(testResult.api, testResult.serie)}` : ''}.`
+                : `No se ha podido conectar con el motor${testResult.detail ? `: ${testResult.detail}` : '.'}`}
+            </p>
+          )}
+          {local ? (
+            <div className="flex flex-wrap gap-2">
+              {kind === 'stalwart' && (
+                <Button type="button" variant="perfil" busy={test.isPending} onClick={() => test.mutate()}>
+                  Probar conexión
+                </Button>
+              )}
+              <Button type="submit" variant="perfil" busy={save.isPending} disabled={data.demoMode}>
+                Guardar conexión
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-tinta-3">
+              Para cambiarla, ejecuta <span className="codigo text-tinta">mailway acceso</span> con tu correo en el
+              servidor y abre el enlace que muestra.
+            </p>
+          )}
+        </fieldset>
       </form>
     </Hoja>
   );
@@ -569,14 +652,14 @@ function HojaAutoconfiguracion() {
   const titulo = 'Autoconfiguración de dispositivos';
   if (status.isPending) {
     return (
-      <Hoja title={titulo} className="min-w-0 lg:col-span-2">
+      <Hoja title={titulo}>
         <Cargando label="Consultando el estado de los nombres…" />
       </Hoja>
     );
   }
   if (status.isError || !status.data) {
     return (
-      <Hoja title={titulo} className="min-w-0 lg:col-span-2">
+      <Hoja title={titulo}>
         <AvisoError onRetry={() => void status.refetch()} retrying={status.isFetching}>
           No se ha podido cargar el estado de la autoconfiguración. Si el problema continúa, revisa el registro
           del servidor.
@@ -604,24 +687,18 @@ function HojaAutoconfiguracion() {
           Comprobar ahora
         </Button>
       }
-      className="min-w-0 lg:col-span-2"
       flush
     >
       <div className="flex flex-col gap-3 p-4">
-        <p className="max-w-[75ch] text-base text-tinta-2">
-          Thunderbird, Outlook y los móviles se configuran automáticamente al escribir la dirección
-          cuando estos nombres apuntan a este servidor. Con los dos nombres de la instancia, Thunderbird
-          configura cualquier dominio cuyo MX sea{' '}
-          <span className="valor">{data.mailHostname || 'el servidor de correo'}</span> sin
-          registros adicionales en el dominio del cliente.
+        <p className="max-w-[75ch] text-sm text-tinta-2">
+          Con estos nombres en el DNS, los programas de correo se configuran al escribir la dirección.
         </p>
 
         {!data.routingAvailable && (
           <Aviso>
-            No se ha detectado el contenedor del panel, por lo que Traefik no puede enrutar estos
-            nombres. Despliega el panel con Skyway (lo detecta automáticamente) o define{' '}
-            <span className="valor">MAILWAY_PANEL_BACKEND_URL</span>, por ejemplo{' '}
-            <span className="valor">http://mailway-panel:4100</span>.
+            Traefik no puede publicar estos nombres: no se ha detectado el contenedor del panel. Despliega el
+            panel con Skyway o define <span className="codigo text-sm">MAILWAY_PANEL_BACKEND_URL</span>, por
+            ejemplo <span className="codigo text-sm">http://mailway-panel:4100</span>.
           </Aviso>
         )}
 
@@ -643,8 +720,11 @@ function HojaAutoconfiguracion() {
           </div>
         ) : (
           <Aviso>
-            Indica el servidor de correo en «Identidad del servidor» para calcular los registros
-            DNS de la instancia.
+            Indica el nombre del servidor de correo en{' '}
+            <Link to="/ajustes" className="text-marca underline underline-offset-2 hover:text-tinta">
+              General
+            </Link>{' '}
+            para obtener sus registros DNS.
           </Aviso>
         )}
       </div>
@@ -707,10 +787,8 @@ function HojaAutoconfiguracion() {
         </p>
       )}
       <p className="border-t border-regla px-4 py-3 text-sm text-tinta-3">
-        Los nombres de cada dominio son opcionales: sin ellos, los programas de correo usan los de la
-        instancia. Cuando apuntan aquí, Traefik los publica y Let&apos;s Encrypt emite su certificado en
-        el siguiente sondeo. La comprobación se repite cada hora; una consulta sin respuesta conserva
-        el estado anterior.
+        Los nombres de cada dominio son opcionales: sin ellos se usan los de la instancia. La comprobación se
+        repite cada hora.
       </p>
     </Hoja>
   );
@@ -730,19 +808,17 @@ function HojaTraefik() {
     // Traefik consulta cada 15 s: así «Última consulta» se mantiene al día.
     refetchInterval: 15_000,
   });
-  const [manual, setManual] = useState<boolean | null>(null);
-
   const titulo = 'Rutas de Traefik';
   if (setup.isPending) {
     return (
-      <Hoja title={titulo} className="min-w-0 lg:col-span-2">
+      <Hoja title={titulo}>
         <Cargando label="Cargando la configuración de Traefik…" />
       </Hoja>
     );
   }
   if (setup.isError || !setup.data) {
     return (
-      <Hoja title={titulo} className="min-w-0 lg:col-span-2">
+      <Hoja title={titulo}>
         <AvisoError onRetry={() => void setup.refetch()} retrying={setup.isFetching}>
           No se ha podido cargar la configuración de Traefik. Si el problema continúa, revisa el registro del
           servidor.
@@ -755,126 +831,75 @@ function HojaTraefik() {
   // Más de 90 s sin consultas (seis sondeos perdidos) indica que el proxy ya no
   // llega a Mailway, directamente o a través de Skyway.
   const consultaReciente = s.lastPollAt !== null && Date.now() - s.lastPollAt < 90_000;
-  // Bajo Skyway el puente es lo normal: el bloque manual queda plegado.
-  const mostrarManual = manual ?? !s.underSkyway;
-  // El token es un secreto: va aparte, enmascarado, con «Mostrar» y «Copiar».
-  const parametros: { rotulo: string; valor: string; aviso?: string; vigilar?: boolean }[] = [
-    { rotulo: 'URL que sondea Traefik', valor: s.providerEndpoint },
+  const publicados = s.publishedDomains + s.autoconfig.routedHosts;
+  const parametros: { rotulo: string; valor: string }[] = [
+    { rotulo: 'URL que consulta Traefik', valor: s.providerEndpoint },
     { rotulo: 'Emisor de certificados', valor: s.certResolver },
     { rotulo: 'Destino del webmail', valor: s.webmailBackend },
-    {
-      rotulo: 'Destino del panel',
-      valor: s.panelBackend || 'Sin detectar',
-      vigilar: !s.panelBackend,
-      aviso: s.panelBackend
-        ? undefined
-        : 'Sin el contenedor del panel no se publican los dominios de tipo panel ni los nombres de autoconfiguración. Define MAILWAY_PANEL_BACKEND_URL o despliega el panel con Skyway.',
-    },
+    { rotulo: 'Destino del panel', valor: s.panelBackend || 'Sin detectar' },
     { rotulo: 'URL pública del panel', valor: s.panelUrl || 'Sin configurar' },
   ];
 
   return (
-    <Hoja
-      title={titulo}
-      className="min-w-0 lg:col-span-2"
-      actions={
-        <MarcaFondo veredicto={s.publishedDomains + s.autoconfig.routedHosts > 0 ? 'normal' : 'sin-dato'}>
-          {plural(s.publishedDomains + s.autoconfig.routedHosts, 'nombre publicado', 'nombres publicados')}
-        </MarcaFondo>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <p className="max-w-[75ch] text-base text-tinta-2">
-          Traefik consulta a Mailway cada 15 segundos qué nombres debe servir: los webmails de marca
-          blanca de los clientes y los nombres de autoconfiguración cuyo DNS ya apunta aquí.
-        </p>
-
-        <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <Marca veredicto={consultaReciente ? 'normal' : s.lastPollAt ? 'vigilar' : 'sin-dato'}>
-            {consultaReciente
-              ? 'Traefik consulta las rutas'
-              : s.lastPollAt
-                ? 'Sin consultas recientes'
-                : 'Sin consultas de Traefik'}
-          </Marca>
-          <span className="max-w-[75ch] text-sm text-tinta-2">
-            {s.lastPollAt
-              ? `Última consulta: ${formatDate(s.lastPollAt)}.${
-                  consultaReciente ? '' : ' Revisa la conexión antes de añadir dominios.'
-                }`
-              : 'Conecta Mailway con Skyway o configura tu Traefik para que publique los dominios propios de los clientes.'}{' '}
-            La consulta confirma la conexión, no que cada dominio esté operativo.
-          </span>
-        </div>
-
-        <div className="rounded-lg border border-regla bg-hoja-2 px-3 py-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-base font-semibold text-tinta">
-              Skyway {s.skywayBridge.minVersion.replace(/\.0$/, '')} o posterior
-            </span>
-            {s.underSkyway ? (
-              <MarcaFondo veredicto="normal">Desplegado con Skyway</MarcaFondo>
-            ) : (
-              <span className="rotulo">Recomendado</span>
+    <>
+      <Hoja title={titulo} meta={plural(publicados, 'nombre publicado', 'nombres publicados')}>
+        <div className="flex flex-col gap-3">
+          <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <Marca veredicto={consultaReciente ? 'normal' : s.lastPollAt ? 'vigilar' : 'sin-dato'}>
+              {consultaReciente
+                ? 'Traefik consulta las rutas'
+                : s.lastPollAt
+                  ? 'Sin consultas recientes'
+                  : 'Sin consultas de Traefik'}
+            </Marca>
+            {s.lastPollAt && (
+              <span className="text-sm text-tinta-2">
+                Última consulta: {formatDate(s.lastPollAt)}.
+                {consultaReciente ? '' : ' Revisa la conexión antes de añadir dominios.'}
+              </span>
             )}
           </div>
-          <p className="mt-1 max-w-[75ch] text-sm text-tinta-2">{s.skywayBridge.note}</p>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-base font-semibold text-tinta">Traefik propio o Skyway anterior</span>
-            <Button variant="plano" onClick={() => setManual(!mostrarManual)} aria-expanded={mostrarManual}>
-              {mostrarManual ? 'Ocultar configuración manual' : 'Mostrar configuración manual'}
-            </Button>
-          </div>
-          {mostrarManual && (
-            <>
-              <p className="max-w-[75ch] text-sm text-tinta-2">
-                Crea este fichero junto al <span className="valor">docker-compose.yml</span> de Skyway
-                y ejecuta <span className="valor">docker compose up -d</span>. No lo instales si Skyway ya
-                incluye el puente: Traefik solo admite un proveedor HTTP y el fichero lo sustituiría.
-              </p>
-              <Muestra rotulo="docker-compose.override.yml" copiar={s.overrideSnippet}>
-                <pre className="valor whitespace-pre-wrap break-all text-sm leading-relaxed text-tinta">
-                  {s.overrideSnippet}
-                </pre>
-              </Muestra>
-              <p className="max-w-[75ch] text-sm text-tinta-3">
-                Compose sustituye la lista completa de comandos: conserva todos los parámetros de tu versión
-                de Skyway y añade los de providers.http. Si ya tienes un override, incorpora los cambios en él.
-              </p>
-            </>
+          {!consultaReciente && <p className="max-w-[75ch] text-sm text-tinta-2">{s.skywayBridge.note}</p>}
+          {!s.panelBackend && (
+            <Aviso>
+              No se ha detectado el contenedor del panel: no se publican los dominios de tipo panel ni los nombres de
+              autoconfiguración. Despliega el panel con Skyway o define{' '}
+              <span className="codigo text-sm">MAILWAY_PANEL_BACKEND_URL</span>.
+            </Aviso>
           )}
         </div>
+      </Hoja>
 
-        <TokenTraefik token={s.token} desdeEntorno={s.tokenFromEnv} />
-
-        <div>
-          <div className="regla-cabecera hidden items-baseline gap-x-4 pb-1.5 sm:flex">
-            <span className="rotulo min-w-0 flex-1 basis-40">Parámetro de esta instancia</span>
-            <span className="rotulo shrink-0">Valor en uso</span>
-          </div>
-          {parametros.map((p) => (
-            <div
-              key={p.rotulo}
-              className={`regla-fila flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 last:border-b-0 ${
-                p.vigilar ? 'fila-vigilar -mx-2 px-2' : ''
-              }`}
-            >
-              <span className="min-w-0 basis-full text-base text-tinta sm:basis-40 sm:flex-1">{p.rotulo}</span>
-              <span className="valor min-w-0 text-sm text-tinta-2 sm:text-right [overflow-wrap:anywhere]">{p.valor}</span>
-              {p.aviso && <p className="w-full text-sm text-tinta-2">{p.aviso}</p>}
-            </div>
-          ))}
+      {/* Con Skyway no se necesita: queda plegada para un Traefik propio. */}
+      <HojaPlegable title="Configuración manual" meta="Traefik propio o Skyway anterior a la 0.34">
+        <div className="flex flex-col gap-4">
+          <p className="max-w-[75ch] text-sm text-tinta-2">
+            Crea este fichero junto al <span className="valor">docker-compose.yml</span> de Skyway y ejecuta{' '}
+            <span className="valor">docker compose up -d</span>. Compose sustituye la lista completa de comandos:
+            conserva los parámetros de tu versión de Skyway. No lo instales con Skyway 0.34 o posterior, porque
+            sustituiría su conexión con Mailway.
+          </p>
+          <Muestra rotulo="docker-compose.override.yml" copiar={s.overrideSnippet}>
+            <pre className="valor whitespace-pre-wrap break-all text-sm leading-relaxed text-tinta">
+              {s.overrideSnippet}
+            </pre>
+          </Muestra>
+          {/* Un secreto: aparte, enmascarado, con «Mostrar» y «Copiar». */}
+          <TokenTraefik token={s.token} desdeEntorno={s.tokenFromEnv} />
+          <dl>
+            {parametros.map((p) => (
+              <div
+                key={p.rotulo}
+                className="regla-fila flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 last:border-b-0"
+              >
+                <dt className="min-w-0 basis-full text-base text-tinta sm:basis-40 sm:flex-1">{p.rotulo}</dt>
+                <dd className="valor min-w-0 text-sm text-tinta-2 sm:text-right [overflow-wrap:anywhere]">{p.valor}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-
-        <p className="max-w-[75ch] text-sm text-tinta-3">
-          El token autentica a Traefik ante Mailway: sin él, cualquiera podría leer la lista de
-          nombres publicados. Si cambia el contenedor del panel, actualiza también la URL del sondeo.
-        </p>
-      </div>
-    </Hoja>
+      </HojaPlegable>
+    </>
   );
 }
 
@@ -899,7 +924,10 @@ function TokenTraefik({ token, desdeEntorno }: { token: string; desdeEntorno?: b
           {visible ? 'Ocultar' : 'Mostrar'}
         </Button>
       </div>
-      {desdeEntorno && <p className="mt-1 text-sm text-tinta-3">Fijado por la variable MAILWAY_TRAEFIK_TOKEN.</p>}
+      <p className="mt-1 text-sm text-tinta-3">
+        El token protege la lista de nombres publicados: no lo compartas.
+        {desdeEntorno && ' Lo fija la variable MAILWAY_TRAEFIK_TOKEN.'}
+      </p>
     </Muestra>
   );
 }

@@ -206,7 +206,10 @@ cliente puede usar la API directamente, no solo la interfaz.
   aleatoria del primer administrador solo salen por su salida estándar: no
   pasan por argumentos, registros ni auditoría, que anota cada paso como
   «Sistema» y sin secretos. El instalador pasa el token a Skyway por la
-  entrada estándar y muestra la contraseña una sola vez.
+  entrada estándar y muestra la contraseña una sola vez. Con
+  `--nombre-token` (el correo en un servidor aparte, `MAILWAY_EMPAREJADO_NOMBRE`
+  en el instalador) emite y revoca solo los de ese nombre: puede lo mismo que
+  el «Skyway», así que se revoca en **Conexiones** al apagar ese servidor.
 - **Identidad del servidor desde el instalador**
   (`server/src/tools/identidad.ts`): también solo desde la terminal, tras un
   cambio de dominio o de IP que quien instala ha confirmado. Hace que Ajustes
@@ -436,14 +439,28 @@ abierta, como desde la tarjeta «Llaves de acceso».
   al cliente puede simular la propiedad; queda anotada y, al arrancar sin
   `MAILWAY_DEMO`, vuelve a quedar pendiente, así que un motor real nunca
   hereda un dominio ajeno dado por comprobado.
+- **La propiedad, antes del alta** (`modules/propiedadprevia.ts`): un cliente,
+  o un token de administración con `soloCliente=1`, no crea un dominio sin
+  demostrar que es suyo (`409 domain_ownership_required`). Aquí el MX no vale:
+  quien se fue pudo dejarlo apuntando a este servidor. Tampoco una zona de una
+  cuenta de Cloudflare de la instancia. No hay variable de entorno que lo
+  desactive; solo queda fuera la demostración. `altaDeDominioSinCerrojo` exige
+  que quien la llame diga si está comprobada: una vía nueva que lo olvide no
+  compila, y sin comprobar no crea nada.
+- **El TXT lleva el cliente**: el token es HMAC(clave maestra,
+  `propiedad:<dominio>:<cliente>`). El registro que un cliente deja publicado al
+  irse no sirve a otro para dar de alta el dominio, verificarlo, crear buzones
+  ni desviar su correo (`test/propiedad-previa.test.ts`). `domains.propiedad_ref`
+  guarda con qué cliente se calcula; vacío, es el TXT anterior, sin cliente
+  (dominios ya comprobados y altas de la administración).
 - **Un dominio dado de alta existe en el motor**, también sin la propiedad
-  comprobada: con Stalwart 0.16 sus claves DKIM y los registros que hay que
-  publicar solo existen así. Para Stalwart, un dominio que existe es local
+  comprobada (solo lo da de alta así la administración): con Stalwart 0.16 sus
+  claves DKIM y los registros que hay que publicar solo existen así. Para Stalwart, un dominio que existe es local
   para todo el servidor (rechaza con «550 Mailbox does not exist» cualquier
   dirección que no tenga y entrega en local las demás), así que dar de alta
   gmail.com (o el dominio de otro cliente) afectaría al correo que los demás
-  clientes del servidor le envían. Lo limitan la propiedad, que se exige para
-  cualquier buzón o alias, y, con la 0.15, la recepción en otro proveedor
+  clientes del servidor le envían. Lo limitan la propiedad, que se exige a los
+  clientes antes del alta y a todos para cualquier buzón o alias, y, con la 0.15, la recepción en otro proveedor
   (siguiente punto), que devuelve ese correo a su MX en cuanto se mide. Está
   en los límites conocidos de `docs/PLAN.md`; la rama del cambio de dominio
   lo retrasaba hasta el primer buzón, pero solo funcionaba con la 0.15.
@@ -942,7 +959,7 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   a otro origen y JMAP se autentica con la cabecera `Authorization` (el riesgo
   es el de cualquier cliente JMAP en el navegador). El panel lo abre **solo
   mientras hace falta**: algún cliente usa Bulwark o los clientes nuevos van
-  a empezar con él (Ajustes → Bulwark; por defecto empiezan con Roundcube).
+  a empezar con él (Ajustes → Correo web; por defecto empiezan con Roundcube).
   Lo abre antes de guardar cualquier cosa que mande a alguien a
   Bulwark, también el alta de un cliente (si no puede, el cliente nace con
   Roundcube), y lo cierra cuando ya nadie lo necesita. Si se quitan las variables de Bulwark con el CORS abierto
@@ -1339,9 +1356,11 @@ parte local), así que durante la transición un buzón ya tiene la dirección
 nueva y sigue entrando con su usuario anterior. Decisiones con efecto en la
 seguridad:
 
-- **La propiedad del dominio nuevo se prueba de nuevo**, por las vías de
-  siempre (TXT `_mailway`, MX hacia aquí o escritura en una zona activa de
-  Cloudflare). No se hereda del dominio viejo, ni siquiera para la
+- **La propiedad del dominio nuevo se prueba de nuevo**: si lo pide un
+  cliente, antes de crearlo (como en cualquier alta: el plan lo da como
+  bloqueo, con el TXT en `propiedad`); si lo pide la administración, por las
+  vías de siempre (TXT `_mailway`, MX hacia aquí o escritura en una zona
+  activa de Cloudflare). No se hereda del dominio viejo, ni siquiera para la
   administración: dominio2.es pasa por la misma alta que cualquier dominio, así
   que el cambio no amplía lo que hoy se puede dar de alta.
 - **Reserva del dominio dado de baja.** Tras la baja, el TXT de verificación y
@@ -1515,8 +1534,14 @@ El registro en fichero que traen algunos motores (`x:Tracer` de tipo `Log`), que
 no caduca, se apaga cuando el motor ya escribe por la salida estándar. Ese
 registro del contenedor lleva la hora, la IP, el buzón, el remitente, los
 destinatarios y el tamaño de cada mensaje, nunca el asunto ni el texto. Docker lo
-acota (cinco ficheros de 20 MB; tres de 10 MB en los demás servicios) y Skyway lo
-recorta a los 90 días cuando su administrador activa ese recorte.
+acota: cinco ficheros de 20 MB, y tres de 10 MB en los demás servicios. El límite de
+90 días de los registros de Skyway no alcanza a los contenedores de Mailway.
+
+Lo anterior al almacén de tráfico (versión 1.16) solo está en ese registro, y Docker
+lo elimina al volver a crear el contenedor. Por eso, la primera actualización que
+lo haría lo guarda antes, una sola vez, en `deploy/.registros-motor/` (carpeta `700` y
+fichero `600`, de root), y no sigue si no puede. Se elimina a los 12 meses, con la
+primera actualización posterior, y entra en las copias externas cifradas.
 
 ### Borrado real
 
@@ -1566,7 +1591,8 @@ responden `404 traslado_no_disponible`. Está desactivado de serie; lo activa
   repetir un traslado. Se guarda cifrada (sección 6), ninguna ruta la devuelve
   y no se registra.
 - **Se elimina con el servidor y el usuario** al terminar, al cancelar, al
-  suspender el buzón o su cliente, al eliminar el buzón y al vencer el plazo: 7
+  suspender el buzón o su cliente, al eliminar el buzón, al desactivar el
+  traslado (`mailway traslado off`) y al vencer el plazo: 7
   días desde la última copia o 30 desde la entrega, lo que llegue antes. El
   plazo se comprueba en cada vuelta del vigilante y antes de cada lectura o
   cambio. Un `CHECK` de la tabla impide conservar esos datos en un traslado

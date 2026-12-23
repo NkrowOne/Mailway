@@ -176,8 +176,8 @@ en `docs/marca/MARCA-NUBIMIO.md`.
   navegación activa, de la pestaña seleccionada, de las teselas de icono y de
   los números de paso. La tinta sobre él sigue pasando AA con holgura.
 - **Cursor** (`cursor`, `#0bb5d8`, 2,2:1 sobre claro): el guion del logotipo y
-  la marca de «aquí estás» (barra de 3 px, sin radio, a la izquierda del
-  elemento activo del menú y bajo la pestaña activa). Nunca es color de texto
+  la marca de «aquí estás» (el mismo guion, de 9 × 3 px y sin radio, tras el
+  nombre del elemento activo del menú, «Buzones_», y bajo la pestaña activa). Nunca es color de texto
   ni la única señal de un estado sobre claro: el fondo y el peso ya lo dicen.
   Pocos a la vista, y nunca en un degradado.
 - Fondo de la pantalla de acceso del panel: la noche (`#131928`) plana, con la
@@ -185,15 +185,19 @@ en `docs/marca/MARCA-NUBIMIO.md`.
 
 ### Secondary — Estados
 
-Califican valores, nunca superficies de la interfaz.
+Califican valores, nunca superficies de la interfaz. El fondo de color se
+reserva para lo que pide una acción o va mal: en una lista, casi todas las
+filas están bien, y si todas llevan color no destaca ninguna.
 
-- **Correcto** (`normal` / `normal-fondo`, 5.4:1).
+- **Correcto** (`normal`, 5.4:1): un punto de 6 px y el nombre del estado en
+  `tinta-2`, sin fondo («Activo»).
 - **Revisar** (`vigilar` / `vigilar-fondo`, 4.9:1): uso del plan al 80 % o
   más, cola de salida ≥ 20, puntuación entre 50 y 79, pasos pendientes.
 - **Necesita atención** (`fuera` / `fuera-fondo`, 6,5:1): límite superado,
   registro que no coincide, IP listada, cliente suspendido, errores y botón
   destructivo.
-- **Sin datos**: guion en `tinta-3` sobre `hoja-3`. Cuando algo no se ha podido
+- **Sin datos**, y lo que ya no cuenta («Revocada»): un aro de 6 px y el nombre
+  en `tinta-3`, sin fondo. Cuando algo no se ha podido
   comprobar no se finge un estado.
 - Una fila que necesita atención o revisión se tiñe entera (`.fila-fuera`,
   `.fila-vigilar`) para que se vea de un vistazo.
@@ -257,8 +261,9 @@ Califican valores, nunca superficies de la interfaz.
   32 px (48 px desde xl).
 - Móvil: barra superior blanca y fija con el botón de menú y el logotipo; la navegación se abre en un cajón modal. Margen
   lateral de 16 px y nunca desplazamiento horizontal.
-- Cada vista: buscador y ayuda (`PanelTools`) → cabecera de página
-  (`Membrete`) → tarjetas (`Hoja`) en una o dos columnas, separadas 16 px.
+- Cada vista: cabecera de página (`Membrete`) → tarjetas (`Hoja`) en una o dos
+  columnas, separadas 16 px. La búsqueda general y la ayuda son del marco
+  (menú lateral y, en el móvil, barra superior), no de la vista.
 - Las tablas se construyen con flex (nunca `<table>`): filas de 14 px de
   relleno vertical separadas por `regla`. En móvil las celdas secundarias se
   apilan llevándose su etiqueta; el identificador no se trunca.
@@ -294,7 +299,7 @@ Dos niveles y nada más:
 
 - Controles y botones: 8 px (`rounded-lg`). Tarjetas y diálogos: 12 px
   (`rounded-xl`). Portada de acceso y teselas: 16 px (`rounded-2xl`).
-- Estados con fondo (`MarcaFondo`): 6 px. Números de paso, avatar y
+- Estados con fondo (`MarcaFondo` en ámbar o rojo): 6 px. Números de paso, avatar y
   contadores: círculo.
 - Los glifos de estado son un trazo de 1.8 px con las puntas redondeadas.
 
@@ -317,6 +322,26 @@ Tarjeta blanca con cabecera opcional (título de 16 px, contexto en `tinta-3`
 y acciones a la derecha) separada por una línea `regla`. `flush` quita el
 relleno para listas que van de borde a borde.
 
+### Listas — `BarraLista` y `ColumnaOrden`
+
+Toda lista (`ui/listas.tsx`) lleva dentro de su `Hoja` la barra, desde diez
+filas: la búsqueda siempre a la vista y, a su derecha, los filtros y el orden,
+que hasta 1280 px se guardan detrás de «Filtros» con el número de los que hay
+puestos; un filtro puesto sigue a la vista, para ver qué recorta la lista y
+quitarlo ahí mismo. La cabecera de columnas sale desde 1280 px y ordena al
+pulsarla. Por debajo, cada fila se compone en dos o tres líneas: lo que la
+identifica, lo que la sitúa y, a la derecha, su estado o su acción. Los datos
+que van seguidos se separan con `EnLinea`: cada uno baja entero y ninguna línea
+acaba en «·».
+
+Pulsar la fila abre su ficha o la edita. A la vista queda como mucho una
+acción, la más frecuente («Conectar», «Código»); las demás, y siempre
+eliminar, en el menú «…» (`MenuFila`): lo que destruye algo no se repite en
+cada fila. Si la lista va por grupos, lo que comparten (el dominio y su
+cliente) está en el encabezado del grupo y no en cada fila. El filtro, la búsqueda y el orden van en la
+dirección (`?q=`, `?orden=-alta`). La cabecera de la página solo dice cuántos
+hay: la explicación se queda en el estado vacío.
+
 ### Inputs / Fields
 
 `Input`, `Select` y `Textarea` (`ui/Field.tsx`): etiqueta `.rotulo` encima,
@@ -327,25 +352,29 @@ servidor, IP o URL.
 
 ### Navigation
 
-Barra lateral blanca: logotipo (nubimio_ Mailway) arriba; grupos con
-título en `text-sm tinta-3`; elementos de 36 px con icono de línea de 16 px en
-`tinta-3`; el activo con fondo `marca-claro`, texto e icono de marca, peso 600 y la
-barra de cursor a la izquierda; el hover es `mesa`, para no confundirse con
+Barra lateral blanca: logotipo (nubimio_ Mailway) y búsqueda (Ctrl K) arriba;
+grupos con título en `text-sm tinta-3`; elementos de 32 px (40 en el cajón del
+móvil) con icono de línea de 16 px en `tinta-3`; el activo con fondo
+`marca-claro`, texto e icono de marca, peso 600 y el cursor tras su nombre; el hover es `mesa`, para no confundirse con
 el activo. El recuento de avisos es una píldora roja. Al pie, avatar con
-iniciales, nombre, rol y «Cerrar sesión».
+iniciales, nombre, rol, ayuda y «Cerrar sesión».
 
 La administración se organiza alrededor del cliente: grupos «Vista general»,
 «Clientes» (Clientes y Planes), «Todos los clientes» (los mismos listados sin
 filtrar, para buscar en toda la instancia) y «Administración». La ficha del
 cliente (`/clientes/:id/…`) reúne su trabajo en **pestañas que son rutas**
-(`ui/PestanasRuta.tsx`): Resumen, Dominios, Buzones, Alias, Usuarios, Marca
-blanca, API de envío, Formularios y Actividad. Cada pestaña es la vista
+(`ui/PestanasRuta.tsx`): Resumen, Puesta en marcha, Dominios, Buzones, Alias,
+Usuarios, Correo web, API, Formularios y Actividad. Cada pestaña es la vista
 completa de siempre con `clienteFijo`, que oculta el selector y la columna de
 cliente y cambia el `Membrete` por una línea de recuentos con la acción a la
 derecha. Pestañas de 36 px, 8 px de radio; la activa en tinta tenue con
-texto de marca, peso 600 y una barra de cursor de 3 px debajo; recuento en píldora. En el móvil la tira se
+texto de marca, peso 600 y una barra de cursor de 3 px debajo; recuento en `tinta-3`, sin píldora. En el móvil la tira se
 desplaza dentro de su marco, nunca la página. Mientras se está en la ficha,
 «Clientes» sigue activo en la barra lateral.
+
+**Ajustes** usa las mismas pestañas, una por tema (`lib/ajustes.ts`): General,
+Servidor de correo, Correo web, Autoconfiguración, Traefik y Datos de tráfico.
+Cada una pide solo sus datos y «Buscar en el panel» lleva directamente a ella.
 
 ### Signature Component — `Tesela` y `Vacio`
 
@@ -363,7 +392,7 @@ obligatorio y cada vista pasa el de lo que falta:
 | API de envío (claves) | `KeyRound` |
 | Últimos envíos | `Send` |
 | Formularios | `FormInput` |
-| Marca blanca | `Tag` |
+| Correo web (direcciones web propias) | `AppWindow` |
 | Tokens de gestión | `Cable` |
 | Cuenta de Cloudflare | `Cloud` |
 | Planes | `ClipboardList` |
@@ -422,6 +451,8 @@ Barra de uso de 8 px con extremos redondeados sobre `hoja-3`: verde hasta el
 Bloque embutido (`hoja-2`, borde `regla`, 8 px) con etiqueta y botón «Copiar»
 arriba y el valor debajo en monoespaciada. El botón dice «Copiado» solo si la
 copia ha funcionado; si no, deja el texto seleccionado y lo anuncia.
+Un registro DNS (`DatosRegistro`) lleva un botón en el nombre y otro en el
+valor: el proveedor los pide por separado.
 
 ### `Dialogo`
 

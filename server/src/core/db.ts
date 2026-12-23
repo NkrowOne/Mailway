@@ -1206,6 +1206,17 @@ const migrations: Migracion[] = [
         AND user_id IN (SELECT id FROM users WHERE role = 'admin' AND cuenta_at IS NOT NULL);
     `,
   },
+  {
+    // De quién es el TXT de verificación de un dominio (`tokenPropiedad`).
+    // Con el cliente dentro del valor, el registro que uno deja publicado al
+    // irse no sirve a otro. Los ya comprobados conservan el que publicaron
+    // (NULL); a los pendientes les corresponde desde ahora el de su cliente.
+    id: '038-propiedad-por-cliente',
+    sql: `
+      ALTER TABLE domains ADD COLUMN propiedad_ref TEXT;
+      UPDATE domains SET propiedad_ref = client_id WHERE owner_verified_at IS NULL;
+    `,
+  },
 ];
 
 /**

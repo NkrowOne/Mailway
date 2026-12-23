@@ -81,17 +81,16 @@ export function HojaWebmailAutomatico({ clientId, isAdmin }: { clientId: string;
           label="Crear el webmail automáticamente"
           help={
             <>
-              Cada dominio de correo con la propiedad comprobada recibe su webmail en{' '}
-              <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare y su
-              certificado, sin darlo de alta manualmente. Si ese nombre ya se usa para otro fin, no se modifica.
+              En <span className="valor">webmail.&lt;dominio&gt;</span>, cuando la propiedad del dominio está comprobada.
+              Si ese nombre ya se usa para otro fin, no se modifica.
             </>
           }
         />
         {!global && (
           <p className="text-sm text-tinta-2">
             {isAdmin
-              ? 'El webmail automático está desactivado para todo el servidor en «Ajustes»: este ajuste no tiene efecto hasta que se active allí.'
-              : 'La administración ha desactivado el webmail automático para todo el servidor: este ajuste no tiene efecto por ahora.'}
+              ? 'Sin efecto: el webmail automático está desactivado para todo el servidor en Ajustes → Correo web.'
+              : 'Sin efecto por ahora: la administración lo ha desactivado para todo el servidor.'}
           </p>
         )}
       </div>
@@ -112,9 +111,9 @@ export function HojaWebmailAutomatico({ clientId, isAdmin }: { clientId: string;
         }
       >
         <p className="text-base text-tinta-2">
-          Los webmail creados automáticamente dejarán de funcionar en unos segundos y sus usuarios pasarán a la
-          dirección general del webmail; también se elimina su registro en Cloudflare. Los que se dieron de alta
-          manualmente se mantienen. Puedes volver a activarlo cuando quieras.
+          Los webmail creados automáticamente dejarán de funcionar en unos segundos, sus usuarios pasarán a la
+          dirección general y se eliminará su registro en Cloudflare. Los que se dieron de alta manualmente se
+          mantienen.
         </p>
       </Dialogo>
     </Hoja>
@@ -151,7 +150,7 @@ export function HojaWebmailAutomaticoGeneral() {
 
   const titulo = 'Webmail automático';
   return (
-    <Hoja title={titulo} className="min-w-0 lg:col-span-2">
+    <Hoja title={titulo}>
       {estado.isPending ? (
         <Cargando label="Cargando el webmail automático…" />
       ) : estado.isError || !estado.data ? (
@@ -167,10 +166,8 @@ export function HojaWebmailAutomaticoGeneral() {
             label="Crear el webmail de cada dominio automáticamente"
             help={
               <>
-                Cada dominio de correo con la propiedad comprobada recibe su webmail en{' '}
-                <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare con proxy
-                y su certificado. Cada cliente puede desactivarlo en la pestaña «Marca blanca» de su ficha o desde
-                Skyway. Desactivarlo aquí no retira los que ya existen.
+                En <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare y su
+                certificado. Se puede desactivar en cada cliente. Desactivarlo aquí no retira los que ya existen.
               </>
             }
           />

@@ -3,12 +3,14 @@ import { ClipboardList } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, type Client, type Plan } from '../../lib/api';
-import { plural } from '../../lib/format';
+import { formatCifra, plural } from '../../lib/format';
 import { formatQuota, mensajeDe } from '../../lib/gestion';
 import { Button } from '../../ui/Button';
 import { Input, Textarea } from '../../ui/Field';
 import { Dialogo, Hoja, Membrete, Cargando, Vacio } from '../../ui/kit';
+import { accionesDeFila, MenuFila } from '../../ui/MenuFila';
 import { useToast } from '../../ui/toast';
+import { EnLinea } from '../../ui/listas';
 import { BandaAviso, BandaError, Botonera } from '../../components/gestion/comun';
 
 type Editor = { modo: 'crear' } | { modo: 'editar'; plan: Plan };
@@ -50,17 +52,7 @@ export default function Planes() {
     <>
       <Membrete
         title="Planes"
-        meta={
-          <>
-            <p>
-              Límites que se asignan a cada cliente. Un cambio en un plan se aplica a todos los clientes que lo
-              usan.
-            </p>
-            {plans.isSuccess && list.length > 0 && (
-              <p className="mt-1 text-sm text-tinta-3">{plural(list.length, 'plan', 'planes')}</p>
-            )}
-          </>
-        }
+        meta={list.length > 0 && plural(list.length, 'plan', 'planes')}
         actions={
           <Button variant="principal" onClick={() => setEditor({ modo: 'crear' })}>
             Crear plan
@@ -91,50 +83,73 @@ export default function Planes() {
         </Hoja>
       ) : (
         <Hoja flush>
-          <div className="regla-cabecera hidden items-baseline gap-x-4 px-4 py-2 xl:flex">
+          <div className="regla-cabecera hidden items-baseline gap-x-6 bg-hoja-2 px-4 py-2 xl:flex">
             <span className="rotulo min-w-0 grow basis-0">Plan</span>
             <span className="rotulo w-16 shrink-0 text-right">Dominios</span>
             <span className="rotulo w-16 shrink-0 text-right">Buzones</span>
-            <span className="rotulo w-14 shrink-0 text-right">Alias</span>
-            <span className="rotulo w-20 shrink-0 text-right">Cuota</span>
-            <span className="rotulo w-24 shrink-0 text-right">API/día</span>
-            <span className="rotulo w-16 shrink-0 text-right">API/min</span>
-            <span className="rotulo w-20 shrink-0 text-right">Buzón/día</span>
-            <span className="rotulo w-16 shrink-0 text-right">Clientes</span>
-            <span className="rotulo w-40 shrink-0 text-right">Acciones</span>
+            <span className="rotulo w-12 shrink-0 text-right">Alias</span>
+            <span className="rotulo w-28 shrink-0 text-right">Cuota por buzón</span>
+            <span className="rotulo w-52 shrink-0 text-right">Envíos al día</span>
+            <span className="rotulo w-14 shrink-0 text-right">Clientes</span>
+            <span className="-mr-2 w-9 shrink-0" />
           </div>
-          {list.map((plan) => (
-            <div
-              key={plan.id}
-              className="regla-fila flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors duration-100
-                last:border-b-0 hover:bg-hoja-2"
-            >
-              <div className="min-w-0 grow basis-full xl:basis-0">
-                <p className="break-words text-md font-medium text-tinta">{plan.name}</p>
-                {plan.notes && <p className="break-words text-sm text-tinta-3">{plan.notes}</p>}
+          {list.map((plan) => {
+            const porBuzon = `${formatCifra(plan.smtpDailyLimit)} por buzón`;
+            const porApi = `${plan.apiDailyLimit === 0 ? 'sin límite' : formatCifra(plan.apiDailyLimit)} por API`;
+            const porMinuto = `${formatCifra(plan.apiPerMinuteLimit)} por minuto`;
+            const editar = () => setEditor({ modo: 'editar', plan });
+            return (
+              <div
+                key={plan.id}
+                className="regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2.5
+                  transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-baseline xl:gap-x-6"
+              >
+                <div className="min-w-0 xl:grow xl:basis-0">
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    {/* Pulsar la fila la edita. */}
+                    <button
+                      type="button"
+                      onClick={editar}
+                      className="min-w-0 text-left text-base font-medium text-tinta [overflow-wrap:anywhere] after:absolute
+                        after:inset-0 after:content-[''] group-hover:underline"
+                    >
+                      {plan.name}
+                    </button>
+                    <span className="text-sm text-tinta-3 xl:hidden">
+                      {plural(plan.clientCount ?? 0, 'cliente', 'clientes')}
+                    </span>
+                  </p>
+                  {plan.notes && <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">{plan.notes}</p>}
+                </div>
+                <div className="col-span-2 text-sm text-tinta-2 xl:hidden">
+                  <p>
+                    <EnLinea
+                      datos={[
+                        plural(plan.maxDomains, 'dominio', 'dominios'),
+                        plural(plan.maxMailboxes, 'buzón', 'buzones'),
+                        `${plan.maxAliases} alias`,
+                        `${formatQuota(plan.mailboxQuotaMb)} por buzón`,
+                      ]}
+                    />
+                  </p>
+                  <p className="text-tinta-3">
+                    Envíos al día: {porBuzon} y {porApi} ({porMinuto})
+                  </p>
+                </div>
+                <Celda ancho="w-16" valor={plan.maxDomains} />
+                <Celda ancho="w-16" valor={plan.maxMailboxes} />
+                <Celda ancho="w-12" valor={plan.maxAliases} />
+                <Celda ancho="w-28" valor={formatQuota(plan.mailboxQuotaMb)} />
+                <Celda ancho="w-52" valor={porBuzon} detalle={`${porApi}, ${porMinuto}`} />
+                <Celda ancho="w-14" valor={plan.clientCount ?? '—'} />
+                <MenuFila
+                  de={`del plan ${plan.name}`}
+                  acciones={accionesDeFila({ editar, eliminar: () => setToDelete(plan) })}
+                  className="relative z-10 col-start-2 row-start-1 -mr-2 self-center xl:order-last"
+                />
               </div>
-              <Celda rotulo="Dominios" ancho="xl:w-16" valor={plan.maxDomains} />
-              <Celda rotulo="Buzones" ancho="xl:w-16" valor={plan.maxMailboxes} />
-              <Celda rotulo="Alias" ancho="xl:w-14" valor={plan.maxAliases} />
-              <Celda rotulo="Cuota" ancho="xl:w-20" valor={formatQuota(plan.mailboxQuotaMb)} />
-              <Celda
-                rotulo="API/día"
-                ancho="xl:w-24"
-                valor={plan.apiDailyLimit === 0 ? 'Sin límite' : plan.apiDailyLimit.toLocaleString('es-ES')}
-              />
-              <Celda rotulo="API/min" ancho="xl:w-16" valor={plan.apiPerMinuteLimit} />
-              <Celda rotulo="Buzón/día" ancho="xl:w-20" valor={plan.smtpDailyLimit.toLocaleString('es-ES')} />
-              <Celda rotulo="Clientes" ancho="xl:w-16" valor={plan.clientCount ?? '—'} />
-              <div className="flex w-full justify-end gap-1 xl:w-40">
-                <Button variant="perfil" className="px-2" onClick={() => setEditor({ modo: 'editar', plan })}>
-                  Editar
-                </Button>
-                <Button variant="peligro" className="px-2" onClick={() => setToDelete(plan)}>
-                  Eliminar
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </Hoja>
       )}
 
@@ -193,12 +208,13 @@ export default function Planes() {
   );
 }
 
-function Celda({ rotulo, ancho, valor }: { rotulo: string; ancho: string; valor: string | number }) {
+/** Un límite en su columna; por debajo de 1280 px van todos seguidos en una línea. */
+function Celda({ ancho, valor, detalle }: { ancho: string; valor: string | number; detalle?: string }) {
   return (
-    <div className={`flex shrink-0 items-baseline gap-1.5 ${ancho} xl:justify-end`}>
-      <span className="rotulo xl:hidden">{rotulo}</span>
-      <span className="valor text-sm text-tinta">{valor}</span>
-    </div>
+    <span className={`valor hidden shrink-0 text-right text-sm text-tinta xl:block ${ancho}`}>
+      {valor}
+      {detalle && <span className="block text-tinta-3">{detalle}</span>}
+    </span>
   );
 }
 
@@ -236,8 +252,7 @@ function errorLimite(clave: keyof typeof RANGOS, valor: string): string | undefi
   const n = Number(valor);
   if (valor.trim() === '' || !Number.isInteger(n)) return 'Indica un número entero.';
   if (n < min || n > max) {
-    const formato = (x: number) => x.toLocaleString('es-ES');
-    return `Indica un valor entre ${formato(min)} y ${formato(max)}.`;
+    return `Indica un valor entre ${formatCifra(min)} y ${formatCifra(max)}.`;
   }
   return undefined;
 }
@@ -428,7 +443,7 @@ function FormularioPlan({ editor, clientes, onClose }: { editor: Editor; cliente
             value={campos.smtpDailyLimit}
             onChange={set('smtpDailyLimit')}
             error={errorCampo('smtpDailyLimit')}
-            help="Destinatarios al día de cada buzón desde sus programas de correo y el correo web. El servidor de correo lo aplica sumándole los envíos por API al día del plan."
+            help="Destinatarios al día de cada buzón, desde sus programas de correo y el correo web. Se suman los envíos por API del plan."
           />
         </div>
         <Textarea label="Notas (opcional)" maxLength={500} value={campos.notes} onChange={set('notes')} placeholder="Destinatarios del plan" />

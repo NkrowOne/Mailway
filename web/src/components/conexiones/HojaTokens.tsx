@@ -14,6 +14,7 @@ import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
 import { AvisoError, Dialogo, Hoja, MarcaFondo, Cargando, Muestra, Vacio, type Veredicto } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
+import { EnLinea } from '../../ui/listas';
 import { useDireccionPanel } from '../gestion/consultas';
 import { DialogoEliminarRevocadas, PieRevocadas } from '../Revocadas';
 
@@ -143,15 +144,14 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
       >
         <div className="regla-fila flex flex-col gap-2 px-4 py-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Un token de gestión permite que Skyway, un script o un proceso de integración continua
-            gestionen Mailway por API. Tiene los mismos permisos que el usuario que lo crea y se
-            envía en la cabecera{' '}
+            {isAdmin ? 'Permiten gestionar Mailway por API, por ejemplo desde Skyway.' : 'Permiten gestionar tu correo por API.'}{' '}
+            Tienen los permisos del usuario que los crea y se envían en la cabecera{' '}
             <code className="valor text-sm text-tinta">Authorization: Bearer mwt_…</code>.
           </p>
           <p className="max-w-[75ch] text-sm text-tinta-3">
             {isAdmin
-              ? 'Para conectar Skyway se necesita un token creado por un administrador. Cambiar la contraseña no revoca los tokens: revócalos aquí si sospechas de un uso indebido.'
-              : 'Tu token solo da acceso a los datos de tu cuenta. Para conectar Skyway se necesita un token de un administrador de la instancia.'}
+              ? 'Cambiar la contraseña no revoca los tokens: revócalos aquí si sospechas de un uso indebido.'
+              : 'Solo dan acceso a los datos de tu cuenta. Cambiar la contraseña no los revoca.'}
           </p>
           {isAdmin && (
             <label className="mt-1 flex w-fit cursor-pointer items-center gap-2 text-sm text-tinta-2">
@@ -177,8 +177,8 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
           </div>
         ) : vigentes.length === 0 && revocados.length === 0 ? (
           <Vacio icono={Cable} title="Todavía no hay tokens de gestión">
-            Crea un token con «Crear token» para conectar Skyway o automatizar tareas por API. El
-            token completo se muestra una sola vez.
+            {isAdmin ? 'Crea uno para conectar Skyway o automatizar tareas por API.' : 'Crea uno para automatizar tareas por API.'}{' '}
+            El token completo se muestra una sola vez.
           </Vacio>
         ) : (
           <>
@@ -373,19 +373,22 @@ function FilaToken({
           (con el menú lateral, a partir de 1280 px), nunca recortado. */}
       <div className="min-w-0 basis-full xl:basis-0 xl:grow">
         <p className="break-words text-base font-medium text-tinta">{token.name}</p>
-        <p className="mt-0.5 break-all text-sm text-tinta-3">
-          <span className="codigo text-tinta-2">{tokenEnmascarado(token.prefix)}</span>
-          {mostrarTitular && (
-            <>
-              {' · '}
-              <span className="valor">{token.ownerEmail}</span>
-              {token.ownerClientName
-                ? ` (${token.ownerClientName})`
-                : token.ownerRole === 'admin'
-                  ? ' (administración)'
-                  : ''}
-            </>
-          )}
+        <p className="mt-0.5 text-sm text-tinta-3">
+          <EnLinea
+            datos={[
+              <span className="codigo break-all text-tinta-2">{tokenEnmascarado(token.prefix)}</span>,
+              mostrarTitular && (
+                <>
+                  <span className="valor">{token.ownerEmail}</span>
+                  {token.ownerClientName
+                    ? ` (${token.ownerClientName})`
+                    : token.ownerRole === 'admin'
+                      ? ' (administración)'
+                      : ''}
+                </>
+              ),
+            ]}
+          />
         </p>
       </div>
       <span className="shrink-0 text-sm text-tinta-2 xl:basis-28">

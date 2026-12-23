@@ -12,12 +12,15 @@ const CLAVE = 'github_pat_secreto_de_prueba';
 const fetchReal = globalThis.fetch;
 let abiertas: { number: number; title: string }[] = [];
 let estado = 200;
+/** Lo que GitHub dice del repositorio. */
+let repositorio: Record<string, unknown> = {};
 const llamadas: { metodo: string; url: string; cuerpo: any; auth: string | null }[] = [];
 
 beforeEach(() => {
   llamadas.length = 0;
   abiertas = [];
   estado = 200;
+  repositorio = { private: true };
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const metodo = init?.method ?? 'GET';
     llamadas.push({
@@ -27,6 +30,7 @@ beforeEach(() => {
       auth: new Headers(init?.headers).get('authorization'),
     });
     if (estado !== 200) return new Response('{"message":"Bad credentials"}', { status: estado });
+    if (/\/repos\/[^/]+\/[^/]+$/.test(String(url))) return new Response(JSON.stringify(repositorio));
     return new Response(JSON.stringify(metodo === 'GET' ? abiertas : { number: 99 }), { status: metodo === 'GET' ? 200 : 201 });
   }) as typeof fetch;
 });
@@ -108,8 +112,21 @@ test('el aviso de prueba solo lee las incidencias y un error sale como fallo del
   llamadas.length = 0;
   const prueba = await ctx.app.inject({ method: 'POST', url: '/api/notify/test', headers: { cookie: ctx.adminCookie } });
   assert.equal(prueba.json().ok, true);
-  assert.deepEqual(llamadas.map((l) => l.metodo), ['GET']);
+  assert.deepEqual(llamadas.map((l) => l.metodo), ['GET', 'GET']);
 
   estado = 401;
   assert.deepEqual(await dispatch(aviso), ['github']);
+});
+
+test('en un repositorio que no es privado no escribe nada, y la prueba lo dice', async () => {
+  const { ctx, put } = await configurar();
+  await put({ githubRepo: 'NkrowOne/Mailway', githubToken: CLAVE });
+  for (const dice of [{ private: false }, {}]) {
+    repositorio = dice;
+    llamadas.length = 0;
+    assert.deepEqual(await dispatch(aviso), ['github']);
+    const prueba = await ctx.app.inject({ method: 'POST', url: '/api/notify/test', headers: { cookie: ctx.adminCookie } });
+    assert.equal(prueba.json().ok, false);
+    assert.deepEqual(llamadas.filter((l) => l.metodo !== 'GET'), []);
+  }
 });

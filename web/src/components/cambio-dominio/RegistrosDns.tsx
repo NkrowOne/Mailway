@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { mensajeCambio, type CambioDominioVista } from '../../lib/cambioDominio';
@@ -132,14 +133,36 @@ function ListaRegistros({ registros, copiable = true }: { registros: RegistroDns
           key={`${r.type}:${r.name}:${r.content}`}
           className="regla-fila flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2.5 last:border-b-0"
         >
-          <span className="rotulo w-14 shrink-0 pt-0.5">{r.type}</span>
-          <div className="min-w-0 flex-1 basis-48">
-            <p className="codigo break-all text-sm text-tinta">{sinPunto(r.name)}</p>
-            <p className="codigo break-all text-sm text-tinta-2">{r.content}</p>
+          <span className={`rotulo w-14 shrink-0 ${copiable ? 'pt-[5px]' : 'pt-0.5'}`}>{r.type}</span>
+          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5">
+            <Linea texto={sinPunto(r.name)} sobre="el nombre" copiable={copiable} className="text-tinta" />
+            <Linea texto={r.content} sobre="el valor" copiable={copiable} className="text-tinta-2" />
           </div>
-          {copiable && <BotonCopiar text={r.content} />}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** El proveedor pide el nombre y el valor por separado: cada uno, con su botón. */
+function Linea({
+  texto,
+  sobre,
+  copiable,
+  className,
+}: {
+  texto: string;
+  sobre: string;
+  copiable: boolean;
+  className: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  return (
+    <p className="flex items-start gap-3">
+      <span ref={ref} className={`codigo min-w-0 grow break-all text-sm ${copiable ? 'pt-1' : ''} ${className}`}>
+        {texto}
+      </span>
+      {copiable && <BotonCopiar text={texto} sobre={sobre} objetivo={ref} />}
+    </p>
   );
 }

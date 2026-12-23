@@ -56,7 +56,9 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     quien administra un cliente vinculado: `exigeCuentaNubimio`, que
     consultan todas las vías de acceso locales; sin dependencias de otros
     módulos), `domains`
-    (DNS y propiedad), `zonefile`, `deliverability`, `cloudflare`,
+    (DNS y propiedad), `propiedadprevia` (un cliente demuestra que el dominio
+    es suyo antes del alta: su TXT, que no vale para otro cliente, o su
+    Cloudflare; nunca el MX), `zonefile`, `deliverability`, `cloudflare`,
     `mailboxes` (buzones, altas masivas, alias), `direcciones` (usuario del
     motor de cada buzón, cambios abiertos y su conciliador),
     `domainmigrations` (cambio de dominio: plan, preparar, pasar, volver,
@@ -175,6 +177,10 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   `mailway_cuentas`, que traslada la fila del usuario anterior tras un
   cambio de dominio), plantilla
   del override de Traefik y punto de entrada de la imagen.
+  `deploy/envio/` es otra máquina, sin panel ni motor: el servidor que solo
+  envía los correos personales a negocios de Nubimio (`instalar.sh`,
+  `envio.py` y su prueba con un Ubuntu limpio, `prueba.sh`; ver su README). No
+  comparte nada con el servidor de los clientes y no guarda ninguna clave suya.
 - `docs/` — documentación consultable.
 
 ## Comandos
@@ -311,7 +317,7 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
   digan lo mismo. Solo se publican en Traefik los nombres cuyo DNS ya apunta
   al servidor.
 - **Correo web (Roundcube y Bulwark)**: son dos opciones equivalentes. Los
-  clientes nuevos nacen con Roundcube, salvo que Ajustes → Bulwark diga
+  clientes nuevos nacen con Roundcube, salvo que Ajustes → Correo web diga
   Bulwark (`paraNuevos`, `'roundcube'` por defecto) y los que ya existían
   solo cambian cuando la administración los pasa (nunca solos). Un
   alta de cliente pasa por `altaConCorreoWeb()` (`correoweb.ts`, importado de
@@ -328,7 +334,9 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
 - **Web**: seguir `DESIGN.md` (tarjetas blancas, la marca de Nubimio: tinta y el cian solo como cursor,
   sin adornos de instrumento). Estados de carga (`Cargando`), vacío (`Vacio`,
   con el icono de la vista) y error (`AvisoError`) en cada vista; tablas
-  regladas con flex, nunca `<table>`; enlaces con aspecto de botón mediante
+  regladas con flex, nunca `<table>`; búsqueda, filtros y orden de una lista,
+  con las piezas de `ui/listas.tsx` (`DESIGN.md`, «Listas»), sin párrafos que
+  expliquen la pantalla; enlaces con aspecto de botón mediante
   `estiloBoton`; sin desplazamiento horizontal en móvil.
 - **Copias de seguridad**: todo volumen o fichero nuevo con estado se
   declara en `deploy/copias.sh`: los volúmenes en `regla_volumen` (rol,
@@ -369,7 +377,10 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
 
 - Un token de gestión de administración (el que usa Skyway) lo puede todo:
   ninguna comprobación de pertenencia puede depender solo del rol.
-- La propiedad del dominio se exige a todos, también a la administración.
+- La propiedad del dominio se exige a todos, también a la administración. A un
+  cliente, antes de crear el dominio: toda vía nueva de alta pasa por
+  `pruebaPrevia` (`propiedadprevia.ts`), porque un dominio que existe en el
+  motor ya desvía el correo que le envían los demás.
 - Cuenta Nubimio (`cuentanubimio.ts`): el acceso de la administración solo
   lo pide un token de gestión (nunca una cookie), solo para un administrador
   que ya exista (nunca se crea) y abre una sesión delegada, que no puede más

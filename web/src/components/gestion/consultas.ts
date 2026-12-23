@@ -112,7 +112,7 @@ export function useDireccionPanel(opciones: { clientId?: string | null; user?: U
   });
   const esCliente = user?.role === 'client';
   const idCliente = esCliente ? user?.clientId ?? null : clientId ?? null;
-  // Mismas claves que «Marca blanca»: comparten caché e invalidaciones.
+  // Mismas claves que la página «Correo web»: comparten caché e invalidaciones.
   const marcaBlanca = useQuery({
     queryKey: ['whitelabel-domains', esCliente ? 'propio' : (idCliente ?? '')],
     queryFn: () =>
@@ -133,7 +133,7 @@ export function useDireccionPanel(opciones: { clientId?: string | null; user?: U
 }
 
 /**
- * Los accesos rápidos del resumen («Dar de alta un cliente», «Añadir dominio»,
+ * Los accesos rápidos del resumen («Añadir cliente», «Añadir dominio»,
  * «Crear buzón») enlazan a la vista con `?nuevo=1`: la vista abre su alta y
  * quita el parámetro, para que recargar o volver atrás no la reabra. Con
  * `listo` a false se espera a tener los datos que deciden si se puede crear.
@@ -150,4 +150,11 @@ export function useAltaDesdeEnlace(abrir: () => void, listo = true): void {
     setParams(siguiente, { replace: true });
     abrirRef.current();
   }, [pedido, listo, params, setParams]);
+}
+
+/** Los clientes, de la A a la Z, para el filtro de una lista. */
+export function opcionesCliente(clientes: Map<string, FichaCliente>): { valor: string; texto: string }[] {
+  return [...clientes.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+    .map((c) => ({ valor: c.id, texto: c.name }));
 }

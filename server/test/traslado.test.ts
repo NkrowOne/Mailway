@@ -1,11 +1,19 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import type { TestContext as Prueba } from 'node:test';
 import { config } from '../src/config';
 import { decryptSecret } from '../src/core/crypto';
 import { db } from '../src/core/db';
 import { direccionPublica, proveedorSinTraslado } from '../src/core/servidorimap';
-import { DIAS_DESDE_COPIA, DIAS_DESDE_ENTREGA, MAX_AL_DIA, revisarTraslados } from '../src/modules/traslado';
+import {
+  contarTrasladosAbiertos,
+  DIAS_DESDE_COPIA,
+  DIAS_DESDE_ENTREGA,
+  MAX_AL_DIA,
+  revisarTraslados,
+} from '../src/modules/traslado';
+import { revisarCopiasDeTraslado } from '../src/modules/trasladocopia';
 import { instalarDnsFalso } from './dns-falso';
 import { adminContext, cookieFrom, createClient, createDomain, createMailbox, type TestContext } from './helpers';
 
@@ -307,17 +315,45 @@ test('hay un máximo de peticiones al día', async (t) => {
   assert.equal((await pedir(b)).statusCode, 429);
 });
 
-test('sin el contenedor no se ofrece, pero se puede cancelar lo pendiente', async (t) => {
+test('al desactivarlo se cierran los abiertos y no queda ninguna contraseña guardada', async (t) => {
   dns(t);
-  const b = await titular();
-  await pedir(b);
+  const [pendiente, copiando, copiado, fallido] = [await titular(), await titular(), await titular(), await titular()];
+  for (const b of [pendiente, copiando, copiado, fallido]) await pedir(b);
+  poner(copiando.mailboxId, 'en_curso');
+  poner(copiado.mailboxId, 'copiado', { copia: Date.now() });
+  poner(fallido.mailboxId, 'fallo');
+  revisarTraslados();
+  assert.notEqual(fila(pendiente.mailboxId).clave_cifrada, null, 'activado, no se cierra nada');
+
   config.trasladoToken = '';
   t.after(() => {
     config.trasladoToken = 'x'.repeat(32);
   });
-  const me = await ctx.app.inject({ method: 'GET', url: '/api/portal/me', headers: { cookie: b.cookie } });
-  assert.equal(me.json().traslado, false);
-  assert.equal((await pedir(b)).json().code, 'traslado_no_disponible');
-  assert.equal((await accion(b, 'cancelar')).statusCode, 200);
-  comprobarVaciada(b.mailboxId, 'cancelado');
+  const me = await ctx.app.inject({ method: 'GET', url: '/api/portal/me', headers: { cookie: pendiente.cookie } });
+  assert.equal(me.json().traslado, false, '«Mi buzón» deja de enseñarlo: el titular ya no puede cancelar');
+  assert.equal((await pedir(pendiente)).json().code, 'traslado_no_disponible');
+  assert.notEqual(fila(copiado.mailboxId).clave_cifrada, null, 'la petición de un titular no cierra el de otro');
+  await revisarCopiasDeTraslado(); // la vuelta del vigilante
+  comprobarVaciada(pendiente.mailboxId, 'cancelado');
+  comprobarVaciada(copiando.mailboxId, 'cancelado');
+  comprobarVaciada(fallido.mailboxId, 'cancelado');
+  comprobarVaciada(copiado.mailboxId, 'terminado');
+});
+
+test('la terminal del servidor sabe cuántos hay abiertos, sin decir de quién', async (t) => {
+  dns(t);
+  const antes = contarTrasladosAbiertos().abiertos;
+  const b = await titular();
+  await pedir(b);
+  poner(b.mailboxId, 'copiado', { copia: Date.now() });
+  const salida = execFileSync(process.execPath, ['--import', 'tsx', 'src/tools/traslado.ts'], {
+    encoding: 'utf8',
+    env: { ...process.env, MAILWAY_TRASLADO_TOKEN: config.trasladoToken },
+  });
+  assert.deepEqual(JSON.parse(salida), { ok: true, ...contarTrasladosAbiertos() });
+  assert.equal(contarTrasladosAbiertos().abiertos, antes + 1);
+  assert.ok(!salida.includes('@') && !salida.includes(ORIGEN), salida);
+
+  await accion(b, 'terminar');
+  assert.equal(contarTrasladosAbiertos().abiertos, antes);
 });

@@ -247,9 +247,34 @@ export function cancelarTrasladosSuspendidos(): number {
  * detenido.
  */
 export function revisarTraslados(ahora = now()): number {
-  const abiertos = db
-    .prepare(`SELECT * FROM traslados_correo WHERE estado IN ${ABIERTOS}`)
-    .all() as FilaTraslado[];
+  const abiertos = filasAbiertas();
   const vencidos = abiertos.filter((f) => ahora >= venceAt(f) && cerrar(f.id, 'caducado')).length;
   return vencidos + cancelarTrasladosSuspendidos();
+}
+
+/**
+ * Con el traslado desactivado, los cierra todos: nadie va a copiar, «Mi buzón»
+ * ya no enseña la sección y el titular no podría cancelar el suyo, así que la
+ * contraseña de su proveedor se quedaría guardada hasta que venciera el plazo.
+ * Solo la llama el vigilante: la petición de un titular no toca lo de otro.
+ */
+export function cerrarTrasladosSinServicio(): number {
+  if (trasladoDisponible()) return 0;
+  return filasAbiertas().filter((f) => cerrar(f.id, f.estado === 'copiado' ? 'terminado' : 'cancelado')).length;
+}
+
+function filasAbiertas(): FilaTraslado[] {
+  return db.prepare(`SELECT * FROM traslados_correo WHERE estado IN ${ABIERTOS}`).all() as FilaTraslado[];
+}
+
+/**
+ * Cuántos traslados siguen abiertos y en qué estado, sin decir de quién: lo
+ * pregunta «mailway traslado off» antes de desactivarlo (tools/traslado.ts).
+ */
+export function contarTrasladosAbiertos(): { abiertos: number; porEstado: Record<string, number> } {
+  revisarTraslados();
+  const porEstado: Record<string, number> = {};
+  const filas = filasAbiertas();
+  for (const { estado } of filas) porEstado[estado] = (porEstado[estado] ?? 0) + 1;
+  return { abiertos: filas.length, porEstado };
 }

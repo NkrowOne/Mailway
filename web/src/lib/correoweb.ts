@@ -4,7 +4,7 @@ import type { SincronizacionCorreoWeb } from './api';
   Correo web de cada cliente: Bulwark o Roundcube, dos opciones equivalentes,
   y la marca de cada cliente para Bulwark. Tipos
   de GET /api/clients/:id/webmail y textos que comparten la ficha del
-  cliente, «Marca blanca» y el resumen.
+  cliente, la página «Correo web» y el resumen.
 */
 
 export type MotorCorreoWeb = 'roundcube' | 'bulwark';
@@ -73,9 +73,9 @@ export const DESCRIPCION_MOTOR: Record<MotorCorreoWeb, string> = {
 
 /* ------------------------- Ajustes de la instancia ------------------------- */
 
-/** Ancla de la tarjeta «Bulwark» en Ajustes (enlazada desde la ficha del cliente). */
+/** Ancla de la tarjeta «Bulwark» en Ajustes → Correo web (enlazada desde la ficha del cliente). */
 export const ANCLA_AJUSTES_CORREO_WEB = 'bulwark';
-export const RUTA_AJUSTES_CORREO_WEB = `/ajustes#${ANCLA_AJUSTES_CORREO_WEB}`;
+export const RUTA_AJUSTES_CORREO_WEB = `/ajustes/correo-web#${ANCLA_AJUSTES_CORREO_WEB}`;
 
 /** Lo que vale para toda la instancia: Bulwark tiene una sola política, no una por dominio. */
 export interface AjustesCorreoWeb {

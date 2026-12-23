@@ -18,7 +18,7 @@ export function comoIphone() {
 
 /**
  * Se ejecuta dentro de la página. Devuelve una frase por defecto, sin repetir.
- * Lo que flota a propósito (barras fijas) y lo que se desplaza dentro de su caja no cuenta.
+ * Lo que flota a propósito (barras fijas y menús desplegables) y lo que se desplaza dentro de su caja no cuenta.
  */
 export function defectos() {
   const ancho = document.documentElement.clientWidth;
@@ -108,14 +108,21 @@ export function defectos() {
     return b.left >= c.left && b.right <= c.right && b.top >= c.top - 2 && b.bottom <= c.bottom + 2 &&
       (b.left >= c.right - parseFloat(e.paddingRight) - 2 || b.right <= c.left + parseFloat(e.paddingLeft) + 2);
   };
-  const flota = (el) => padres(el).some((p) => /fixed|sticky/.test(estilo(p).position));
-  for (const p of piezas) p.flota = flota(p.el);
+  // Un menú desplegable con fondo tapa a propósito lo que tiene debajo, como una barra fija. Dentro del
+  // mismo menú, los botones se siguen comparando entre sí.
+  const menu = (p) =>
+    p.parentElement?.tagName === 'DETAILS' &&
+    estilo(p).position === 'absolute' &&
+    !/^(transparent|rgba\(.*, 0\))$/.test(estilo(p).backgroundColor);
+  const flota = (el) => padres(el).some((p) => /fixed|sticky/.test(estilo(p).position) || menu(p));
+  // Un diálogo modal tapa la página entera, también sus barras fijas: solo se compara con lo suyo.
+  for (const p of piezas) [p.flota, p.modal] = [flota(p.el), p.el.closest('dialog:modal')];
   piezas.sort((a, b) => a.caja.top - b.caja.top);
   for (let i = 0; i < piezas.length; i++) {
     const a = piezas[i];
     for (let j = i + 1; j < piezas.length && piezas[j].caja.top < a.caja.bottom - 1; j++) {
       const b = piezas[j];
-      if (a.flota !== b.flota || a.el.contains(b.el) || b.el.contains(a.el) || encajado(a, b) || encajado(b, a)) continue;
+      if (a.flota !== b.flota || a.modal !== b.modal || a.el.contains(b.el) || b.el.contains(a.el) || encajado(a, b) || encajado(b, a)) continue;
       const x = Math.min(a.caja.right, b.caja.right) - Math.max(a.caja.left, b.caja.left);
       const y = Math.min(a.caja.bottom, b.caja.bottom) - Math.max(a.caja.top, b.caja.top);
       // La caja de un texto es más alta que sus letras: dos líneas seguidas se rozan sin taparse.

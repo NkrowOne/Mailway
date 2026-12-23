@@ -34,9 +34,10 @@ nuevas; las anteriores siguen en 0.15 hasta que se migran) y el webmail,
   al instalador queda conectado como cuenta de la instancia: los dominios que
   da de alta el administrador configuran su DNS automáticamente, sin modificar los
   registros existentes, y las acciones de los clientes nunca lo usan.
-- **Verificación de la propiedad de los dominios.** No se crean buzones ni
-  alias en un dominio hasta comprobar que es de quien lo da de alta: su MX
-  apunta a este servidor o tiene el registro TXT de verificación.
+- **Verificación de la propiedad de los dominios.** Un cliente demuestra que el
+  dominio es suyo antes de darlo de alta, con un registro TXT o con su cuenta
+  de Cloudflare. En los que da de alta la administración no se crean buzones ni
+  alias hasta comprobarlo.
 - **Configuración automática de dispositivos.** Thunderbird, Outlook y los
   dispositivos de Apple se configuran solos (autoconfig, Autodiscover y
   perfiles `.mobileconfig`). El administrador envía al titular un **enlace de

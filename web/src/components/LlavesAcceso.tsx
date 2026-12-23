@@ -205,8 +205,8 @@ export function HojaLlavesAcceso({
       ) : llaves.length === 0 ? (
         <div className="border-t border-regla">
           <Vacio icono={FingerprintPattern} title="Aún no hay llaves de acceso">
-            Una llave de acceso se guarda en el gestor de contraseñas o en el propio dispositivo y sustituye a la
-            contraseña. Funciona con Proton Pass, 1Password, Bitwarden, iCloud, Google o Windows Hello.
+            Sustituye a la contraseña y se guarda en el dispositivo o en un gestor de contraseñas, como Proton
+            Pass, 1Password, iCloud o Google.
           </Vacio>
         </div>
       ) : (

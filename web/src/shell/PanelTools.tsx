@@ -1,20 +1,35 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, type KeyboardEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, CircleHelp, ArrowRight, SearchX } from 'lucide-react';
+import { SearchX } from 'lucide-react';
 import { api, type Client, type DomainRecord, type Mailbox, type User } from '../lib/api';
+import { coincide, normalizar } from '../lib/busqueda';
 import { AvisoError, Dialogo, Cargando, Vacio } from '../ui/kit';
 import { rutaCliente } from '../components/gestion/comun';
 
+/** Se abren desde el menú y, en el móvil, desde la barra superior: los botones son del marco. */
+export type Herramienta = 'buscar' | 'ayuda';
+
 /**
- * Búsqueda y ayuda del panel. La búsqueda usa los mismos recursos (y la misma
+ * Diálogos de búsqueda y de ayuda. La búsqueda usa los mismos recursos (y la misma
  * caché) que las páginas de gestión, así que solo ve lo que el servidor ya
  * deja ver a quien ha iniciado sesión.
  */
-export function PanelTools({ user }: { user: User }) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+export function PanelTools({
+  user,
+  paginas,
+  abierta,
+  onCerrar,
+}: {
+  user: User;
+  /** Las páginas del menú de esta persona. */
+  paginas: readonly { to: string; label: string; contiene?: string }[];
+  abierta: Herramienta | null;
+  onCerrar: () => void;
+}) {
+  const searchOpen = abierta === 'buscar';
   const [term, setTerm] = useState('');
+  const navigate = useNavigate();
   const esAdmin = user.role === 'admin';
   const domains = useQuery({
     queryKey: ['domains'],
@@ -31,8 +46,16 @@ export function PanelTools({ user }: { user: User }) {
     queryFn: () => api.get<{ clients: Client[] }>('/api/clients'),
     enabled: searchOpen && esAdmin,
   });
-  const query = term.trim().toLocaleLowerCase('es');
-  const results = [
+  const query = term.trim();
+  const encontrados: { key: string; label: string; kind: string; to: string; contiene?: string }[] = [
+    // Primero las páginas, y solo al buscar: sin texto, ya están en el menú.
+    ...(query ? paginas : []).map((p) => ({
+      key: `p-${p.to}`,
+      label: p.label,
+      contiene: p.contiene,
+      kind: 'Página',
+      to: p.to,
+    })),
     ...(domains.data?.domains ?? []).map((d) => ({
       key: `d-${d.id}`,
       label: d.domain,
@@ -55,8 +78,18 @@ export function PanelTools({ user }: { user: User }) {
       kind: 'Cliente',
       to: `/clientes/${c.id}`,
     })),
-  ]
-    .filter((r) => r.label.toLocaleLowerCase('es').includes(query))
+  ];
+  const buscado = normalizar(query);
+  // Antes lo que empieza por el texto, después lo que lo lleva en el nombre y al final las páginas
+  // que solo lo contienen: con «do», «Dominios» va delante de «Ajustes» («servidor»).
+  const cercania = (label: string) => {
+    const nombre = normalizar(label);
+    return nombre.startsWith(buscado) ? 0 : coincide([label], query) ? 1 : 2;
+  };
+  const results = encontrados
+    .filter((r) => coincide([r.label, r.contiene], query))
+    .map((r) => ({ ...r, cerca: cercania(r.label) }))
+    .sort((a, b) => a.cerca - b.cerca)
     .slice(0, 12);
   const loading = domains.isPending || mailboxes.isPending || (esAdmin && clients.isPending);
   const error = domains.isError || mailboxes.isError || (esAdmin && clients.isError);
@@ -68,80 +101,73 @@ export function PanelTools({ user }: { user: User }) {
     if (esAdmin && clients.isError) void clients.refetch();
   }
 
+  /** Las flechas pasan del campo a los resultados y vuelven; Intro en el campo abre el primero. */
+  function alTeclear(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.nativeEvent.isComposing) return;
+    const sitios = [...e.currentTarget.querySelectorAll<HTMLElement>('input, li > a')];
+    const actual = sitios.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const siguiente = sitios[actual + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (!siguiente) return;
+      e.preventDefault();
+      siguiente.focus();
+    } else if (e.key === 'Enter' && actual === 0 && query && results[0]) {
+      e.preventDefault();
+      onCerrar();
+      navigate(results[0].to);
+    }
+  }
+
   return (
     <>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          className="flex min-h-10 w-full min-w-0 max-w-lg items-center gap-3 rounded-lg border border-regla-fuerte bg-hoja px-3
-            text-left text-base text-tinta-3 shadow-boton hover:border-[rgb(var(--tinta)/0.32)]"
-        >
-          <Search className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate">
-            Buscar<span className="hidden sm:inline"> {esAdmin ? 'clientes, ' : ''}dominios o buzones</span>…
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setHelpOpen(true)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-2 text-base text-tinta-2 hover:text-marca"
-        >
-          <CircleHelp className="h-4 w-4" aria-hidden />
-          Ayuda
-        </button>
-        <Link to="/cuenta" className="hidden shrink-0 text-right text-sm text-tinta-2 md:block">
-          <span className="block font-semibold text-tinta">{user.name || user.email}</span>
-          {esAdmin ? 'Administrador' : 'Mi cuenta'}
-        </Link>
-      </div>
-
-      <Dialogo open={searchOpen} onClose={() => setSearchOpen(false)} title="Buscar en el panel">
-        <input
-          data-autofocus
-          type="search"
-          aria-label={esAdmin ? 'Buscar clientes, dominios o buzones' : 'Buscar dominios o buzones'}
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder={esAdmin ? 'Nombre, dominio o dirección de correo' : 'Dominio o dirección de correo'}
-          className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
-            focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
-        />
-        <div className="mt-3" aria-live="polite">
-          {loading && !error ? (
-            <Cargando label="Cargando dominios y buzones…" />
-          ) : error ? (
-            <AvisoError onRetry={reintentar} retrying={reintentando}>
-              No se han podido cargar todos los resultados.
-            </AvisoError>
-          ) : results.length === 0 ? (
-            <Vacio icono={SearchX} title="Sin resultados">
-              {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
-            </Vacio>
-          ) : (
-            <ul>
-              {results.map((r) => (
-                <li key={r.key}>
-                  <Link
-                    to={r.to}
-                    onClick={() => setSearchOpen(false)}
-                    className="flex items-center gap-3 border-b border-regla py-3 text-tinta hover:text-marca"
-                  >
-                    {/* Un identificador largo parte de línea, no se recorta. */}
-                    <span className="min-w-0 flex-1 break-words">
-                      {r.label}
-                      <span className="block text-sm text-tinta-3">{r.kind}</span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+      <Dialogo open={searchOpen} onClose={onCerrar} title="Buscar en el panel" arriba>
+        <div onKeyDown={alTeclear}>
+          <input
+            data-autofocus
+            type="search"
+            aria-label={esAdmin ? 'Buscar páginas, clientes, dominios o buzones' : 'Buscar páginas, dominios o buzones'}
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder={esAdmin ? 'Página, cliente, dominio o buzón' : 'Página, dominio o buzón'}
+            className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
+              focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
+          />
+          <div className="mt-3" aria-live="polite">
+            {error && (
+              <AvisoError onRetry={reintentar} retrying={reintentando}>
+                No se han podido cargar todos los resultados.
+              </AvisoError>
+            )}
+            {loading && !error ? (
+              <Cargando label="Cargando dominios y buzones…" />
+            ) : results.length === 0 ? (
+              !error && (
+                <Vacio icono={SearchX} title="Sin resultados">
+                  {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
+                </Vacio>
+              )
+            ) : (
+              <ul>
+                {results.map((r) => (
+                  <li key={r.key}>
+                    <Link
+                      to={r.to}
+                      onClick={onCerrar}
+                      className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 text-tinta hover:bg-hoja-3"
+                    >
+                      {/* Un identificador largo parte de línea, no se recorta. */}
+                      <span className="min-w-0 flex-1 break-words">{r.label}</span>
+                      <span className="shrink-0 text-sm text-tinta-3">{r.kind}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </Dialogo>
 
-      <Dialogo open={helpOpen} onClose={() => setHelpOpen(false)} title="Ayuda">
+      <Dialogo open={abierta === 'ayuda'} onClose={onCerrar} title="Ayuda">
         <ul className="space-y-4">
           {[
             {
@@ -168,7 +194,7 @@ export function PanelTools({ user }: { user: User }) {
             <li key={item.to}>
               <Link
                 to={item.to}
-                onClick={() => setHelpOpen(false)}
+                onClick={onCerrar}
                 className="font-semibold text-marca hover:underline"
               >
                 {item.title} →

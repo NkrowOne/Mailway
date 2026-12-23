@@ -1,4 +1,5 @@
-import { ApiError } from './api';
+import { api, ApiError } from './api';
+import type { RegistroPropiedad } from './cloudflare';
 import type { Veredicto } from '../ui/kit';
 
 /*
@@ -15,6 +16,46 @@ export const TEXTO_PROPIEDAD_PENDIENTE = 'Pendiente de comprobar la propiedad';
 /** Error del servidor al crear un buzón o un alias en un dominio sin propiedad comprobada. */
 export function esPropiedadPendiente(err: unknown): boolean {
   return err instanceof ApiError && err.code === 'domain_ownership_pending';
+}
+
+/**
+ * GET /api/domains/propiedad: si para dar de alta el dominio hay que demostrar
+ * antes que es del cliente, y con qué TXT. No crea nada.
+ */
+export interface PruebaPrevia {
+  domain: string;
+  domainUnicode: string;
+  necesaria: boolean;
+  record: RegistroPropiedad;
+}
+
+export function pedirPruebaPrevia(
+  domain: string,
+  opciones: { clientId?: string; autoDns?: boolean; confirmWww?: boolean } = {},
+): Promise<PruebaPrevia> {
+  const q = new URLSearchParams({ domain });
+  if (opciones.clientId) q.set('clientId', opciones.clientId);
+  if (opciones.autoDns) q.set('autoDns', '1');
+  if (opciones.confirmWww) q.set('confirmWww', '1');
+  return api.get<PruebaPrevia>(`/api/domains/propiedad?${q}`);
+}
+
+/**
+ * Lo que se dice al comprobar y no encontrar el TXT, o null si el fallo es
+ * otro. El registro ya está a la vista: el mensaje del servidor lo repetiría.
+ */
+export function mensajeFaltaPropiedad(err: unknown): string | null {
+  return err instanceof ApiError ? textoFaltaPropiedad(err.code) : null;
+}
+
+export function textoFaltaPropiedad(code: string | undefined): string | null {
+  if (code === 'domain_ownership_required') {
+    return 'Todavía no se encuentra el registro. Comprueba el nombre y el valor. Si acabas de añadirlo, puede tardar unos minutos o, en algunos proveedores, varias horas.';
+  }
+  if (code === 'domain_ownership_unchecked') {
+    return 'No se ha podido consultar el DNS del dominio. Vuelve a intentarlo en unos minutos.';
+  }
+  return null;
 }
 
 /** GET /api/domains/:id/conflicto: correo en otro proveedor y MX internos del motor. */

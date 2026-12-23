@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Building2, SearchX } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type Client, type DomainRecord, type Plan } from '../../lib/api';
 import {
   avisoAltaDominio,
@@ -10,17 +10,44 @@ import {
   type EstadoAltaDominio,
   type RespuestaAltaDominio,
 } from '../../lib/cloudflare';
+import { coincide } from '../../lib/busqueda';
 import { sugerenciaSinWww } from '../../lib/dominios';
 import { plural } from '../../lib/format';
 import { esCorreoValido, formatQuota, mensajeDe, vinculadoConSkyway } from '../../lib/gestion';
+import { ordenarPor, type Columna } from '../../lib/orden';
 import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
 import { Dialogo, Escala, Hoja, MarcaFondo, Membrete, Cargando, Muestra, Vacio } from '../../ui/kit';
+import {
+  BarraLista,
+  Buscador,
+  ColumnaOrden,
+  Direccion,
+  EnLinea,
+  FILAS_CON_BARRA,
+  SelectorFiltro,
+  SelectorOrden,
+  useBusqueda,
+  useOrden,
+  useParametro,
+} from '../../ui/listas';
 import { useToast } from '../../ui/toast';
 import { BandaAviso, BandaError, Botonera, Casilla, Opcion, rutaCliente } from '../../components/gestion/comun';
 import { useAltaDesdeEnlace, useDireccionPanel } from '../../components/gestion/consultas';
 import { CamposBienvenida, EnlaceBienvenidaListo } from '../../components/EnlaceBienvenida';
 import { VALIDEZ_POR_DEFECTO, type InvitacionCreada } from '../../lib/bienvenida';
+
+const COLUMNAS: readonly Columna<Client>[] = [
+  { clave: 'cliente', texto: 'Cliente', tipo: 'texto', valor: (c) => c.name },
+  { clave: 'plan', texto: 'Plan', tipo: 'texto', valor: (c) => c.plan?.name },
+  { clave: 'buzones', texto: 'Buzones', tipo: 'numero', valor: (c) => c.usage?.mailboxes },
+  { clave: 'envios', texto: 'Envíos en 30 días', tipo: 'numero', valor: (c) => c.usage?.messagesLast30d ?? 0 },
+  { clave: 'alta', texto: 'Alta', tipo: 'fecha', valor: (c) => c.createdAt },
+];
+const ESTADOS = [
+  { valor: 'activo', texto: 'Activos' },
+  { valor: 'suspendido', texto: 'Suspendidos' },
+];
 
 /**
  * Cartera de clientes: una fila por cliente, con el uso de buzones medido
@@ -29,7 +56,11 @@ import { VALIDEZ_POR_DEFECTO, type InvitacionCreada } from '../../lib/bienvenida
  */
 export default function Clientes() {
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
+  const [, setParams] = useSearchParams();
+  const [q, setQ] = useBusqueda();
+  const [filtroPlan, setFiltroPlan] = useParametro('plan');
+  const [filtroEstado, setFiltroEstado] = useParametro('estado');
+  const [orden, setOrden] = useOrden(COLUMNAS, 'cliente');
   useAltaDesdeEnlace(() => setOpen(true));
 
   const clients = useQuery({
@@ -37,40 +68,52 @@ export default function Clientes() {
     queryFn: () => api.get<{ clients: Client[] }>('/api/clients'),
   });
 
-  const list = clients.data?.clients ?? [];
-  const texto = q.trim().toLowerCase();
-  const filtrados = texto
-    ? list.filter(
-        (c) =>
-          c.name.toLowerCase().includes(texto) ||
-          c.contactEmail.toLowerCase().includes(texto) ||
-          (c.plan?.name.toLowerCase().includes(texto) ?? false),
-      )
-    : list;
+  const list = useMemo(() => clients.data?.clients ?? [], [clients.data]);
+  const filtrados = useMemo(
+    () =>
+      ordenarPor(
+        list.filter(
+          (c) =>
+            (!filtroPlan || c.planId === filtroPlan) &&
+            (!filtroEstado || c.suspended === (filtroEstado === 'suspendido')) &&
+            coincide([c.name, c.contactEmail, c.plan?.name], q),
+        ),
+        orden,
+      ),
+    [list, filtroPlan, filtroEstado, q, orden],
+  );
+  const planes = useMemo(
+    () =>
+      [...new Map(list.map((c) => [c.planId, c.plan?.name ?? '—']))]
+        .map(([valor, texto]) => ({ valor, texto }))
+        .sort((a, b) => a.texto.localeCompare(b.texto, 'es')),
+    [list],
+  );
+  const puestos = Number(Boolean(filtroPlan)) + Number(Boolean(filtroEstado));
+  const hayFiltros = Boolean(q.trim()) || puestos > 0;
 
   return (
     <>
       <Membrete
         title="Clientes"
         meta={
-          <>
-            <p>
-              Cada cliente tiene su panel, su plan y su ficha, donde se gestionan sus dominios, buzones, alias y
-              usuarios.
-            </p>
-            {clients.isSuccess && list.length > 0 && (
-              <p className="mt-1 text-sm text-tinta-3">
-                {plural(list.length, 'cliente', 'clientes')} ·{' '}
-                <Link to="/planes" className="underline hover:text-tinta">
-                  Gestionar planes
-                </Link>
-              </p>
-            )}
-          </>
+          list.length > 0 && (
+            <>
+              <span role="status">
+                {hayFiltros
+                  ? `${filtrados.length} de ${plural(list.length, 'cliente', 'clientes')}`
+                  : plural(list.length, 'cliente', 'clientes')}
+              </span>{' '}
+              ·{' '}
+              <Link to="/planes" className="underline hover:text-tinta">
+                Planes
+              </Link>
+            </>
+          )
         }
         actions={
           <Button variant="principal" onClick={() => setOpen(true)}>
-            Dar de alta un cliente
+            Añadir cliente
           </Button>
         }
       />
@@ -99,80 +142,99 @@ export default function Clientes() {
         </Hoja>
       ) : (
         <Hoja flush>
-          {list.length > 8 && (
-            <div className="regla-fila px-4 py-3">
-              <Input
-                label="Buscar"
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Nombre, correo de contacto o plan"
-              />
-            </div>
+          {(list.length >= FILAS_CON_BARRA || hayFiltros) && (
+            <BarraLista
+              puestos={puestos}
+              busqueda={<Buscador valor={q} onChange={setQ} etiqueta="Buscar clientes" marcador="Nombre, correo o plan" />}
+            >
+              <SelectorFiltro etiqueta="Plan" todos="Todos los planes" valor={filtroPlan} opciones={planes} onChange={setFiltroPlan} />
+              <SelectorFiltro etiqueta="Estado" todos="Todos los estados" valor={filtroEstado} opciones={ESTADOS} onChange={setFiltroEstado} />
+              <SelectorOrden orden={orden} onChange={setOrden} />
+            </BarraLista>
           )}
-          {/* Cabecera de columnas: en pantalla estrecha cada dato lleva su rótulo. */}
-          <div className="regla-cabecera hidden items-baseline gap-x-4 px-4 py-2 sm:flex">
-            <span className="rotulo min-w-0 grow basis-0">Cliente</span>
-            <span className="rotulo w-24 shrink-0">Plan</span>
-            <span className="rotulo w-44 shrink-0">Uso del plan</span>
-            <span className="rotulo w-24 shrink-0 text-right">Envíos 30 d</span>
+          <div className="regla-cabecera hidden items-baseline gap-x-4 bg-hoja-2 px-4 py-2 xl:flex">
+            <ColumnaOrden orden={orden} clave="cliente" onChange={setOrden} className="min-w-0 grow basis-0" />
+            <ColumnaOrden orden={orden} clave="plan" onChange={setOrden} className="w-24 shrink-0" />
+            <ColumnaOrden orden={orden} clave="buzones" onChange={setOrden} className="w-40 shrink-0" />
+            <ColumnaOrden orden={orden} clave="envios" onChange={setOrden} className="w-36 shrink-0 text-right" />
             <span className="rotulo w-28 shrink-0 text-right">Estado</span>
           </div>
 
-          {filtrados.length === 0 && <Vacio icono={SearchX} title="Ningún cliente coincide con la búsqueda" />}
-          {filtrados.map((client) => (
-            <div
-              key={client.id}
-              className="regla-fila group relative flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3
-                transition-colors duration-100 last:border-b-0 hover:bg-hoja-2"
-            >
-              {/* El nombre identifica la fila: línea propia en móvil, sin truncar.
-                  Su enlace cubre la fila entera (no hay otros controles en ella):
-                  se entra en la ficha pulsando en cualquier sitio. */}
-              <div className="min-w-0 grow basis-full sm:basis-0">
-                <Link
-                  to={rutaCliente(client.id)}
-                  className="break-words text-md font-medium text-tinta after:absolute after:inset-0 after:content-['']
-                    hover:text-marca group-hover:text-marca group-hover:underline"
-                >
-                  {client.name}
-                </Link>
-                {client.contactEmail && (
-                  <p className="valor break-all text-sm text-tinta-3">{client.contactEmail}</p>
-                )}
-                {vinculadoConSkyway(client.externalRef) && <p className="rotulo mt-0.5">Vinculado con Skyway</p>}
-              </div>
+          {filtrados.length === 0 && (
+            <Vacio
+              icono={SearchX}
+              title="Ningún cliente coincide"
+              action={
+                <Button variant="perfil" onClick={() => setParams({}, { replace: true })}>
+                  Restablecer filtros
+                </Button>
+              }
+            />
+          )}
+          {filtrados.map((client) => {
+            const buzones = client.usage?.mailboxes ?? 0;
+            const lleno = Boolean(client.plan) && buzones >= (client.plan?.maxMailboxes ?? 0) * 0.8;
+            const envios = client.usage?.messagesLast30d ?? 0;
+            return (
+              <div
+                key={client.id}
+                className="regla-fila group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-4
+                  py-2.5 transition-colors duration-100 last:border-b-0 hover:bg-hoja-2 xl:flex xl:items-center xl:gap-x-4"
+              >
+                {/* El nombre identifica la fila, sin truncar. Su enlace la cubre entera (no hay otros
+                    controles en ella): se entra en la ficha pulsando en cualquier sitio. */}
+                <div className="min-w-0 xl:grow xl:basis-0">
+                  <Link
+                    to={rutaCliente(client.id)}
+                    className="text-base font-medium text-tinta [overflow-wrap:anywhere] after:absolute after:inset-0
+                      after:content-[''] group-hover:underline"
+                  >
+                    {client.name}
+                  </Link>
+                  {client.contactEmail && (
+                    <p className="valor text-sm text-tinta-3">
+                      <Direccion>{client.contactEmail}</Direccion>
+                    </p>
+                  )}
+                  {vinculadoConSkyway(client.externalRef) && <p className="rotulo max-xl:hidden">Vinculado con Skyway</p>}
+                  {client.plan && (
+                    <p className="text-sm text-tinta-2 xl:hidden">
+                      <EnLinea
+                        datos={[
+                          client.plan.name,
+                          <span className={`whitespace-nowrap ${lleno ? 'text-vigilar' : ''}`}>
+                            {buzones} de {client.plan.maxMailboxes} buzones
+                          </span>,
+                          envios > 0 && plural(envios, 'envío', 'envíos'),
+                        ]}
+                      />
+                    </p>
+                  )}
+                </div>
 
-              <div className="flex shrink-0 items-baseline gap-1.5 sm:w-24">
-                <span className="rotulo sm:hidden">Plan</span>
-                <span className="min-w-0 break-words text-sm text-tinta-2">{client.plan?.name ?? '—'}</span>
-              </div>
-
-              <div className="basis-full sm:w-44 sm:shrink-0 sm:basis-auto">
-                {client.usage && client.plan ? (
-                  <Escala label="Buzones" usado={client.usage.mailboxes} maximo={client.plan.maxMailboxes} />
-                ) : (
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="rotulo">Uso del plan</span>
+                <span className="hidden w-24 shrink-0 text-sm text-tinta-2 [overflow-wrap:anywhere] xl:block">
+                  {client.plan?.name ?? '—'}
+                </span>
+                <div className="hidden w-40 shrink-0 xl:block">
+                  {client.plan ? (
+                    <Escala label="Buzones" soloCifra usado={buzones} maximo={client.plan.maxMailboxes} />
+                  ) : (
                     <span className="valor text-sm text-tinta-3">—</span>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+                <span className="valor hidden w-36 shrink-0 text-right text-sm text-tinta-2 xl:block">{envios}</span>
 
-              <div className="flex shrink-0 items-baseline gap-1.5 sm:w-24 sm:justify-end">
-                <span className="rotulo sm:hidden">Envíos 30 d</span>
-                <span className="valor text-sm text-tinta-2">{client.usage?.messagesLast30d ?? 0}</span>
+                {/* En pantalla estrecha solo se señala lo que se sale de lo normal. */}
+                <span className={`shrink-0 xl:w-28 xl:text-right ${client.suspended ? '' : 'max-xl:hidden'}`}>
+                  {client.suspended ? (
+                    <MarcaFondo veredicto="fuera">Suspendido</MarcaFondo>
+                  ) : (
+                    <MarcaFondo veredicto="normal">Activo</MarcaFondo>
+                  )}
+                </span>
               </div>
-
-              <div className="shrink-0 sm:w-28 sm:text-right">
-                {client.suspended ? (
-                  <MarcaFondo veredicto="fuera">Suspendido</MarcaFondo>
-                ) : (
-                  <MarcaFondo veredicto="normal">Activo</MarcaFondo>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </Hoja>
       )}
 
@@ -486,7 +548,18 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
               onChange={(e) => limpiar(setPlanId)(e.target.value)}
               help={
                 plan
-                  ? `${plural(plan.maxDomains, 'dominio', 'dominios')} · ${plural(plan.maxMailboxes, 'buzón', 'buzones')} de ${formatQuota(plan.mailboxQuotaMb)} · ${plan.maxAliases} alias · ${plan.apiDailyLimit === 0 ? 'envíos por API sin límite diario' : plural(plan.apiDailyLimit, 'envío por API al día', 'envíos por API al día')}`
+                  ? (
+                      <EnLinea
+                        datos={[
+                          plural(plan.maxDomains, 'dominio', 'dominios'),
+                          `${plural(plan.maxMailboxes, 'buzón', 'buzones')} de ${formatQuota(plan.mailboxQuotaMb)}`,
+                          `${plan.maxAliases} alias`,
+                          plan.apiDailyLimit === 0
+                            ? 'envíos por API sin límite diario'
+                            : plural(plan.apiDailyLimit, 'envío por API al día', 'envíos por API al día'),
+                        ]}
+                      />
+                    )
                   : plans.isPending
                     ? 'Cargando planes…'
                     : undefined
@@ -588,7 +661,7 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
               label="Configurar el DNS automáticamente en Cloudflare"
               help={`La zona debe estar en una cuenta de Cloudflare de la instancia (${deInstancia
                 .map((c) => c.label)
-                .join(', ')}). Solo se crean los registros que faltan: los que ya existen (también un SPF que haya que completar) no se modifican y se pueden revisar y aplicar en la ficha del dominio. Si el correo del dominio llega hoy a otro proveedor, el SPF y el DMARC se crean junto con el MX al hacer el cambio desde la ficha.`}
+                .join(', ')}). Solo se crean los registros que faltan; los que ya existen no se modifican. Si el correo llega ahora a otro proveedor, el SPF y el DMARC se crean con el MX, al hacer el cambio desde la ficha del dominio.`}
             />
           )}
         </section>

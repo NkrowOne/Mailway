@@ -42,8 +42,10 @@ const MAX_LOTE_BYTES = 4 * 1024 * 1024;
 const MAX_EN_LOTE_BYTES = 512 * 1024;
 const ESPERA_MS = 60_000;
 const REINTENTOS = 8;
-/** Veces que se reúne la lista de una carpeta que cambia mientras se pagina. */
+/** Veces que se reúne la lista de una carpeta que cambia mientras se pagina, o que no sale entera. */
 const INTENTOS_LISTA = 10;
+/** Lo que tarda el motor en terminar de indexar lo que acaba de llegar, con margen. */
+const ESPERA_LISTA_MS = 500;
 
 /** Los nombres con los que las muestra el correo web, sea cual sea el del motor. */
 const NOMBRE_POR_USO: Record<string, string> = {
@@ -177,21 +179,31 @@ export class LectorJmap implements LectorBuzon {
   /**
    * Las páginas van por posición: si se elimina o se mueve un mensaje entre
    * dos, el siguiente se salta. Cuando el estado cambia, se empieza de nuevo.
+   *
+   * No se pide ningún orden: el de Stalwart 0.16 varía entre una página y la
+   * siguiente mientras indexa lo recién llegado, sin cambiar el estado, y unos
+   * mensajes salían dos veces y otros ninguna. Sea cual sea el motor, la lista
+   * solo vale si tiene tantos mensajes distintos como dice la consulta.
    */
   private async idsDe(carpetaId: string): Promise<string[]> {
     for (let intento = 0; intento < INTENTOS_LISTA; intento++) {
       const ids = new Set<string>();
       let estado: string | null = null;
       for (let posicion = 0; ; ) {
-        const pagina: { ids: string[]; queryState: string } = await this.llamar('Email/query', {
+        const pagina: { ids: string[]; queryState: string; total?: number } = await this.llamar('Email/query', {
           filter: { inMailbox: carpetaId },
-          sort: [{ property: 'receivedAt', isAscending: true }],
           position: posicion,
           limit: POR_CONSULTA,
+          calculateTotal: true,
         });
         estado ??= pagina.queryState;
         if (pagina.queryState !== estado) break;
-        if (pagina.ids.length === 0) return [...ids];
+        if (pagina.ids.length === 0) {
+          if (ids.size === pagina.total) return [...ids];
+          await new Promise((listo) => setTimeout(listo, ESPERA_LISTA_MS));
+          this.senal.throwIfAborted();
+          break;
+        }
         for (const id of pagina.ids) ids.add(id);
         posicion += pagina.ids.length;
       }

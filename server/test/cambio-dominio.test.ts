@@ -316,7 +316,7 @@ test('propiedad por TXT: pre-recepción de buzones y alias, recarga y webmail nu
     alias: { info: ['ana@txt-viejo.test'] },
     webmail: true,
   });
-  const registro = ownershipRecord('txt-nuevo.test');
+  const registro = ownershipRecord('txt-nuevo.test', e.clientId);
   instalarDnsFalso(t, { txt: { [registro.name]: [registro.content] } });
   const motor = motorDemo();
   const recargas = motor.recargas;

@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { CheckStatus, DnsCheck } from '../../lib/api';
 import type { RegistroPropiedad } from '../../lib/cloudflare';
 import { Button } from '../../ui/Button';
-import { Hoja, MarcaFondo, Muestra, type Veredicto } from '../../ui/kit';
+import { BotonCopiar, Hoja, MarcaFondo, Muestra, type Veredicto } from '../../ui/kit';
 
 /*
   Piezas de la ficha del dominio que también usa la puesta en marcha del
@@ -55,6 +55,49 @@ export function esEndurecimiento(check: DnsCheck): boolean {
 const partible = 'block break-all';
 
 /**
+ * Los datos de un registro, cada uno con su botón: el proveedor de DNS pide el
+ * nombre y el valor en dos casillas distintas.
+ */
+export function DatosRegistro({ tipo, nombre, valor }: { tipo?: string; nombre: string; valor: string }) {
+  return (
+    <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-1.5">
+      {tipo && (
+        <>
+          <dt className="rotulo sm:pt-px">Tipo</dt>
+          <dd className="codigo min-w-0 text-sm text-tinta">{tipo}</dd>
+        </>
+      )}
+      <DatoCopiable rotulo="Nombre" sobre="el nombre" texto={nombre} />
+      <DatoCopiable rotulo="Valor" sobre="el valor" texto={valor} />
+    </dl>
+  );
+}
+
+function DatoCopiable({ rotulo, sobre, texto }: { rotulo: string; sobre: string; texto: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  return (
+    <>
+      <dt className="rotulo mt-1 sm:mt-0 sm:pt-[5px]">{rotulo}</dt>
+      <dd className="flex min-w-0 items-start gap-3">
+        <span ref={ref} className={`codigo min-w-0 grow pt-1 text-sm text-tinta ${partible}`}>
+          {texto}
+        </span>
+        <BotonCopiar text={texto} sobre={sobre} objetivo={ref} />
+      </dd>
+    </>
+  );
+}
+
+/** El TXT de verificación, para copiarlo en el DNS del dominio. */
+export function MuestraPropiedad({ registro }: { registro: RegistroPropiedad }) {
+  return (
+    <Muestra rotulo="Registro TXT de verificación">
+      <DatosRegistro tipo={registro.type} nombre={registro.name} valor={registro.content} />
+    </Muestra>
+  );
+}
+
+/**
  * Propiedad pendiente: el TXT que la prueba sin tocar el MX. Sirve para
  * preparar los buzones antes de trasladar el correo desde otro proveedor.
  * La puesta en marcha cambia el título y la explicación (habla a alguien que
@@ -99,36 +142,24 @@ export function BloquePropiedad({
         {demo && (
           <p className="max-w-[75ch] rounded-lg border border-regla bg-hoja-2 px-3 py-2 text-sm text-tinta-2">
             Instancia de demostración: «Simular verificación» da por comprobada la propiedad sin
-            consultar el DNS, para poder crear buzones y alias. Al iniciar el panel sin el modo
-            demostración, la propiedad simulada vuelve a quedar pendiente.
+            consultar el DNS.
           </p>
         )}
         <div className="max-w-[75ch] text-base text-tinta-2">
           {explicacion ?? (
             <p>
-              Antes de crear buzones o alias hay que comprobar que el dominio es tuyo. Queda
-              comprobado en cuanto el registro MX apunta a este servidor. Si el correo del dominio
-              todavía llega a otro proveedor (por ejemplo, para preparar los buzones antes del
-              traslado), crea este registro TXT y pulsa «Verificar». El TXT no cambia dónde se recibe
-              el correo: mientras el MX apunte al proveedor actual, todo el correo del dominio, también
-              el que se envíe desde este servidor, sigue llegando allí.
+              Antes de crear buzones o alias es necesario comprobar que el dominio es tuyo: con el
+              registro MX hacia este servidor o, si el correo llega todavía a otro proveedor, con este
+              registro TXT. El TXT no cambia dónde se recibe el correo: sigue llegando al proveedor
+              actual, también el que se envíe desde este servidor.
             </p>
           )}
         </div>
-        <Muestra rotulo="Registro TXT de verificación" copiar={registro.content}>
-          <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <dt className="rotulo sm:pt-px">Tipo</dt>
-            <dd className="codigo min-w-0 text-sm text-tinta">{registro.type}</dd>
-            <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Nombre</dt>
-            <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.name}</dd>
-            <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Valor</dt>
-            <dd className={`codigo min-w-0 text-sm text-tinta ${partible}`}>{registro.content}</dd>
-          </dl>
-        </Muestra>
+        <MuestraPropiedad registro={registro} />
         {pie ?? (
           <p className="max-w-[75ch] text-sm text-tinta-3">
-            Si el DNS del dominio está en Cloudflare, «Revisar cambios» en la configuración automática
-            lo crea junto con el resto de registros. La propiedad se revisa en cada comprobación del DNS.
+            Si el DNS está en Cloudflare, «Revisar cambios», en la configuración automática, lo crea junto
+            con el resto de los registros.
           </p>
         )}
       </div>
@@ -176,15 +207,9 @@ export function RegistroMedido({
         // copia el valor completo con el que sustituirlo, no el del servidor.
         <Muestra
           rotulo={check.suggested ? 'Sustituye el registro actual por' : 'Valor que hay que crear'}
-          copiar={check.suggested ?? check.expected}
           className="mt-2.5"
         >
-          <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <dt className="rotulo sm:pt-px">Nombre</dt>
-            <dd className={`valor min-w-0 text-sm text-tinta ${partible}`}>{check.name}</dd>
-            <dt className="rotulo mt-1 sm:mt-0 sm:pt-px">Valor</dt>
-            <dd className={`valor min-w-0 text-sm text-tinta ${partible}`}>{check.suggested ?? check.expected}</dd>
-          </dl>
+          <DatosRegistro nombre={check.name} valor={check.suggested ?? check.expected} />
         </Muestra>
       )}
 
@@ -220,22 +245,17 @@ export function BloqueRecepcionExterna({ dominio, mx }: { dominio: string; mx: s
       <div className="flex flex-col gap-3">
         <p className="max-w-[75ch] text-base text-tinta-2">
           El registro MX de <span className="valor [overflow-wrap:anywhere]">{dominio}</span> apunta a{' '}
-          {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}, así
-          que su correo se recibe allí. Mientras sea así, el correo enviado desde este servidor a
-          direcciones de este dominio (otros buzones de este servidor, la web, la API de envío o los
-          formularios) también se entrega en ese proveedor, igual que el correo que llega de
-          Internet, y los buzones y alias creados aquí no lo reciben. Las respuestas a los mensajes
-          que se envíen desde aquí también llegan al proveedor actual.
+          {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}. Todo
+          su correo se recibe allí, también el que se envía desde este servidor y las respuestas: los buzones y
+          alias creados aquí no lo reciben.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-2">
-          Hay una excepción: el correo que llega de Internet a un alias de otro dominio de este
-          servidor que reenvía a un buzón de este dominio se entrega en el buzón de aquí, no en el
-          proveedor actual. Hasta hacer el cambio, revisa esos reenvíos.
+          Excepción: el correo que llega de Internet a un alias de otro dominio de este servidor y
+          reenvía a un buzón de este se entrega en el buzón de aquí. Revisa esos reenvíos.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-3">
-          Cuando el MX apunte a este servidor, el panel lo detecta en la siguiente comprobación y el
-          correo empieza a entregarse en los buzones de aquí. Para adelantarlo, pulsa «Comprobar el
-          DNS ahora».
+          Cuando el MX apunte a este servidor, el correo empezará a llegar a los buzones de aquí. Para
+          adelantar la comprobación, pulsa «Comprobar el DNS ahora».
         </p>
       </div>
     </Hoja>

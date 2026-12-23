@@ -155,8 +155,9 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     cubierto) crea buzones ni alias hasta probar la propiedad: un MX que apunta
     al servidor de la instancia, o el TXT `_mailway.<dominio>` =
     `mailway-verificacion=<token>`, con `token` = primeros 32 hexadecimales de
-    HMAC-SHA256(clave maestra, `propiedad:<dominio>`). Es estable, no se
-    guarda y no se puede adivinar. Se comprueba al medir el DNS (también lo
+    HMAC-SHA256(clave maestra, `propiedad:<dominio>:<cliente>`; sin el cliente
+    en los dominios anteriores a #244 y en las altas de la administración). Es
+    estable, no se guarda y no se puede adivinar. Se comprueba al medir el DNS (también lo
     hace el vigilante mientras está pendiente); una vez probada no se pierde, y
     una consulta que falla no cuenta como «no». Cloudflare crea el TXT al
     aplicar el DNS y, si la zona está activa, la propiedad queda probada al
@@ -165,6 +166,15 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
     (`ownershipVerifiedAt`, `ownershipRecord`) y en la tabla de registros con
     la categoría `verificacion`; sin propiedad, crear buzones o alias responde
     `409 domain_ownership_pending`.
+
+    **Un cliente la demuestra antes del alta** (desde #244). Exigirla solo antes
+    del primer buzón llegaba tarde: con dar de alta el dominio de otra empresa
+    bastaba para que el correo que le enviaran los demás clientes del servidor
+    no saliera. `propiedadprevia.ts` pide el TXT de ese cliente, una zona
+    activa en su cuenta de Cloudflare o que cuelgue de un dominio suyo ya
+    comprobado; el MX no vale, porque pudo dejarlo así un cliente anterior. A
+    la administración no se le exige: responde del servidor entero y Skyway
+    hace antes su propia comprobación.
 
     **El dominio existe en el motor desde su alta.** Con Stalwart 0.16 sus
     claves DKIM y los registros que hay que publicar (con los que también se
@@ -440,7 +450,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
 ### 3.10 Correo web: Roundcube y Bulwark
 
 35. **Dos opciones equivalentes, por cliente y solo en sus webmail
-    propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Bulwark
+    propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Correo web
     puede elegir Bulwark para ellos); los que ya existían conservan el suyo
     hasta que la administración los pasa, en su ficha o todos a la vez, y
     nunca cambian solos: cambia lo que ven todos sus usuarios. Roundcube
@@ -655,6 +665,7 @@ edita una ya publicada.
 | `028-accesos-de-un-solo-uso` | `sso_accesos`: accesos de un solo uso al panel de un cliente para el «Abrir mi correo» del Área de clientes (usuario, cliente, hash del token, quién lo pidió, creación, caducidad a 120 s y uso). Las filas duran una hora: cuentan para el tope de 30 por usuario y hora. |
 | `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
 | `030-limite-de-envio-por-buzon` | `plans.smtp_daily_limit`: destinatarios al día que el motor admite a cada buzón del plan por SMTP y correo web (1000 por defecto). Los planes que ya existían reciben 1000, salvo los que tienen la API sin límite diario, que reciben 1 000 000 (el máximo del motor) para no cortar sus envíos por API. |
+| `038-propiedad-por-cliente` | `domains.propiedad_ref`: el cliente con el que se calcula el TXT de verificación. Los dominios pendientes pasan a tener el de su cliente; los ya comprobados quedan como estaban (`NULL`, el TXT sin cliente). |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -809,7 +820,7 @@ controles táctiles de 44 px y un paso a la vez.
   usa para la identidad del remitente y como avatar entre buzones del mismo
   cliente (complemento `mailway_perfil`).
 - El cliente como centro del panel de administración: su ficha agrupa en
-  pestañas dominios, buzones, alias, usuarios, marca blanca, API de envío,
+  pestañas dominios, buzones, alias, usuarios, correo web, API de envío,
   formularios y actividad.
 - Webmail con aspecto actual (capa `mailway_theme` sobre Elastic), también en
   modo oscuro.
@@ -962,11 +973,11 @@ controles táctiles de 44 px y un paso a la vez.
   se mide su MX, lo que este servidor envíe a ese dominio se entrega aquí (o
   se rechaza si la dirección no existe), y con Stalwart 0.16 y 1.x también después,
   porque la recepción en otro proveedor aún no se escribe en el motor.
-  Retrasar su creación hasta comprobar la propiedad exige que el panel
-  calcule los registros sin el motor.
-  Mientras tanto, los servicios de correo públicos (gmail.com…) no se pueden
-  dar de alta, y quien integra puede pedir la prueba de propiedad antes de
-  crear el dominio (`GET /api/integrations/propiedad`), como hace Skyway.
+  Desde #244 solo le ocurre a lo que da de alta la administración: un cliente
+  demuestra antes que el dominio es suyo. Los servicios de correo públicos
+  (gmail.com…) no se pueden dar de alta, y quien integra puede pedir la prueba
+  antes de crear el dominio (`GET /api/integrations/propiedad`), como hace
+  Skyway.
 - Con un cambio de dominio sin terminar, o con buzones que siguen con el
   usuario del dominio anterior, no se puede migrar el motor de la 0.15 a la
   0.16 (decisión 41): antes hay que dar de baja el dominio anterior (o

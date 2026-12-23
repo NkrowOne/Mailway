@@ -24,20 +24,20 @@ import { FilaImagenMarca, ListaCambios } from './CorreoWeb';
 import { BandaAviso, Botonera, Casilla } from './gestion/comun';
 
 /*
-  Ajustes → Bulwark (y Roundcube, dos opciones equivalentes): lo que vale para
-  toda la instancia. El correo web con el que empiezan los clientes nuevos
+  Ajustes → Correo web, tarjeta «Bulwark» (y Roundcube, dos opciones
+  equivalentes): lo que vale para toda la instancia. El correo web con el que empiezan los clientes nuevos
   (Bulwark, salvo que se elija Roundcube),
   pasar a todos los clientes de una vez (los que ya existían no cambian
   solos) y las funciones que ven los usuarios de Bulwark, iguales para todos
   porque Bulwark tiene una sola política. La elección de cada cliente y su
-  marca siguen en su tarjeta de Marca blanca.
+  marca están en la pestaña «Correo web» de su ficha.
 */
 
 const CLAVE = ['correo-web-general'];
 const URL_AJUSTES = '/api/settings/correo-web';
 
-const ESPERA_CORS =
-  'Preparando el servidor de correo para Bulwark: se abre su acceso desde el navegador (CORS). Puede tardar hasta un minuto y medio.';
+/** Se abre el acceso del navegador al motor (CORS) y se comprueba. */
+const ESPERA_CORS = 'Preparando el servidor de correo para Bulwark. Puede tardar hasta un minuto y medio.';
 
 type Funciones = Pick<AjustesCorreoWeb, 'calendario' | 'contactos' | 'archivos' | 'relePush'>;
 
@@ -92,7 +92,7 @@ export function HojaCorreoWebGeneral() {
 
   const titulo = 'Bulwark';
   return (
-    <div id={ANCLA_AJUSTES_CORREO_WEB} ref={ancla} className="min-w-0 scroll-mt-20 lg:col-span-2 lg:scroll-mt-8">
+    <div id={ANCLA_AJUSTES_CORREO_WEB} ref={ancla} className="min-w-0 scroll-mt-20 lg:scroll-mt-8">
       {consulta.isPending ? (
         <Hoja title={titulo}>
           <Cargando label="Cargando Bulwark…" />
@@ -161,16 +161,9 @@ function Estado({ datos }: { datos: EstadoCorreoWebGeneral }) {
   }
 
   return (
-    <div className="flex flex-col gap-3 px-4 py-4">
-      <p className="max-w-[75ch] text-base text-tinta-2">
-        El correo web de los webmail propios de los clientes, a elegir entre Bulwark (calendario y contactos,
-        aplicación instalable y la marca de cada cliente) y Roundcube. Cada cliente
-        se cambia en la tarjeta «Correo web» de su «Marca blanca»; aquí se elige la opción general para todos.
-      </p>
-      <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <Marca veredicto={veredicto}>{etiqueta}</Marca>
-        <span className="min-w-0 max-w-[75ch] text-sm text-tinta-2 [overflow-wrap:anywhere]">{detalle}</span>
-      </div>
+    <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-4">
+      <Marca veredicto={veredicto}>{etiqueta}</Marca>
+      <span className="min-w-0 max-w-[75ch] text-sm text-tinta-2 [overflow-wrap:anywhere]">{detalle}</span>
     </div>
   );
 }
@@ -208,10 +201,7 @@ function ParaNuevos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Correo web de los clientes nuevos
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Correo web de cada cliente que se dé de alta. Los clientes actuales conservan el suyo. Con Bulwark,
-          antes de crear el cliente se abre, si es necesario, el acceso al servidor de correo desde el
-          navegador (CORS). Si el servidor de correo no está listo, el cliente empieza con Roundcube y queda un
-          aviso en «Avisos».
+          Los clientes actuales conservan el suyo.
         </p>
       </div>
       {ajustes.paraNuevos === 'bulwark' && !estado.enServicio && (
@@ -311,8 +301,7 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
           Pasar a todos los clientes
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Cambia a la vez el correo web de todos los clientes que ya existen: ninguno cambia automáticamente. Después, cada uno
-          se puede cambiar en la tarjeta «Correo web» de su «Marca blanca». No afecta a los clientes nuevos.
+          Cambia el correo web de todos los clientes actuales. Después, cada uno se puede cambiar en su ficha.
         </p>
       </div>
       {clientes.total > 0 && conRoundcube > 0 && (
@@ -373,8 +362,8 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
                 tendrá que volver a acceder. El correo, el calendario y los contactos siguen en el servidor.
               </p>
               <p>
-                Si el servidor de correo aún no tiene abierto el acceso desde el navegador (CORS), se aplican también
-                sus ajustes recomendados: puede tardar hasta un minuto y medio.
+                Si es necesario, se aplican también los ajustes recomendados del servidor de correo: puede tardar
+                hasta un minuto y medio.
               </p>
               <ListaCambios titulo="Funciones no disponibles" elementos={SE_PIERDE} />
             </>
@@ -388,7 +377,6 @@ function PasarTodos({ datos }: { datos: EstadoCorreoWebGeneral }) {
               servidor.
             </p>
           )}
-          <p>Después, cada cliente se puede cambiar en la tarjeta «Correo web» de su «Marca blanca».</p>
           <AvisoEspera activo={pasar.isPending && confirmar === 'bulwark'}>{ESPERA_CORS}</AvisoEspera>
           {error && <AvisoError>{error}</AvisoError>}
         </div>
@@ -444,7 +432,7 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
           Funciones para los usuarios
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Se aplican a todos los clientes que usan Bulwark, que tiene una sola política para todo el servidor.
+          Iguales para todos los clientes con Bulwark.
         </p>
       </div>
       <div className="flex max-w-[75ch] flex-col gap-3">
@@ -452,19 +440,19 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
           checked={campos.calendario}
           onChange={(v) => cambiar('calendario', v)}
           label="Calendario y tareas"
-          help="Los calendarios y las tareas del buzón, los mismos que en el móvil y el ordenador."
+          help="Los mismos que en el móvil y el ordenador."
         />
         <Casilla
           checked={campos.contactos}
           onChange={(v) => cambiar('contactos', v)}
           label="Contactos"
-          help="Las libretas de contactos del buzón, las mismas que en el móvil y el ordenador."
+          help="Los mismos que en el móvil y el ordenador."
         />
         <Casilla
           checked={campos.archivos}
           onChange={(v) => cambiar('archivos', v)}
           label="Archivos"
-          help="Guardar archivos en el servidor desde el correo web. Ocupan el espacio del buzón."
+          help="Se guardan en el servidor y ocupan el espacio del buzón."
         />
       </div>
       <div className="max-w-xl">
@@ -476,7 +464,7 @@ function FormularioFunciones({ ajustes }: { ajustes: AjustesCorreoWeb }) {
           value={campos.relePush}
           placeholder="https://"
           onChange={(e) => cambiar('relePush', e.target.value)}
-          help="Opcional. Entrega las notificaciones del navegador a quien las active. Si se deja vacío, se usa el relé que aloja Bulwark."
+          help="Opcional. Entrega las notificaciones del navegador. Si se deja vacío, se usa el de Bulwark."
         />
       </div>
       {error && <AvisoError>{error}</AvisoError>}
@@ -497,11 +485,11 @@ const URL_LOGO = '/api/settings/marca-servicio';
 const LOGOS: Record<'logoClaro' | 'logoOscuro', { titulo: string; ayuda: string; fondoOscuro?: boolean }> = {
   logoClaro: {
     titulo: 'Logotipo',
-    ayuda: 'Opcional: sin él, el de Nubimio. Apaisado y con fondo transparente.',
+    ayuda: 'Sin él se usa el de Nubimio. Apaisado y con fondo transparente.',
   },
   logoOscuro: {
     titulo: 'Logotipo para el modo oscuro',
-    ayuda: 'Opcional. Sin él, en el modo oscuro el logotipo normal va sobre una placa clara.',
+    ayuda: 'Sin él, el logotipo normal va sobre una placa clara.',
     fondoOscuro: true,
   },
 };
@@ -524,9 +512,7 @@ function LogoServicio() {
           Logotipo del servicio
         </h3>
         <p className="mt-0.5 max-w-[75ch] text-sm text-tinta-3">
-          Firma la bienvenida que ven los titulares la primera vez que acceden tras pasar a Bulwark. Es
-          el mismo para todos los clientes. Sin uno propio, la bienvenida incluye el de Nubimio. PNG, JPEG o WebP de
-          hasta 512 KB; no se admiten SVG.
+          Firma la bienvenida que ven los titulares al pasar a Bulwark. PNG, JPEG o WebP de hasta 512 KB.
         </p>
       </div>
       {consulta.isPending ? (

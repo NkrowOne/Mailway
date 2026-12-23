@@ -293,6 +293,7 @@ el instalador no pregunta: usa estas variables o los valores por defecto.
 | `MAILWAY_MARCA` | Nombre del servicio en el webmail (por defecto `Webmail`). |
 | `LETSENCRYPT_EMAIL` | Correo de contacto para Let's Encrypt. |
 | `CLOUDFLARE_API_TOKEN` | Token de Cloudflare. Vacío = sin Cloudflare. Se guarda también en el panel (cuenta de la instancia) y en Skyway (sección 2.7); nunca en `deploy/.env`. |
+| `MAILWAY_EMPAREJADO_NOMBRE` | Nombre del token de gestión del Skyway de este servidor (por defecto, «Skyway»). Solo si el correo está en un servidor aparte y otro Skyway lleva los clientes (sección 2.6). Se guarda en `deploy/.env`. |
 | `MAILWAY_ADMIN_EMAIL` | Correo de la cuenta de administración del panel que crea el emparejado (por defecto, el de Let's Encrypt). Se comprueba al principio con las mismas reglas que el panel (sin `%`, sin `..` ni un punto al principio o al final de la parte local). Se guarda en `deploy/.env`; la contraseña, no. |
 | `SKYWAY_TOKEN` | Token de API de Skyway (`sky_…`). Sin él, si Skyway corre en este servidor, se crea uno temporal; si no, no se despliega el panel. |
 | `SKYWAY_URL` | API de Skyway (por defecto `http://127.0.0.1:4000`; si ahí no responde, se prueba la IP del contenedor `skyway`). |
@@ -401,6 +402,28 @@ nombres o de IP confirmado (`MAILWAY_ADOPCION_PENDIENTE` en `deploy/.env`):
 aplicaría en el motor los ajustes del panel, que aún tiene la identidad
 anterior. Tanto la instalación como `--emparejar` intentan antes esa
 adopción y solo emparejan si se completa (sección 8.4).
+
+**El correo en un servidor aparte.** Mailway admite dos Skyway conectados a la
+vez: el que lleva los clientes y el de su propio servidor, que lo despliega, le
+da los certificados y hace las copias. Para que no se quiten el puesto, el del
+servidor de correo se empareja con otro nombre:
+
+```bash
+sudo MAILWAY_EMPAREJADO_NOMBRE="Skyway (correo)" bash deploy/instalar.sh
+```
+
+La variable va en la **primera** ejecución del instalador en ese servidor: sin
+ella, el primer emparejado ya revoca el token del Skyway de los clientes. Lo
+mismo si `deploy/.env` llega de una copia del servidor anterior, que no lleva
+esa línea.
+
+Ese Skyway recibe su propio token de gestión, no revoca el «Skyway» del otro y
+no se presenta como la cuenta Nubimio, que sigue llevando el de los clientes.
+El nombre se guarda en `deploy/.env` antes de emitir el token, así que las
+actualizaciones siguientes lo conservan. Con `MAILWAY_EMPAREJADO_NOMBRE=Skyway`
+vuelve a ser el principal y a llevar la cuenta. Necesita un Skyway que admita
+`mailway.js conectar --cuenta`; con uno anterior, el instalador avisa antes de
+renovar ningún token.
 
 A mano, el mismo emparejado es (con `jq` instalado en el servidor):
 
@@ -580,8 +603,8 @@ curl -s http://127.0.0.1:4000/api/traefik/mailway | head -c 400; echo
 ```
 
 El estado de la sincronización (rutas publicadas y descartadas) aparece en
-Skyway → Ajustes → Correo (Mailway); en Mailway, en **Ajustes → Rutas de
-Traefik** y **Ajustes → Autoconfiguración de dispositivos**.
+Skyway → Ajustes → Correo (Mailway); en Mailway, en **Ajustes →
+Traefik** y **Ajustes → Autoconfiguración**.
 
 > Si actualizas Skyway desde una versión anterior y tenías un
 > `docker-compose.override.yml` para Mailway en la carpeta de Skyway,
@@ -1901,7 +1924,7 @@ sobra alguna variable. Después:
 - Ajustes → Identidad del servidor → «Nombre del servicio»: `Nubimio`. Es la
   firma de los correos que envía el panel («Ofrecido por Nubimio») y el nombre
   que muestran los gestores de llaves de acceso.
-- Opcional: Ajustes → Bulwark → «Logotipo del servicio» (PNG, JPEG o WebP),
+- Opcional: Ajustes → Correo web → «Logotipo del servicio» (PNG, JPEG o WebP),
   el que Bulwark muestra a los clientes sin logotipo propio.
 
 **4. Cómo comprobar que ha ido bien.**
@@ -1979,14 +2002,16 @@ En el panel (`https://panel.miempresa.com`):
    el que el cliente entrará en su panel (la contraseña generada se muestra
    una sola vez). Los planes se editan en **Planes**.
 2. El cliente (o tú en su nombre) sigue la lista de puesta en marcha:
-   - **Dominios → Añadir dominio**. Si una cuenta de Cloudflare conectada
+   - **Dominios → Añadir dominio**. Si lo hace el cliente, el panel le pide
+     antes un registro TXT en el DNS del dominio, que demuestra que es suyo
+     (no hace falta si su cuenta de Cloudflare contiene la zona). Si una cuenta de Cloudflare conectada
      contiene la zona, la casilla «Configurar el DNS automáticamente en
      Cloudflare» lo deja listo en un paso. Si no, el asistente muestra los
      registros exactos (MX, SPF, DKIM, DMARC, verificación y recomendados)
-     con botón de copiar, un fichero de zona para importar y **Medir el DNS ahora**.
+     con botón de copiar, un fichero de zona para importar y **Comprobar el DNS ahora**.
    - **Propiedad del dominio**: hasta comprobarla no se pueden crear buzones
-     ni alias. Se comprueba sola cuando el MX apunta a este servidor o cuando
-     existe el TXT `_mailway.<dominio>` que indica la ficha del dominio (útil
+     ni alias. Si lo ha dado de alta la administración, se comprueba
+     automáticamente cuando el MX apunta a este servidor o cuando existe el TXT `_mailway.<dominio>` que indica la ficha del dominio (útil
      para preparar los buzones antes de mover el correo desde otro proveedor).
    - **Buzones → Crear buzón** (o **Alta masiva** para una lista). La
      contraseña se muestra una vez; **Conectar dispositivos** genera el enlace
@@ -2050,8 +2075,8 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
   Thunderbird configura cualquier dominio cuyo MX sea este servidor sin
   registros adicionales. Los nombres `autoconfig.`, `autodiscover.` y
   `mta-sts.` de cada dominio se publican en Traefik solo cuando su DNS ya
-  apunta aquí. Estado en **Ajustes → Autoconfiguración de dispositivos**.
-- **Marca blanca**: en **Marca blanca**, el cliente añade
+  apunta aquí. Estado en **Ajustes → Autoconfiguración**.
+- **Marca blanca**: en **Correo web**, el cliente añade
   `webmail.sucliente.com` (debe ser un subdominio de uno de sus dominios de
   correo con la propiedad comprobada), crea el CNAME que se le indica (o pulsa «Configurar
   en Cloudflare») y pulsa **Comprobar**. El dominio pasa por *Esperando DNS →
@@ -2061,7 +2086,7 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
 - **Webmail principal**: si un cliente tiene varios dominios de webmail en
   servicio, **Usar como principal** elige el que verán sus usuarios. Sin una
   elección expresa se usa el primero que entró en servicio y, si ninguno lo
-  está, la URL general del webmail (**Ajustes**). El inicio del cliente, los
+  está, la URL general del webmail (**Ajustes → Correo web**). El inicio del cliente, los
   datos de conexión de los buzones, los enlaces de configuración y la
   autoconfiguración usan siempre ese mismo webmail; los servidores IMAP y SMTP
   conservan el nombre del servidor de correo.
@@ -2083,7 +2108,7 @@ Bulwark solo funciona con **Stalwart 0.16 o 1.x** (el navegador habla JMAP
 con el motor), y con ellas el instalador lo **activa por defecto** en la
 instalación y en la primera actualización si nunca se ha elegido, para que la
 administración pueda elegirlo. Los clientes nuevos empiezan con Roundcube,
-salvo que Ajustes → Bulwark diga Bulwark; los que ya existían no cambian
+salvo que Ajustes → Correo web diga Bulwark; los que ya existían no cambian
 hasta que la administración los pasa, en su ficha o todos a la vez desde
 Ajustes (cómo, en [INTEGRACIONES.md](INTEGRACIONES.md#74-correo-web-roundcube-y-bulwark)).
 Con la 0.15 queda desactivado y todos los clientes usan Roundcube.
@@ -2185,7 +2210,7 @@ anterior. Está **desactivado de serie** y las actualizaciones no lo activan:
 ```bash
 sudo mailway traslado on       # o: sudo bash deploy/instalar.sh --activar-traslado
 sudo mailway traslado status   # o: --estado-traslado (no cambia nada)
-sudo mailway traslado off      # o: --desactivar-traslado
+sudo mailway traslado off      # o: --desactivar-traslado (con --con-abiertos, cierra los que haya)
 ```
 
 - **`on`** deja `MAILWAY_TRASLADO=1` en `deploy/.env`, genera el secreto
@@ -2195,9 +2220,12 @@ sudo mailway traslado off      # o: --desactivar-traslado
   (Skyway en otro servidor, o sin su API), pon esa variable a mano en el panel
   con el valor de `deploy/.env`.
 - **`off`** quita el secreto de los dos sitios y retira los contenedores. Los
-  mensajes ya copiados se quedan. Los traslados abiertos vencen en su plazo, y
-  entonces se elimina la contraseña guardada. Si después se vuelve a activar,
-  el secreto es nuevo.
+  mensajes ya copiados se quedan. **Con traslados abiertos no hace nada**: dice
+  cuántos hay, para esperar a que terminen o avisar a sus titulares (en
+  Actividad, «Traslado del correo anterior solicitado»). Con `--con-abiertos` se
+  desactiva igualmente y el panel los cierra y elimina sus contraseñas: «Mi
+  buzón» deja de enseñar el traslado y el titular ya no podría cancelarlo. Si
+  después se vuelve a activar, el secreto es nuevo.
 - **Una copia cada vez**, con 1 GB de memoria y un núcleo como máximo. No empieza
   ninguna durante una copia de seguridad externa ni con el motor en
   mantenimiento.
@@ -2756,7 +2784,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | No se puede acceder desde el webmail | El motor no está sano o la IP del webmail está bloqueada | `docker ps`; comprueba en Ajustes → Servidor de correo que la exención de la red interna está aplicada. |
 | El webmail no muestra «Contraseña» o no la cambia | Falta `MAILWAY_WEBMAIL_TOKEN` (en `deploy/.env` y en el panel, con el mismo valor) o `MAILWAY_PANEL_INTERNAL_URL` no apunta al contenedor real del panel | Sección 6.5; recrea `mailway-webmail`. |
 | Una IP legítima no puede conectar al motor (bloqueo automático) | Stalwart bloquea de forma permanente una IP tras demasiados fallos de autenticación | Stalwart 0.15: `docker run --rm --network mailway-internal curlimages/curl:8.11.1 -sS -u "admin:$PASS" -X DELETE http://mailway-mail:8080/api/settings/server.blocked-ip.<IP>` y después `…/api/reload/server.blocked-ip`. Stalwart 0.16 y 1.x: es un objeto `x:BlockedIp`; búscalo con `x:BlockedIp/get` y bórralo con `x:BlockedIp/set` (`destroy`), por JMAP en `http://mailway-mail:8080/jmap` y con la contraseña por la entrada estándar de curl (`-K -`, como en la sección 6.3). |
-| No se pueden crear buzones: `domain_ownership_pending` | La propiedad del dominio no está comprobada | Apunta el MX a este servidor o crea el TXT `_mailway.<dominio>` de la ficha del dominio y pulsa «Medir el DNS ahora». |
+| No se pueden crear buzones: `domain_ownership_pending` | La propiedad del dominio no está comprobada | Apunta el MX a este servidor o crea el TXT `_mailway.<dominio>` de la ficha del dominio y pulsa «Comprobar el DNS ahora». |
 | Los nombres `autoconfig.` o la marca blanca dan 404 de Traefik | El DNS aún no apunta aquí (Mailway no los publica), o Traefik no consulta las rutas de Mailway | Pulsa «Comprobar» cuando el DNS esté listo. Con Skyway 0.34, comprueba que Mailway está conectado en Skyway (sección 4.2); en versiones anteriores, el override (sección 4.3). |
 | Ajustes → Rutas de Traefik indica «Destino del panel: Sin detectar» | El panel no se desplegó con Skyway y no define `MAILWAY_PANEL_BACKEND_URL` | Define `MAILWAY_PANEL_BACKEND_URL=http://<contenedor del panel>:4100`. Sin él no se publican los nombres de autoconfiguración ni los dominios de tipo panel. |
 | Un dominio de marca blanca se queda en «Emitiendo certificado» | Traefik no consulta el panel, o el puerto 80 está cerrado | Revisa la sección 4. Let's Encrypt valida por el puerto 80: debe estar abierto. |

@@ -293,3 +293,19 @@ test('migración 030: los planes reciben 1000 envíos por buzón, y el máximo s
   base.prepare("INSERT INTO plans (id, name, api_daily_limit, created_at) VALUES ('p3', 'Nuevo', 0, ?)").run(t);
   assert.equal(tope('p3'), 1000);
 });
+
+test('038: un dominio comprobado conserva su TXT y a uno pendiente le corresponde el de su cliente', () => {
+  const base = baseVacia();
+  ejecutarMigraciones(base, { hasta: '037-cuenta-obligatoria-administracion' });
+  base.exec(`
+    INSERT INTO plans (id, name, created_at) VALUES ('p', 'Plan', 1);
+    INSERT INTO clients (id, name, slug, plan_id, created_at) VALUES ('c', 'Cliente', 'cliente', 'p', 1);
+    INSERT INTO domains (id, client_id, domain, created_at, owner_verified_at) VALUES ('d1', 'c', 'comprobado.test', 1, 1);
+    INSERT INTO domains (id, client_id, domain, created_at) VALUES ('d2', 'c', 'pendiente.test', 1);
+  `);
+  ejecutarMigraciones(base);
+  assert.deepEqual(base.prepare('SELECT id, propiedad_ref FROM domains ORDER BY id').all(), [
+    { id: 'd1', propiedad_ref: null },
+    { id: 'd2', propiedad_ref: 'c' },
+  ]);
+});

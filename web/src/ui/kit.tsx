@@ -134,11 +134,9 @@ const veredictoColor: Record<Veredicto, string> = {
   'sin-dato': 'text-tinta-3',
 };
 
-const veredictoFondo: Record<Veredicto, string> = {
-  normal: 'bg-normal-fondo text-normal',
+const veredictoFondo: Record<'vigilar' | 'fuera', string> = {
   vigilar: 'bg-vigilar-fondo text-vigilar',
   fuera: 'bg-fuera-fondo text-fuera',
-  'sin-dato': 'bg-hoja-3 text-tinta-3',
 };
 
 /**
@@ -157,8 +155,21 @@ export function Marca({ veredicto, children }: { veredicto: Veredicto; children?
   );
 }
 
-/** Igual que la marca, pero sobre fondo teñido para listados densos. */
+/**
+ * Estado de una fila o de una ficha. El fondo de color queda para lo que pide
+ * una acción o va mal: el estado normal, que es el de casi todas las filas, y
+ * el que no se conoce o ya no cuenta son un punto y su nombre en gris.
+ */
 export function MarcaFondo({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
+  if (veredicto === 'normal' || veredicto === 'sin-dato') {
+    const normal = veredicto === 'normal';
+    return (
+      <span className={`inline-flex items-center gap-2 whitespace-nowrap py-1 text-sm ${normal ? 'text-tinta-2' : 'text-tinta-3'}`}>
+        <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${normal ? 'bg-normal' : 'ring-1 ring-inset ring-tinta-3'}`} />
+        {children ?? veredictoTexto[veredicto]}
+      </span>
+    );
+  }
   return (
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1
@@ -240,7 +251,12 @@ export function Medida({
           {unidad && <span className="ml-1.5 text-sm font-normal text-tinta-3">{unidad}</span>}
         </span>
         {referencia && (
-          <span className="valor shrink-0 text-sm text-tinta-3 [@container(min-width:36rem)]:basis-28">
+          // Plegada y con todo bien, lo esperado no añade nada: solo se ve en su columna.
+          <span
+            className={`valor shrink-0 text-sm text-tinta-3 [@container(min-width:36rem)]:block [@container(min-width:36rem)]:basis-28 ${
+              veredicto === 'normal' ? 'hidden' : ''
+            }`}
+          >
             {/* Plegada, la cabecera de columnas se oculta: la celda lleva su rótulo. */}
             <span className="mr-1 [@container(min-width:36rem)]:hidden">Esperado:</span>
             {referencia}
@@ -297,12 +313,15 @@ export function Escala({
   maximo,
   unidad = '',
   limiteEsFuera = false,
+  soloCifra = false,
 }: {
   label: string;
   usado: number;
   maximo: number;
   unidad?: string;
   limiteEsFuera?: boolean;
+  /** Sin el nombre a la vista: en una columna ya lo dice la cabecera. */
+  soloCifra?: boolean;
 }) {
   const ratio = maximo > 0 ? Math.min(1, usado / maximo) : 0;
   const bruto = maximo > 0 ? usado / maximo : 0;
@@ -314,8 +333,8 @@ export function Escala({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="min-w-0 text-base text-tinta">{label}</span>
-        <span className="valor shrink-0 text-base text-tinta">
+        {!soloCifra && <span className="min-w-0 text-base text-tinta">{label}</span>}
+        <span className={`valor shrink-0 text-tinta ${soloCifra ? 'text-sm' : 'text-base'}`}>
           {usado}
           <span className="text-tinta-3">
             /{maximo}
@@ -452,10 +471,13 @@ type EstadoCopia = 'reposo' | 'copiado' | 'fallo';
 export function BotonCopiar({
   text,
   label = 'Copiar',
+  sobre,
   objetivo,
 }: {
   text: string;
   label?: string;
+  /** Qué copia, para el lector de pantalla cuando hay varios botones iguales seguidos: «el nombre». */
+  sobre?: string;
   /** Elemento que queda seleccionado si el navegador no permite copiar. */
   objetivo?: RefObject<HTMLElement>;
 }) {
@@ -504,6 +526,7 @@ export function BotonCopiar({
           )}
         </svg>
         {estado === 'copiado' ? 'Copiado' : estado === 'fallo' ? 'No se ha podido copiar' : label}
+        {sobre && <span className="sr-only">{` ${sobre}`}</span>}
       </button>
       {/* El cambio de rótulo de un botón no siempre se anuncia: la región sí. */}
       <span className="sr-only" role="status">
@@ -578,6 +601,7 @@ export function Dialogo({
   pie,
   confirmarCierre,
   ancho = 'normal',
+  arriba = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -595,6 +619,8 @@ export function Dialogo({
   confirmarCierre?: ConfirmarCierre | null;
   /** `amplio` (720 px) para instrucciones largas o listas con varias columnas. */
   ancho?: 'normal' | 'amplio';
+  /** Fijo arriba en vez de centrado: para un contenido que cambia de alto mientras se escribe (la búsqueda). */
+  arriba?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -708,6 +734,7 @@ export function Dialogo({
       // ello; con overflow-hidden un diálogo largo quedaría cortado en el móvil.
       className={`${ancho === 'amplio' ? 'w-[min(720px,calc(100vw-32px))]' : 'w-[min(520px,calc(100vw-32px))]'}
         rounded-xl border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
+        ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-32px)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
         backdrop:bg-[rgb(var(--tinta)/0.4)] open:animate-aparecer`}
     >
       <div className="regla-cabecera flex items-center justify-between gap-3 px-5 py-3.5">

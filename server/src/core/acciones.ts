@@ -75,7 +75,7 @@ const ACCIONES = {
   'client.invite_accepted': 'Enlace de bienvenida aceptado',
   'client.invite_revoked': 'Enlace de bienvenida revocado',
   'client.onboarding_reset': 'Puesta en marcha del cliente reiniciada',
-  'client.sso_issued': 'Acceso al panel del cliente emitido desde una integración',
+  'client.sso_issued': 'Acceso al panel del cliente emitido',
   // Dominios
   'domain.created': 'Dominio dado de alta',
   'domain.verified': 'Verificación de DNS',
@@ -150,10 +150,10 @@ const ACCIONES = {
   'cloudflare.account_token_replaced': 'Token de la cuenta de Cloudflare sustituido',
   'cloudflare.dns_applied': 'Registros DNS aplicados en Cloudflare',
   'cloudflare.dns_undone': 'Registros DNS deshechos en Cloudflare',
-  // Marca blanca y correo web
-  'whitelabel.domain_created': 'Dominio de marca blanca dado de alta',
-  'whitelabel.domain_verified': 'Dominio de marca blanca verificado',
-  'whitelabel.domain_deleted': 'Dominio de marca blanca eliminado',
+  // Correo web y direcciones web propias
+  'whitelabel.domain_created': 'Dirección web propia añadida',
+  'whitelabel.domain_verified': 'Dirección web propia verificada',
+  'whitelabel.domain_deleted': 'Dirección web propia eliminada',
   'whitelabel.primary_changed': 'Webmail principal del cliente cambiado',
   'whitelabel.automatico_changed': 'Webmail automático del cliente cambiado',
   'client.webmail_changed': 'Correo web del cliente cambiado',

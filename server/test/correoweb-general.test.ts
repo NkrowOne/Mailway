@@ -25,7 +25,7 @@ import { bulwarkFalso, CONTRASENA } from './bulwark-falso';
 import { adminContext, createClient, createDomain, type TestContext } from './helpers';
 
 /*
- * Bulwark para toda la instancia (Ajustes → Bulwark): el
+ * Bulwark para toda la instancia (Ajustes → Correo web): el
  * correo web de los clientes nuevos (Bulwark, lo predeterminado: el alta
  * abre antes el CORS del motor o, si no puede, el cliente nace con Roundcube
  * y se avisa), el vigilante que mantiene ese CORS abierto, pasar a todos de

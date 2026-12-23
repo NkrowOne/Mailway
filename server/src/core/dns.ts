@@ -1,4 +1,5 @@
 import { Resolver } from 'node:dns/promises';
+import net from 'node:net';
 
 /**
  * Utilidades DNS para el asistente de dominios y el centro de entregabilidad.
@@ -57,6 +58,62 @@ export async function lookupTxt(name: string): Promise<string[] | null> {
   } catch (err) {
     return isNoData(err) ? [] : null;
   }
+}
+
+/** Redes que no son de Internet: ahí no hay ningún servidor de nombres público. */
+const NO_PUBLICAS = new net.BlockList();
+for (const [red, bits] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3],
+] as const) {
+  NO_PUBLICAS.addSubnet(red, bits);
+}
+
+/**
+ * Servidores de nombres de la zona que contiene `domain` (IPv4 públicas), o []
+ * si no se averiguan. Quien escribe el dominio elige sus servidores de nombres:
+ * nunca se pregunta a una dirección interna.
+ */
+async function servidoresDeLaZona(domain: string): Promise<string[]> {
+  const resolver = new Resolver({ timeout: 2000, tries: 1 });
+  resolver.setServers(PUBLIC_RESOLVERS);
+  const etiquetas = domain.replace(/\.$/, '').split('.');
+  for (let i = 0; i < etiquetas.length - 1 && i < 5; i++) {
+    let nombres: string[];
+    try {
+      nombres = await resolver.resolveNs(etiquetas.slice(i).join('.'));
+    } catch (err) {
+      if (isNoData(err)) continue;
+      return [];
+    }
+    const ips = await Promise.all(nombres.slice(0, 3).map((n) => resolver.resolve4(n).catch(() => [] as string[])));
+    return ips.flat().filter((ip) => net.isIPv4(ip) && !NO_PUBLICAS.check(ip)).slice(0, 4);
+  }
+  return [];
+}
+
+/**
+ * TXT preguntando a los servidores de nombres del propio dominio y, si allí no
+ * está, a los resolutores públicos. Un resolutor recuerda durante media hora o
+ * más que un registro no existía: quien añade el TXT de verificación y pulsa
+ * «Comprobar» seguiría viendo que falta.
+ */
+export async function lookupTxtRecien(name: string, domain: string): Promise<string[] | null> {
+  if (dnsOffline()) return null;
+  let directo: string[] | null = null;
+  const ips = await servidoresDeLaZona(domain);
+  if (ips.length > 0) {
+    const resolver = new Resolver({ timeout: 2000, tries: 1 });
+    resolver.setServers(ips);
+    try {
+      directo = (await resolver.resolveTxt(name)).map((partes) => partes.join(''));
+    } catch (err) {
+      directo = isNoData(err) ? [] : null;
+    }
+    if (directo?.length) return directo;
+  }
+  const publico = await lookupTxt(name);
+  return publico?.length ? publico : (directo ?? publico);
 }
 
 export async function lookupA(name: string): Promise<string[] | null> {

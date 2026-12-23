@@ -317,8 +317,7 @@ function FilaCuenta({
         <div className="revelar mt-2.5 flex flex-col gap-2.5 rounded-lg border border-regla bg-hoja-2 px-3 py-2.5">
           <p className="max-w-[68ch] text-sm text-tinta">
             Márcalo solo si {buzon.displayName ? buzon.displayName.split(/\s+/)[0] : 'su titular'} ya lee y envía correo
-            con este buzón (por ejemplo, si lo configuró escribiendo los datos manualmente). Se marca automáticamente
-            cuando completa su enlace o accede al webmail.
+            con este buzón. Se marca automáticamente cuando completa su enlace o accede al webmail.
           </p>
           {marcar.isError && <AvisoError>{mensajeDe(marcar.error, 'No se ha podido marcar como configurado.')}</AvisoError>}
           <div className="flex flex-wrap gap-2">

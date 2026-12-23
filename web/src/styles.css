@@ -78,6 +78,8 @@
   /* Diálogo o cajón abierto: la página de debajo no se desplaza. */
   html.sin-desplazamiento {
     overflow: hidden;
+    /* El velo del diálogo no llega al hueco de la barra: sin esto queda una franja clara a la derecha. */
+    background-color: color-mix(in srgb, rgb(var(--tinta)) 40%, rgb(var(--mesa)));
   }
 
   body {
@@ -184,6 +186,18 @@
     box-shadow: var(--sombra-suave);
   }
 
+  /* Con el dedo, un botón de 36 px responde en 44: crece su zona, no su dibujo. */
+  @media (pointer: coarse) {
+    .zona-tactil {
+      position: relative;
+    }
+    .zona-tactil::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+    }
+  }
+
   /*
     Fila que necesita atención: el estado tiñe la fila entera, para que lo
     que hay que revisar se vea de un vistazo.
@@ -244,6 +258,22 @@
 
 .vista-entrada {
   animation: vista 160ms ease-out backwards;
+}
+
+/* Menú de una fila: aparece junto a su botón, sin rebote. */
+@keyframes menu {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.menu-entrada {
+  animation: menu 140ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Cajón de navegación en móvil: entra desde el borde sobre un velo. */
@@ -339,6 +369,7 @@
   .revelar,
   .girar,
   .vista-entrada,
+  .menu-entrada,
   .cajon-entrada,
   .velo-entrada,
   .animate-aparecer,

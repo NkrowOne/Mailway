@@ -295,6 +295,14 @@ export function esSesionDelegada(req: FastifyRequest): boolean {
   return req.authVia?.kind === 'session' && req.authVia.origen === 'nubimio' && req.user?.role === 'admin';
 }
 
+/**
+ * ¿Habla una integración de la administración (Skyway, con su token de
+ * gestión)? El token que se crea un usuario del cliente no lo es.
+ */
+export function esIntegracionDeAdministracion(req: FastifyRequest): boolean {
+  return req.authVia?.kind === 'token' && req.user?.role === 'admin';
+}
+
 /** Quién hace la petición: `GET /api/auth/me` y la página del panel (`core/sesioninicial.ts`). */
 export function estadoDeSesion(req: FastifyRequest) {
   if (!req.user) return { user: null };
