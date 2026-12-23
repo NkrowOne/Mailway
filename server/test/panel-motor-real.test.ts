@@ -810,6 +810,19 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     const recibidos = await hasta(() => correo.imapBuscar(beto.email, beto.password, asunto), (n) => n > 0, 60_000);
     assert.equal(recibidos, 1);
 
+    // El motor admite diez mensajes por conexión: salen también los siguientes.
+    const seguido = `Seguido ${sufijo}`;
+    for (let i = 1; i <= 12; i++) {
+      const otro = await ctx.app.inject({
+        method: 'POST',
+        url: '/v1/send',
+        headers: { authorization: `Bearer ${creada.key}` },
+        payload: { to: beto.email, subject: seguido, text: `Correo ${i}` },
+      });
+      assert.equal(esperarOk(otro, `/v1/send, correo ${i}`).status, 'sent', otro.body);
+    }
+    assert.equal(await hasta(() => correo.imapBuscar(beto.email, beto.password, seguido), (n) => n === 12, 60_000), 12);
+
     // La credencial SMTP interna de la clave es una contraseña de aplicación
     // del remitente: al revocar la clave deja de valer en el motor.
     const fila = db.prepare('SELECT smtp_password_enc FROM api_keys WHERE id = ?').get(apiKeyId) as {

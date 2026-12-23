@@ -21,6 +21,12 @@ export interface OpcionesSmtpFalso {
    * con una IP que ha bloqueado.
    */
   cierraAlAceptar?: boolean;
+  /** Mensajes por conexión: a partir de ahí contesta el 452 de Stalwart a cada MAIL FROM. */
+  maxPorConexion?: number;
+  /** Respuesta a MAIL FROM en lugar del 250. */
+  respuestaMail?: string;
+  /** Recibe el contenido entero y corta la conexión sin contestar. */
+  cortaTrasContenido?: boolean;
 }
 
 export interface MensajeSmtpRecibido {
@@ -36,8 +42,8 @@ export interface SmtpFalso {
   autenticaciones: { usuario: string; clave: string }[];
   /** Conexiones aceptadas hasta ahora. */
   conexiones(): number;
-  /** Arranca en un puerto libre de 127.0.0.1 y lo devuelve. */
-  listen(): Promise<number>;
+  /** Arranca en 127.0.0.1, en ese puerto o en uno libre, y lo devuelve. */
+  listen(puerto?: number): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -72,6 +78,7 @@ export function smtpFalso(opciones: OpcionesSmtpFalso): SmtpFalso {
     let datos = '';
     let from = '';
     let to: string[] = [];
+    let mensajesAqui = 0;
 
     const comprobarClave = (b64: string) => {
       const [, usuario = '', clave = ''] = Buffer.from(b64, 'base64').toString('utf8').split('\0');
@@ -91,6 +98,10 @@ export function smtpFalso(opciones: OpcionesSmtpFalso): SmtpFalso {
           buffer = buffer.slice(fin + 5);
           enDatos = false;
           mensajes.push({ from, to, data: datos });
+          if (opciones.cortaTrasContenido) {
+            socket.destroy();
+            return;
+          }
           responder('250 2.0.0 En cola');
           continue;
         }
@@ -124,7 +135,13 @@ export function smtpFalso(opciones: OpcionesSmtpFalso): SmtpFalso {
             from = direccionDe(argumento.replace(/^FROM:/i, ''));
             to = [];
             datos = '';
-            responder('250 2.1.0 Remitente aceptado');
+            if (opciones.respuestaMail) responder(opciones.respuestaMail);
+            else if (mensajesAqui >= (opciones.maxPorConexion ?? Infinity)) {
+              responder('452 4.4.5 Maximum number of messages per session exceeded.');
+            } else {
+              mensajesAqui += 1;
+              responder('250 2.1.0 Remitente aceptado');
+            }
             break;
           case 'RCPT': {
             const destino = direccionDe(argumento.replace(/^TO:/i, ''));
@@ -165,10 +182,10 @@ export function smtpFalso(opciones: OpcionesSmtpFalso): SmtpFalso {
     mensajes,
     autenticaciones,
     conexiones: () => conexiones,
-    listen: () =>
+    listen: (puerto = 0) =>
       new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(0, '127.0.0.1', () => resolve((server.address() as net.AddressInfo).port));
+        server.listen(puerto, '127.0.0.1', () => resolve((server.address() as net.AddressInfo).port));
       }),
     close: () =>
       new Promise((resolve) => {
