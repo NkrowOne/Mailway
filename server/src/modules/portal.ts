@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { claveIp } from '../core/claveip';
 import { nombreCookie } from '../core/cookies';
 import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
@@ -482,14 +483,14 @@ function demasiadosFallos(code?: string): HttpError {
 function comprobarLimite(clave: string, ip: string | null, error: () => HttpError = () => demasiadosFallos()): void {
   purgarFallos();
   const porBuzon = contarFallos(`buzon:${clave}`);
-  const porIp = ip === null ? 0 : contarFallos(`buzon-ip:${ip}`);
+  const porIp = ip === null ? 0 : contarFallos(`buzon-ip:${claveIp(ip)}`);
   if (porBuzon >= MAX_FALLOS_POR_BUZON || porIp >= MAX_FALLOS_POR_IP) throw error();
 }
 
 function registrarFallo(clave: string, ip: string | null): void {
   const stmt = db.prepare('INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)');
   stmt.run(`buzon:${clave}`, now());
-  if (ip !== null) stmt.run(`buzon-ip:${ip}`, now());
+  if (ip !== null) stmt.run(`buzon-ip:${claveIp(ip)}`, now());
 }
 
 /**
@@ -1080,7 +1081,7 @@ const altaLlaveSchema = registroSchema.extend({ codigo: z.string().min(1).max(12
 export function registerPortalRoutes(app: FastifyInstance): void {
   const limitePublico = crearLimitador(60, 60_000);
   function limitarPublico(req: FastifyRequest): void {
-    if (!limitePublico(req.ip || '')) {
+    if (!limitePublico(claveIp(req.ip || ''))) {
       throw tooMany('Se han realizado demasiadas peticiones. Espera un minuto y vuelve a intentarlo.');
     }
   }

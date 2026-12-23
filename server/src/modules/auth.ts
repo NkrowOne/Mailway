@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { claveIp } from '../core/claveip';
 import { nombreCookie } from '../core/cookies';
 import { hashPassword, hashToken, newSessionToken, randomId, verifyPassword } from '../core/crypto';
 import { db, now } from '../core/db';
@@ -518,7 +519,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
   app.post('/api/auth/login', async (req, reply) => {
     const body = loginSchema.parse(req.body);
     const email = body.email.toLowerCase().trim();
-    checkLoginRate(req.ip || '', email);
+    checkLoginRate(claveIp(req.ip || ''), email);
     let row = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined;
     let valid = row && !row.disabled && verifyPassword(body.password, row.password_hash);
     // La contraseña que fija el entorno vale siempre, aunque la de la base se
@@ -528,7 +529,7 @@ export function registerAuthRoutes(app: FastifyInstance): void {
       valid = true;
     }
     if (!valid || !row) {
-      recordLoginAttempt(req.ip || '', email);
+      recordLoginAttempt(claveIp(req.ip || ''), email);
       throw unauthorized('El correo electrónico o la contraseña no son correctos.', 'bad_credentials');
     }
     // Quien administra un cliente enlazado a Skyway, y la administración que

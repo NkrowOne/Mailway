@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { claveIp } from '../core/claveip';
 import { db, now } from '../core/db';
 import { decryptSecret, encryptSecret, generateMailboxPassword, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../core/errors';
@@ -522,10 +523,10 @@ function origenPermitido(req: FastifyRequest, row: FormRow | null): string | nul
 
 async function recibirEnvio(req: FastifyRequest): Promise<{ origen: string }> {
   const ip = req.ip || '';
-  if (limiteGeneral.lleno(ip)) {
+  if (limiteGeneral.lleno(claveIp(ip))) {
     throw tooMany('Se han realizado demasiadas peticiones. Espera un minuto y vuelve a intentarlo.');
   }
-  limiteGeneral.apuntar(ip);
+  limiteGeneral.apuntar(claveIp(ip));
 
   const { clave } = req.params as { clave: string };
   const row = formularioPorClave(clave);
@@ -558,11 +559,11 @@ async function recibirEnvio(req: FastifyRequest): Promise<{ origen: string }> {
 
   // Cada envío bien formado cuenta para la IP, también los del robot que cae
   // en la trampa y los que no superan Turnstile.
-  const claveIp = `${row.id}:${ip}`;
-  if (limitePorIp.lleno(claveIp)) {
+  const claveEnvio = `${row.id}:${claveIp(ip)}`;
+  if (limitePorIp.lleno(claveEnvio)) {
     throw tooMany('Has enviado varios mensajes seguidos. Espera unos minutos antes de enviar otro.');
   }
-  limitePorIp.apuntar(claveIp);
+  limitePorIp.apuntar(claveEnvio);
   // Al robot se le responde como si hubiera funcionado: así no aprende nada.
   if (campos.get(CAMPO_TRAMPA)) return { origen };
 

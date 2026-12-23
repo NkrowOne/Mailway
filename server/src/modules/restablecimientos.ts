@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { claveIp } from '../core/claveip';
 import type { AccionRegistro } from '../core/acciones';
 import { db, now } from '../core/db';
 import { hashPassword, hashToken, randomId } from '../core/crypto';
@@ -271,7 +272,7 @@ const usarSchema = z.object({
 export function registerPasswordResetRoutes(app: FastifyInstance): void {
   const limite = crearLimitador(60, 60_000);
   function limitar(req: FastifyRequest): void {
-    if (!limite(req.ip || '')) {
+    if (!limite(claveIp(req.ip || ''))) {
       throw tooMany('Se han realizado demasiadas peticiones. Espera un minuto y vuelve a intentarlo.');
     }
   }

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config';
+import { claveIp } from '../core/claveip';
 import { lookupA, lookupPtr } from '../core/dns';
 import { db, now } from '../core/db';
 import { detectarIpPublica } from '../core/ippublica';
@@ -429,7 +430,7 @@ export function registerSetupRoutes(app: FastifyInstance): void {
     }
     const body = adminSchema.parse(req.body);
     if (config.setupToken) {
-      const ip = req.ip || '';
+      const ip = claveIp(req.ip || '');
       if (setupFailures(ip) >= SETUP_MAX_FAILURES) {
         throw tooMany('Se han producido demasiados intentos con un token incorrecto. Espera 15 minutos antes de volver a intentarlo.');
       }
