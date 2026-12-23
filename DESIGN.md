@@ -376,6 +376,8 @@ desplaza dentro de su marco, nunca la página, y se desvanece por el borde por e
 **Ajustes** usa las mismas pestañas, una por tema (`lib/ajustes.ts`): General,
 Servidor de correo, Correo web, Autoconfiguración, Traefik y Datos de tráfico.
 Cada una pide solo sus datos y «Buscar en el panel» lleva directamente a ella.
+Al salir se oculta sin desmontarse: lo escrito sin guardar sigue ahí al volver. Un
+`Dialogo` se retira con su pestaña (`PestanaVisible`).
 
 ### Signature Component — `Tesela` y `Vacio`
 

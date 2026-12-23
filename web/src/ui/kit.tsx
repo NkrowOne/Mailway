@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from './Button';
 
@@ -601,8 +601,14 @@ function enfocarContenido(dialog: HTMLDialogElement, cuerpo: HTMLElement | null)
   destino?.focus({ preventScroll: true });
 }
 
+/**
+ * Si la pestaña que contiene el diálogo está a la vista. Un <dialog> modal dentro de una pestaña
+ * oculta no se ve, pero deja inerte toda la página: se retira con ella y vuelve al abrirla.
+ */
+export const PestanaVisible = createContext(true);
+
 export function Dialogo({
-  open,
+  open: pedido,
   onClose,
   title,
   children,
@@ -630,6 +636,7 @@ export function Dialogo({
   /** Fijo arriba en vez de centrado: para un contenido que cambia de alto mientras se escribe (la búsqueda). */
   arriba?: boolean;
 }) {
+  const open = useContext(PestanaVisible) && pedido;
   const ref = useRef<HTMLDialogElement>(null);
   const cuerpoRef = useRef<HTMLDivElement>(null);
   const volverRef = useRef<HTMLButtonElement>(null);
