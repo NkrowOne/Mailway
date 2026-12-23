@@ -54,6 +54,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-dkim python3-d
 DOCKER
 docker network create --subnet 172.30.9.0/24 "$RED" >/dev/null
 
+ESTRICTO=
 # Primero sin DNS inverso ni registros, como un servidor recién contratado.
 dns() {
   {
@@ -70,6 +71,7 @@ dns() {
     echo 'txt-record=web.nubimio.com,"v=spf1 a:mail.nkrow.com ~all"'
     echo 'txt-record=_dmarc.web.nubimio.com,"v=DMARC1; p=none"'
     echo 'address=/2.0.0.127.zen.spamhaus.org/127.0.0.2'
+    echo "txt-record=_dmarc.nubimio.com,\"v=DMARC1; p=none; fo=1$ESTRICTO\""
     cat
   } >"$TRABAJO/dnsmasq.conf"
   docker rm -f "$D" >/dev/null 2>&1 || true
@@ -124,6 +126,7 @@ docker exec "$S" test ! -e /usr/sbin/postfix || mal 'ha instalado Postfix con el
 ok 'puerto 25 cerrado: se detiene y no instala nada'
 X=$(en bash /envio/instalar.sh 2>&1) || mal "instalación: $X"
 contiene "$X" '[aviso] DNS inverso' 'no avisa del DNS inverso'
+contiene "$X" 'v=DMARC1; p=none; fo=1; adkim=s; aspf=s' 'DMARC propuesto'
 contiene "$X" 'v=spf1 a:mail.nkrow.com ip4:172.30.9.10 ~all' 'SPF propuesto'
 ok 'instalación limpia, con aviso del DNS inverso'
 CLAVE_DKIM=$(en sha256sum /etc/envio/dkim/envio1.private)
@@ -147,7 +150,7 @@ ok 'el 25 no se alcanza desde fuera, SSH sigue abierto y el cortafuegos funciona
 
 echo '== Activación =='
 if A=$(en envio activar 2>&1); then mal 'activa sin DNS'; fi
-contiene "$A" 'Falta: DNS inverso, Nombre del servidor, SPF, DKIM' 'motivos'
+contiene "$A" 'Falta: DNS inverso, Nombre del servidor, SPF, DKIM, DMARC de nubimio.com' 'motivos'
 ok 'sin DNS no se activa y dice qué falta'
 DKIM=$(en sh -c "grep -o '\"[^\"]*\"' /etc/envio/dkim/envio1.txt | paste -sd,")
 registros() {
@@ -155,9 +158,17 @@ registros() {
   echo "ptr-record=10.9.30.172.in-addr.arpa,envio.nubimio.com"
   echo "txt-record=envio1._domainkey.web.nubimio.com,$DKIM"
 }
-registros | dns
-sed -i 's/a:mail.nkrow.com ~all/a:mail.nkrow.com ip4:172.30.9.10 ~all/' "$TRABAJO/dnsmasq.conf"
-docker restart -t 1 "$D" >/dev/null; sleep 1
+publicar() {
+  registros | dns
+  sed -i 's/a:mail.nkrow.com ~all/a:mail.nkrow.com ip4:172.30.9.10 ~all/' "$TRABAJO/dnsmasq.conf"
+  docker restart -t 1 "$D" >/dev/null; sleep 1
+}
+publicar
+if A=$(en envio activar 2>&1); then mal 'activa con el DMARC de nubimio.com relajado'; fi
+contiene "$A" 'Falta: DMARC de nubimio.com.' 'DMARC relajado'
+ok 'con el DMARC de nubimio.com relajado no se activa'
+ESTRICTO='; adkim=s; aspf=s'
+publicar
 A=$(en envio activar 2>&1) || mal "activar: $A"
 CLAVE=$(sed -n 's/.*MAILWAY_API_KEY=//p' <<<"$A")
 [ -n "$CLAVE" ] || mal 'no muestra la clave'
@@ -165,15 +176,32 @@ ok 'con el DNS puesto, obtiene el certificado y se activa'
 if en grep -rqF "$CLAVE" /etc/envio /var/lib/envio /var/log; then mal 'la clave está guardada en claro'; fi
 ok 'la clave de envío no queda guardada'
 
+# Lo que podría dejar quien tomara el servicio: la base, como enlace a un sitio de root.
+en sh -c 'cp -p /var/lib/envio/estado.db /var/lib/envio/buena && ln -sf /etc/plantado /var/lib/envio/estado.db && chown -h envio:envio /var/lib/envio/estado.db'
+en envio estado >/dev/null 2>&1 || true
+en systemctl start envio-vigilar.service 2>/dev/null || true
+en test ! -e /etc/plantado || mal 'root escribe donde le dice un enlace del servicio'
+en sh -c 'ln -sf /etc/envio/dkim/envio1.private /var/lib/envio/estado.db'
+en envio estado >/dev/null 2>&1 || true
+[ "$(en sha256sum /etc/envio/dkim/envio1.private)" = "$CLAVE_DKIM" ] || mal 'un enlace cambia un fichero de otro usuario'
+[ "$(en stat -c %U /etc/envio/dkim/envio1.private)" = opendkim ] || mal 'un enlace cambia el dueño de un fichero'
+en mv /var/lib/envio/buena /var/lib/envio/estado.db
+[ "$(en stat -c %U /var/lib/envio/estado.db)" = envio ] || mal 'la base no es del servicio'
+en systemctl reset-failed envio-vigilar.service 2>/dev/null || true
+en systemctl start envio-vigilar.service || mal 'la vigilancia no funciona'
+ok 'un enlace en la carpeta del servicio no llega a ningún fichero de root'
+
 echo '== Envío =='
 # Llama como la herramienta de Nubimio, por HTTPS desde otra máquina.
 cat >"$TRABAJO/pedir.py" <<'PY'
 import base64, json, ssl, sys, urllib.request, urllib.error
 clave, para, idem, extra = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
 png = base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'0' * 50).decode()
-c = {'to': para, 'subject': 'Una web para vosotros: ñandú', 'html': '<p>Hola, señor <img src="cid:marca"></p>', 'text': 'Hola, señor', 'fromName': 'Eduardo Rubio / Nubimio',
+c = {'to': para, 'subject': 'Una web para vosotros: ñandú, el menú de 14\u00a0€', 'html': '<p>Hola, señor <img src="cid:logo-marca@correo"></p>', 'text': 'Hola, señor', 'fromName': 'Eduardo Rubio / Nubimio',
      'replyTo': 'respuestas@web.nubimio.com', 'headers': {'List-Unsubscribe': '<mailto:respuestas@web.nubimio.com?subject=baja>'},
-     'attachments': [{'filename': 'marca.png', 'contentType': 'image/png', 'content': png, 'contentId': 'marca'}]}
+     # Las cuatro imágenes de herramientas/maquetas/correo.ts (Nubimio), con sus identificadores.
+     'attachments': [{'filename': n + '.png', 'contentType': 'image/png', 'content': png, 'contentId': i} for n, i in
+                     (('logo', 'logo-marca@correo'), ('tipo', 'tipo-correo@correo'), ('fondo', 'fondo-cabecera@correo'), ('logo-pie', 'logo-pie@correo'))]}
 c.update(extra); c = {k: v for k, v in c.items() if v is not None}
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE  # autoridad de laboratorio
 r = urllib.request.Request('https://envio.nubimio.com/v1/send', json.dumps(c).encode(), {'Authorization': 'Bearer ' + clave, 'Content-Type': 'application/json', 'Idempotency-Key': idem})
@@ -206,7 +234,8 @@ espera test -s "$TRABAJO/correos/2.eml" || mal 'el correo no ha llegado'
 C=$(cat "$TRABAJO/correos/2.eml")
 contiene "$C" 'From: Eduardo Rubio / Nubimio <hola@web.nubimio.com>' 'remitente'
 contiene "$C" 'List-Unsubscribe: <mailto:respuestas@web.nubimio.com?subject=baja>' 'baja'
-contiene "$C" 'Content-ID: <marca>' 'imagen'
+for i in logo-marca tipo-correo fondo-cabecera logo-pie; do contiene "$C" "Content-ID: <$i@correo>" 'imagen'; done
+contiene "$C" 'Reply-To: respuestas@web.nubimio.com' 'respuestas'
 contiene "$(cat "$TRABAJO/correos/2.sobre")" 'EHLO envio.nubimio.com' 'nombre con el que se presenta'
 docker exec "$M" python3 -c 'import dkim, sys; sys.exit(not dkim.verify(open("/correos/2.eml", "rb").read()))' || mal 'la firma DKIM no es válida'
 ok 'llega por HTTPS y sale con remitente, baja, imagen y firma DKIM válida'
@@ -216,6 +245,7 @@ ok 'un solo correo por negocio, también con otra clave de repetición'
 contiene "$(pedir mw_aaaaaaaa_0123456789012345678901234 dos@negocio.test i)" '401' 'clave falsa'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"headers":{}}')" 'List-Unsubscribe' 'sin baja'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"to":["a@negocio.test","b@negocio.test"]}')" '400' 'dos destinatarios'
+contiene "$(pedir "$CLAVE" dos@negocio.test i '{"replyTo":"otro@negocio.test"}')" '400' 'respuestas a otro buzón'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"bcc":["b@negocio.test"]}')" '400' 'copia oculta'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"subject":"a\nBcc: b@negocio.test"}')" '400' 'salto de línea en el asunto'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"headers":{"List-Unsubscribe":"<x>\r\nBcc: b@negocio.test"}}')" '400' 'salto de línea en una cabecera'

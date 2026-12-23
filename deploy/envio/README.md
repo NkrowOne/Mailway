@@ -24,7 +24,9 @@ sudo apt-get update && sudo apt-get install -y git && sudo git clone --depth 1 h
    ver si llega a la bandeja de entrada de Gmail y de Outlook.
 
 Se puede repetir la instalación: conserva las claves y el estado. Para
-actualizar, `sudo git -C /opt/mailway pull` y otra vez `instalar.sh`.
+actualizar, `sudo git -C /opt/mailway pull` y otra vez `instalar.sh`. Cuando el
+repositorio sea privado, se copia la carpeta `deploy/envio`: a esta máquina no se
+le da ninguna clave del repositorio.
 
 ## Cómo funciona
 
@@ -38,8 +40,8 @@ principal, porque su MX no cambia. El 25 no se abre a Internet.
 
 ## Qué impide
 
-- Más de un destinatario por correo, copias, correos sin `List-Unsubscribe` y un
-  segundo correo a la misma dirección.
+- Más de un destinatario por correo, copias, correos sin `List-Unsubscribe`,
+  respuestas dirigidas a un buzón ajeno y un segundo correo a la misma dirección.
 - Pasar del máximo: 10 al día y 20 por semana de fábrica. El de la semana sube
   por escalones (5, 10, 20, 40, 60 y 90) y solo cuentan las semanas con envíos.
 - Escribir a un negocio si Skyway tiene detenido el envío o no responde. Antes de
@@ -71,9 +73,12 @@ Quien la administra puede leer todo lo que hay en ella. Por eso:
 - No entra en las copias externas. Si se pierde, se instala otra vez; Skyway
   sigue sabiendo a quién se ha escrito.
 - La clave DKIM es solo suya. Para anularla: borrar
-  `envio1._domainkey.web.nubimio.com` y la IP del SPF. Con `d=web.nubimio.com` y
-  DMARC en modo relajado, esa clave también vale para un remitente de
-  `nubimio.com`: conviene `adkim=s; aspf=s` en `_dmarc.nubimio.com`.
+  `envio1._domainkey.web.nubimio.com` y la IP del SPF. Con el DMARC de
+  `nubimio.com` relajado, esa clave valdría también para sus remitentes: por eso
+  `envio activar` y la comprobación diaria exigen `adkim=s; aspf=s` en
+  `_dmarc.nubimio.com`, que se publica antes que la clave.
+- El servicio que atiende a Internet no es root, y root no abre su carpeta como
+  root (`como_servicio`): un enlace dejado allí no lleva a ningún fichero ajeno.
 
 ## Órdenes
 

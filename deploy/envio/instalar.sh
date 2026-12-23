@@ -30,7 +30,7 @@ trap 'printf "\nERROR: la instalación se ha detenido en la línea %s. Se puede 
 [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = 24.04 ] || fallo "Hace falta Ubuntu 24.04 y este servidor tiene ${PRETTY_NAME:-otro sistema}."
 
 # Al repetir la instalación mandan los valores guardados, salvo que se indiquen otros.
-guardado() { [ -f "$CONFIG" ] && python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$CONFIG" "$1" || true; }
+guardado() { [ -f "$CONFIG" ] && python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2],""))' "$CONFIG" "$1" || true; }
 NOMBRE="${ENVIO_NOMBRE:-$(guardado nombre)}"; NOMBRE="${NOMBRE:-envio.nubimio.com}"
 REMITENTE="${ENVIO_REMITENTE:-$(guardado remitente)}"; REMITENTE="${REMITENTE:-hola@web.nubimio.com}"
 HOST_RE='^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$'
@@ -52,11 +52,11 @@ APT=(apt-get -o DPkg::Lock::Timeout=300 -qq)
 echo '   Herramientas de comprobación instaladas.'
 
 titulo 'Comprobaciones previas'
-IP="$(python3 "$AQUI/envio.py" ip)"
+IP="$(python3 -I "$AQUI/envio.py" ip)"
 echo "   IP pública: $IP"
 IP_LOCAL="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
 [ "$IP_LOCAL" = "$IP" ] || echo "   [aviso] La máquina sale con $IP pero tiene la dirección ${IP_LOCAL:-desconocida}: confirma que esa IP es fija y solo tuya."
-python3 "$AQUI/envio.py" inicio "$IP" "$NOMBRE" || fallo 'Sin el puerto 25 este servidor no puede enviar correo. No se ha instalado nada más.'
+python3 -I "$AQUI/envio.py" inicio "$IP" "$NOMBRE" || fallo 'Sin el puerto 25 este servidor no puede enviar correo. No se ha instalado nada más.'
 
 titulo 'Instalación'
 # Postfix pregunta su configuración al instalarse; la buena se escribe después.
@@ -86,7 +86,7 @@ fi
 chown opendkim:opendkim /etc/envio/dkim/"$SELECTOR".*
 chmod 0600 /etc/envio/dkim/"$SELECTOR".private
 
-python3 - "$CONFIG" "$NOMBRE" "$REMITENTE" "$IP" "$SELECTOR" <<'PY'
+python3 -I - "$CONFIG" "$NOMBRE" "$REMITENTE" "$IP" "$SELECTOR" <<'PY'
 import json, os, secrets, sys
 ruta, nombre, remitente, ip, selector = sys.argv[1:]
 c = json.load(open(ruta)) if os.path.exists(ruta) else {}

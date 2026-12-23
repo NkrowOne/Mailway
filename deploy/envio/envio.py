@@ -25,7 +25,8 @@ import sys
 import threading
 import time
 import urllib.request
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from email import policy
 from email.headerregistry import Address
@@ -75,7 +76,37 @@ def leer_config() -> dict:
         return json.load(f)
 
 
-def abrir_db() -> sqlite3.Connection:
+@contextmanager
+def como_servicio() -> Iterator[None]:
+    """Deja de ser root mientras se toca la carpeta del servicio, que atiende a Internet.
+
+    Quien tomara el servicio podría dejar ahí un enlace a un fichero del sistema:
+    con sus permisos no llega a ninguno que no fuera ya suyo.
+    """
+    if os.geteuid() != 0:
+        yield
+        return
+    dueno, grupo, grupos = os.stat(ESTADO), os.getegid(), os.getgroups()
+    if dueno.st_uid == 0:
+        raise SystemExit(f'{ESTADO} no es del usuario del servicio. Repite la instalación.')
+    os.setgroups([])
+    os.setegid(dueno.st_gid)
+    os.seteuid(dueno.st_uid)
+    try:
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(grupo)
+        os.setgroups(grupos)
+
+
+@contextmanager
+def abrir_db() -> Iterator[sqlite3.Connection]:
+    with como_servicio(), closing(conectar()) as db:
+        yield db
+
+
+def conectar() -> sqlite3.Connection:
     db = sqlite3.connect(os.path.join(ESTADO, 'estado.db'), timeout=15, isolation_level=None)
     db.executescript(
         """
@@ -89,10 +120,6 @@ def abrir_db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS devueltos (cola TEXT PRIMARY KEY, creado INTEGER NOT NULL);
         """
     )
-    # Las órdenes las da root y el servicio corre con su usuario: el fichero es siempre del servicio.
-    if os.geteuid() == 0:
-        dueno = os.stat(ESTADO)
-        os.chown(os.path.join(ESTADO, 'estado.db'), dueno.st_uid, dueno.st_gid)
     return db
 
 
@@ -164,6 +191,11 @@ def pausar(db: sqlite3.Connection, motivo: str) -> None:
 # ---------------------------------------------------------------- mensaje
 
 
+def sin_espacios_fijos(texto: object) -> object:
+    """El espacio de «14 €» no cuenta como imprimible para Python, pero es un espacio."""
+    return re.sub('[\u00a0\u202f]', ' ', texto) if isinstance(texto, str) else texto
+
+
 def validar(cuerpo: object, config: dict) -> dict:
     """Comprueba la petición. Mismos campos que `/v1/send` de Mailway, con más límites."""
 
@@ -180,7 +212,7 @@ def validar(cuerpo: object, config: dict) -> dict:
         para = para[0]
     if not isinstance(para, str) or len(para) > 254 or not CORREO.fullmatch(para):
         raise mal('«to» debe ser una sola dirección de correo.')
-    asunto = cuerpo.get('subject')
+    asunto = sin_espacios_fijos(cuerpo.get('subject'))
     if not isinstance(asunto, str) or not 1 <= len(asunto) <= 300 or not asunto.isprintable():
         raise mal('«subject» debe tener de 1 a 300 caracteres, sin saltos de línea.')
     textos = {}
@@ -196,12 +228,15 @@ def validar(cuerpo: object, config: dict) -> dict:
         textos[campo] = valor or ''
     if not textos['text']:
         raise mal('Falta «text»: todo correo lleva su versión en texto.')
-    nombre = cuerpo.get('fromName') or config['nombre_visible']
+    nombre = sin_espacios_fijos(cuerpo.get('fromName')) or config['nombre_visible']
     if not isinstance(nombre, str) or len(nombre) > 80 or not nombre.isprintable():
         raise mal('«fromName» debe tener 80 caracteres como máximo, sin saltos de línea.')
     responder = cuerpo.get('replyTo')
     if responder is not None and (not isinstance(responder, str) or not CORREO.fullmatch(responder)):
         raise mal('«replyTo» no es una dirección de correo.')
+    # Con la clave robada, nadie podría llevarse las respuestas a otro buzón.
+    if responder and responder.lower().rsplit('@', 1)[1] not in config['dominios_de_prueba']:
+        raise mal('«replyTo» debe ser un buzón propio.')
     pedidas = cuerpo.get('headers') or {}
     if not isinstance(pedidas, dict):
         raise mal('«headers» debe ser un objeto.')
@@ -299,7 +334,7 @@ def enviar(cuerpo: object, idempotencia: str | None, config: dict) -> tuple[dict
     t = ahora()
     ident = secrets.token_hex(12)
 
-    with CERROJO, closing(abrir_db()) as db:
+    with CERROJO, abrir_db() as db:
         previo = db.execute('SELECT id, contenido, estado, message_id FROM envios WHERE idempotencia = ?', (clave,)).fetchone()
         if previo:
             if previo[1] != contenido:
@@ -449,6 +484,15 @@ def mirar_lista(ip: str) -> tuple[bool | None, str]:
     return True, 'la IP no está en las listas de Spamhaus'
 
 
+def dmarc_estricto(registros: list[str]) -> bool:
+    etiquetas = {x.replace(' ', '').lower() for r in registros for x in r.split(';')}
+    return len(registros) == 1 and {'adkim=s', 'aspf=s'} <= etiquetas
+
+
+def leer_dmarc(dominio: str) -> list[str]:
+    return [x for x in txt(f'_dmarc.{dominio}') if x.lower().startswith('v=dmarc1')]
+
+
 def ip_publica() -> str:
     dada = os.environ.get('ENVIO_IP', '').strip()
     if dada:
@@ -468,14 +512,17 @@ def comprobar(config: dict) -> list[tuple[str, bool | None, str]]:
     direcciones = dig(nombre, 'A')
     spf = [x for x in txt(dominio) if x.lower().startswith('v=spf1')]
     publicada = ''.join(txt(f"{config['selector']}._domainkey.{dominio}")).replace(' ', '')
-    dmarc = [x for x in txt(f'_dmarc.{dominio}') if x.lower().startswith('v=dmarc1')]
+    # Esta máquina firma como un subdominio. Sin el modo estricto en el dominio de
+    # arriba, su clave valdría también para un remitente de ese dominio.
+    arriba = [(f'DMARC de {d}', dmarc_estricto(leer_dmarc(d)), f'_dmarc.{d} debe llevar adkim=s y aspf=s') for d in config['dominios_de_prueba'] if d != dominio]
     return [
         ('Puerto 25 de salida', *mirar_25()),
         ('DNS inverso', *mirar_ptr(ip, nombre)),
         ('Nombre del servidor', direcciones == [ip], f'{nombre} apunta a {", ".join(direcciones) or "nada"}; debe ser {ip}'),
         ('SPF', len(spf) == 1 and f'ip4:{ip}' in spf[0].split(), f'{dominio}: {" | ".join(spf) or "sin SPF"}'),
         ('DKIM', publicada == clave_dkim(config).replace(' ', ''), f"{config['selector']}._domainkey.{dominio}"),
-        ('DMARC', len(dmarc) == 1, f'_dmarc.{dominio}'),
+        ('DMARC', len(leer_dmarc(dominio)) == 1, f'_dmarc.{dominio}'),
+        *arriba,
         ('Lista de bloqueo', *mirar_lista(ip)),
     ]
 
@@ -491,9 +538,9 @@ ENTREGA = re.compile(r'postfix/smtp\[\d+\]: ([0-9A-Za-z]+): to=<([^>]*)>.*?dsn=(
 REPUTACION = re.compile(r'spam|black ?list|block ?list|blocked|reputation|spamhaus|policy|unsolicited|abuse', re.IGNORECASE)
 
 
-def lineas_nuevas(db: sqlite3.Connection) -> list[str]:
-    """Lo escrito en el registro desde la última vez, también si ha rotado entre medias."""
-    inodo, posicion = (int(x) for x in ajuste(db, 'registro', '0 0').split())
+def lineas_nuevas(marca: str) -> tuple[list[str], str]:
+    """Lo escrito en el registro desde la marca, también si ha rotado entre medias, y la marca nueva."""
+    inodo, posicion = (int(x) for x in marca.split())
     trozos = []
     for ruta in (REGISTRO + '.1', REGISTRO):
         try:
@@ -507,18 +554,23 @@ def lineas_nuevas(db: sqlite3.Connection) -> list[str]:
                 entero = datos[: datos.rfind(b'\n') + 1]
                 trozos.append(entero.decode('utf-8', 'replace'))
                 if ruta == REGISTRO:
-                    poner(db, 'registro', f'{este} {f.tell() - len(datos) + len(entero)}')
+                    marca = f'{este} {f.tell() - len(datos) + len(entero)}'
         except FileNotFoundError:
             continue
-    return ''.join(trozos).splitlines()
+    return ''.join(trozos).splitlines(), marca
 
 
 def vigilar(config: dict) -> None:
     """Cada cinco minutos: frena o detiene el envío ante la primera señal de un proveedor."""
     t = ahora()
-    with closing(abrir_db()) as db:
+    # El registro solo lo lee root: antes de abrir la base, que se abre sin serlo.
+    with abrir_db() as db:
+        marca = ajuste(db, 'registro', '0 0')
+    lineas, marca = lineas_nuevas(marca)
+    with abrir_db() as db:
         propios = config['dominios_de_prueba']
-        for linea in lineas_nuevas(db):
+        poner(db, 'registro', marca)
+        for linea in lineas:
             m = ENTREGA.search(linea)
             if not m or m[2].lower().rsplit('@', 1)[-1] in propios:
                 continue
@@ -538,17 +590,19 @@ def vigilar(config: dict) -> None:
         desde = max(desde, ultimos[0] if ultimos else 0)
         if db.execute('SELECT count(*) FROM devueltos WHERE creado > ?', (desde,)).fetchone()[0] >= 2:
             pausar(db, 'dos correos devueltos entre los últimos cuarenta.')
-        hoy = str(t.date())
-        if ajuste(db, 'estado') == 'activo' and ajuste(db, 'revisado') != hoy:
-            poner(db, 'revisado', hoy)
-            fallos = [que for que, bien, _ in comprobar(config) if bien is False]
-            # Un fallo suelto del DNS no detiene nada: se repite antes de decidir.
-            if fallos:
-                time.sleep(float(os.environ.get('ENVIO_REPETIR', '60')))
-                fallos = [que for que, bien, _ in comprobar(config) if bien is False]
-            if fallos:
-                pausar(db, f'la comprobación diaria ha fallado en: {", ".join(fallos)}.')
         db.execute('DELETE FROM devueltos WHERE creado < ?', (int((t - timedelta(days=400)).timestamp()),))
+        hoy = str(t.date())
+        if ajuste(db, 'estado') != 'activo' or ajuste(db, 'revisado') == hoy:
+            return
+    fallos = [que for que, bien, _ in comprobar(config) if bien is False]
+    # Un fallo suelto del DNS no detiene nada: se repite antes de decidir.
+    if fallos:
+        time.sleep(float(os.environ.get('ENVIO_REPETIR', '60')))
+        fallos = [que for que, bien, _ in comprobar(config) if bien is False]
+    with abrir_db() as db:
+        poner(db, 'revisado', hoy)
+        if fallos:
+            pausar(db, f'la comprobación diaria ha fallado en: {", ".join(fallos)}.')
 
 
 # ---------------------------------------------------------------- órdenes
@@ -576,8 +630,16 @@ def orden_clave(config: dict) -> None:
 
 def orden_dns(config: dict) -> None:
     dominio = config['remitente'].split('@')[1]
-    print('Registros DNS (no son secretos: puedes copiarlos en el chat):\n')
+    print('Registros DNS (no son secretos: puedes copiarlos en el chat). El orden importa:\n')
+    arriba = []
+    for d in config['dominios_de_prueba']:
+        actual = leer_dmarc(d)
+        if d != dominio and not dmarc_estricto(actual):
+            partes = [p.strip() for p in (actual[0] if actual else 'v=DMARC1; p=none').split(';') if p.strip()]
+            partes = [p for p in partes if not re.match(r'a(dkim|spf)\s*=', p, re.IGNORECASE)]
+            arriba.append(('TXT', f'_dmarc.{d}', '; '.join([*partes, 'adkim=s', 'aspf=s']) + '   (sustituye al actual, antes que los demás)'))
     for tipo, nombre, valor in (
+        *arriba,
         ('A', config['nombre'], config['ip'] + '   (solo DNS, sin proxy)'),
         ('TXT', config['nombre'], f"v=spf1 ip4:{config['ip']} -all"),
         ('TXT', dominio, spf_propuesto(dominio, config['ip']) + '   (sustituye al SPF actual)'),
@@ -602,13 +664,16 @@ def orden_activar(config: dict, args: list[str]) -> int:
     if subprocess.run(['/usr/local/lib/envio/certificado.sh', config['nombre']], check=False).returncode:
         print('\nNo se ha activado: no se ha podido obtener el certificado. Comprueba que el puerto 80 está abierto y repite la orden.')
         return 1
-    with closing(abrir_db()) as db:
+    with abrir_db() as db:
         momento = int(time.time())
         poner(db, 'estado', 'activo')
         poner(db, 'motivo', '')
         poner(db, 'reanudado', momento)
         poner(db, 'revisado', str(ahora().date()))
     print('\nServidor activado. No ha salido ningún correo.')
+    ssh = subprocess.run(['sshd', '-T'], capture_output=True, text=True, check=False).stdout.lower().splitlines()
+    if 'passwordauthentication yes' in ssh:
+        print('[aviso] El SSH de esta máquina admite contraseña. Es más seguro acceder solo con clave; no se ha cambiado nada.')
     if not config.get('clave_sha256'):
         orden_clave(config)
     return 0
@@ -616,7 +681,7 @@ def orden_activar(config: dict, args: list[str]) -> int:
 
 def orden_estado(config: dict) -> None:
     t = ahora()
-    with closing(abrir_db()) as db:
+    with abrir_db() as db:
         estado = {'activo': 'activo', 'pausado': 'en pausa'}.get(ajuste(db, 'estado'), 'sin activar')
         motivo = ajuste(db, 'motivo')
         dia, semana = limites(db, t)
@@ -644,7 +709,7 @@ def orden_limites(args: list[str]) -> int:
         if not 1 <= int(valores.get(f'--{nombre}', 1)) <= tope:
             print(f'El máximo admitido es {TOPE_SEMANA} por semana y {TOPE_DIA} al día.')
             return 2
-    with closing(abrir_db()) as db:
+    with abrir_db() as db:
         for nombre in ('semana', 'dia'):
             if f'--{nombre}' in valores:
                 poner(db, f'max_{nombre}', int(valores[f'--{nombre}']))
@@ -656,7 +721,7 @@ def orden_prueba(config: dict, args: list[str]) -> int:
     if len(args) != 1 or not CORREO.fullmatch(args[0]):
         print('Uso: envio prueba direccion@ejemplo.com (una dirección tuya)')
         return 2
-    with closing(abrir_db()) as db:
+    with abrir_db() as db:
         if ajuste(db, 'estado') != 'activo':
             print('Activa antes el servidor: sudo envio activar')
             return 1
@@ -706,7 +771,7 @@ def main(args: list[str]) -> int:
     if orden == 'prueba':
         return orden_prueba(config, resto)
     if orden == 'pausar':
-        with closing(abrir_db()) as db:
+        with abrir_db() as db:
             pausar(db, ' '.join(resto) or 'pausado a mano.')
         return 0
     {'estado': orden_estado, 'dns': orden_dns, 'clave': orden_clave, 'vigilar': vigilar}[orden](config)
