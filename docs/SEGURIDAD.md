@@ -675,9 +675,10 @@ subdominio de la casa cuenta como el mismo sitio para la cookie `SameSite=Lax`.
 Las fotos, las imágenes de marca y la página de resultado de los formularios
 conservan su propia política.
 
-El webmail general (`WEBMAIL_HOSTNAME`) no pasa por el panel ni por la pasarela
-de Bulwark: su HSTS de un año lo ponen las etiquetas de Traefik del compose, que
-también retiran `X-Powered-By`.
+El webmail general (`WEBMAIL_HOSTNAME`) y los de marca con Roundcube no pasan por
+el panel ni por la pasarela de Bulwark: su HSTS de un año lo pone el Apache del
+propio webmail (`deploy/roundcube/cabeceras.conf`), que también retira
+`X-Powered-By`. Los de marca con Bulwark lo llevan de su pasarela.
 
 ## 6. Secretos
 

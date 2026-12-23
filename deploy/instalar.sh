@@ -39,9 +39,9 @@ COMPOSE_MAIL="$DEPLOY_DIR/docker-compose.mail.yml"
 COMPOSE_SOLO="$DEPLOY_DIR/docker-compose.standalone.yml"
 IMAGEN_CURL="curlimages/curl:8.11.1"
 # Huella de la configuración de Roundcube: la etiqueta del webmail en los
-# compose la usa para que Compose lo recree cuando cambia mailway.php o el
-# sitio de Apache del traspaso a Bulwark (montado como fichero).
-MAILWAY_ROUNDCUBE_CONFIG_HASH=$(cat "$DEPLOY_DIR/roundcube/mailway.php" "$DEPLOY_DIR/roundcube/traspaso/apache.conf" 2>/dev/null | sha256sum | cut -c1-16 || true)
+# compose la usa para que Compose lo recree cuando cambia mailway.php, el
+# sitio de Apache del traspaso a Bulwark o sus cabeceras (montados como fichero).
+MAILWAY_ROUNDCUBE_CONFIG_HASH=$(cat "$DEPLOY_DIR/roundcube/mailway.php" "$DEPLOY_DIR/roundcube/traspaso/apache.conf" "$DEPLOY_DIR/roundcube/cabeceras.conf" 2>/dev/null | sha256sum | cut -c1-16 || true)
 export MAILWAY_ROUNDCUBE_CONFIG_HASH
 # Huella de una carpeta (nombres y contenido de sus ficheros) para las
 # etiquetas de los compose: las pasarelas (nginx) no releen su configuración

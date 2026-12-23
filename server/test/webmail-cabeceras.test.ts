@@ -3,17 +3,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-// El webmail general sale por Traefik sin pasar por el panel ni por la pasarela de
-// Bulwark, que ponen sus propias cabeceras: aquí las ponen las etiquetas.
+const leer = (fichero: string) => fs.readFileSync(path.resolve(__dirname, '../../deploy', fichero), 'utf8');
+
+// El webmail general y los de marca con Roundcube salen por Traefik sin pasar por el panel
+// ni por la pasarela de Bulwark, que ponen sus propias cabeceras: aquí las pone Apache.
+// Las respuestas, con la imagen real, las comprueba deploy/prueba-stack.py.
 for (const fichero of ['docker-compose.mail.yml', 'docker-compose.standalone.yml']) {
-  test(`${fichero}: el webmail general lleva HSTS y no dice la versión de PHP`, () => {
-    const texto = fs.readFileSync(path.resolve(__dirname, '../../deploy', fichero), 'utf8');
-    for (const etiqueta of [
-      'traefik.http.middlewares.mailway-webmail-cabeceras.headers.stsSeconds=31536000',
-      'traefik.http.middlewares.mailway-webmail-cabeceras.headers.customResponseHeaders.X-Powered-By=',
-      'traefik.http.routers.mailway-webmail-secure.middlewares=mailway-webmail-cabeceras',
-    ]) {
-      assert.ok(texto.includes(`\n      - ${etiqueta}\n`), etiqueta);
-    }
+  test(`${fichero}: el webmail monta las cabeceras de Apache, que valen también para los de marca`, () => {
+    const texto = leer(fichero);
+    assert.ok(
+      texto.includes('\n      - ./roundcube/cabeceras.conf:/etc/apache2/conf-enabled/mailway-cabeceras.conf:ro\n'),
+    );
+    // Una etiqueta de Traefik solo valdría para el webmail general.
+    assert.ok(!/headers\.(sts|customResponseHeaders)/i.test(texto));
   });
 }
+
+test('un cambio en las cabeceras recrea el webmail al actualizar', () => {
+  assert.match(leer('instalar.sh'), /^MAILWAY_ROUNDCUBE_CONFIG_HASH=.*roundcube\/cabeceras\.conf/m);
+});

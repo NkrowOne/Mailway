@@ -684,6 +684,19 @@ class Pila:
                    comprobar=False)
         assert '"start_url": "/"' in r.stdout, 'el webmail no sirve la ficha para instalarlo como aplicación'
         registrar('OK: el webmail usa Elastic con la capa, el logotipo, el icono, la portada y el español del editor de Mailway.')
+        # Las cabeceras de Apache (roundcube/cabeceras.conf), en la página y en un
+        # fichero de static.php, que no lee mailway.php: HSTS solo sobre HTTPS y
+        # sin repetirla detrás de la pasarela de Bulwark.
+        for ruta in ('', 'static.php/plugins/mailway_theme/logo.svg'):
+            for pedidas, hsts in (('X-Forwarded-Proto: https', ['max-age=31536000']), ('X-Forwarded-Proto: http', []),
+                                  ('X-Forwarded-Proto: https\\r\\nX-Mailway-Diseno: anterior', [])):
+                r = docker('exec', 'mailway-webmail', 'php', '-r',
+                           f'echo json_encode(get_headers("http://127.0.0.1/{ruta}", false, '
+                           f'stream_context_create(["http" => ["header" => "{pedidas}"]])));', comprobar=False)
+                cabeceras = [c.partition(': ') for c in json.loads(r.stdout)]
+                assert [v for n, _, v in cabeceras if n.lower() == 'strict-transport-security'] == hsts, r.stdout
+                assert not [n for n, _, _ in cabeceras if n.lower() == 'x-powered-by'], r.stdout
+        registrar('OK: el webmail obliga a volver por HTTPS y no dice la versión de PHP.')
 
     def comprobar_contrasena_incorrecta(self) -> None:
         r = self.acceso_webmail('contraseña-incorrecta')

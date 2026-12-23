@@ -555,7 +555,8 @@ esperar 'el doble del panel' curl -fsS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/e
 RC=$RAIZ/deploy/roundcube
 MONTAJES_RC=(-v mwb-roundcube-db:/var/roundcube/db -v "$RC/mailway.php:/var/roundcube/config/mailway.php:ro"
   -v "$RC/diagnostico:/opt/mailway:ro" -v "$RC/traspaso:/opt/mailway-traspaso:ro"
-  -v "$RC/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro")
+  -v "$RC/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro"
+  -v "$RC/cabeceras.conf:/etc/apache2/conf-enabled/mailway-cabeceras.conf:ro")
 for complemento in mailway_theme mailway_perfil mailway_sesion mailway_cuentas mailway_llave mailway_acceso mailway_adjuntos mailway_remitente mailway_spam; do
   MONTAJES_RC+=(-v "$RC/$complemento:/var/www/html/plugins/$complemento:ro")
 done
@@ -1254,6 +1255,7 @@ done
 J=/tmp/rita
 c -c $J -b $J -D /tmp/a.cab -o /tmp/a.html $W/roundcube/
 echo "ACCESO $(estado /tmp/a.cab) $(grep -c 'name="_user"' /tmp/a.html) $(grep -c 'class="mw-usar-bulwark"' /tmp/a.html)"
+echo "SEGURAS $(tr -d '\r' </tmp/a.cab | grep -ci '^strict-transport-security: ') $(tr -d '\r' </tmp/a.cab | grep -ci '^x-powered-by: ')"
 echo "GALLETAS $(tr -d '\r' </tmp/a.cab | grep -i '^set-cookie: roundcube' | grep -ci 'path=/roundcube/') $(tr -d '\r' </tmp/a.cab | grep -ci '^set-cookie: roundcube')"
 echo "FORMULARIO $(grep -o '<form[^>]*name="login-form"[^>]*>' /tmp/a.html | sed -n 's/.*action="\([^"]*\)".*/\1/p' | sed 's/&amp;/\&/g')"
 for u in $(grep -oE '(src|href)="[^"#]+"' /tmp/a.html | sed -E 's/^[a-z]+="//; s/"$//; s/&amp;/\&/g' | sort -u); do
@@ -1311,6 +1313,7 @@ ANTES /_mailway/diseno-anterior 302 https://webmail.cliente.test/_mailway/usar-r
 ANTES /_mailway/nuevo-diseno 302 https://webmail.cliente.test/_mailway/usar-bulwark" \
   "$(grep '^ANTES ' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
 comprobar 'la pantalla de acceso de Roundcube en /roundcube/, con «Usar Bulwark»' 'ACCESO 200 1 1' "$(grep '^ACCESO' <<<"$SALIDA")"
+comprobar 'con HSTS una sola vez (la de la pasarela) y sin X-Powered-By' 'SEGURAS 1 0' "$(grep '^SEGURAS' <<<"$SALIDA")"
 comprobar 'las cookies de Roundcube, solo bajo /roundcube/' 'sí' \
   "$(sed -n 's/^GALLETAS //p' <<<"$SALIDA" | awk '{print ($1 >= 1 && $1 == $2) ? "sí" : $0}')"
 comprobar 'el formulario de acceso envía a /roundcube/?_task=login' 'FORMULARIO /roundcube/?_task=login' \
