@@ -661,7 +661,7 @@ function HojaContrasenasAplicacion() {
               </div>
             </Muestra>
             <Nota>
-              Escríbala ahora en el dispositivo, en el campo de la contraseña. Por seguridad, no se volverá a mostrar.
+              Escríbela ahora en el dispositivo, en el campo de la contraseña. Por seguridad, no se volverá a mostrar.
             </Nota>
             {nueva.snippets.length > 0 && (
               <div className="flex flex-col gap-3">
