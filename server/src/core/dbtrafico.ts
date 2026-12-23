@@ -17,6 +17,8 @@ export const dbTrafico: Database.Database = new Database(ruta);
 fs.chmodSync(ruta, 0o600);
 
 dbTrafico.pragma('journal_mode = WAL');
+// El motor no repite un aviso confirmado: al confirmarlo tiene que estar en el disco.
+dbTrafico.pragma('synchronous = FULL');
 dbTrafico.pragma('busy_timeout = 5000');
 // Lo borrado al cumplir su plazo se sobrescribe: no queda en páginas libres.
 dbTrafico.pragma('secure_delete = ON');
