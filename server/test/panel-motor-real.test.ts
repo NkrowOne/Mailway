@@ -1033,7 +1033,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
       '/v1/send con el tope gastado',
     );
     assert.equal(porApi.status, 'failed', JSON.stringify(porApi));
-    assert.match(porApi.error, /ha alcanzado un límite de envío/);
+    assert.match(porApi.error, /ha alcanzado uno de sus límites de envío/);
 
     // Cada buzón tiene su contador, y el de otro cliente va con su plan.
     assert.deepEqual(await codigos(teo.email, teo.password, 2), [250, 250], 'otro buzón del mismo dominio');

@@ -130,7 +130,7 @@ test('una credencial rechazada no se vuelve a probar enseguida; una renovada, al
     assert.match(primero.error!, /Invalid login: 535/);
     const { error, ...segundo } = await enviar('Aviso', 'acceso');
     assert.deepEqual(segundo, { status: 'failed', repetida: false });
-    assert.match(error!, /ha rechazado la credencial de envío, que no se vuelve a probar hasta dentro de 15 min\./);
+    assert.match(error!, /ha rechazado la credencial de envío\. Esta clave no puede enviar durante 15 min\./);
     assert.equal(smtp.autenticaciones.length, 1, 'el segundo no contacta con el servidor');
 
     const { smtp_password_enc: anterior } = credencial();
@@ -157,17 +157,18 @@ test('la pausa tras un rechazo crece: 15 minutos, 30, una hora dos veces y desde
         close: () => undefined,
       }) as unknown as Transporter,
   );
-  const probar = async () => {
+  const probar = async (id = 'key_pausa') => {
     const cred = { usuario: 'a@ejemplo.com', remitente: 'a@ejemplo.com' };
     const destino = { smtpHost: 'mailway-mail', smtpPort: 465, smtpSecure: true };
-    await getTransport('key_pausa', cred, 'rota', destino, 'mail.ejemplo.com').sendMail({ to: 'b@externo.test' });
+    await getTransport(id, cred, 'rota', destino, 'mail.ejemplo.com').sendMail({ to: 'b@externo.test' });
   };
   try {
     for (const minutos of [15, 30, 60, 60, 240, 240]) {
       const antes = accesos;
       await assert.rejects(probar(), /Invalid login/);
       t.mock.timers.tick(minutos * 60_000 - 1000);
-      await assert.rejects(probar(), /no se vuelve a probar hasta dentro de 1 min\./);
+      await assert.rejects(probar(), /no puede enviar durante 1 min\./);
+      await assert.rejects(probar('form_pausa'), /^Error: el servidor de correo ha rechazado la credencial de envío \(Invalid login/);
       assert.equal(accesos, antes + 1);
       t.mock.timers.tick(1000);
     }

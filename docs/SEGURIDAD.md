@@ -1294,7 +1294,7 @@ plan vale en cuanto se concilia.
   `https://`); es lo único que responde con CORS, y solo para ese origen. El
   `Origin` frena a otras webs en un navegador, no a un script que lo falsee:
   contra eso están el campo trampa, los límites (5 envíos por IP cada 10
-  minutos, 30 por formulario y hora, 200 por formulario y día y 60 peticiones
+  minutos, 20 por formulario y hora, 200 por formulario y día y 60 peticiones
   por minuto e IP), Turnstile con el `hostname` comprobado y, sobre todo, que
   el destinatario es siempre el buzón del propio cliente: no sirve para enviar
   correo a terceros. El cupo diario de los formularios es **propio y separado

@@ -132,10 +132,10 @@ Idempotency-Key: 0b8f2c1e-4d5a-4f7e-9a61-3c2d1e0f9b8a
 - Un envío con `status: "failed"` por un motivo pasajero (el servidor de correo
   no responde, contesta con un error `4xx` o rechaza el acceso) no se guarda: el
   reintento con el mismo valor **vuelve a enviar** el mensaje.
-- Si el servidor rechaza la credencial de una clave de API, Mailway no la vuelve
-  a probar enseguida: espera 15 minutos la primera vez y hasta 4 horas si se
-  repite. Mientras, cada envío con esa clave responde `failed` y el error dice
-  cuánto falta. Con una clave nueva se envía al momento.
+- Si el servidor rechaza la credencial de una clave de API, Mailway espera antes
+  de volver a probarla: 15 minutos la primera vez y hasta 4 horas si se repite.
+  Durante la espera, cada envío con esa clave responde `failed` y el error indica
+  el tiempo restante. Una clave nueva puede enviar de inmediato.
 - Sí se guarda, como un envío correcto, el `failed` que no conviene repetir: el
   servidor rechaza el propio mensaje (por ejemplo, el destinatario no existe) o
   la conexión se corta con el contenido a medias, y el mensaje pudo salir. Para
@@ -350,8 +350,8 @@ Tras cinco fallos seguidos de una misma clave, Mailway abre un aviso con el
   (sus programas de correo y el correo web, con el tope de su plan). Los
   envíos por API tienen su cupo sumado a ese tope y no lo gastan antes que el
   suyo; pero si el buzón remitente de la clave ya agotó el tope por SMTP, el
-  envío responde `status: "failed"` con el motivo («ha alcanzado un límite de
-  envío») hasta la medianoche UTC.
+  envío responde `status: "failed"` con el motivo («ha alcanzado uno de sus
+  límites de envío») hasta la medianoche UTC.
 - El servidor de correo admite además **25 correos por hora** desde un mismo
   dominio a una misma dirección, también los de los formularios web. Los
   siguientes responden `status: "failed"` con ese mismo motivo; pasada la hora,

@@ -33,7 +33,7 @@ import { Botonera, CabeceraVista, Casilla, rutaCliente } from '../components/ges
 
 /** Mismos valores que server/src/modules/forms.ts (se explican en la guía). */
 const LIMITE_IP = 5;
-const LIMITE_HORA = 30;
+const LIMITE_HORA = 20;
 const LIMITE_DIA = 200;
 
 interface Fila {

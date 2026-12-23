@@ -404,14 +404,16 @@ function anotarRechazo(huella: string, motivo: string): void {
   rechazadas.set(huella, { veces, hasta: Date.now() + pausa, motivo });
 }
 
-function exigirSinRechazo(huella: string, nowMs: number): void {
+function exigirSinRechazo(id: string, huella: string, nowMs: number): void {
   const r = rechazadas.get(huella);
   if (!r || nowMs >= r.hasta) return;
   const minutos = Math.ceil((r.hasta - nowMs) / 60_000);
+  // Un formulario no tiene clave que renovar: solo se le dice el motivo.
+  const consejo = id.startsWith('key_')
+    ? `. Esta clave no puede enviar durante ${minutos} min. Si el error continúa, crea una clave nueva`
+    : '';
   throw Object.assign(
-    new Error(
-      `el servidor de correo ha rechazado la credencial de envío, que no se vuelve a probar hasta dentro de ${minutos} min. Si continúa, crea una clave nueva (${r.motivo.slice(0, 200)})`,
-    ),
+    new Error(`el servidor de correo ha rechazado la credencial de envío${consejo} (${r.motivo.slice(0, 200)})`),
     { code: 'EAUTH' },
   );
 }
@@ -508,7 +510,7 @@ export function getTransport(
     allowSelfSigned,
   ].join(':');
 
-  exigirSinRechazo(huella, nowMs);
+  exigirSinRechazo(keyId, huella, nowMs);
 
   const cached = transports.get(keyId);
   if (cached && cached.huella === huella) {
@@ -572,7 +574,7 @@ export function describeSmtpError(err: unknown, host: string): string {
   // (modules/limiteenvio.ts) solo se llega si ya lo gastó por SMTP o desde el
   // correo web.
   if (/rate limit exceeded/i.test(message)) {
-    return `el servidor de correo ha alcanzado un límite de envío: 25 correos por hora a una misma dirección, o los destinatarios al día del buzón remitente, que cuentan también sus envíos por SMTP y desde el correo web y se reinician a medianoche UTC (${message.slice(0, 200)})`;
+    return `el servidor de correo ha alcanzado uno de sus límites de envío: 25 correos por hora desde un mismo dominio a una misma dirección, o los destinatarios al día del buzón remitente. En el segundo cuentan también los envíos por SMTP y desde el correo web, y se reinicia a medianoche UTC (${message.slice(0, 200)})`;
   }
   if (/number of messages per session/i.test(message)) {
     return `el servidor de correo admite menos de ${MENSAJES_POR_CONEXION} mensajes por conexión y ha rechazado este envío. El administrador debe permitir al menos ${MENSAJES_POR_CONEXION} en los límites de sesión del servidor de correo (${message.slice(0, 200)})`;

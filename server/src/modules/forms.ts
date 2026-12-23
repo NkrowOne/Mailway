@@ -65,8 +65,12 @@ const MAX_CAMPOS = 30;
 const MAX_VALOR = 5000;
 /** Envíos admitidos por IP y formulario cada 10 minutos. */
 export const LIMITE_POR_IP = { max: 5, ventanaMs: 10 * 60_000 };
-/** Mensajes entregados por formulario cada hora. */
-export const LIMITE_POR_FORMULARIO = { max: 30, ventanaMs: 60 * 60_000 };
+/**
+ * Mensajes entregados por formulario cada hora. Por debajo de los 25 que admite
+ * el motor desde un mismo dominio a una misma dirección: así quien escribe lee
+ * que hay muchos mensajes, y el aviso «no llegan» queda para los fallos.
+ */
+export const LIMITE_POR_FORMULARIO = { max: 20, ventanaMs: 60 * 60_000 };
 /**
  * Mensajes entregados por formulario y día UTC. Cupo propio, contado en
  * `messages` (sobrevive a un reinicio) y separado del de la API del plan.
@@ -711,7 +715,7 @@ async function entregar(
       title: `Los mensajes del formulario «${row.name}» no llegan`,
       message: `Han fallado ${fallidos} envíos seguidos. Último motivo: ${error}`,
       remedy:
-        'Quien ha escrito ha visto en la web que su mensaje no se ha enviado. Revisa el buzón que recibe el formulario. El aviso se cierra automáticamente con el primer envío correcto.',
+        'Las personas que han escrito han visto en la web que su mensaje no se ha enviado. Revisa el buzón que recibe el formulario. El aviso se cierra automáticamente con el primer envío correcto.',
       dedupeKey: claveAvisoEnvio(row.id),
     });
   }
