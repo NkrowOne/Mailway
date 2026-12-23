@@ -28,6 +28,7 @@ import type {
   SettingsStatusInput,
   UpdateMailboxPatch,
 } from './types';
+import type { AutoBansResult } from './bloqueos';
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
 import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
@@ -337,6 +338,9 @@ export class MotorStalwart implements MailEngine {
   }
   applyTrafficHook(input: TrafficHookInput): Promise<TrafficHookResult> {
     return this.llamar((d) => d.applyTrafficHook(input));
+  }
+  syncAutoBans(opts?: { reload?: boolean }): Promise<AutoBansResult> {
+    return this.llamar((d) => d.syncAutoBans(opts));
   }
   getPrincipal(name: string): Promise<EnginePrincipal | null> {
     return this.llamar((d) => d.getPrincipal(name));

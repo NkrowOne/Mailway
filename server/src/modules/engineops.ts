@@ -25,7 +25,7 @@ import { rechazarSoloCliente } from './cloudflare';
 import { estadoMantenimiento, exigirSinMantenimiento } from './mantenimiento';
 import { getEngineSettings, getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
 import { corsPermisivoNecesario } from './webmailmotor';
-import { CADUCIDAD_BLOQUEO_MS } from '../engine/stalwart016';
+import { CADUCIDAD_BLOQUEO_MS } from '../engine/bloqueos';
 
 /**
  * Operaciones sobre el servidor de correo: ajustes recomendados del motor
@@ -123,7 +123,7 @@ function descripcionAplicados(input: RecommendedInput, api: EngineApi | null): s
   if (api === 'jmap016') {
     aplicados.push(`Máximo de contraseñas de aplicación por buzón: ${input.maxAppPasswords}`);
     aplicados.push(
-      `Bloqueo automático por fallos de acceso con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
+      `Bloqueos automáticos de direcciones IP con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
     );
     if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita Bulwark)');
   }
@@ -170,7 +170,7 @@ const ETIQUETAS_COMPROBACIONES: Record<string, string> = {
   selfServiceBlocked: 'Autoservicio del motor bloqueado',
   defaultDomain: 'Dominio por defecto de la instancia',
   logToStdout: 'Registro del motor en la salida estándar',
-  authBanExpiry: 'Caducidad del bloqueo por fallos de acceso',
+  authBanExpiry: 'Caducidad de los bloqueos automáticos de direcciones IP',
   permissiveCors: 'CORS del motor para Bulwark',
 };
 

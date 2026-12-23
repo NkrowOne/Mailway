@@ -210,7 +210,7 @@ test('el CORS del motor sigue a Bulwark: con Bulwark disponible, si los clientes
 
 test('las comprobaciones nuevas del motor 0.16 tienen nombre legible', async () => {
   const { etiquetaComprobacion } = await import('../src/modules/engineops');
-  assert.equal(etiquetaComprobacion('authBanExpiry'), 'Caducidad del bloqueo por fallos de acceso');
+  assert.equal(etiquetaComprobacion('authBanExpiry'), 'Caducidad de los bloqueos automáticos de direcciones IP');
   assert.equal(etiquetaComprobacion('permissiveCors'), 'CORS del motor para Bulwark');
 });
 

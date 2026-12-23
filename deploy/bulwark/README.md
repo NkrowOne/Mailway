@@ -674,11 +674,9 @@ pasarela del motor y la retirada de `Forwarded`:
   es para siempre. Con Bulwark los usuarios entran desde su IP real (con
   Roundcube no) y, sin el script de la pasarela, una pestaña abierta tras
   cambiar la contraseña llegaba a unos 30 fallos por minuto (ver «Riesgos»).
-  Queda como red de seguridad. El panel la fija en
-  **una hora** en todas las instalaciones con la 0.16; en las que ya
-  existían, Ajustes la muestra pendiente hasta volver a aplicar los ajustes
-  recomendados (`sudo mailway update -y --reaplicar` o Ajustes → Servidor de
-  correo).
+  Queda como red de seguridad. El panel la fija en **una hora** en todas las
+  instalaciones, también en las que ya existían (`docs/SEGURIDAD.md`,
+  «Bloqueos automáticos de direcciones IP»).
 
 ## Frente a Roundcube
 

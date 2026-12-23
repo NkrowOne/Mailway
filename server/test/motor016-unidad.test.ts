@@ -5,6 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { HttpError } from '../src/core/errors';
+import { CADUCIDAD_BLOQUEO_MS, PERIODOS_BLOQUEO } from '../src/engine/bloqueos';
 import { RutaDeGestionAusente } from '../src/engine/errores';
 import { ClienteJmap } from '../src/engine/jmap';
 import { AJUSTE_REINICIOS, almacenReiniciosEnBase } from '../src/engine/reinicios';
@@ -168,11 +169,15 @@ class MotorFalso {
   trazadores: any[];
   roles: any[];
   redes: any[];
+  /** Bloqueos de IPs guardados, y los que el motor tiene en marcha: solo cambian con `ReloadBlockedIps`. */
+  bloqueos: { id: string; address: string; reason: string; expiresAt: string | null }[] = [];
+  bloqueosEnMarcha: string[] = [];
   /** Fase RCPT, con su valor de serie, y los guiones de Sieve del sistema. */
   faseRcpt: any = { script: { match: {}, else: 'false' } };
   guiones: any[] = [];
   /** La próxima recarga devuelve este error (el motor no la aplica). */
   errorDeRecarga: string | null = null;
+  errorDeRecargaBloqueos: string | null = null;
   certificados: any[];
   proveedores: any[];
   nodos: any[];
@@ -944,6 +949,18 @@ class MotorFalso {
     return this.leer(this.nodos.map((n) => ({ ...n, id: String(n.id ?? 'a') })), a, (n) => n);
   }
 
+  queryBlockedIp(a: any): any {
+    return this.paginar(this.bloqueos.map((b, n) => ({ id: b.id, n })), a);
+  }
+  getBlockedIp(a: any): any {
+    return this.leer(this.bloqueos, a, (b) => b);
+  }
+  setBlockedIp(a: any): any {
+    const destroyed = (a.destroy ?? []).filter((id: string) => this.bloqueos.some((b) => b.id === id));
+    this.bloqueos = this.bloqueos.filter((b) => !destroyed.includes(b.id));
+    return { destroyed };
+  }
+
   // Action
   setAction(a: any): any {
     const r: any = {};
@@ -955,6 +972,12 @@ class MotorFalso {
           continue;
         }
         this.cargado = { sistema: copia(this.sistema), autenticacion: copia(this.autenticacion) };
+      } else if (accion['@type'] === 'ReloadBlockedIps') {
+        if (this.errorDeRecargaBloqueos) {
+          (r.notCreated ??= {})[clave] = { type: 'validationFailed', description: this.errorDeRecargaBloqueos };
+          continue;
+        }
+        this.bloqueosEnMarcha = this.bloqueos.map((b) => b.address);
       } else if (accion['@type'] !== 'ReloadTlsCertificates') {
         (r.notCreated ??= {})[clave] = { type: 'invalidProperties', properties: ['@type'] };
         continue;
@@ -1560,8 +1583,8 @@ describe('ajustes recomendados y estado', () => {
     for (const p of ['sysAccountPasswordUpdate', 'sysAppPasswordCreate', 'sysAppPasswordDestroy', 'sysApiKeyCreate']) {
       assert.equal(rolUsuario.disabledPermissions[p], true, p);
     }
-    // El bloqueo por fallos de acceso caduca a la hora; sin Bulwark, sin CORS.
-    assert.equal(motorFalso.seguridad.authBanPeriod, 3_600_000);
+    // Los cuatro bloqueos automáticos caducan a la hora; sin Bulwark, sin CORS.
+    for (const periodo of PERIODOS_BLOQUEO) assert.equal(motorFalso.seguridad[periodo], CADUCIDAD_BLOQUEO_MS, periodo);
     assert.equal(motorFalso.http.usePermissiveCors, false);
 
     // Idempotente: la segunda vez solo recarga.
@@ -1690,24 +1713,31 @@ describe('ajustes recomendados y estado', () => {
     assert.equal((await motor.getSettingsStatus({ trustedNetworks: [], permissiveCors: true })).extra.permissiveCors, false);
   });
 
-  test('caducidad del bloqueo: para siempre o más de una hora se corrige; una más corta se respeta', async () => {
-    for (const [inicial, esperado, aplicado] of [
-      [null, 3_600_000, false],
-      [0, 3_600_000, false],
-      [86_400_000, 3_600_000, false],
-      [600_000, 600_000, true],
-      [3_600_000, 3_600_000, true],
-    ] as [number | null, number, boolean][]) {
-      motorFalso.seguridad.authBanPeriod = inicial;
-      assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, aplicado, String(inicial));
-      const antes = motorFalso.llamadas.length;
-      await motor.applyRecommended({ hostname: HOST, trustedNetworks: [], maxAppPasswords: 100, permissiveCors: false });
-      assert.equal(motorFalso.seguridad.authBanPeriod, esperado, String(inicial));
-      const escribio = motorFalso.llamadas.slice(antes).some(([m]) => m === 'x:Security/set');
-      assert.equal(escribio, !aplicado, `${inicial}: solo se escribe si hay que corregirlo`);
-      assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, true);
-    }
-  });
+  for (const periodo of PERIODOS_BLOQUEO) {
+    test(`${periodo}: para siempre o más de una hora se corrige; uno más corto se respeta`, async () => {
+      for (const clave of PERIODOS_BLOQUEO) motorFalso.seguridad[clave] = CADUCIDAD_BLOQUEO_MS;
+      for (const [inicial, esperado, aplicado] of [
+        [null, 3_600_000, false],
+        [0, 3_600_000, false],
+        [86_400_000, 3_600_000, false],
+        [600_000, 600_000, true],
+        [3_600_000, 3_600_000, true],
+      ] as [number | null, number, boolean][]) {
+        motorFalso.seguridad[periodo] = inicial;
+        assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, aplicado, String(inicial));
+        const antes = motorFalso.llamadas.length;
+        await motor.applyRecommended({ hostname: HOST, trustedNetworks: [], maxAppPasswords: 100, permissiveCors: false });
+        assert.equal(motorFalso.seguridad[periodo], esperado, String(inicial));
+        const escrito = motorFalso.llamadas.slice(antes).filter(([m]) => m === 'x:Security/set');
+        assert.deepEqual(
+          escrito.map(([, a]) => a.update.singleton),
+          aplicado ? [] : [{ [periodo]: esperado }],
+          `${inicial}: solo se escribe lo que hay que corregir`,
+        );
+        assert.equal((await motor.getSettingsStatus({ trustedNetworks: [] })).extra.authBanExpiry, true);
+      }
+    });
+  }
 
   test('límite de contraseñas de aplicación: no lo baja si ya es mayor; el estado compara con lo pedido', async () => {
     motorFalso.autenticacion.maxAppPasswords = 500;
@@ -2039,6 +2069,91 @@ for (const serie of ['0.16', '1'] as const) {
       assert.deepEqual((await motor.syncClosedDomains([AQUI], { reload: true })).errors, []);
       assert.equal(motorFalso.recargas, antes + 1);
       assert.equal(activo('baja.test'), serie !== '1');
+    });
+  });
+}
+
+/* ------------------- Bloqueos automáticos de IPs (0.16 y 1.x) ------------------- */
+
+for (const serie of ['0.16', '1'] as const) {
+  describe(`bloqueos automáticos, Stalwart ${serie}`, () => {
+    const escrituras = () => motorFalso.metodos().filter((m) => m.endsWith('/set'));
+    const acciones = () => motorFalso.llamadas.filter(([m]) => m === 'x:Action/set').map(([, a]) => a.create.r['@type']);
+    const bloquear = (address: string, reason: string, expiresAt: string | null) => {
+      motorFalso.bloqueos.push({ id: `b${motorFalso.bloqueos.length}`, address, reason, expiresAt });
+      motorFalso.bloqueosEnMarcha.push(address);
+    };
+    const direcciones = () => motorFalso.bloqueos.map((b) => b.address);
+    const enUnaHora = () => new Date(Date.now() + 3_600_000).toISOString();
+    let motor: Stalwart016Engine;
+    beforeEach(async () => {
+      motor = await nuevoMotor(serie);
+      motorFalso.llamadas = [];
+    });
+
+    test('una instalación que ya existía: corrige la duración y retira solo los automáticos sin fecha de fin', async () => {
+      const motivos = ['authFailure', 'rcptToFailure', 'loitering', 'portScanning'];
+      motivos.forEach((motivo, i) => bloquear(`192.0.2.${i}`, motivo, null));
+      bloquear('198.51.100.1', 'manual', null);
+      bloquear('198.51.100.2', 'other', null);
+      bloquear('198.51.100.3', 'rcptToFailure', enUnaHora());
+      bloquear('198.51.100.4', 'authFailure', '2026-12-01T10:00:00Z');
+      bloquear('198.51.100.5', 'manual', '2026-12-01T10:00:00Z');
+
+      const r = await motor.syncAutoBans();
+      assert.deepEqual(r, { supported: true, changed: true, lifted: 4, errors: [] });
+      for (const periodo of PERIODOS_BLOQUEO) assert.equal(motorFalso.seguridad[periodo], CADUCIDAD_BLOQUEO_MS, periodo);
+      const quedan = ['198.51.100.1', '198.51.100.2', '198.51.100.3', '198.51.100.5'];
+      assert.deepEqual(direcciones(), quedan, 'los de la administración y el que aún no ha caducado');
+      assert.deepEqual(motorFalso.bloqueosEnMarcha, quedan, 'el motor deja de rechazarlas');
+      // Con la duración ya en marcha antes de retirar ninguno.
+      assert.deepEqual(escrituras(), ['x:Security/set', 'x:Action/set', 'x:BlockedIp/set', 'x:Action/set']);
+      assert.deepEqual(acciones(), ['ReloadSettings', 'ReloadBlockedIps']);
+
+      motorFalso.llamadas = [];
+      assert.deepEqual(await motor.syncAutoBans(), { supported: true, changed: false, lifted: 0, errors: [] });
+      assert.deepEqual(escrituras(), [], 'sin cambios no se escribe ni se recarga');
+    });
+
+    test('los caducados se borran sin recargar el motor ni contar como un cambio', async () => {
+      await motor.syncAutoBans();
+      motorFalso.llamadas = [];
+      bloquear('192.0.2.9', 'rcptToFailure', '2026-12-01T10:00:00Z');
+      assert.deepEqual(await motor.syncAutoBans(), { supported: true, changed: false, lifted: 0, errors: [] });
+      assert.deepEqual(direcciones(), []);
+      assert.deepEqual(escrituras(), ['x:BlockedIp/set']);
+    });
+
+    test('miles de bloqueos: por páginas y por lotes', async () => {
+      for (let i = 0; i < 1_203; i++) bloquear(`2001:db8::${i.toString(16)}`, 'rcptToFailure', null);
+      assert.equal((await motor.syncAutoBans()).lifted, 1_203);
+      assert.deepEqual(direcciones(), []);
+      assert.equal(acciones().filter((a) => a === 'ReloadBlockedIps').length, 1);
+    });
+
+    test('si la duración no se aplica, no se retira ninguno', async () => {
+      bloquear('192.0.2.1', 'rcptToFailure', null);
+      motorFalso.errorDeRecarga = 'Fallo simulado';
+      const r = await motor.syncAutoBans();
+      assert.equal(r.errors.length, 1);
+      assert.equal(r.lifted, 0);
+      assert.deepEqual(direcciones(), ['192.0.2.1']);
+
+      motorFalso.errorDeRecarga = null;
+      assert.deepEqual(await motor.syncAutoBans({ reload: true }), { supported: true, changed: true, lifted: 1, errors: [] });
+    });
+
+    test('si se borran y el motor no los recarga, `reload` lo termina', async () => {
+      bloquear('192.0.2.1', 'rcptToFailure', null);
+      motorFalso.errorDeRecargaBloqueos = 'Fallo simulado';
+      const r = await motor.syncAutoBans();
+      assert.equal(r.errors.length, 1);
+      assert.equal(r.lifted, 0, 'el motor sigue rechazando esa IP');
+      assert.deepEqual(motorFalso.bloqueosEnMarcha, ['192.0.2.1']);
+
+      motorFalso.errorDeRecargaBloqueos = null;
+      assert.deepEqual((await motor.syncAutoBans({ reload: true })).errors, []);
+      assert.deepEqual(motorFalso.bloqueosEnMarcha, []);
     });
   });
 }
