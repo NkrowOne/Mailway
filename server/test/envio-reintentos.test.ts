@@ -144,7 +144,7 @@ test('una credencial rechazada no se vuelve a probar enseguida; una renovada, al
   });
 });
 
-test('la pausa tras un rechazo dura 15 minutos, después 30 y desde ahí una hora', async (t) => {
+test('la pausa tras un rechazo crece: 15 minutos, 30, una hora dos veces y desde ahí 4 horas', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   let accesos = 0;
   setTransportFactoryForTests(
@@ -163,7 +163,7 @@ test('la pausa tras un rechazo dura 15 minutos, después 30 y desde ahí una hor
     await getTransport('key_pausa', cred, 'rota', destino, 'mail.ejemplo.com').sendMail({ to: 'b@externo.test' });
   };
   try {
-    for (const minutos of [15, 30, 60, 60]) {
+    for (const minutos of [15, 30, 60, 60, 240, 240]) {
       const antes = accesos;
       await assert.rejects(probar(), /Invalid login/);
       t.mock.timers.tick(minutos * 60_000 - 1000);

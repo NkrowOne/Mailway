@@ -53,6 +53,7 @@ export const EN_LA_FICHA: Record<string, Destino> = {
   roundcube_traspaso: { to: 'marca-blanca', texto: 'Abrir el correo web del cliente' },
   buzon_usuario: { to: 'buzones', texto: 'Abrir los buzones del cliente' },
   send_failing: { to: 'api-envio', texto: 'Abrir la API de envío del cliente' },
+  form_failing: { to: 'formularios', texto: 'Abrir los formularios del cliente' },
 };
 
 /**

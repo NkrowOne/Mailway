@@ -388,18 +388,19 @@ interface TransporteCacheado {
  * Credenciales que el motor ha rechazado, por su huella (una renovada se prueba
  * al momento). A los 100 accesos rechazados en un día el motor bloquea la IP del
  * panel, y entonces no sale el correo de ningún cliente: la misma credencial no
- * se vuelve a probar en 15 minutos, después en 30 y desde ahí cada hora.
+ * se vuelve a probar en 15 minutos, después en 30, dos veces en una hora y, desde
+ * el quinto rechazo seguido, en 4 horas.
  */
 const rechazadas = new Map<string, { veces: number; hasta: number; motivo: string }>();
-const PAUSA_RECHAZO_MS = 15 * 60_000;
-const PAUSA_RECHAZO_MAX_MS = 3600_000;
+const PAUSAS_RECHAZO_MS = [15, 30, 60, 60].map((min) => min * 60_000);
+const PAUSA_RECHAZO_MAX_MS = 4 * 3600_000;
 
 function anotarRechazo(huella: string, motivo: string): void {
   const previa = rechazadas.get(huella);
   // Los que salían a la vez con esa credencial cuentan como un solo rechazo.
   if (previa && Date.now() < previa.hasta) return;
   const veces = (previa?.veces ?? 0) + 1;
-  const pausa = Math.min(PAUSA_RECHAZO_MS * 2 ** (veces - 1), PAUSA_RECHAZO_MAX_MS);
+  const pausa = PAUSAS_RECHAZO_MS[veces - 1] ?? PAUSA_RECHAZO_MAX_MS;
   rechazadas.set(huella, { veces, hasta: Date.now() + pausa, motivo });
 }
 
@@ -539,9 +540,11 @@ export function transportCount(): number {
   return transports.size;
 }
 
-/** Cierra el pool SMTP de una credencial (una clave o un formulario) que ya no existe. */
+/** Cierra el pool SMTP de una credencial (una clave o un formulario) que ya no existe, y su aviso de envíos fallidos. */
 export function forgetTransport(id: string): void {
   cerrarTransporte(id);
+  fallosEnvio.delete(id);
+  resolveAlert(claveAvisoEnvio(id));
 }
 
 /**
@@ -550,7 +553,7 @@ export function forgetTransport(id: string): void {
  */
 export function forgetApiKey(keyId: string): void {
   minuteBuckets.delete(keyId);
-  cerrarTransporte(keyId);
+  forgetTransport(keyId);
 }
 
 /**
@@ -563,11 +566,13 @@ export function describeSmtpError(err: unknown, host: string): string {
   if (/certificate|self[- ]signed|altname|does not match/i.test(message)) {
     return `el certificado TLS del servidor de correo no es válido para ${host || 'el nombre configurado'}. El administrador debe completar la emisión del certificado del servidor de correo (${message.slice(0, 200)})`;
   }
-  // «452 4.4.5 Rate limit exceeded»: el límite de envío por buzón del motor
-  // (modules/limiteenvio.ts). Solo se llega aquí si el buzón remitente ya
-  // había gastado el suyo por SMTP o desde el correo web.
+  // «452 4.4.5 Rate limit exceeded»: el motor responde lo mismo en sus dos
+  // límites, así que se nombran los dos. Uno es el de serie por destinatario
+  // (25 a la hora desde un mismo dominio). Al del buzón remitente
+  // (modules/limiteenvio.ts) solo se llega si ya lo gastó por SMTP o desde el
+  // correo web.
   if (/rate limit exceeded/i.test(message)) {
-    return `el buzón remitente ha alcanzado su límite de envío de hoy en el servidor de correo (cuentan también sus envíos por SMTP y desde el correo web). El contador se reinicia a medianoche UTC (${message.slice(0, 200)})`;
+    return `el servidor de correo ha alcanzado un límite de envío: 25 correos por hora a una misma dirección, o los destinatarios al día del buzón remitente, que cuentan también sus envíos por SMTP y desde el correo web y se reinician a medianoche UTC (${message.slice(0, 200)})`;
   }
   if (/number of messages per session/i.test(message)) {
     return `el servidor de correo admite menos de ${MENSAJES_POR_CONEXION} mensajes por conexión y ha rechazado este envío. El administrador debe permitir al menos ${MENSAJES_POR_CONEXION} en los límites de sesión del servidor de correo (${message.slice(0, 200)})`;
@@ -1309,24 +1314,31 @@ interface RespuestaEnvio {
   messageId?: string;
 }
 
-/** Fallos seguidos de una clave a partir de los que se avisa. */
-const FALLOS_ENVIO_PARA_AVISAR = 5;
 const fallosEnvio = new Map<string, number>();
+/** Aviso de una clave de API o de un formulario cuyos correos no salen. */
+export const claveAvisoEnvio = (id: string): string => `send_failing:${id}`;
 
 /**
- * Lleva la cuenta de los fallos seguidos de cada clave. La web que envía suele
- * guardarse el error, así que sin este aviso los correos pueden dejar de salir
+ * Fallos seguidos de una clave o de un formulario. La web que envía suele
+ * guardarse el error, así que sin un aviso los correos pueden dejar de salir
  * durante días sin que nadie lo vea. Un envío correcto cierra el aviso.
  */
-function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
-  const dedupeKey = `send_failing:${keyRow.id}`;
-  if (fallo === null) {
-    fallosEnvio.delete(keyRow.id);
-    resolveAlert(dedupeKey, { notify: true });
-    return;
+export function contarFalloEnvio(id: string, fallo: boolean): number {
+  if (!fallo) {
+    fallosEnvio.delete(id);
+    resolveAlert(claveAvisoEnvio(id), { notify: true });
+    return 0;
   }
-  const seguidos = (fallosEnvio.get(keyRow.id) ?? 0) + 1;
-  fallosEnvio.set(keyRow.id, seguidos);
+  const seguidos = (fallosEnvio.get(id) ?? 0) + 1;
+  fallosEnvio.set(id, seguidos);
+  return seguidos;
+}
+
+/** Fallos seguidos de una clave a partir de los que se avisa. */
+const FALLOS_ENVIO_PARA_AVISAR = 5;
+
+function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
+  const seguidos = contarFalloEnvio(keyRow.id, fallo !== null);
   if (seguidos < FALLOS_ENVIO_PARA_AVISAR) return;
   fireAlert({
     severity: 'warning',
@@ -1335,7 +1347,7 @@ function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
     title: `Los correos enviados con la clave «${keyRow.name}» no salen`,
     message: `Han fallado ${seguidos} envíos seguidos por la API. Último motivo: ${fallo}`,
     remedy: 'Revisa la web o la aplicación que usa esta clave. El aviso se cierra automáticamente con el primer envío correcto.',
-    dedupeKey,
+    dedupeKey: claveAvisoEnvio(keyRow.id),
   });
 }
 

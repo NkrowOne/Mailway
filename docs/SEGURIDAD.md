@@ -1194,10 +1194,13 @@ El propio panel también puede llegar a esos 100 fallos: envía desde una sola I
 el correo por API y de los formularios de todos los clientes, y junto a Skyway
 esa IP no está entre las exentas. Por eso una credencial de envío que el motor
 rechaza (5xx al autenticar) no se vuelve a probar enseguida, aunque la
-aplicación reintente: espera 15 minutos, después 30 y desde ahí una hora
-(`modules/transactional.ts`). Mientras, `/v1/send` responde `failed` sin contactar
-con el motor. La espera es de esa credencial: una renovada se prueba al momento y
-las demás claves no lo notan.
+aplicación reintente: espera 15 minutos, 30, dos veces una hora y, desde el
+quinto rechazo seguido, 4 horas (`modules/transactional.ts`). Mientras,
+`/v1/send` responde `failed` sin contactar con el motor. La espera es de esa
+credencial: una renovada se prueba al momento y las demás claves no lo notan.
+La administración recibe un aviso con el cliente y el nombre de la clave
+(`send_failing`, tras cinco envíos fallidos seguidos) o del formulario
+(`form_failing`, tras dos).
 
 ### Límite de envío por buzón
 
@@ -1230,14 +1233,16 @@ los clientes, a las listas de bloqueo.
   Con Stalwart 0.15 son ajustes (`lookup.mailway-envio.*` y
   `queue.limiter.inbound.mailway-envio-*`); con 0.16, objetos
   `x:MemoryLookupKeyValue` y `x:MtaInboundThrottle`. Los limitadores de serie
-  de Stalwart no se tocan.
+  de Stalwart no se tocan: uno admite 25 correos por hora desde un mismo
+  dominio a una misma dirección, y responde lo mismo que el del buzón. Por eso
+  el error de Mailway nombra los dos.
 - **La API suma su cupo.** `/v1/send` se autentica en el SMTP del motor como
   el buzón remitente y el motor no distingue esos envíos. Por eso el tope del
   motor es el del plan **más** el cupo diario de la API del plan
   (`topeDelPlan()`): la API nunca choca con el motor antes que con su propio
   cupo, y un buzón comprometido envía por SMTP, como mucho, esa suma. Si el
   buzón remitente ya gastó su tope por SMTP, `/v1/send` falla y lo dice
-  (`status: "failed"`, «ha alcanzado su límite de envío de hoy»). Con la API
+  (`status: "failed"`, «ha alcanzado un límite de envío»). Con la API
   sin límite diario (0) no hay cupo que sumar: el tope es el del plan y acota
   también lo que ese buzón envía por API.
 - **Planes que ya existían.** Reciben 1000. La excepción son los que tienen

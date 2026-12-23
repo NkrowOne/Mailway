@@ -133,9 +133,9 @@ Idempotency-Key: 0b8f2c1e-4d5a-4f7e-9a61-3c2d1e0f9b8a
   no responde, contesta con un error `4xx` o rechaza el acceso) no se guarda: el
   reintento con el mismo valor **vuelve a enviar** el mensaje.
 - Si el servidor rechaza la credencial de una clave de API, Mailway no la vuelve
-  a probar durante 15 minutos, después 30 y desde ahí una hora: mientras, cada
-  envío con esa clave responde `failed` y el error dice cuánto falta. Con una
-  clave nueva se envía al momento.
+  a probar enseguida: espera 15 minutos la primera vez y hasta 4 horas si se
+  repite. Mientras, cada envío con esa clave responde `failed` y el error dice
+  cuánto falta. Con una clave nueva se envía al momento.
 - Sí se guarda, como un envío correcto, el `failed` que no conviene repetir: el
   servidor rechaza el propio mensaje (por ejemplo, el destinatario no existe) o
   la conexión se corta con el contenido a medias, y el mensaje pudo salir. Para
@@ -350,8 +350,13 @@ Tras cinco fallos seguidos de una misma clave, Mailway abre un aviso con el
   (sus programas de correo y el correo web, con el tope de su plan). Los
   envíos por API tienen su cupo sumado a ese tope y no lo gastan antes que el
   suyo; pero si el buzón remitente de la clave ya agotó el tope por SMTP, el
-  envío responde `status: "failed"` con el motivo («ha alcanzado su límite de
-  envío de hoy») hasta la medianoche UTC.
+  envío responde `status: "failed"` con el motivo («ha alcanzado un límite de
+  envío») hasta la medianoche UTC.
+- El servidor de correo admite además **25 correos por hora** desde un mismo
+  dominio a una misma dirección, también los de los formularios web. Los
+  siguientes responden `status: "failed"` con ese mismo motivo; pasada la hora,
+  se pueden repetir con la misma `Idempotency-Key`. Los envíos a otras
+  direcciones no se detienen.
 - El contador diario se reinicia a medianoche UTC. El uso del día de cada clave
   (en destinatarios) aparece en la pestaña **API de envío** del panel
   (`usedToday` en la API); el cupo del plan suma, en cambio, los destinatarios

@@ -7,6 +7,7 @@ import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '.
 import { isValidHostname } from '../core/hostnames';
 import { clientLockKey, withLock } from '../core/locks';
 import { getEngine } from '../engine';
+import { fireAlert } from './alerts';
 import { audit } from './audit';
 import { requireAuth, requireClientAccess } from './auth';
 import { assertClientActive, getClient } from './clients';
@@ -19,6 +20,8 @@ import { exigirSinMantenimiento } from './mantenimiento';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import {
   cifrarCredencialSmtp,
+  claveAvisoEnvio,
+  contarFalloEnvio,
   describeSmtpError,
   forgetTransport,
   getTransport,
@@ -625,6 +628,9 @@ function reservarCupoFormulario(formId: string): () => void {
   );
 }
 
+/** Un formulario recibe pocos mensajes y cada uno puede ser un cliente: se avisa al segundo fallo seguido. */
+const FALLOS_PARA_AVISAR = 2;
+
 /** Envía por el SMTP del motor con la credencial del formulario y deja la fila en `messages`. */
 async function entregar(
   req: FastifyRequest,
@@ -695,6 +701,20 @@ async function entregar(
   db.prepare(
     'UPDATE forms SET submissions_count = submissions_count + 1, last_submission_at = ? WHERE id = ?',
   ).run(t, row.id);
+  // Quien escribe ve el error, pero el negocio no sabe que está perdiendo mensajes.
+  const fallidos = contarFalloEnvio(row.id, status === 'failed');
+  if (fallidos >= FALLOS_PARA_AVISAR) {
+    fireAlert({
+      severity: 'warning',
+      type: 'form_failing',
+      clientId: row.client_id,
+      title: `Los mensajes del formulario «${row.name}» no llegan`,
+      message: `Han fallado ${fallidos} envíos seguidos. Último motivo: ${error}`,
+      remedy:
+        'Quien ha escrito ha visto en la web que su mensaje no se ha enviado. Revisa el buzón que recibe el formulario. El aviso se cierra automáticamente con el primer envío correcto.',
+      dedupeKey: claveAvisoEnvio(row.id),
+    });
+  }
   if (status === 'failed') {
     throw new HttpError(
       502,

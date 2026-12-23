@@ -823,6 +823,30 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     }
     assert.equal(await hasta(() => correo.imapBuscar(beto.email, beto.password, seguido), (n) => n === 12, 60_000), 12);
 
+    // Límite de serie del motor: 25 correos por hora desde un dominio a una misma
+    // dirección. El error lo dice, y a las demás direcciones se sigue enviando.
+    const { api_per_minute_limit: porMinuto } = db.prepare('SELECT api_per_minute_limit FROM plans LIMIT 1').get() as { api_per_minute_limit: number };
+    db.prepare('UPDATE plans SET api_per_minute_limit = 0').run();
+    try {
+      const enviarA = async (to: string) =>
+        esperarOk(
+          await ctx.app.inject({
+            method: 'POST',
+            url: '/v1/send',
+            headers: { authorization: `Bearer ${creada.key}` },
+            payload: { to, subject: `Tope ${sufijo}`, text: 'Mismo destinatario.' },
+          }),
+          `/v1/send a ${to}`,
+        );
+      for (let i = 1; i <= 25; i++) assert.equal((await enviarA(EXTERNO)).status, 'sent', `correo ${i}`);
+      const pasado = await enviarA(EXTERNO);
+      assert.equal(pasado.status, 'failed');
+      assert.match(pasado.error, /25 correos por hora a una misma dirección.*452 4\.4\.5/);
+      assert.equal((await enviarA(`otra-${EXTERNO}`)).status, 'sent');
+    } finally {
+      db.prepare('UPDATE plans SET api_per_minute_limit = ?').run(porMinuto);
+    }
+
     // La credencial SMTP interna de la clave es una contraseña de aplicación
     // del remitente: al revocar la clave deja de valer en el motor.
     const fila = db.prepare('SELECT smtp_password_enc FROM api_keys WHERE id = ?').get(apiKeyId) as {
@@ -1009,7 +1033,7 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
       '/v1/send con el tope gastado',
     );
     assert.equal(porApi.status, 'failed', JSON.stringify(porApi));
-    assert.match(porApi.error, /límite de envío de hoy/);
+    assert.match(porApi.error, /ha alcanzado un límite de envío/);
 
     // Cada buzón tiene su contador, y el de otro cliente va con su plan.
     assert.deepEqual(await codigos(teo.email, teo.password, 2), [250, 250], 'otro buzón del mismo dominio');
