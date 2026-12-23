@@ -1107,6 +1107,29 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     assert.equal(recibidos, 1, 'el correo que llegó mientras estaba suspendido está en el buzón');
   });
 
+  test('recepción cerrada: quien escribe recibe el error al momento, sin bloquear su IP, y al reactivar vuelve a llegar', { timeout: 300_000 }, async () => {
+    esperarOk(await admin('PATCH', `/api/clients/${clientId}`, { suspended: true }), 'suspender el cliente');
+    const cerrado = esperarOk(await admin('PATCH', `/api/clients/${clientId}`, { receptionClosed: true }), 'cerrar la recepción');
+    assert.deepEqual(cerrado.reception, { applied: true, error: null });
+
+    const asunto = `Cerrado ${sufijo}`;
+    const rechaza = (para: string) =>
+      assert.rejects(correo.smtpEntregar({ de: REMITENTE_EXTERNO, para, asunto }), /SMTP rechaza el destinatario: 550 5\.2\.1 /, para);
+    // El buzón, un alias, el dominio en mayúsculas y una dirección que no existe: el mismo rechazo.
+    for (const para of [ana.email, ALIAS, ana.email.toUpperCase(), `nadie@${DOMINIO}`]) await rechaza(para);
+    // Más de los 35 destinatarios fallidos al día con los que Stalwart bloquea una IP para siempre.
+    for (let i = 0; i < 36; i++) await rechaza(ana.email);
+
+    const abierto = esperarOk(await admin('PATCH', `/api/clients/${clientId}`, { suspended: false }), 'reactivar el cliente');
+    assert.deepEqual(abierto.reception, { applied: true, error: null });
+    assert.equal(abierto.client.receptionClosedAt, null);
+    assert.equal(await correo.imapLogin(ana.email, ana.password), 'ok');
+    const despues = `Reabierto ${sufijo}`;
+    await correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: ana.email, asunto: despues });
+    assert.equal(await hasta(() => correo.imapBuscar(ana.email, ana.password, despues), (n) => n > 0, 60_000), 1);
+    assert.equal(await correo.imapBuscar(ana.email, ana.password, asunto), 0, 'lo rechazado no ha entrado');
+  });
+
   test('buzón sin copia local del hash: de 0.15 se recupera; con 0.16, restableciendo la contraseña', async () => {
     if (!es016) {
       // Un buzón sin copia local (anterior a la copia, o con otra clave maestra).

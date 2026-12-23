@@ -1,4 +1,5 @@
 import type { SendLimitsInput, SendLimitsResult } from './limiteenvio';
+import type { ClosedDomain } from './recepcioncerrada';
 import type { TrafficHookInput, TrafficHookResult } from './trafico';
 
 /**
@@ -195,6 +196,15 @@ export interface MailEngine {
    */
   syncRemoteDomains(domains: string[], opts?: { reload?: boolean }): Promise<RemoteDomainsResult>;
 
+  /**
+   * Dominios que ya no reciben correo (engine/recepcioncerrada.ts): el motor
+   * rechaza cada mensaje y quien escribe recibe el error. Recibe la lista
+   * completa; `reopen`, los que estaban cerrados y ya no: en 1.x hay que
+   * volver a activarlos. `reload`, como en `syncRemoteDomains`. Nunca
+   * sobrescribe un selector personalizado.
+   */
+  syncClosedDomains(domains: ClosedDomain[], opts?: { reopen?: string[]; reload?: boolean }): Promise<ClosedDomainsResult>;
+
   /* --------------------------- Correo no deseado ---------------------------- */
 
   /**
@@ -373,6 +383,9 @@ export interface AntispamResult {
   errors: string[];
   warnings: string[];
 }
+
+/** Como el de la recepción en otro proveedor: qué ha cambiado, si está personalizado y qué ha dicho la recarga. */
+export type ClosedDomainsResult = Omit<RemoteDomainsResult, 'unsupported'>;
 
 export interface RemoteDomainsResult {
   /** Se han escrito reglas nuevas en el motor. */

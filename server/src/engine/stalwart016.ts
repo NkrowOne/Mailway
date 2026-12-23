@@ -38,6 +38,13 @@ import {
   type SendLimitsInput,
   type SendLimitsResult,
 } from './limiteenvio';
+import {
+  esSelectorNuestro016,
+  GUION_CERRADO_ID,
+  guionCerrado016,
+  selectorCerrado016,
+  type ClosedDomain,
+} from './recepcioncerrada';
 import { cambiosDeAviso, PROPIEDADES_AVISO, type AvisoMotor, type TrafficHookInput, type TrafficHookResult } from './trafico';
 import {
   fusionarDirecciones,
@@ -61,6 +68,7 @@ import {
   type MailEngine,
   type QueueSummary,
   type RecommendedInput,
+  type ClosedDomainsResult,
   type RemoteDomainsResult,
   type SettingsStatusInput,
   type UpdateMailboxPatch,
@@ -2352,6 +2360,80 @@ export class Stalwart016Engine implements MailEngine {
    */
   async syncRemoteDomains(_domains: string[], _opts: { reload?: boolean } = {}): Promise<RemoteDomainsResult> {
     return { changed: false, customized: false, unsupported: true, errors: [], warnings: [] };
+  }
+
+  /**
+   * Dominios que ya no reciben correo (engine/recepcioncerrada.ts): el guion
+   * que rechaza, su selector en la fase RCPT y, en 1.x, el dominio
+   * desactivado, para que lo que se envía desde aquí salga por su MX. Al
+   * cerrar, el rechazo se aplica antes de desactivar, y al abrir, al revés:
+   * nunca responde «Relay not allowed», que bloquea la IP de quien envía. En
+   * 0.16 desactivar un dominio no cambia nada.
+   */
+  async syncClosedDomains(
+    domains: ClosedDomain[],
+    opts: { reopen?: string[]; reload?: boolean } = {},
+  ): Promise<ClosedDomainsResult> {
+    const conInterruptor = (await this.serie(true)) === '1';
+    const res = await this.peticion([
+      ['x:MtaStageRcpt/get', { ids: ['singleton'], properties: ['script'] }, 'mr'],
+      ['x:SieveSystemScript/query', { filter: { name: GUION_CERRADO_ID } }, 'gq'],
+      ['x:SieveSystemScript/get', { '#ids': { resultOf: 'gq', name: 'x:SieveSystemScript/query', path: '/ids' } }, 'gg'],
+    ]);
+    const selector = res.de<ConLista<{ script?: unknown }>>('mr').list?.[0]?.script ?? null;
+    let changed = conInterruptor ? await this.activarDominios(opts.reopen ?? [], true) : false;
+    if (!esSelectorNuestro016(selector)) return { changed, customized: true, errors: [], warnings: [] };
+
+    let recargar = opts.reload === true;
+    if (domains.length > 0) {
+      const deseado = guionCerrado016();
+      const actual = res.de<ConLista<ObjetoSpam>>('gg').list?.find((g) => g.name === GUION_CERRADO_ID);
+      if (!actual) {
+        idCreado(await this.uno<ResultadoSet>('x:SieveSystemScript/set', { create: { g: deseado } }), 'g', 'el guion de los dominios sin recepción');
+        recargar = true;
+      } else if (!coincide(actual, deseado)) {
+        const que = 'el guion de los dominios sin recepción';
+        comprobarActualizado(
+          await this.uno<ResultadoSet>('x:SieveSystemScript/set', { update: { [actual.id]: paraActualizar(deseado) } }),
+          actual.id,
+          que,
+        );
+        recargar = true;
+      }
+    }
+    const script = selectorCerrado016(domains);
+    if (canonico(selector) !== canonico(script) && (selector !== null || domains.length > 0)) {
+      comprobarActualizado(
+        await this.uno<ResultadoSet>('x:MtaStageRcpt/set', { update: { singleton: { script } } }),
+        'singleton',
+        'los dominios sin recepción',
+      );
+      recargar = true;
+    }
+    const recarga = recargar ? await this.recargar() : { errors: [], warnings: [] };
+    // Con la recarga fallida el rechazo no está en marcha: el dominio sigue como estaba y se repite.
+    if (conInterruptor && recarga.errors.length === 0) {
+      changed = (await this.activarDominios(domains.map((d) => d.domain), false)) || changed;
+    }
+    return { changed: changed || recargar, customized: false, ...recarga };
+  }
+
+  /** Activa o desactiva dominios enteros (`x:Domain.enable`, 1.x). Devuelve si ha cambiado alguno. */
+  private async activarDominios(dominios: string[], activo: boolean): Promise<boolean> {
+    let cambiado = false;
+    for (const nombre of dominios.map(normalizarDominio)) {
+      const id = await this.buscarDominio(nombre, false);
+      if (!id) continue; // eliminado del motor
+      const [leido] = await this.lista<{ id: string; enable?: boolean }>('Domain', { ids: [id], properties: ['enable'] });
+      if (!leido || (leido.enable !== false) === activo) continue;
+      comprobarActualizado(
+        await this.uno<ResultadoSet>('x:Domain/set', { update: { [id]: { enable: activo } } }),
+        id,
+        `el dominio ${nombre}`,
+      );
+      cambiado = true;
+    }
+    return cambiado;
   }
 
   /* ----------------------------- Cambio de dominio ---------------------------- */

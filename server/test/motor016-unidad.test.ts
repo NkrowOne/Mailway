@@ -100,6 +100,8 @@ interface Dominio {
   certificateManagement: any;
   /** Consultas de firmas que faltan para que la tarea DKIM las cree. */
   dkimPendiente: number | null;
+  /** 1.x: false, el motor deja de tenerlo por suyo. */
+  enable: boolean;
 }
 interface Firma {
   id: string;
@@ -166,6 +168,11 @@ class MotorFalso {
   trazadores: any[];
   roles: any[];
   redes: any[];
+  /** Fase RCPT, con su valor de serie, y los guiones de Sieve del sistema. */
+  faseRcpt: any = { script: { match: {}, else: 'false' } };
+  guiones: any[] = [];
+  /** La próxima recarga devuelve este error (el motor no la aplica). */
+  errorDeRecarga: string | null = null;
   certificados: any[];
   proveedores: any[];
   nodos: any[];
@@ -196,6 +203,7 @@ class MotorFalso {
         dnsManagement: { '@type': 'Manual' },
         certificateManagement: { '@type': 'Manual' },
         dkimPendiente: null,
+        enable: true,
       });
     }
     this.servidor = http.createServer((req, res) => this.atender(req, res));
@@ -429,6 +437,7 @@ class MotorFalso {
       dnsManagement: d.dnsManagement,
       certificateManagement: d.certificateManagement,
       dnsZoneFile: this.zona(d),
+      ...(this.serie === '1' ? { enable: d.enable } : { isEnabled: d.enable }),
       id: d.id,
     }));
   }
@@ -451,6 +460,7 @@ class MotorFalso {
         dnsManagement: datos.dnsManagement ?? { '@type': 'Manual' },
         certificateManagement: datos.certificateManagement ?? { '@type': 'Manual' },
         dkimPendiente: dkim['@type'] === 'Automatic' ? this.pasosDkim : null,
+        enable: true,
       });
       (r.created ??= {})[clave] = { id };
     }
@@ -464,6 +474,13 @@ class MotorFalso {
         const antes = d.dkimManagement['@type'];
         d.dkimManagement = cambio.dkimManagement['@type'] === 'Automatic' ? { ...cambio.dkimManagement, algorithms: { Dkim1Ed25519Sha256: true, Dkim1RsaSha256: true } } : cambio.dkimManagement;
         if (antes !== 'Automatic' && d.dkimManagement['@type'] === 'Automatic') d.dkimPendiente = this.pasosDkim;
+      }
+      if ('enable' in cambio) {
+        if (this.serie !== '1') {
+          (r.notUpdated ??= {})[id] = { type: 'invalidPatch', description: 'Invalid property', properties: ['enable'] };
+          continue;
+        }
+        d.enable = cambio.enable;
       }
       (r.updated ??= {})[id] = null;
     }
@@ -842,6 +859,22 @@ class MotorFalso {
     return this.setSingleton(this.seguridad, a);
   }
 
+  getMtaStageRcpt(a: any): any {
+    return this.singleton(this.faseRcpt, a);
+  }
+  setMtaStageRcpt(a: any): any {
+    return this.setSingleton(this.faseRcpt, a);
+  }
+  querySieveSystemScript(a: any): any {
+    return this.paginar(this.guiones.filter((g) => !a.filter?.name || g.name === a.filter.name).map((g, n) => ({ id: g.id, n })), a);
+  }
+  getSieveSystemScript(a: any): any {
+    return this.leer(this.guiones, a, (g) => g);
+  }
+  setSieveSystemScript(a: any): any {
+    return this.crearEn(this.guiones, 'g', a, (n, e) => n.name === e.name, 'SieveSystemScript');
+  }
+
   // Listas de ajustes
   private crearEn(lista: any[], prefijo: string, a: any, unico?: (nuevo: any, existente: any) => boolean, objeto = ''): any {
     const r: any = {};
@@ -917,6 +950,10 @@ class MotorFalso {
     for (const [clave, accion] of Object.entries<any>(a.create ?? {})) {
       if (accion['@type'] === 'ReloadSettings') {
         this.recargas++;
+        if (this.errorDeRecarga) {
+          (r.notCreated ??= {})[clave] = { type: 'validationFailed', description: this.errorDeRecarga };
+          continue;
+        }
         this.cargado = { sistema: copia(this.sistema), autenticacion: copia(this.autenticacion) };
       } else if (accion['@type'] !== 'ReloadTlsCertificates') {
         (r.notCreated ??= {})[clave] = { type: 'invalidProperties', properties: ['@type'] };
@@ -1920,6 +1957,91 @@ describe('cambio de dominio (contrato de 0.15 sobre las cuentas y listas de 0.16
     assert.equal(await motor.getAcmeToken(), null);
   });
 });
+
+/* ------------------- Dominios que ya no reciben correo (0.16 y 1.x) ------------------- */
+
+for (const serie of ['0.16', '1'] as const) {
+  describe(`recepción cerrada, Stalwart ${serie}`, () => {
+    const AQUI = { domain: 'Baja.test.', external: false };
+    const FUERA = { domain: 'fuera.test', external: true };
+    const USAR = "'mailway-recepcion-cerrada'";
+    const activo = (nombre: string) => [...motorFalso.dominios.values()].find((d) => d.name === nombre)!.enable;
+    const escrituras = () => motorFalso.metodos().filter((m) => m.endsWith('/set'));
+    let motor: Stalwart016Engine;
+    beforeEach(async () => {
+      motor = await nuevoMotor(serie);
+      for (const d of ['baja.test', 'fuera.test', 'otro.test']) await motor.createDomain(d);
+      motorFalso.llamadas = [];
+    });
+
+    test('cierra, no repite si no cambia y vuelve a abrir', async () => {
+      const r = await motor.syncClosedDomains([AQUI, FUERA]);
+      assert.equal(r.changed, true);
+      assert.deepEqual(r.errors, []);
+      const guion = motorFalso.guiones.find((g) => g.name === 'mailway-recepcion-cerrada')!;
+      assert.equal(guion.isActive, true);
+      assert.match(guion.contents, /reject "550 5\.2\.1 /);
+      assert.deepEqual(motorFalso.faseRcpt.script, {
+        match: {
+          0: { if: "(rcpt_domain == 'baja.test')", then: USAR },
+          1: { if: "is_empty(authenticated_as) && (rcpt_domain == 'fuera.test')", then: USAR },
+        },
+        else: 'false',
+      });
+      // El motor deja de tenerlos por suyos solo en 1.x: en 0.16 ese interruptor no cambia nada.
+      assert.deepEqual([activo('baja.test'), activo('fuera.test'), activo('otro.test')], serie === '1' ? [false, false, true] : [true, true, true]);
+      // El rechazo está en marcha antes de desactivar: nunca «Relay not allowed».
+      const orden = escrituras();
+      assert.ok(orden.indexOf('x:Action/set') > orden.indexOf('x:MtaStageRcpt/set'));
+      if (serie === '1') assert.ok(orden.indexOf('x:Domain/set') > orden.indexOf('x:Action/set'), orden.join(' '));
+
+      motorFalso.llamadas = [];
+      assert.equal((await motor.syncClosedDomains([AQUI, FUERA])).changed, false);
+      assert.deepEqual(escrituras(), [], 'sin cambios no se escribe ni se recarga');
+
+      const abierto = await motor.syncClosedDomains([FUERA], { reopen: ['baja.test', 'eliminado.test'] });
+      assert.equal(abierto.changed, true);
+      assert.equal(activo('baja.test'), true);
+      assert.deepEqual(Object.keys(motorFalso.faseRcpt.script.match).length, 1);
+      if (serie === '1') assert.equal(escrituras()[0], 'x:Domain/set', 'al abrir, primero se activa el dominio');
+
+      await motor.syncClosedDomains([], { reopen: ['fuera.test'] });
+      assert.equal(activo('fuera.test'), true);
+      assert.deepEqual(motorFalso.faseRcpt.script, { match: {}, else: 'false' }, 'el valor de serie del motor');
+    });
+
+    test('corrige el guion si alguien lo ha cambiado, sin duplicarlo', async () => {
+      await motor.syncClosedDomains([AQUI]);
+      motorFalso.guiones[0].contents = 'keep;';
+      assert.equal((await motor.syncClosedDomains([AQUI])).changed, true);
+      assert.match(motorFalso.guiones[0].contents, /reject/);
+      assert.equal(motorFalso.guiones.length, 1);
+    });
+
+    test('con un selector ajeno no se cierra, pero un dominio que vuelve sí se activa', async () => {
+      await motor.syncClosedDomains([AQUI]);
+      const ajeno = { match: { 0: { if: 'true', then: "'otro'" } }, else: 'false' };
+      motorFalso.faseRcpt.script = ajeno;
+      const r = await motor.syncClosedDomains([FUERA], { reopen: ['baja.test'] });
+      assert.equal(r.customized, true);
+      assert.deepEqual(motorFalso.faseRcpt.script, ajeno);
+      assert.equal(activo('baja.test'), true);
+      assert.equal(activo('fuera.test'), true);
+    });
+
+    test('si la recarga falla, el dominio no se desactiva y se repite con `reload`', async () => {
+      motorFalso.errorDeRecarga = 'Fallo simulado';
+      const r = await motor.syncClosedDomains([AQUI]);
+      assert.equal(r.errors.length, 1);
+      assert.equal(activo('baja.test'), true, 'sin el rechazo en marcha, sigue recibiendo');
+      motorFalso.errorDeRecarga = null;
+      const antes = motorFalso.recargas;
+      assert.deepEqual((await motor.syncClosedDomains([AQUI], { reload: true })).errors, []);
+      assert.equal(motorFalso.recargas, antes + 1);
+      assert.equal(activo('baja.test'), serie !== '1');
+    });
+  });
+}
 
 /* ------------------------------- Stalwart 1.x ------------------------------- */
 

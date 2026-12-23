@@ -60,6 +60,8 @@ const ACCIONES = {
   'client.contracted_mailboxes': 'Buzones contratados actualizados',
   'client.suspended': 'Cliente suspendido',
   'client.resumed': 'Cliente reactivado',
+  'client.reception_closed': 'Recepción de correo cerrada',
+  'client.reception_opened': 'Recepción de correo abierta',
   'client.deleted': 'Cliente eliminado',
   'client.external_linked': 'Cliente vinculado a una integración',
   'client.external_unlinked': 'Cliente desvinculado de la integración',

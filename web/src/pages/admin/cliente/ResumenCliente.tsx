@@ -477,13 +477,15 @@ function Suspender({
 
   const change = useMutation({
     mutationFn: () =>
-      api.patch<{ suspension?: SuspensionResult }>(`/api/clients/${client.id}`, { suspended: suspender }),
+      api.patch<{ suspension?: SuspensionResult; reception?: { applied: boolean } }>(`/api/clients/${client.id}`, { suspended: suspender }),
     onSuccess: async (data) => {
       await refrescar();
       const fallos = data.suspension?.failed ?? [];
       onFallos(fallos);
       if (fallos.length > 0) {
         toast('error', `No se ha podido aplicar el cambio en ${plural(fallos.length, 'buzón', 'buzones')}.`);
+      } else if (data.reception && !data.reception.applied) {
+        toast('error', 'Los buzones aún no reciben correo. El sistema volverá a intentarlo cada 10 minutos.');
       } else {
         toast('ok', suspender ? `Cliente ${client.name} suspendido.` : `Cliente ${client.name} reactivado.`);
       }
@@ -512,7 +514,8 @@ function Suspender({
           </>
         ) : (
           <p className="text-base text-tinta-2">
-            Al reactivar {client.name}, sus buzones vuelven a funcionar con sus contraseñas actuales.
+            Al reactivar {client.name}, sus buzones vuelven a funcionar con sus contraseñas actuales
+            {client.receptionClosedAt ? ' y a recibir correo.' : '.'}
             {individuales > 0 &&
               ` ${individuales === 1 ? 'El buzón que se suspendió' : `Los ${individuales} buzones que se suspendieron`} individualmente seguirán suspendidos.`}
           </p>

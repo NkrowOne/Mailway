@@ -1223,6 +1223,12 @@ const migrations: Migracion[] = [
     id: '039-buzones-contratados',
     sql: 'ALTER TABLE clients ADD COLUMN buzones_contratados INTEGER;',
   },
+  {
+    // Cuándo dejaron de recibir correo los buzones de un cliente suspendido
+    // (modules/recepcioncerrada.ts); NULL, lo siguen recibiendo.
+    id: '040-recepcion-cerrada',
+    sql: `ALTER TABLE clients ADD COLUMN recepcion_cerrada_at INTEGER;`,
+  },
 ];
 
 /**

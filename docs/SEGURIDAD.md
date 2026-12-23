@@ -473,6 +473,11 @@ abierta, como desde la tarjeta «Llaves de acceso».
   alias de otro dominio de este servidor y reenvía a un buzón de ese dominio
   se entrega en el buzón de aquí (Stalwart no distingue en la cola un
   destinatario que viene de un alias); el formulario de alias lo avisa.
+- **Recepción cerrada de un cliente**: solo la administración la cierra o la
+  abre (`PATCH /api/clients/:id`, `receptionClosed`), y solo con el cliente
+  suspendido. El rechazo es en la fase RCPT, antes de recibir el mensaje: no
+  se guarda ni se devuelve nada a un remitente falsificado. Las condiciones del
+  motor se escriben con los dominios ya validados en el alta.
 - **Marca blanca y cambios de IP**: la comprobación del DNS de un dominio
   propio acepta un CNAME al servidor de correo o un A a una IP del servidor
   (la de Ajustes o las del nombre del servidor de correo). Ampliarla no abre

@@ -234,7 +234,7 @@ function indice(n: number): string {
 }
 
 /** Bloque «if/then/else» de 0.15 bajo `base` (o el valor directo si no hay condiciones). */
-function bloque015(base: string, e: ExpresionMotor): Record<string, string> {
+export function bloque015(base: string, e: ExpresionMotor): Record<string, string> {
   if (e.si.length === 0) return { [base]: e.sino };
   const out: Record<string, string> = {};
   e.si.forEach(([condicion, valor], i) => {
