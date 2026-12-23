@@ -9,7 +9,7 @@ import { badRequest, conflict, HttpError, isUniqueViolation, notFound } from '..
 import { esProveedorDeCorreo } from '../core/proveedorescorreo';
 import { getEngine } from '../engine';
 import type { EngineDnsRecord } from '../engine/types';
-import { resolveAlert } from './alerts';
+import { olvidarEnAvisos, resolveAlert } from './alerts';
 import { anotarBuzonEnWebmail } from './borradowebmail';
 import { audit } from './audit';
 import { refreshAutoconfigForDomain } from './autoconfig';
@@ -1130,6 +1130,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     // El vigilante ya no volverá a mirar este dominio: su alerta quedaría
     // abierta para siempre en el panel del administrador y del cliente.
     resolveAlert(`domain_dns:${id}`);
+    olvidarEnAvisos(domain.domain);
     audit(
       req,
       'domain.deleted',
