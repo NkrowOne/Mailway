@@ -73,8 +73,9 @@ test('lee --email y --nombre, también con «=», y rechaza lo demás', () => {
   assert.deepEqual(leerArgumentos(['--email', 'a@b.test', '--nombre', 'Ana Pérez']), {
     email: 'a@b.test',
     nombre: 'Ana Pérez',
+    nombreToken: undefined,
   });
-  assert.deepEqual(leerArgumentos(['--email=a@b.test']), { email: 'a@b.test', nombre: undefined });
+  assert.deepEqual(leerArgumentos(['--email=a@b.test', '--nombre-token', 'Otro']), { email: 'a@b.test', nombre: undefined, nombreToken: 'Otro' });
   assert.throws(() => leerArgumentos([]), /Indica el correo del administrador/);
   assert.throws(() => leerArgumentos(['--email']), /Falta el valor de --email/);
   assert.throws(() => leerArgumentos(['--email', '--nombre', 'Ana']), /Falta el valor de --email/);
@@ -173,6 +174,20 @@ test('la segunda vez no devuelve contraseña, conecta el motor y renueva el toke
   assert.equal(nuevo.statusCode, 200, nuevo.body);
   assert.equal(activeAdminTokensNamed(NOMBRE_TOKEN_SKYWAY).length, 1);
   tokenVigente = r.token;
+});
+
+test('con otro nombre de token no revoca el del Skyway que lleva los clientes', async () => {
+  const app = await getTestApp();
+  const nombreToken = 'Skyway (servidor de correo)';
+  const primero = await emparejar({ email: ADMIN, nombreToken });
+  const segundo = await emparejar({ email: ADMIN, nombreToken });
+  secretos.push(primero.token, segundo.token);
+  const estado = async (token: string) => (await app.inject({ method: 'GET', url: '/api/tokens', headers: bearer(token) })).statusCode;
+  assert.equal(await estado(tokenVigente), 200, 'el del Skyway principal sigue vivo');
+  assert.equal(await estado(primero.token), 401, 'repetirlo renueva solo el suyo');
+  assert.equal(await estado(segundo.token), 200);
+  assert.equal(activeAdminTokensNamed(nombreToken).length, 1);
+  await assert.rejects(emparejar({ email: ADMIN, nombreToken: segundo.token }), /es el nombre del token, no su valor/);
 });
 
 test('con otro correo usa el administrador que ya existe y no crea otro', async () => {
