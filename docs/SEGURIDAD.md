@@ -675,6 +675,10 @@ subdominio de la casa cuenta como el mismo sitio para la cookie `SameSite=Lax`.
 Las fotos, las imágenes de marca y la página de resultado de los formularios
 conservan su propia política.
 
+El webmail general (`WEBMAIL_HOSTNAME`) no pasa por el panel ni por la pasarela
+de Bulwark: su HSTS de un año lo ponen las etiquetas de Traefik del compose, que
+también retiran `X-Powered-By`.
+
 ## 6. Secretos
 
 - **Clave maestra** (`MAILWAY_SECRET` o `/data/.secret`): firma sesiones, cifra
