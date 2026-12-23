@@ -114,11 +114,14 @@ export function cuerpoIncidencia(n: OutgoingNotification, repo: string): string 
  * en ella. Los de información (recuperaciones) no abren nada.
  */
 async function enviarAGithub(token: string, repo: string, n: OutgoingNotification): Promise<void> {
+  if (n.severity === 'info' && !n.prueba) return;
+  // Un aviso nombra al cliente y su dominio. Se mira en cada envío: un repositorio privado puede hacerse público.
+  const { private: privado } = (await github(token, 'GET', `/repos/${repo}`)) as { private?: unknown };
+  if (privado !== true) throw new Error('el repositorio no es privado y los avisos pueden nombrar a clientes');
   if (n.prueba) {
     await github(token, 'GET', `/repos/${repo}/issues?per_page=1`);
     return;
   }
-  if (n.severity === 'info') return;
   const titulo = tituloIncidencia(n);
   const abiertas = (await github(
     token,
