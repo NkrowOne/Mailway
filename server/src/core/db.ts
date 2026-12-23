@@ -1217,6 +1217,12 @@ const migrations: Migracion[] = [
       UPDATE domains SET propiedad_ref = client_id WHERE owner_verified_at IS NULL;
     `,
   },
+  {
+    // Buzones que tiene contratados cada cliente, si se cobran por unidades
+    // (los pone Skyway con sus cuotas). NULL: manda el máximo de su plan.
+    id: '039-buzones-contratados',
+    sql: 'ALTER TABLE clients ADD COLUMN buzones_contratados INTEGER;',
+  },
 ];
 
 /**

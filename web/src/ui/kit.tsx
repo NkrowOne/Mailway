@@ -313,6 +313,7 @@ export function Escala({
   maximo,
   unidad = '',
   limiteEsFuera = false,
+  llenoEsNormal = false,
   soloCifra = false,
 }: {
   label: string;
@@ -320,13 +321,16 @@ export function Escala({
   maximo: number;
   unidad?: string;
   limiteEsFuera?: boolean;
+  /** Se paga por unidades: usarlas todas es lo habitual y no se marca. */
+  llenoEsNormal?: boolean;
   /** Sin el nombre a la vista: en una columna ya lo dice la cabecera. */
   soloCifra?: boolean;
 }) {
-  const ratio = maximo > 0 ? Math.min(1, usado / maximo) : 0;
-  const bruto = maximo > 0 ? usado / maximo : 0;
+  // Con un máximo de 0 (ningún buzón contratado), tener alguno ya es pasarse.
+  const bruto = maximo > 0 ? usado / maximo : usado > 0 ? Infinity : 0;
+  const ratio = Math.min(1, bruto);
   const veredicto: Veredicto =
-    bruto > 1 || (limiteEsFuera && bruto >= 1) ? 'fuera' : bruto >= 0.8 ? 'vigilar' : 'normal';
+    bruto > 1 || (limiteEsFuera && bruto >= 1) ? 'fuera' : bruto >= 0.8 && !llenoEsNormal ? 'vigilar' : 'normal';
   const relleno = { normal: 'bg-normal', vigilar: 'bg-vigilar', fuera: 'bg-fuera', 'sin-dato': 'bg-tinta-3' }[
     veredicto
   ];

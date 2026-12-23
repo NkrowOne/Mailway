@@ -130,7 +130,9 @@ cifrado, DNS, Cloudflare, cerrojos, errores, avisos). La web, en
 ### 3.2 Límites, concurrencia y propiedad
 
 8. **Los límites del plan se imponen en el servidor.** `assertWithinLimit()`
-   antes de crear dominios, buzones y alias; el frontend solo los pinta.
+   antes de crear dominios, buzones y alias; el frontend solo los pinta. El
+   plan de un cliente se lee con `planDe()`, que aplica los buzones que tiene
+   contratados si son menos que los del plan (INTEGRACIONES.md, sección 3.6).
 9. **Cerrojos por cliente.** Las altas comprueban el plan, esperan al motor e
    insertan: sin serializarlas, peticiones simultáneas pasarían todas la
    comprobación. `withLock(clientLockKey(clientId))` (`core/locks.ts`) encadena
@@ -666,6 +668,7 @@ edita una ya publicada.
 | `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
 | `030-limite-de-envio-por-buzon` | `plans.smtp_daily_limit`: destinatarios al día que el motor admite a cada buzón del plan por SMTP y correo web (1000 por defecto). Los planes que ya existían reciben 1000, salvo los que tienen la API sin límite diario, que reciben 1 000 000 (el máximo del motor) para no cortar sus envíos por API. |
 | `038-propiedad-por-cliente` | `domains.propiedad_ref`: el cliente con el que se calcula el TXT de verificación. Los dominios pendientes pasan a tener el de su cliente; los ya comprobados quedan como estaban (`NULL`, el TXT sin cliente). |
+| `039-buzones-contratados` | `clients.buzones_contratados`: buzones que paga el cliente cuando se cobran por unidades; los pone Skyway. `NULL` en todos los que ya existían: manda el máximo del plan. |
 | `017-cambio-de-dominio` | `domain_migrations` (cambio de dominio de un cliente: origen, destino, estado, paso, error, origen panel o Skyway, lo que creó el cambio y fechas; un dominio en un solo cambio abierto, como origen o como destino) y `domain_migration_items` (buzones y alias que se mudan); en `mailboxes`, `usuario_motor` (usuario del motor cuando no es la dirección: pendiente de actualizar dispositivos; único), `usuario_cambiando_a` (cambio de usuario en curso), `login_anterior` (el webmail traslada su fila) y `semilla_perfil` (dirección con la que nació el perfil de Apple). Tolera un esquema que ya lo tenga. |
 
 Las migraciones 016 y 017 son las de la rama del cambio de dominio, que las
@@ -683,7 +686,7 @@ plans              límites por plan (dominios, buzones, alias, cuota, API/día,
                    envíos por buzón al día)
 clients            cliente → plan, suspensión, notas internas (solo la administración),
                    external_ref (p. ej. skyway:project:<id>), webmail_motor
-                   (roundcube | bulwark)
+                   (roundcube | bulwark), buzones_contratados (NULL = los del plan)
 users              usuarios del panel: admin (todo) | client (su cliente); deshabilitables
 sessions           sesiones del panel (hash del token, caducidad, IP, agente)
 management_tokens  tokens de gestión: prefijo, hash, caducidad, último uso, revocación

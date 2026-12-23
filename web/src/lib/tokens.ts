@@ -160,6 +160,7 @@ const ROTULOS_DETALLE: Record<string, string> = {
   url: 'dirección',
   hostname: 'nombre',
   displayName: 'nombre visible',
+  limite: 'límite',
   de: 'de',
   a: 'a',
 };
@@ -171,6 +172,7 @@ const RECUENTOS: Record<string, [string, string]> = {
   count: ['creado', 'creados'],
   failed: ['fallido', 'fallidos'],
   mailboxes: ['buzón', 'buzones'],
+  contratados: ['buzón contratado', 'buzones contratados'],
   applied: ['registro aplicado', 'registros aplicados'],
   errors: ['error', 'errores'],
   zones: ['zona', 'zonas'],

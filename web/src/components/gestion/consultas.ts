@@ -39,6 +39,7 @@ export interface FichaCliente {
   suspended: boolean;
   plan: Plan;
   usage: ClientUsage;
+  buzonesContratados: number | null;
 }
 
 /**
@@ -68,12 +69,14 @@ export function useClientes(user: User | null): {
     if (isAdmin) {
       for (const c of clients.data?.clients ?? []) {
         if (c.plan && c.usage) {
-          lista.push({ id: c.id, name: c.name, suspended: c.suspended, plan: c.plan, usage: c.usage });
+          lista.push({
+            id: c.id, name: c.name, suspended: c.suspended, plan: c.plan, usage: c.usage, buzonesContratados: c.buzonesContratados ?? null,
+          });
         }
       }
     } else if (dashboard.data) {
       const d = dashboard.data;
-      lista.push({ id: d.client.id, name: d.client.name, suspended: d.client.suspended, plan: d.plan, usage: d.usage });
+      lista.push({ ...d.client, plan: d.plan, usage: d.usage, buzonesContratados: d.client.buzonesContratados ?? null });
     }
     return {
       clientes: new Map(lista.map((c) => [c.id, c])),

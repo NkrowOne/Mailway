@@ -55,6 +55,7 @@ export function AltaMasiva({
   onResultado,
   etiquetaDominio,
   motivoBloqueo,
+  porContrato = () => false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,6 +65,8 @@ export function AltaMasiva({
   onResultado: (r: { dominio: string; respuesta: BulkResponse } | null) => void;
   etiquetaDominio: (d: DomainRecord) => string;
   motivoBloqueo?: MotivoBloqueoDominio;
+  /** Si el cliente de ese dominio paga por buzón: ocuparlos todos no se marca. */
+  porContrato?: (d: DomainRecord) => boolean;
 }) {
   const queryClient = useQueryClient();
   const esAdmin = useUsuario()?.role === 'admin';
@@ -167,9 +170,10 @@ export function AltaMasiva({
       ) : revision ? (
         <div className="flex flex-col gap-4">
           <Escala
-            label={`Buzones del plan tras el alta (${plural(revision.valid, 'nuevo', 'nuevos')})`}
+            label={`Buzones tras el alta (${plural(revision.valid, 'nuevo', 'nuevos')})`}
             usado={revision.capacity.used + revision.valid}
             maximo={revision.capacity.max}
+            llenoEsNormal={dominio !== undefined && porContrato(dominio)}
           />
           {revision.ownershipPending && (
             <BandaError>
@@ -187,10 +191,10 @@ export function AltaMasiva({
           )}
           {revision.exceedsPlan && !revision.ownershipPending && (
             <BandaError>
-              El plan permite crear {revision.capacity.remaining} buzones más y la lista contiene{' '}
+              Se pueden crear {plural(revision.capacity.remaining, 'buzón', 'buzones')} más y la lista contiene{' '}
               {revision.valid} válidos. Reduce la lista o{' '}
-              {esAdmin ? 'amplía el plan del cliente' : 'solicita a tu proveedor una ampliación del plan'}; no se
-              creará ninguno hasta que quepan todos.
+              {esAdmin ? 'amplía el límite del cliente' : 'solicita a tu proveedor una ampliación'}; no se creará
+              ninguno hasta que quepan todos.
             </BandaError>
           )}
           <div className="max-h-80 overflow-y-auto rounded-lg border border-regla">

@@ -17,6 +17,7 @@ import {
   getClient,
   getClientUsage,
   getPlan,
+  planDe,
 } from './clients';
 import { cambiarContrasenaBuzon, crearBuzonEnMotor, guardarHashBuzon } from './credenciales';
 import {
@@ -665,7 +666,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       return { localPart, email, displayName: entry.displayName, error };
     });
     const valid = checked.filter((c) => !c.error);
-    const plan = getPlan(client.planId);
+    const plan = planDe(client);
     const usage = getClientUsage(client.id);
     const capacity = {
       used: usage.mailboxes,

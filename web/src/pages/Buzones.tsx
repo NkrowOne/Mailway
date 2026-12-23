@@ -9,6 +9,7 @@ import {
   errorNombreBuzon,
   formatBytes,
   formatQuota,
+  limiteContratado,
   mensajeDe,
   ordenVeredicto,
   veredictoUso,
@@ -258,12 +259,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
       )}
       {limiteAlcanzado && clienteContexto && !clienteContexto.suspended && (
         <div className="mb-4">
-          <BandaAviso>
-            Se ha alcanzado el máximo de buzones del plan ({clienteContexto.plan.maxMailboxes}). Para crear más,
-            {isAdmin
-              ? ' elimina alguno o cambia el plan del cliente en «Resumen».'
-              : ' elimina alguno o solicita a tu proveedor una ampliación del plan.'}
-          </BandaAviso>
+          <LimiteAlcanzado cliente={clienteContexto} isAdmin={isAdmin} />
         </div>
       )}
       {/* La administración ya ve la suspensión en la cabecera de la ficha del cliente. */}
@@ -326,6 +322,11 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
               ? 'Comprueba la propiedad del dominio antes de crear buzones: apunta su registro MX a este servidor o publica el registro TXT que indica su ficha.'
               : `Comprueba la propiedad de los dominios (${pendientesPropiedad.length} pendientes) antes de crear buzones: apunta el registro MX de cada uno a este servidor o publica el registro TXT que indica su ficha.`}
           </Vacio>
+        </Hoja>
+      ) : all.length === 0 && limiteAlcanzado ? (
+        // Ninguno contratado: la nota de arriba dice qué hacer y no hay nada que crear.
+        <Hoja flush>
+          <Vacio icono={Inbox} title="Todavía no hay buzones" />
         </Hoja>
       ) : all.length === 0 ? (
         <Hoja flush>
@@ -455,6 +456,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
           onResultado={setAltaResultado}
           etiquetaDominio={etiquetaDominio}
           motivoBloqueo={motivoBloqueo}
+          porContrato={(d) => limiteContratado(clientes.get(d.clientId) ?? {})}
         />
       )}
 
@@ -479,8 +481,46 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
 function bloqueoCliente(cliente: FichaCliente | undefined): string | null {
   if (!cliente) return null;
   if (cliente.suspended) return 'Cliente suspendido';
-  if (cliente.usage.mailboxes >= cliente.plan.maxMailboxes) return 'Límite de buzones del plan alcanzado';
+  if (cliente.usage.mailboxes >= cliente.plan.maxMailboxes) return limiteContratado(cliente) ? 'Todos los buzones contratados están en uso' : 'Límite de buzones del plan alcanzado';
   return null;
+}
+
+/**
+ * Por qué no se puede crear otro buzón. Con todos los contratados en uso basta
+ * una nota: es lo habitual en quien paga por buzón. El aviso queda para el
+ * máximo del plan y para cuando hay más buzones que contratados (terminó una
+ * cuota): ninguno se detiene, pero alguien tiene que decidir.
+ */
+function LimiteAlcanzado({ cliente, isAdmin }: { cliente: FichaCliente; isAdmin: boolean }) {
+  const creados = cliente.usage.mailboxes;
+  const maximo = cliente.plan.maxMailboxes;
+  if (!limiteContratado(cliente)) {
+    return (
+      <BandaAviso>
+        Se ha alcanzado el máximo de buzones del plan ({maximo}). Para crear más, elimina alguno o{' '}
+        {isAdmin ? 'cambia el plan del cliente en «Resumen»' : 'solicita a tu proveedor una ampliación del plan'}.
+      </BandaAviso>
+    );
+  }
+  const ampliar = isAdmin ? 'añade su cuota en Skyway' : 'solicita a tu proveedor una ampliación';
+  if (creados > maximo) {
+    return (
+      <BandaAviso>
+        Hay {plural(creados, 'buzón', 'buzones')} y {maximo === 0 ? 'ninguno contratado' : plural(maximo, 'contratado', 'contratados')}.
+        Todos siguen en funcionamiento. Para crear otro, {ampliar}.
+      </BandaAviso>
+    );
+  }
+  return (
+    <p className="max-w-[75ch] text-sm text-tinta-2">
+      {maximo === 0
+        ? 'No hay ningún buzón contratado.'
+        : maximo === 1
+          ? 'El buzón contratado está en uso.'
+          : `Los ${maximo} buzones contratados están en uso.`}{' '}
+      Para crear {maximo === 0 ? 'uno' : 'otro'}, {ampliar}.
+    </p>
+  );
 }
 
 /* ---------------------------------- Fila ---------------------------------- */

@@ -174,6 +174,8 @@ export interface Client {
   cuentaNubimioObligatoria?: boolean;
   /** Correo web de sus webmail propios: Bulwark o Roundcube. Servidores anteriores no lo envían. */
   webmailMotor?: 'roundcube' | 'bulwark';
+  /** Buzones que paga, si se cobran por unidades; `plan.maxMailboxes` ya lo aplica. Null: manda el plan. */
+  buzonesContratados?: number | null;
   plan?: Plan;
   usage?: ClientUsage;
   users?: { id: string; email: string; name: string; disabled: boolean; lastLoginAt: number | null }[];
@@ -480,7 +482,7 @@ export interface SincronizacionCorreoWeb {
 }
 
 export interface ClientDashboard {
-  client: { id: string; name: string; suspended: boolean };
+  client: { id: string; name: string; suspended: boolean; buzonesContratados?: number | null };
   plan: Plan;
   usage: ClientUsage;
   domains: DomainRecord[];

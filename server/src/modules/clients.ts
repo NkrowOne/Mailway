@@ -108,6 +108,12 @@ export interface Client {
    * (correoweb.ts).
    */
   webmailMotor: 'roundcube' | 'bulwark';
+  /**
+   * Buzones contratados, si se cobran por unidades: su límite es ese número
+   * cuando es menor que el del plan. Lo pone la integración (Skyway, con las
+   * cuotas del cliente). Null = manda el plan.
+   */
+  buzonesContratados: number | null;
 }
 
 interface ClientRow {
@@ -121,6 +127,7 @@ interface ClientRow {
   created_at: number;
   external_ref: string | null;
   webmail_motor: 'roundcube' | 'bulwark';
+  buzones_contratados: number | null;
 }
 
 function toClient(row: ClientRow): Client {
@@ -135,7 +142,19 @@ function toClient(row: ClientRow): Client {
     createdAt: row.created_at,
     externalRef: row.external_ref ?? null,
     webmailMotor: row.webmail_motor === 'bulwark' ? 'bulwark' : 'roundcube',
+    buzonesContratados: row.buzones_contratados ?? null,
   };
+}
+
+/**
+ * El plan de un cliente tal como se le aplica: con los buzones contratados por
+ * unidades, su máximo es ese número si es menor que el del plan. Es el que se
+ * enseña y se comprueba de cada cliente; `getPlan` es el plan del catálogo.
+ */
+export function planDe(client: Client): Plan {
+  const plan = getPlan(client.planId);
+  const contratados = client.buzonesContratados ?? plan.maxMailboxes;
+  return { ...plan, maxMailboxes: Math.min(plan.maxMailboxes, contratados) };
 }
 
 /**
@@ -464,7 +483,16 @@ const clientCreateSchema = z.object({
 });
 
 const clientPatchSchema = z
-  .object({ ...clientFields, suspended: z.boolean({ invalid_type_error: 'Estado no válido.' }) })
+  .object({
+    ...clientFields,
+    suspended: z.boolean({ invalid_type_error: 'Estado no válido.' }),
+    buzonesContratados: z
+      .number({ invalid_type_error: 'El número de buzones contratados no es válido.' })
+      .int('El número de buzones contratados debe ser entero.')
+      .min(0, 'El número de buzones contratados no puede ser negativo.')
+      .max(100000, 'El número de buzones contratados no puede superar 100000.')
+      .nullable(),
+  })
   .partial();
 
 const clientUserSchema = z.object(userFields);
@@ -599,7 +627,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     return {
       clients: listClients().map((client) => ({
         ...client,
-        plan: getPlan(client.planId),
+        plan: planDe(client),
         usage: getClientUsage(client.id),
       })),
     };
@@ -660,7 +688,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
     const { id } = req.params as { id: string };
     const user = requireClientAccess(req, id);
     const client = getClient(id);
-    const plan = getPlan(client.planId);
+    const plan = planDe(client);
     const usage = getClientUsage(id);
     const users = listClientUsers(id);
     // Sus usuarios acceden solo con la cuenta Nubimio: la ficha no ofrece
@@ -698,7 +726,8 @@ export function registerClientRoutes(app: FastifyInstance): void {
     }
 
     db.prepare(
-      `UPDATE clients SET name = ?, contact_email = ?, plan_id = ?, notes = ?, suspended = ?
+      `UPDATE clients SET name = ?, contact_email = ?, plan_id = ?, notes = ?, suspended = ?,
+         buzones_contratados = ?
        WHERE id = ?`,
     ).run(
       body.name ?? current.name,
@@ -706,6 +735,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
       body.planId ?? current.planId,
       body.notes ?? current.notes,
       body.suspended === undefined ? (current.suspended ? 1 : 0) : body.suspended ? 1 : 0,
+      body.buzonesContratados === undefined ? current.buzonesContratados : body.buzonesContratados,
       id,
     );
 
@@ -740,10 +770,16 @@ export function registerClientRoutes(app: FastifyInstance): void {
         ...(changed.includes('planId') ? { planFrom: current.planId, planTo: body.planId } : {}),
       }, id);
     }
+    if (body.buzonesContratados !== undefined && body.buzonesContratados !== current.buzonesContratados) {
+      audit(req, 'client.contracted_mailboxes', {
+        id,
+        ...(body.buzonesContratados === null ? { limite: 'el del plan' } : { contratados: body.buzonesContratados }),
+      }, id);
+    }
 
     const updated = getClient(id);
     return {
-      client: { ...updated, plan: getPlan(updated.planId), usage: getClientUsage(id) },
+      client: { ...updated, plan: planDe(updated), usage: getClientUsage(id) },
       suspension,
     };
   });
@@ -892,8 +928,16 @@ export function registerClientRoutes(app: FastifyInstance): void {
   });
 }
 
+/** Por qué no caben más buzones que los contratados: ninguno, todos creados o más de los que se pagan. */
+function limiteDeContratados(contratados: number, creados: number): string {
+  if (contratados === 0) return 'No hay ningún buzón contratado.';
+  if (creados > contratados) return `Hay ${contar(creados, 'buzón', 'buzones')} y ${contratados} ${contratados === 1 ? 'contratado' : 'contratados'}.`;
+  return contratados === 1 ? 'El buzón contratado ya está creado.' : `Los ${contratados} buzones contratados ya están creados.`;
+}
+
 /**
- * Comprueba que el cliente puede crear `adding` recursos más según su plan.
+ * Comprueba que el cliente puede crear `adding` recursos más según su plan y,
+ * si los paga por unidades, según los buzones que tiene contratados.
  * Las altas masivas lo comprueban para el lote entero ANTES de crear nada.
  */
 export function assertWithinLimit(
@@ -904,7 +948,7 @@ export function assertWithinLimit(
 ): void {
   assertClientActive(clientId, viewerIsAdmin);
   const client = getClient(clientId);
-  const plan = getPlan(client.planId);
+  const plan = planDe(client);
   const usage = getClientUsage(clientId);
   const limits: Record<typeof resource, { used: number; max: number; label: string }> = {
     // El origen de un cambio de dominio abierto no cuenta: así cabe el dominio nuevo.
@@ -915,6 +959,16 @@ export function assertWithinLimit(
   const limit = limits[resource];
   if (limit.used + adding > limit.max) {
     const remaining = Math.max(0, limit.max - limit.used);
+    if (resource === 'mailboxes' && limit.max < getPlan(client.planId).maxMailboxes) {
+      throw badRequest(
+        adding === 1
+          ? `${limiteDeContratados(limit.max, limit.used)} ${
+              viewerIsAdmin ? 'El número cambia con las cuotas del cliente en Skyway.' : 'Solicita a tu proveedor una ampliación.'
+            }`
+          : `Hay ${contar(limit.max, 'buzón contratado', 'buzones contratados')} y ${limit.used} en uso: no es posible crear ${adding} más (quedan ${remaining}). No se ha creado ninguno.`,
+        'plan_limit_reached',
+      );
+    }
     throw badRequest(
       adding === 1
         ? // El administrador no tiene a quién pedir la ampliación: la hace él.

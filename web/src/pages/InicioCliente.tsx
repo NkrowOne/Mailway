@@ -7,6 +7,7 @@ import { plural } from '../lib/format';
 import { dominiosQueCuentan } from '../lib/cambioDominio';
 import { lecturaDominio } from '../lib/cloudflare';
 import { pesoVeredicto } from '../lib/dominios';
+import { limiteContratado } from '../lib/gestion';
 import { useDireccionPanel, useUsuario } from '../components/gestion/consultas';
 import { estiloBoton } from '../ui/Button';
 import {
@@ -62,7 +63,7 @@ export default function InicioCliente() {
     );
   }
 
-  const { onboarding, plan, usage, domains, messages } = data;
+  const { client, onboarding, plan, usage, domains, messages } = data;
   // El paso del DNS lleva al dominio que falta por verificar, no al primero
   // de la lista (que puede estar ya verificado).
   const porVerificar = domains.find((d) => d.status !== 'active') ?? domains[0];
@@ -270,7 +271,12 @@ export default function InicioCliente() {
           <div className="flex flex-col gap-4">
             {/* El dominio anterior de un cambio abierto no cuenta en el plan. */}
             <Escala label="Dominios" usado={dominiosQueCuentan(usage.domains, domains)} maximo={plan.maxDomains} />
-            <Escala label="Buzones" usado={usage.mailboxes} maximo={plan.maxMailboxes} />
+            <Escala
+              label="Buzones"
+              usado={usage.mailboxes}
+              maximo={plan.maxMailboxes}
+              llenoEsNormal={limiteContratado({ ...client, plan })}
+            />
             <Escala label="Alias" usado={usage.aliases} maximo={plan.maxAliases} />
             <div className="border-t border-regla pt-3">
               <div className="flex items-baseline justify-between gap-2">

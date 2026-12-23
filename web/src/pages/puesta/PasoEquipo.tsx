@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { api, type ConEnlace } from '../../lib/api';
 import { propiedadPendiente, type DominioCorreo } from '../../lib/cloudflare';
 import { plural } from '../../lib/format';
-import { mensajeDe, type BulkEntryResult, type BulkPreview, type BulkResponse } from '../../lib/gestion';
+import { limiteContratado, mensajeDe, type BulkEntryResult, type BulkPreview, type BulkResponse } from '../../lib/gestion';
 import { Button } from '../../ui/Button';
 import { Textarea } from '../../ui/Field';
 import { AvisoError, Escala, Hoja, Vacio } from '../../ui/kit';
@@ -278,7 +278,7 @@ function Equipo({
       }
       if (previa.exceedsPlan) {
         setErrorGeneral(
-          `Tu plan permite crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación del plan.`,
+          `Puedes crear ${plural(previa.capacity.remaining, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación.`,
         );
         return;
       }
@@ -406,7 +406,7 @@ function Equipo({
         <div ref={altaRef} className="scroll-mt-6">
         <Hoja
           title={ctx.buzones.length > 0 ? 'Añadir buzones' : 'Tu equipo'}
-          meta={`${plural(plazas, 'buzón libre', 'buzones libres')} en tu plan`}
+          meta={plural(plazas, 'buzón libre', 'buzones libres')}
           actions={
             ctx.buzones.length > 0 && usadas.length === 0 ? (
               <Button
@@ -424,15 +424,16 @@ function Equipo({
         >
           <div className="flex flex-col gap-4 px-4 pb-4 pt-3.5">
             <Escala
-              label="Buzones del plan con esta lista"
+              label="Buzones con esta lista"
               usado={usage.mailboxes + usadas.length}
               maximo={plan.maxMailboxes}
+              llenoEsNormal={limiteContratado({ ...ctx.panel.client, plan })}
             />
             {excede && (
               <AvisoError>
                 {plazas === 0
-                  ? `Se ha alcanzado el máximo de buzones de tu plan (${plan.maxMailboxes}). Para añadir a más personas, solicita a tu proveedor una ampliación del plan.`
-                  : `Tu plan permite crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación del plan.`}
+                  ? `${plan.maxMailboxes === 0 ? 'No hay ningún buzón contratado.' : `Se ha alcanzado el máximo de buzones (${plan.maxMailboxes}).`} Para añadir a más personas, solicita a tu proveedor una ampliación.`
+                  : `Puedes crear ${plural(plazas, 'buzón más', 'buzones más')} y la lista tiene ${usadas.length}. Retira a alguna persona de la lista o solicita a tu proveedor una ampliación.`}
               </AvisoError>
             )}
             <fieldset>
@@ -487,7 +488,7 @@ function Equipo({
               </Button>
             </div>
             {usadas.length >= plazas && plazas > 0 && !excede && (
-              <p className="text-sm text-tinta-2">La lista ya ocupa todos los buzones libres de tu plan.</p>
+              <p className="text-sm text-tinta-2">La lista ya ocupa todos los buzones libres.</p>
             )}
             {pegando && (
               <div className="revelar flex flex-col gap-3 rounded-lg border border-regla bg-hoja-2 p-3">
