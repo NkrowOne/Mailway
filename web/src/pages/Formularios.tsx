@@ -451,7 +451,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
                       Código<span className="sr-only"> de {form.name}</span>
                     </Button>
                     <MenuFila
-                      de={form.name}
+                      de={`de ${form.name}`}
                       acciones={accionesDeFila({ editar: () => abrirEdicion(form), eliminar: () => setAEliminar(form) })}
                     />
                   </div>

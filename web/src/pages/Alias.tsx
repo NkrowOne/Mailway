@@ -334,7 +334,7 @@ export default function Alias({ clienteFijo }: { clienteFijo?: string } = {}) {
                     </div>
 
                     <MenuFila
-                      de={alias.email}
+                      de={`de ${alias.email}`}
                       acciones={accionesDeFila({
                         editar: () => setEditor({ modo: 'editar', alias }),
                         eliminar: () => setToDelete(alias),
