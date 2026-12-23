@@ -74,8 +74,8 @@ async function enviar(asunto: string, clave?: string) {
     payload: { to: 'cliente@externo.test', subject: asunto, text: 'Adjunta.' },
   });
   assert.equal(res.statusCode, 200, res.body);
-  const { status, error } = res.json() as { status: string; error?: string };
-  return { status, error, repetida: res.headers['idempotent-replayed'] === 'true' };
+  const { status, error, code } = res.json() as { status: string; error?: string; code?: string };
+  return { status, error, repetida: res.headers['idempotent-replayed'] === 'true', ...(code ? { code } : {}) };
 }
 
 test('salen todos los correos seguidos aunque el servidor admita diez por conexión', async () => {
@@ -121,14 +121,17 @@ test('un destinatario rechazado no se repite: volvería a rechazarse', async () 
   await conSmtp({ rechaza: ['cliente@externo.test'] }, async () => {
     const primero = await enviar('Aviso', 'rechazado');
     assert.equal(primero.status, 'failed');
+    assert.equal(primero.code, undefined);
     assert.deepEqual(await enviar('Aviso', 'rechazado'), { ...primero, repetida: true });
   });
 });
 
-test('si la conexión se corta con el contenido ya enviado, no se repite: podría llegar dos veces', async () => {
+test('si la conexión se corta con el contenido ya enviado, lo dice y no se repite: podría llegar dos veces', async () => {
   await conSmtp({ cortaTrasContenido: true }, async (_puerto, mias) => {
     const primero = await enviar('Aviso', 'cortado');
     assert.equal(primero.status, 'failed');
+    assert.equal(primero.code, 'delivery_unknown');
+    assert.match(primero.error ?? '', /no se sabe si el mensaje ha salido/);
     mias.cortaTrasContenido = false;
     assert.deepEqual(await enviar('Aviso', 'cortado'), { ...primero, repetida: true });
     assert.equal(smtp.mensajes.length, 1);
