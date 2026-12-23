@@ -107,7 +107,7 @@ export async function aplicarAntispam(
           (faltan.length > 0 ? `En el servidor de correo ${faltan.join('; ')}. ` : '') +
           (detalle ? `Detalle: ${detalle}` : 'Mientras tanto, parte del correo no deseado puede llegar a la bandeja de entrada.'),
         remedy:
-          'Comprueba que el servidor puede salir a Internet por HTTPS hacia github.com y ejecuta «sudo mailway comprobar», que revisa también el resolutor DNS del servidor de correo. Se vuelve a intentar cada hora; también puedes aplicarlo en Ajustes → «Servidor de correo».',
+          'Comprueba que el servidor puede conectarse por HTTPS a github.com y ejecuta «sudo mailway comprobar», que revisa también su DNS. Se reintenta cada hora; también se puede aplicar en Ajustes → Servidor de correo.',
       });
     } else if (faltan.length === 0) {
       resolveAlert(ALERTA, { notify: true, what: 'filtro de correo no deseado' });

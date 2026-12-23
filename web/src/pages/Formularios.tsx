@@ -480,7 +480,7 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
                 {[
                   'Solo se aceptan envíos desde las webs permitidas (https).',
                   'Un campo trampa invisible descarta los envíos automáticos.',
-                  `Como máximo ${plural(LIMITE_IP, 'envío', 'envíos')} por visitante cada 10 minutos, y ${LIMITE_HORA} mensajes por hora y ${LIMITE_DIA} al día en cada formulario. No cuentan en el límite diario de envíos por API del plan: un ataque a un formulario no deja sin envíos a tus aplicaciones.`,
+                  `Como máximo ${plural(LIMITE_IP, 'envío', 'envíos')} por visitante cada 10 minutos, y ${LIMITE_HORA} mensajes por hora y ${LIMITE_DIA} al día en cada formulario. No cuentan en el límite de envíos por API del plan.`,
                   'Opcional: Cloudflare Turnstile para comprobar que quien envía es una persona.',
                 ].map((texto) => (
                   <li key={texto} className="regla-fila py-2 text-sm text-tinta-2 last:border-b-0">
@@ -663,10 +663,9 @@ export default function Formularios({ user, clienteFijo }: { user: User; cliente
         {codigo && (
           <div className="flex flex-col gap-4">
             <p className="text-base text-tinta-2">
-              Pega este código en tu web donde quieras que aparezca el formulario. Puedes cambiar los textos, el diseño y
-              los campos: todos llegan en el mensaje, y el campo <code className="codigo text-sm">email</code> se usa para
-              responder. La clave <span className="codigo text-sm text-tinta">{codigo.form.publicKey}</span> es pública:
-              no es necesario protegerla. Este código se puede volver a consultar desde «Código».
+              Pega este código en tu web. Puedes cambiar los textos, el diseño y los campos: todos llegan en el mensaje, y
+              el campo <code className="codigo text-sm">email</code> se usa para responder. La clave{' '}
+              <span className="codigo text-sm text-tinta">{codigo.form.publicKey}</span> es pública.
             </p>
             <Muestra rotulo="Código HTML" copiar={codigo.form.embedHtml}>
               <pre className="valor whitespace-pre-wrap text-sm leading-relaxed text-tinta [overflow-wrap:anywhere]">

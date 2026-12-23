@@ -68,7 +68,7 @@ export function HojaTrafico() {
   const titulo = 'Datos de tráfico';
   if (estado.isPending) {
     return (
-      <Hoja title={titulo} className="min-w-0">
+      <Hoja title={titulo}>
         <Cargando label="Cargando los datos de tráfico…" />
       </Hoja>
     );
@@ -76,11 +76,12 @@ export function HojaTrafico() {
   if (estado.isError) {
     const reservado = estado.error instanceof ApiError && estado.error.status === 403;
     return (
-      <Hoja title={titulo} className="min-w-0">
+      <Hoja title={titulo}>
         {reservado ? (
           <p className="text-sm text-tinta-2">
-            Por seguridad, solo se ven accediendo a Mailway con su propia contraseña o llave de acceso, no con la cuenta
-            Nubimio.
+            Por seguridad, no se muestran con la cuenta Nubimio. Ejecuta{' '}
+            <span className="codigo text-tinta">mailway acceso</span> con tu correo en el servidor y abre el enlace que
+            muestra.
           </p>
         ) : (
           <AvisoError onRetry={() => void estado.refetch()} retrying={estado.isFetching}>
@@ -93,7 +94,7 @@ export function HojaTrafico() {
 
   const d = estado.data;
   return (
-    <Hoja title={titulo} meta={`Se conservan ${d.meses} meses`} className="min-w-0">
+    <Hoja title={titulo} meta={`Se conservan ${d.meses} meses`}>
       <div className="space-y-4">
         <p className="text-sm text-tinta-2">
           La ley obliga a guardar los datos de conexión y de envío, nunca el asunto ni el contenido. Solo se entregan con

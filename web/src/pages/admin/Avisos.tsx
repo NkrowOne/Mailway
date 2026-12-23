@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BellRing } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Alert, type NotifyChannelsView } from '../../lib/api';
-import { Button } from '../../ui/Button';
+import { destinoDeAviso } from '../../lib/avisos';
+import { Button, estiloBoton } from '../../ui/Button';
 import { Input } from '../../ui/Field';
 import {
   AvisoError,
@@ -35,8 +37,11 @@ function ordenar(lista: Alert[]): Alert[] {
   });
 }
 
-/** Rejilla común de la tabla de hallazgos: veredicto · hallazgo · registro. */
-const rejilla = 'sm:grid-cols-[8.5rem_minmax(0,1fr)_12rem]';
+/**
+ * Rejilla común de la tabla de hallazgos: veredicto · hallazgo · registro. En la
+ * tableta, las columnas laterales se ciñen a su contenido: el texto necesita el ancho.
+ */
+const rejilla = 'sm:grid-cols-[7rem_minmax(0,1fr)_7.5rem] xl:grid-cols-[8.5rem_minmax(0,1fr)_12rem]';
 
 /** Nombre visible de cada canal (el servidor los identifica en minúsculas). */
 const NOMBRE_CANAL: Record<string, string> = { webhook: 'Webhook', discord: 'Discord', telegram: 'Telegram', github: 'GitHub' };
@@ -97,7 +102,7 @@ export default function Avisos() {
       <div className="flex flex-col gap-4">
         <Hoja
           title="Incidencias"
-          meta={alerts.data ? plural(list.length, 'registrada', 'registradas') : undefined}
+          meta={verResueltas && alerts.data ? plural(list.length, 'registrada', 'registradas') : undefined}
           flush
         >
           {alerts.isPending ? (
@@ -111,9 +116,8 @@ export default function Avisos() {
             </div>
           ) : list.length === 0 ? (
             <Vacio icono={BellRing} title={verResueltas ? 'Sin avisos registrados' : 'Todo en orden'}>
-              Mailway comprueba cada minuto el servidor de correo, el webmail y la cola de salida y,
-              una vez al día, las listas negras. Si algo falla, aparecerá aquí y se notificará por los
-              canales configurados más abajo.
+              Se comprueban cada minuto el servidor de correo, el webmail y la cola de salida y, una vez al día, las
+              listas negras.
             </Vacio>
           ) : (
             <>
@@ -135,6 +139,7 @@ export default function Avisos() {
                 {list.map((alert) => {
                   const meta = severidad[alert.severity];
                   const abierta = !alert.resolvedAt;
+                  const destino = abierta ? destinoDeAviso(alert) : null;
                   // La fila abierta se tiñe con su veredicto; resuelta, ya no califica nada.
                   const tinte = !abierta
                     ? ''
@@ -164,8 +169,13 @@ export default function Avisos() {
                         {alert.remedy && abierta && (
                           <div className="mt-2 rounded-lg bg-hoja-2 px-3 py-2">
                             <p className="rotulo">Solución</p>
-                            <p className="mt-0.5 text-base text-tinta-2">{alert.remedy}</p>
+                            <p className="mt-0.5 text-base text-tinta-2 [overflow-wrap:anywhere]">{alert.remedy}</p>
                           </div>
+                        )}
+                        {destino && (
+                          <Link to={destino.to} className={estiloBoton('perfil', 'mt-2.5 !h-8')}>
+                            {destino.texto}
+                          </Link>
                         )}
                       </div>
 
@@ -183,6 +193,8 @@ export default function Avisos() {
                         ) : (
                           <Button
                             variant="plano"
+                            // Sin fondo, su texto se alinea con la fecha y no con su borde invisible.
+                            className="-mr-3.5"
                             busy={dismiss.isPending && dismiss.variables === alert.id}
                             onClick={() => dismiss.mutate(alert.id)}
                           >
@@ -299,8 +311,8 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
       ) : (
         <>
           <p className="mb-4 max-w-[75ch] text-base text-tinta-2">
-            Completa los canales que utilices. Sin ninguno, los avisos solo se muestran en esta
-            página. El aviso de prueba se envía por los canales ya guardados.
+            Sin ningún canal, los avisos solo se muestran en esta página. El aviso de prueba se envía por los canales
+            ya guardados.
           </p>
           <form
             noValidate

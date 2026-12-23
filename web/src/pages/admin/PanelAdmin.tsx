@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Building2, Globe2, History, Inbox, KeyRound, Radar } from 'lucide-react';
+import { ArrowRight, Building2, Globe2, History, Inbox, KeyRound } from 'lucide-react';
 import { api, type AdminDashboard, type AuditEntry, type ResumenCorreoWebNuevo, type ServerHealth } from '../../lib/api';
 import {
   AvisoError,
@@ -23,17 +23,13 @@ import { nombreMotor } from '../../lib/motor';
 import { autorAnotacion, detalleAnotacion } from '../../lib/tokens';
 
 /**
- * Atajos a las altas y conexiones más frecuentes, sin buscarlas en el índice.
- * Las altas llevan `?nuevo=1`: la vista abre su diálogo directamente, que es
- * lo que promete el texto del botón.
+ * Las altas más frecuentes. Llevan `?nuevo=1`: la vista abre su diálogo
+ * directamente, que es lo que promete el texto del botón.
  */
-const accesosRapidos: { to: string; label: string }[] = [
+const ALTAS: { to: string; label: string }[] = [
   { to: '/clientes?nuevo=1', label: 'Añadir cliente' },
   { to: '/dominios?nuevo=1', label: 'Añadir dominio' },
   { to: '/buzones?nuevo=1', label: 'Crear buzón' },
-  { to: '/conexiones', label: 'Conexiones' },
-  { to: '/planes', label: 'Planes' },
-  { to: '/ajustes', label: 'Ajustes' },
 ];
 
 interface Constante {
@@ -187,16 +183,16 @@ export default function PanelAdmin() {
                 datos={[instance.mailHostname || 'Servidor sin nombre', `Actualizado ${formatDate(dashboard.dataUpdatedAt)}`]}
               />
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="mt-3">
               <MarcaFondo veredicto={veredictoGlobal}>{estadoGlobal}</MarcaFondo>
-              <span className="text-sm text-tinta-2">
-                {veredictoGlobal === 'normal'
-                  ? 'El servicio funciona correctamente.'
-                  : 'Consulta los detalles a continuación.'}
-              </span>
             </div>
           </>
         }
+        actions={ALTAS.map((alta) => (
+          <Link key={alta.to} to={alta.to} className={estiloBoton('perfil')}>
+            {alta.label}
+          </Link>
+        ))}
       />
 
       {dashboard.isRefetchError && (
@@ -210,129 +206,100 @@ export default function PanelAdmin() {
         </AvisoError>
       )}
 
-      <div className="mb-4 grid items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
-        <Hoja title="Estado general" meta="Indicadores clave" flush>
-          <div className="grid grid-cols-2 sm:grid-cols-4 [&>*:nth-child(even)]:border-l [&>*:nth-child(even)]:border-regla sm:[&>*:nth-child(3)]:border-l sm:[&>*:nth-child(3)]:border-regla [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-regla sm:[&>*:nth-child(n+3)]:border-t-0">
-            <ResumenNumero to="/clientes" value={totals.clients} label="Clientes" icon={<Building2 />} />
-            <ResumenNumero to="/dominios" value={totals.domains} label="Dominios" icon={<Globe2 />} />
-            <ResumenNumero to="/buzones" value={totals.mailboxes} label="Buzones" icon={<Inbox />} />
-            <ResumenNumero
-              to="/entregabilidad"
-              value={score ?? '—'}
-              suffix={score === undefined ? '' : '/100'}
-              label="Reputación"
-              icon={<Radar />}
-            />
-          </div>
-          <div className="border-t border-regla px-4 py-2.5">
-            <Link
-              to="/entregabilidad"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-marca hover:underline"
-            >
-              Ver el informe de entregabilidad <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-            </Link>
-          </div>
-        </Hoja>
-
-        <Hoja
-          title="Recomendaciones"
-          meta="Asuntos por revisar"
-          actions={
-            <Link to="/entregabilidad" className="text-sm text-marca hover:underline">
-              Ver todas
-            </Link>
-          }
-          flush
-        >
-          {health.isPending ? (
-            <Cargando label="Consultando el PTR, el registro A y las listas negras…" />
-          ) : health.isError ? (
-            <div className="p-4">
-              <AvisoError onRetry={() => void health.refetch()} retrying={health.isFetching}>
-                No se ha podido comprobar la entregabilidad del servidor. Sin esta comprobación no hay
-                veredicto sobre el PTR, el registro A ni las listas negras.
-              </AvisoError>
-            </div>
-          ) : recomendaciones.length === 0 && !completa ? (
-            <div className="px-4 py-5">
-              <Marca veredicto="sin-dato">Sin datos</Marca>
-              <p className="mt-1 text-sm text-tinta-2">
-                No se ha podido completar la comprobación del PTR, el registro A y las listas negras.
-              </p>
-            </div>
-          ) : recomendaciones.length === 0 ? (
-            <div className="px-4 py-5">
-              <Marca veredicto="normal">Sin recomendaciones pendientes</Marca>
-              <p className="mt-1 text-sm text-tinta-2">
-                El PTR, el registro A y las listas negras están en orden.
-              </p>
-            </div>
-          ) : (
-            <ul>
-              {recomendaciones.slice(0, 3).map((rec) => (
-                <li key={`${rec.severity}-${rec.title}`} className="regla-fila last:border-b-0">
-                  <Link
-                    to="/entregabilidad"
-                    className="group flex items-start gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-2"
-                  >
-                    {/* La gravedad, en un punto junto al título: el texto ya dice qué pasa. */}
-                    <span
-                      aria-hidden
-                      className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
-                        rec.severity === 'critical'
-                          ? 'bg-fuera'
-                          : rec.severity === 'warning'
-                            ? 'bg-vigilar'
-                            : 'bg-tinta-3'
-                      }`}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-base font-medium text-tinta">{rec.title}</span>
-                      <span className="mt-0.5 block text-sm text-tinta-2">{rec.detail}</span>
-                    </span>
-                    <ArrowRight
-                      className="mt-1 h-4 w-4 shrink-0 text-tinta-3 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Hoja>
-      </div>
-
-      <nav aria-label="Accesos rápidos" className="hoja-panel mb-4 rounded-xl border border-regla bg-hoja px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="rotulo mr-1">Accesos rápidos</span>
-          {accesosRapidos.map((acceso) => (
-            <Link key={acceso.to} to={acceso.to} className={estiloBoton('perfil', '!h-7 !px-2.5 !text-sm')}>
-              {acceso.label}
-            </Link>
-          ))}
+      <Hoja className="mb-4" flush>
+        <div className="grid grid-cols-2 sm:grid-cols-4 [&>*:nth-child(even)]:border-l [&>*:nth-child(even)]:border-regla sm:[&>*:nth-child(3)]:border-l sm:[&>*:nth-child(3)]:border-regla [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-regla sm:[&>*:nth-child(n+3)]:border-t-0">
+          <ResumenNumero to="/clientes" value={totals.clients} label="Clientes" icon={<Building2 />} />
+          <ResumenNumero to="/dominios" value={totals.domains} label="Dominios" icon={<Globe2 />} />
+          <ResumenNumero to="/buzones" value={totals.mailboxes} label="Buzones" icon={<Inbox />} />
+          <ResumenNumero to="/api-envio" value={totals.apiKeys} label="Claves de API" icon={<KeyRound />} />
         </div>
-      </nav>
+      </Hoja>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Hoja title="Tu servicio" meta="Estado operativo" flush>
-          <div className="px-1 pt-2">
-            <CabeceraMedidas />
-            {ordenarPorVeredicto(constantes).map((c) => (
-              <Medida
-                key={c.concepto}
-                concepto={c.concepto}
-                valor={c.valor}
-                unidad={c.unidad}
-                referencia={c.referencia}
-                veredicto={c.veredicto}
-                nota={c.nota}
-              />
-            ))}
-          </div>
-          <ul className="border-t border-regla">
-            <FilaRegistro to="/api-envio" label="Claves de API activas" valor={totals.apiKeys} icon={<KeyRound />} />
-          </ul>
-        </Hoja>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Hoja
+            title="Recomendaciones"
+            actions={
+              <Link to="/entregabilidad" className="text-sm text-marca hover:underline">
+                Ver todas
+              </Link>
+            }
+            flush
+          >
+            {health.isPending ? (
+              <Cargando label="Consultando el PTR, el registro A y las listas negras…" />
+            ) : health.isError ? (
+              <div className="p-4">
+                <AvisoError onRetry={() => void health.refetch()} retrying={health.isFetching}>
+                  No se ha podido comprobar la entregabilidad del servidor. Sin esta comprobación no hay
+                  veredicto sobre el PTR, el registro A ni las listas negras.
+                </AvisoError>
+              </div>
+            ) : recomendaciones.length === 0 && !completa ? (
+              <div className="px-4 py-5">
+                <Marca veredicto="sin-dato">Sin datos</Marca>
+                <p className="mt-1 text-sm text-tinta-2">
+                  No se ha podido completar la comprobación del PTR, el registro A y las listas negras.
+                </p>
+              </div>
+            ) : recomendaciones.length === 0 ? (
+              <div className="px-4 py-5">
+                <Marca veredicto="normal">Sin recomendaciones pendientes</Marca>
+                <p className="mt-1 text-sm text-tinta-2">
+                  El PTR, el registro A y las listas negras están en orden.
+                </p>
+              </div>
+            ) : (
+              <ul>
+                {recomendaciones.slice(0, 3).map((rec) => (
+                  <li key={`${rec.severity}-${rec.title}`} className="regla-fila last:border-b-0">
+                    <Link
+                      to="/entregabilidad"
+                      className="group flex items-start gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-2"
+                    >
+                      {/* La gravedad, en un punto junto al título: el texto ya dice qué pasa. */}
+                      <span
+                        aria-hidden
+                        className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
+                          rec.severity === 'critical'
+                            ? 'bg-fuera'
+                            : rec.severity === 'warning'
+                              ? 'bg-vigilar'
+                              : 'bg-tinta-3'
+                        }`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-base font-medium text-tinta">{rec.title}</span>
+                        <span className="mt-0.5 block text-sm text-tinta-2">{rec.detail}</span>
+                      </span>
+                      <ArrowRight
+                        className="mt-1 h-4 w-4 shrink-0 text-tinta-3 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Hoja>
+
+          <Hoja title="Tu servicio" flush>
+            <div className="px-1 pt-2">
+              <CabeceraMedidas />
+              {ordenarPorVeredicto(constantes).map((c) => (
+                <Medida
+                  key={c.concepto}
+                  concepto={c.concepto}
+                  valor={c.valor}
+                  unidad={c.unidad}
+                  referencia={c.referencia}
+                  veredicto={c.veredicto}
+                  nota={c.nota}
+                />
+              ))}
+            </div>
+          </Hoja>
+        </div>
 
         <Hoja
           title="Actividad reciente"
@@ -369,29 +336,28 @@ export default function PanelAdmin() {
                 // códigos de acción, identificadores internos ni marcas de tiempo.
                 const detalle = detalleAnotacion(entry.detail);
                 const autor = autorAnotacion(entry);
+                // El autor, salvo si ya figura en el detalle (inicio de sesión).
+                const datos =
+                  autor.texto !== 'Sistema' && !detalle.some((d) => d.includes(autor.texto))
+                    ? [autor.texto, ...detalle]
+                    : detalle;
                 return (
                   <li
                     key={entry.id}
-                    className="regla-fila flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2 last:border-b-0"
+                    className="regla-fila grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 px-4 py-2 last:border-b-0"
                   >
                     <span className="min-w-0 text-base text-tinta [overflow-wrap:anywhere]">
                       {entry.label ?? entry.action}
-                      {/* El autor, salvo si ya figura en el detalle (inicio de sesión). */}
-                      {autor.texto !== 'Sistema' && !detalle.some((d) => d.includes(autor.texto)) && (
-                        <span className="text-sm text-tinta-3"> · {autor.texto}</span>
-                      )}
                     </span>
-                    {/* El detalle va siempre en su propia línea: esta tarjeta ocupa
-                        media columna también en escritorio, y encajonado junto a
-                        la fecha quedaba en una columna de pocas letras. */}
-                    {detalle.length > 0 && (
-                      <span className="valor order-last min-w-0 basis-full text-sm text-tinta-3">
-                        <EnLinea datos={detalle} />
+                    <span className="valor text-sm text-tinta-3">{formatDate(entry.createdAt)}</span>
+                    {/* Quién y el detalle van en su propia línea: esta tarjeta ocupa
+                        media columna también en escritorio, y encajonados junto a
+                        la fecha quedaban en una columna de pocas letras. */}
+                    {datos.length > 0 && (
+                      <span className="valor col-span-2 min-w-0 text-sm text-tinta-3 [overflow-wrap:anywhere]">
+                        <EnLinea datos={datos} />
                       </span>
                     )}
-                    <span className="valor ml-auto shrink-0 text-sm text-tinta-3">
-                      {formatDate(entry.createdAt)}
-                    </span>
                   </li>
                 );
               })}
@@ -455,13 +421,11 @@ function constanteCorreoWebNuevo(b: ResumenCorreoWebNuevo): Constante {
 function ResumenNumero({
   to,
   value,
-  suffix,
   label,
   icon,
 }: {
   to: string;
-  value: number | string;
-  suffix?: string;
+  value: number;
   label: string;
   icon: ReactNode;
 }) {
@@ -475,30 +439,7 @@ function ResumenNumero({
       </span>
       <span className="valor mt-1.5 block text-2xl font-semibold leading-tight text-tinta">
         {value}
-        <span className="text-base font-normal text-tinta-3">{suffix}</span>
       </span>
     </Link>
-  );
-}
-
-function FilaRegistro({ to, label, valor, icon }: { to: string; label: string; valor: number; icon: ReactNode }) {
-  return (
-    <li className="regla-fila last:border-b-0">
-      <Link
-        to={to}
-        className="flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-3"
-      >
-        <span className="flex items-center gap-3 text-base text-tinta-2">
-          <span className="text-marca [&>svg]:h-4 [&>svg]:w-4" aria-hidden>
-            {icon}
-          </span>
-          {label}
-        </span>
-        <span className="flex items-center gap-3">
-          <span className="valor text-md font-medium text-tinta">{valor}</span>
-          <ArrowRight className="h-3.5 w-3.5 text-tinta-3" aria-hidden />
-        </span>
-      </Link>
-    </li>
   );
 }

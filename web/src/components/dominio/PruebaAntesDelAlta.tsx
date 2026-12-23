@@ -19,9 +19,8 @@ export function PruebaAntesDelAlta({ dominio, registro }: { dominio: string; reg
       </p>
       <MuestraPropiedad registro={registro} />
       <p className="max-w-[75ch] text-sm text-tinta-3">
-        Los registros se añaden en el panel del proveedor donde gestionas el dominio, en «DNS» o «Zona DNS». Si el
-        proveedor añade el dominio al nombre automáticamente, escribe solo {parte}. Puedes cerrar esta página:
-        cuando vuelvas a introducir el dominio, aparecerá el mismo registro.
+        Se añade en el panel del proveedor del dominio, en «DNS» o «Zona DNS». Si el proveedor completa el nombre con el
+        dominio, escribe solo {parte}. Puedes cerrar esta página: el registro no cambia.
       </p>
     </div>
   );

@@ -886,7 +886,7 @@ function avisosDe(fila: FilaCambio, viejo: ClientDomain | null, nuevo: ClientDom
     if (usados >= MAX_WHITELABEL_PER_CLIENT) {
       avisos.push({
         code: 'whitelabel_limit',
-        mensaje: `No se ha creado ${hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain)}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios. Elimina uno que no se utilice y créalo en Marca blanca; mientras tanto, el webmail sigue en ${viejo.hostname}.`,
+        mensaje: `No se ha creado ${hostEnDestino(viejo.hostname, fila.from_domain, fila.to_domain)}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} direcciones web propias. Elimina una que no se utilice y créala en Correo web; mientras tanto, el webmail sigue en ${viejo.hostname}.`,
       });
     }
   }
@@ -1216,7 +1216,7 @@ function calcularPlan(from: DomainRecord, to: string, opts: OpcionesPlan): PlanC
     if (!existe && usados >= MAX_WHITELABEL_PER_CLIENT) {
       avisos.push({
         code: 'whitelabel_limit',
-        mensaje: `No cabe ${nombreNuevo}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios. El webmail seguirá en ${viejo.hostname} hasta que elimines uno y lo crees.`,
+        mensaje: `No se puede crear ${nombreNuevo}: el cliente ya tiene el máximo de ${MAX_WHITELABEL_PER_CLIENT} direcciones web propias. El webmail seguirá en ${viejo.hostname} hasta que elimines una y la crees.`,
       });
     }
   }

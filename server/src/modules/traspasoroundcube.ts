@@ -1667,9 +1667,9 @@ function pausar(err: ErrorGeneral): void {
       type: TIPO_ALERTA,
       dedupeKey: ALERTA_EXPORTADOR,
       title: 'No se pueden copiar los datos de Roundcube a Bulwark',
-      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark se copian desde Roundcube, y en este momento no es posible: ${err.message}`,
+      message: `Los contactos, las identidades y las firmas de los buzones que pasan a Bulwark siguen en Roundcube. ${err.message}`,
       remedy:
-        'Los datos siguen en Roundcube y se copiarán automáticamente cuando sea posible. Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail con el compose actual (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail): su exportador escucha en el puerto 8081 de la red interna.',
+        'Comprueba que el panel y el webmail tienen el mismo MAILWAY_WEBMAIL_TOKEN y recrea el webmail (docker compose -f deploy/docker-compose.mail.yml up -d mailway-webmail). Después se copiarán automáticamente.',
     });
   }
 }

@@ -62,8 +62,8 @@ export default function PuestaEnMarcha() {
               </Link>
             }
           >
-            Abre la ficha del cliente y su pestaña «Puesta en marcha». Allí se muestra la misma pantalla que ve el cliente y se
-            le puede enviar el enlace o completarla en su nombre.
+            Está en la ficha de cada cliente, en la pestaña «Puesta en marcha». Desde ahí se le envía el enlace o se
+            completa en su nombre.
           </Vacio>
         </Hoja>
       </>

@@ -450,7 +450,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
 ### 3.10 Correo web: Roundcube y Bulwark
 
 35. **Dos opciones equivalentes, por cliente y solo en sus webmail
-    propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Bulwark
+    propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Correo web
     puede elegir Bulwark para ellos); los que ya existían conservan el suyo
     hasta que la administración los pasa, en su ficha o todos a la vez, y
     nunca cambian solos: cambia lo que ven todos sus usuarios. Roundcube
@@ -820,7 +820,7 @@ controles táctiles de 44 px y un paso a la vez.
   usa para la identidad del remitente y como avatar entre buzones del mismo
   cliente (complemento `mailway_perfil`).
 - El cliente como centro del panel de administración: su ficha agrupa en
-  pestañas dominios, buzones, alias, usuarios, marca blanca, API de envío,
+  pestañas dominios, buzones, alias, usuarios, correo web, API de envío,
   formularios y actividad.
 - Webmail con aspecto actual (capa `mailway_theme` sobre Elastic), también en
   modo oscuro.

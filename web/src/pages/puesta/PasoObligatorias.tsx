@@ -21,8 +21,8 @@ const PORQUE = {
 export function PasoObligatorias({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<HTMLHeadingElement> }) {
   const cabecera = (
     <CabeceraPaso ref={tituloRef} titulo="Direcciones obligatorias">
-      Los estándares del correo exigen que todo dominio tenga postmaster@ y abuse@: ahí llegan los avisos de
-      entrega y las quejas por abuso. No ocupan buzones ni cuentan en tu plan.
+      Todo dominio necesita postmaster@ y abuse@: reciben los avisos de entrega y las quejas por abuso. No cuentan en
+      tu plan.
     </CabeceraPaso>
   );
   const pie = (

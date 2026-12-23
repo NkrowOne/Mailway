@@ -724,9 +724,9 @@ function registrarFallo(
       type: 'bulwark_marca',
       dedupeKey: ALERTA_MARCA,
       title: 'No se puede aplicar la marca de Bulwark',
-      message: `Mailway lleva ${fallos} intentos sin poder aplicar en Bulwark la marca de los clientes y la política. Último error: ${error.mensaje}`,
+      message: `Mientras tanto, los webmail de los clientes muestran la marca de la instancia. Último error, tras ${fallos} intentos: ${error.mensaje}`,
       remedy:
-        'Mientras tanto, los webmail de esos clientes muestran la marca de la instancia. Comprueba que el contenedor mailway-bulwark está en marcha y que MAILWAY_BULWARK_URL y MAILWAY_BULWARK_ADMIN_PASSWORD del panel coinciden con los de Bulwark (deploy/bulwark/README.md, «Secretos»). Se volverá a intentar automáticamente.',
+        'Comprueba que el contenedor mailway-bulwark está en marcha y que MAILWAY_BULWARK_URL y MAILWAY_BULWARK_ADMIN_PASSWORD coinciden en el panel y en Bulwark (deploy/bulwark/README.md, «Secretos»). Se reintenta automáticamente.',
     });
   }
   return { estado: 'error', error, reintentarDesde: ahora + espera };
@@ -1093,7 +1093,7 @@ export async function conciliarCorsDelMotor(opciones: { forzar?: boolean; ahora?
       dedupeKey: ALERTA_CORS,
       title: 'Bulwark no tiene acceso al servidor de correo',
       message: `El servidor de correo tiene cerrado el CORS que necesita Bulwark y no se ha podido abrir${resultado.errors.length ? `: ${resultado.errors.join('; ')}` : '.'} Sus clientes no pueden leer el correo desde el navegador; los programas de correo y el móvil siguen funcionando.`,
-      remedy: 'Aplica los ajustes recomendados en «Ajustes» → «Servidor de correo». Se vuelve a intentar automáticamente cada 10 minutos.',
+      remedy: 'Aplica los ajustes recomendados en Ajustes → Servidor de correo. Se reintenta automáticamente cada 10 minutos.',
     });
     return false;
   });
@@ -1175,7 +1175,7 @@ export function anotarAltaCorreoWeb(
     dedupeKey: `${ALERTA_ALTA}${clientId}`,
     title: `«${nombre}» se ha creado con Roundcube`,
     message: `Los clientes nuevos se crean con Bulwark, pero el servidor de correo no estaba listo para él: ${motivo} El cliente se ha creado con Roundcube.`,
-    remedy: 'Cuando el servidor de correo responda, pásalo a Bulwark en la tarjeta «Correo web» de su «Marca blanca».',
+    remedy: 'Cuando el servidor de correo responda, pásalo a Bulwark en la pestaña «Correo web» de su ficha.',
   });
 }
 
@@ -1211,7 +1211,7 @@ const ajustesSchema = z
   })
   .partial();
 
-/** Lo que enseña Ajustes → Bulwark. */
+/** Lo que enseña Ajustes → Correo web, tarjeta «Bulwark». */
 function estadoGeneral() {
   const estado = estadoBulwark();
   const enServicio = bulwarkEnServicio();

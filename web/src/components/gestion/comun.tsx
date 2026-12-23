@@ -254,8 +254,7 @@ export function SelectorDominio({
               </Link>
             </span>
           ))}{' '}
-          {pendientes.length === 1 ? 'está pendiente' : 'están pendientes'} de comprobar la propiedad y no
-          admite{pendientes.length === 1 ? '' : 'n'} {uso} hasta completar la comprobación en su ficha.
+          no admite{pendientes.length === 1 ? '' : 'n'} {uso} hasta comprobar su propiedad en la ficha.
         </p>
       )}
     </div>

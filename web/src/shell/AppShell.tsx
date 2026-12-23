@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-rout
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  AppWindow,
   ArrowUpRight,
   BellRing,
   Building2,
@@ -20,11 +21,11 @@ import {
   Search,
   Settings,
   Split,
-  Tag,
   UserRound,
   X,
 } from 'lucide-react';
 import { api, ApiError, esSesionLocal, type Alert, type SetupStatus, type User, type Yo } from '../lib/api';
+import { PAGINAS_AJUSTES } from '../lib/ajustes';
 import { plural } from '../lib/format';
 import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
 import { useToast } from '../ui/toast';
@@ -77,7 +78,7 @@ function buildNav(user: User): NavGroup[] {
   if (user.role === 'admin') {
     /*
       El cliente es el centro: su ficha reúne dominios, buzones, alias,
-      usuarios, marca blanca, API, formularios y actividad. Los listados de
+      usuarios, correo web, API, formularios y actividad. Los listados de
       «Todos los clientes» son las mismas vistas sin filtrar, para buscar de
       un vistazo en toda la instancia; lo que es de la instancia (y la cuenta
       propia) va aparte, en «Administración».
@@ -104,7 +105,7 @@ function buildNav(user: User): NavGroup[] {
           { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
           { to: '/buzones', label: 'Buzones', icon: <Inbox className={iconClass} /> },
           { to: '/alias', label: 'Alias', icon: <Split className={iconClass} /> },
-          { to: '/marca-blanca', label: 'Marca blanca', icon: <Tag className={iconClass} />, contiene: 'webmail' },
+          { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dirección web propia dominio propio Roundcube Bulwark' },
           { to: '/api-envio', label: 'API de envío', icon: <KeyRound className={iconClass} /> },
           { to: '/formularios', label: 'Formularios', icon: <FormInput className={iconClass} /> },
         ],
@@ -114,7 +115,7 @@ function buildNav(user: User): NavGroup[] {
         items: [
           { to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} />, contiene: 'Cloudflare tokens de gestión' },
           { to: '/actividad', label: 'Actividad', icon: <Activity className={iconClass} /> },
-          { to: '/ajustes', label: 'Ajustes', icon: <Settings className={iconClass} />, contiene: 'servidor motor de correo IP Bulwark' },
+          { to: '/ajustes', label: 'Ajustes', icon: <Settings className={iconClass} /> },
           // El administrador también tiene contraseña propia que cambiar. Va
           // aquí y no en un grupo propio: un grupo menos y el índice cabe
           // entero en una pantalla de portátil.
@@ -131,7 +132,7 @@ function buildNav(user: User): NavGroup[] {
         { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
         { to: '/buzones', label: 'Buzones', icon: <Inbox className={iconClass} /> },
         { to: '/alias', label: 'Alias', icon: <Split className={iconClass} /> },
-        { to: '/marca-blanca', label: 'Marca blanca', icon: <Tag className={iconClass} />, contiene: 'webmail' },
+        { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dirección web propia dominio propio Roundcube Bulwark' },
       ],
     },
     {
@@ -154,11 +155,12 @@ function buildNav(user: User): NavGroup[] {
 
 /**
  * Clave de la vista para el marco: las secciones de la ficha de un cliente
- * («/clientes/:id/buzones», «…/alias») son la misma vista. Cambiar de pestaña
- * no la vuelve a montar ni le quita el foco a la pestaña elegida.
+ * («/clientes/:id/buzones», «…/alias») son la misma vista, y las de Ajustes
+ * también. Cambiar de pestaña no la vuelve a montar ni le quita el foco a la
+ * pestaña elegida.
  */
 function claveVista(pathname: string): string {
-  return /^\/clientes\/[^/]+/.exec(pathname)?.[0] ?? pathname;
+  return /^\/(?:clientes\/[^/]+|ajustes(?=\/|$))/.exec(pathname)?.[0] ?? pathname;
 }
 
 /**
@@ -626,7 +628,7 @@ export function AppShell({
           </div>
         </div>
       </div>
-      <PanelTools user={user} paginas={nav.flatMap((g) => g.items)} abierta={herramienta} onCerrar={() => setHerramienta(null)} />
+      <PanelTools user={user} paginas={[...nav.flatMap((g) => g.items), ...(user.role === 'admin' ? PAGINAS_AJUSTES : [])]} abierta={herramienta} onCerrar={() => setHerramienta(null)} />
     </div>
   );
 }

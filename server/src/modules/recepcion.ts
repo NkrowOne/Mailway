@@ -62,12 +62,11 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
           severity: 'warning',
           type: 'engine_recepcion',
           dedupeKey: ALERTA_SIN_SOPORTE,
-          title: 'La entrega por MX de los dominios con el correo en otro proveedor no está disponible con este motor',
+          title: 'El correo enviado desde este servidor no llega a los dominios que reciben en otro proveedor',
           message:
-            `Con Stalwart 0.16 y 1.x, Mailway todavía no escribe las reglas que envían por su MX el correo de este servidor hacia ${dominios.join(', ')} (dominios cuyo MX apunta a otro proveedor). ` +
-            'Mientras tanto, esos mensajes se entregan en los buzones de este servidor o se rechazan si la dirección no existe en él.',
+            `Dominios: ${dominios.join(', ')}. Con Stalwart 0.16 y 1.x, esos mensajes se entregan en los buzones de este servidor, o se rechazan si la dirección no existe en él.`,
           remedy:
-            'Cambia el MX de esos dominios a este servidor cuando sus buzones estén listos, o avisa a quien envía desde este servidor a esas direcciones de que los mensajes quedan en los buzones de este servidor hasta el cambio.',
+            'Cambia el MX de esos dominios a este servidor cuando sus buzones estén listos. Hasta entonces, avisa a quien les escriba desde aquí.',
         });
       } else {
         resolveAlert(ALERTA_SIN_SOPORTE);
@@ -87,10 +86,10 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
           dedupeKey: ALERTA_PERSONALIZADA,
           title: 'El servidor de correo tiene personalizada la entrega de los mensajes',
           message:
-            `Las reglas session.rcpt.directory, queue.strategy.route o queue.strategy.schedule del motor tienen valores que no ha escrito Mailway, así que no se han modificado. ` +
-            `Mientras tanto, el correo enviado desde este servidor a ${dominios.join(', ')} (dominios cuyo MX apunta a otro proveedor) se entregará en los buzones de este servidor o se rechazará si la dirección no existe en él, en lugar de llegar a su proveedor actual.`,
+            `Las reglas session.rcpt.directory, queue.strategy.route o queue.strategy.schedule tienen valores ajenos a Mailway y no se han modificado. ` +
+            `Mientras tanto, el correo enviado desde aquí a ${dominios.join(', ')}, que reciben en otro proveedor, se entrega en los buzones de este servidor o se rechaza.`,
           remedy:
-            'Si esa personalización no es necesaria, elimina esas claves en la administración de Stalwart y Mailway escribirá las suyas en la siguiente comprobación. Si lo es, añade a tus reglas las que se describen en docs/INTEGRACIONES.md («Recepción en otro proveedor»).',
+            'Elimina esas claves en la administración de Stalwart y Mailway escribirá las suyas. Si la personalización es necesaria, añade las reglas de docs/INTEGRACIONES.md («Recepción en otro proveedor»).',
         });
       } else {
         resolveAlert(ALERTA_PERSONALIZADA);
@@ -105,9 +104,8 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
         type: 'engine_recepcion',
         dedupeKey: ALERTA_RECARGA,
         title: 'El servidor de correo no ha aplicado la entrega de los dominios con el correo en otro proveedor',
-        message: `La recarga de la configuración del motor ha devuelto errores, y con errores Stalwart no aplica ningún cambio hasta que se reinicia: ${r.errors.slice(0, 5).join(' · ')}`,
-        remedy:
-          'Corrige esos errores en la administración de Stalwart (o reinicia el contenedor del motor). Mailway vuelve a intentar la recarga en cada comprobación.',
+        message: `Con errores en su configuración, Stalwart no aplica ningún cambio hasta que se reinicia: ${r.errors.slice(0, 5).join(' · ')}`,
+        remedy: 'Corrige esos errores en la administración de Stalwart o reinicia el contenedor del motor. Se reintenta automáticamente.',
       });
     } else if (r.changed || previo?.recargaPendiente) {
       resolveAlert(ALERTA_RECARGA, { notify: Boolean(previo?.recargaPendiente), what: 'entrega de los dominios con el correo en otro proveedor' });

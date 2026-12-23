@@ -86,8 +86,7 @@ export function HojaCuentaNubimio() {
     return (
       <Hoja title={titulo} actions={<MarcaFondo veredicto="sin-dato">Sin conectar</MarcaFondo>}>
         <p className="max-w-[68ch] text-base text-tinta-2">
-          Con la cuenta conectada se accede a este panel sin otra contraseña, desde el panel de Skyway. Se conecta
-          automáticamente cuando Skyway gestiona este correo con su token de gestión.
+          Se conecta automáticamente cuando Skyway gestiona este correo con su token de gestión.
         </p>
       </Hoja>
     );
@@ -97,7 +96,7 @@ export function HojaCuentaNubimio() {
     <Hoja title={titulo} actions={<MarcaFondo veredicto="normal">Conectada</MarcaFondo>}>
       <div className="flex max-w-[68ch] flex-col gap-4">
         <p className="text-base text-tinta-2">
-          Una sola cuenta para todo: quien accede a {nombre} en{' '}
+          Quien accede a {nombre} en{' '}
           <span className="valor text-sm text-tinta [overflow-wrap:anywhere]">{c.url.replace(/^https?:\/\//, '')}</span>{' '}
           abre este panel sin otra contraseña. Los clientes abren el suyo desde su área de clientes.
         </p>
@@ -106,14 +105,14 @@ export function HojaCuentaNubimio() {
           disabled={!local || guardando}
           onChange={(valor) => exigir.mutate(valor)}
           label={<>Exigir la cuenta {nombre} a los clientes</>}
-          help="Se aplica a quien administra un cliente gestionado desde Skyway: accede solo con su cuenta. Los titulares de los buzones no cambian y los clientes sin vincular conservan su acceso."
+          help="Quien administra un cliente gestionado desde Skyway accede solo con su cuenta. No afecta a los titulares de los buzones ni a los clientes sin vincular."
         />
         <Casilla
           checked={c.adminSso}
           disabled={!local || guardando}
           onChange={(valor) => cambiar.mutate(valor)}
           label="La administración puede acceder con la cuenta"
-          help="Desde su primer acceso con la cuenta, un administrador deja de usar la contraseña y las llaves de este panel. La sesión gestiona clientes, dominios y buzones; no crea tokens de gestión ni modifica la conexión con el motor."
+          help="Desde su primer acceso con la cuenta, un administrador deja de usar la contraseña y las llaves de este panel. Esa sesión no crea tokens de gestión ni modifica la conexión con el motor."
         />
         {!local && (
           <p className="text-sm text-tinta-3">

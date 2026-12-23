@@ -593,9 +593,11 @@ export async function trasMigrarMotor(
       type: 'engine_app_passwords_invalidated',
       dedupeKey: `engine_app_passwords_invalidated:${api}`,
       title: `${afectados.length === 1 ? 'Un buzón ha perdido' : `${afectados.length} buzones han perdido`} sus contraseñas de aplicación con la actualización del servidor de correo`,
-      message: `Con el cambio a ${nombreDelMotor(api, resultado.serie)} dejaron de funcionar ${muertas.length} contraseña(s) de aplicación creadas antes. Buzones afectados: ${enumerar(afectados, 30)}.`,
+      message: `Con el cambio a ${nombreDelMotor(api, resultado.serie)} ${
+        muertas.length === 1 ? 'dejó de funcionar una contraseña de aplicación creada' : `dejaron de funcionar ${muertas.length} contraseñas de aplicación creadas`
+      } antes. Buzones afectados: ${enumerar(afectados, 30)}.`,
       remedy:
-        'Cada titular puede crear una nueva en «Mi buzón», donde se le avisa; desde el panel, en la ficha de cada buzón. Las de los servicios de Skyway se vuelven a conectar desde el proyecto de Skyway («Conectar a un servicio»). Las claves de API y los formularios ya se han renovado automáticamente.',
+        'Cada titular puede crear una nueva en «Mi buzón», donde se le avisa, o se crea desde la ficha del buzón. Los servicios de Skyway se vuelven a conectar en su proyecto («Conectar a un servicio»).',
     });
   }
 
@@ -614,8 +616,8 @@ export async function trasMigrarMotor(
       type: 'engine_password_copy_missing',
       dedupeKey: 'engine_password_copy_missing',
       title: `${sinCopia.length === 1 ? 'Un buzón no tiene' : `${sinCopia.length} buzones no tienen`} copia de su contraseña en el panel`,
-      message: `El panel no pudo copiar su contraseña antes de migrar y el motor, desde Stalwart 0.16, ya no la proporciona: sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail (el correo sigue funcionando). Buzones: ${enumerar(sinCopia, 30)}.`,
-      remedy: 'Restablece la contraseña de esos buzones desde el panel (ficha del buzón → Restablecer contraseña) o con un reinicio de su configuración.',
+      message: `Sus titulares no pueden acceder a «Mi buzón» ni cambiar la contraseña desde el webmail; el correo sigue funcionando. Buzones: ${enumerar(sinCopia, 30)}.`,
+      remedy: 'Restablece la contraseña en la ficha de cada buzón.',
     });
   }
 

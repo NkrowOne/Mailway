@@ -1279,7 +1279,7 @@ export function crearDominioPropio(clientId: string, hostnameEntrada: string, ki
   ).c;
   if (count >= MAX_WHITELABEL_PER_CLIENT) {
     throw badRequest(
-      `Se ha alcanzado el máximo de ${MAX_WHITELABEL_PER_CLIENT} dominios propios por cliente. Elimina uno que no se utilice para añadir otro.`,
+      `Se ha alcanzado el máximo de ${MAX_WHITELABEL_PER_CLIENT} direcciones web propias por cliente. Elimina una que no se utilice para añadir otra.`,
       'whitelabel_limit',
     );
   }
@@ -1388,10 +1388,8 @@ export function registerWhitelabelRoutes(app: FastifyInstance): void {
         minVersion: '0.34.0',
         endpoint: 'http://skyway:4000/api/traefik/mailway',
         note:
-          'Con Skyway 0.34 o posterior no es necesario instalar nada: el Traefik de Skyway consulta ' +
-          'estas rutas a través de Skyway (/api/traefik/mailway), que las filtra y conserva la última ' +
-          'configuración válida. Basta con conectar Mailway en Skyway, en Ajustes → Correo (Mailway), con un ' +
-          'token de gestión; Skyway obtiene el token de Traefik por sí mismo.',
+          'Con Skyway 0.34 o posterior no es necesario instalar nada: basta con conectar Mailway en Skyway, en ' +
+          'Ajustes → Correo (Mailway).',
       },
       lastPollAt: Number(getSetting('traefik_last_poll')) || null,
       publishedDomains: (

@@ -661,7 +661,7 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
               label="Configurar el DNS automáticamente en Cloudflare"
               help={`La zona debe estar en una cuenta de Cloudflare de la instancia (${deInstancia
                 .map((c) => c.label)
-                .join(', ')}). Solo se crean los registros que faltan: los que ya existen (también un SPF que haya que completar) no se modifican y se pueden revisar y aplicar en la ficha del dominio. Si el correo del dominio llega hoy a otro proveedor, el SPF y el DMARC se crean junto con el MX al hacer el cambio desde la ficha.`}
+                .join(', ')}). Solo se crean los registros que faltan; los que ya existen no se modifican. Si el correo llega ahora a otro proveedor, el SPF y el DMARC se crean con el MX, al hacer el cambio desde la ficha del dominio.`}
             />
           )}
         </section>

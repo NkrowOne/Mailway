@@ -242,9 +242,9 @@ export function BloqueCloudflare({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            La administración configuró el DNS de este dominio con una cuenta de Cloudflare de la
-            instancia, que solo puede usar ella. Para revisarlo o cambiarlo desde aquí, conecta una cuenta de Cloudflare propia que contenga la zona; en caso contrario, solicita los cambios a la
-            administración.
+            La administración configuró el DNS de este dominio con su cuenta de Cloudflare. Para
+            cambiarlo desde aquí, conecta una cuenta propia que contenga la zona o solicita los cambios a
+            la administración.
           </p>
           <Link to="/conexiones" className={claseEnlacePerfil}>
             Conectar Cloudflare
@@ -266,8 +266,8 @@ export function BloqueCloudflare({
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[75ch] text-base text-tinta-2">
-            Si el DNS de este dominio está en Cloudflare, conecta la cuenta para crear todos estos registros automáticamente, sin copiarlos. Mailway muestra los cambios antes de
-            aplicarlos y nunca activa el proxy de Cloudflare en los registros de correo.
+            Si el DNS de este dominio está en Cloudflare, conecta la cuenta para crear los registros
+            automáticamente. Los cambios se muestran antes de aplicarlos.
           </p>
           <Link to="/conexiones" className={claseEnlacePerfil}>
             Conectar Cloudflare
@@ -337,9 +337,8 @@ export function BloqueCloudflare({
             <BandaAviso titulo="No disponible">{plan.data.reason}</BandaAviso>
           ) : (
             <p className="max-w-[75ch] text-base text-tinta-2">
-              Mailway puede crear o corregir los registros de este dominio directamente en
-              Cloudflare. Antes de aplicar se muestran todos los cambios, y nunca se activa el proxy
-              de Cloudflare en los registros de correo.
+              Los registros de este dominio se pueden crear o corregir en Cloudflare. Los cambios se
+              muestran antes de aplicarlos.
             </p>
           )}
 

@@ -2281,7 +2281,7 @@ preparar_bulwark() {
   fi
   ok "Bulwark activo: lo pone en marcha el perfil «bulwark» y el panel recibe sus variables."
   if [ "$por_defecto" = 1 ]; then
-    info "Bulwark se activa por defecto con Stalwart 0.16 y 1.x (MAILWAY_BULWARK=1 en $ENV_FILE). El correo web de los clientes nuevos se elige en el panel (Ajustes → Bulwark); los que ya existían siguen con Roundcube hasta que se cambian en el panel. Para desactivarlo: sudo mailway bulwark off"
+    info "Bulwark se activa por defecto con Stalwart 0.16 y 1.x (MAILWAY_BULWARK=1 en $ENV_FILE). El correo web de los clientes nuevos se elige en el panel (Ajustes → Correo web); los que ya existían siguen con Roundcube hasta que se cambian en el panel. Para desactivarlo: sudo mailway bulwark off"
   fi
 }
 
@@ -4686,7 +4686,7 @@ resumen() {
   info "Certificado IMAP/SMTP: $RESUMEN_CERT"
   if motor_jmap && [ -n "$RESUMEN_AJUSTES" ]; then info "Ajustes de Mailway en el motor: $RESUMEN_AJUSTES"; fi
   if bulwark_activo; then
-    info "Bulwark:             activo; el correo web de cada cliente (Bulwark o Roundcube) se elige en el panel (Ajustes → Bulwark)"
+    info "Bulwark:             activo; el correo web de cada cliente (Bulwark o Roundcube) se elige en el panel (Ajustes → Correo web)"
     if [ "$CON_SKYWAY" = 1 ] && [ -z "$PANEL_CONTENEDOR" ]; then
       # Sin el despliegue del panel, nadie le ha dado sus variables.
       info "                     el panel necesita sus tres variables (sin ellas no lo ofrece): MAILWAY_BULWARK_URL y"

@@ -111,8 +111,8 @@ ownerRole, ownerClientId, ownerClientName, current }`.
 - Los errores del motor de correo se devuelven como `502` con
   `engine_unreachable`, `engine_error`, `engine_not_found`, `engine_exists` o
   `engine_auth_failed` (el motor rechaza el usuario o la contraseña de
-  administración que guarda el panel; se corrige en Ajustes → Motor de
-  correo). `engine_not_found` significa que el motor no encuentra un elemento
+  administración que guarda el panel; se corrige en Ajustes → Servidor
+  de correo). `engine_not_found` significa que el motor no encuentra un elemento
   concreto (Stalwart 0.15 lo comunica con HTTP 200 y `{ error }`). Un HTTP 404
   del motor es otra cosa, una ruta de gestión desconocida, y se devuelve como
   `engine_error`: tomarlo por «no existe» daría por hechos borrados que no se
@@ -1836,9 +1836,9 @@ correo (`/api/webmail/llave/estado` y `/alta`) es solo de Roundcube.
 
 ## 7. Marca blanca y rutas de Traefik
 
-### 7.1 Dominios propios de los clientes
+### 7.1 Direcciones web propias de los clientes
 
-En **Marca blanca**, un cliente sirve el webmail en su propio dominio
+En **Correo web**, un cliente sirve el webmail en su propio dominio
 (`webmail.sucliente.com`) con certificado automático.
 
 Reglas:
@@ -1889,13 +1889,13 @@ webmail que siguen esperando al DNS. Barandillas:
   vea la zona, solo si su DNS ya apunta aquí.
 - Un nombre eliminado a mano no se vuelve a crear; darlo de alta a mano lo
   vuelve a activar.
-- Respeta el máximo de 5 dominios propios por cliente y los nombres
+- Respeta el máximo de 5 direcciones web propias por cliente y los nombres
   reservados.
-- **Interruptores.** Uno general, en **Ajustes → Webmail automático**
+- **Interruptores.** Uno general, en **Ajustes → Correo web**
   (apagado, no se crea el de ningún dominio, pero no se retiran los que ya
   existen; mientras no se cambie, su valor es el de
   `MAILWAY_WEBMAIL_AUTOMATICO`, activado salvo que valga `0`), y uno por
-  cliente, en **Marca blanca** de su ficha y en el panel «Correo» del
+  cliente, en **Correo web** de su ficha y en el panel «Correo» del
   proyecto en Skyway (activado por defecto). Desactivar el de un cliente
   retira los webmail que se crearon solos (el panel vuelve al webmail
   general) y borra su registro en Cloudflare si lo escribió Mailway; los
@@ -2004,7 +2004,7 @@ pie de igualdad. Bulwark ofrece calendario y contactos del servidor,
 aplicación instalable y la marca del cliente. Se elige **por cliente** y solo
 cambia sus **webmail propios** (sección 7.1): la dirección general del
 webmail sigue siendo Roundcube. Los clientes nuevos empiezan con Roundcube
-(Ajustes → Bulwark puede elegir Bulwark para ellos); los que ya existían
+(Ajustes → Correo web puede elegir Bulwark para ellos); los que ya existían
 conservan el que tienen hasta que la administración los pasa, en su ficha o
 todos a la vez, y nunca cambian solos. Lo que se gana y se pierde frente a Roundcube está en
 `deploy/bulwark/README.md` («Frente a Roundcube») y en la propia ficha.
@@ -2051,7 +2051,7 @@ en el siguiente sondeo (unos segundos); quien tenga el webmail abierto tendrá
 que volver a acceder.
 
 **Clientes nuevos.** `POST /api/clients` y `POST
-/api/integrations/clients/ensure` crean el cliente con Roundcube o, si Ajustes → Bulwark
+/api/integrations/clients/ensure` crean el cliente con Roundcube o, si Ajustes → Correo web
 ha elegido Bulwark para los nuevos y está disponible con Stalwart 0.16, con
 Bulwark. Si nacen con Bulwark, el alta abre antes el CORS del motor, como al
 elegirlo, si estaba cerrado (la respuesta puede tardar esos 15 segundos). Si
@@ -2117,7 +2117,7 @@ derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
 redactar, buscar, ordenar, calendario y contactos si la política los deja, y
 Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
 (cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
-sube en Ajustes → Bulwark; sin uno propio, el de Nubimio, la empresa
+sube en Ajustes → Correo web; sin uno propio, el de Nubimio, la empresa
 que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
 que nacen con Bulwark no la ven. Cualquier buzón puede repasarla
 desde Configuración → «Guía de la bandeja», que no la anota otra vez.
@@ -2163,7 +2163,7 @@ si no, el de la instancia.
 
 **General y por cliente.** Lo que va por cliente es la elección (la
 administración) y la marca (la administración y el propio cliente). Lo que va
-para toda la instancia está en **Ajustes → Bulwark**: el correo web de
+para toda la instancia está en **Ajustes → Correo web**: el correo web de
 los clientes nuevos (`paraNuevos`, Roundcube por defecto; el que nació con uno
 lo conserva aunque cambie el general), pasar a todos de una vez y las
 **funciones de los usuarios**: calendario y tareas, contactos, archivos (ocupan
@@ -2185,7 +2185,7 @@ retira.
 **Sincronización con Bulwark.** El panel deja en Bulwark la marca de cada
 webmail en servicio de esos clientes y la política de Mailway (sin
 complementos, temas de usuario, apps propias en la barra ni depuración; con
-las funciones de Ajustes → Bulwark: por defecto, calendario y
+las funciones de Ajustes → Correo web: por defecto, calendario y
 contactos sí y archivos no). Se lanza en segundo plano al elegir el correo web,
 al cambiar la marca o una imagen y cuando un webmail del cliente entra en
 servicio o sale; ninguna ruta la espera. Solo escribe si algo difiere de lo

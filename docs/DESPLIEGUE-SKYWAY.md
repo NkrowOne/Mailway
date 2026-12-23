@@ -603,8 +603,8 @@ curl -s http://127.0.0.1:4000/api/traefik/mailway | head -c 400; echo
 ```
 
 El estado de la sincronización (rutas publicadas y descartadas) aparece en
-Skyway → Ajustes → Correo (Mailway); en Mailway, en **Ajustes → Rutas de
-Traefik** y **Ajustes → Autoconfiguración de dispositivos**.
+Skyway → Ajustes → Correo (Mailway); en Mailway, en **Ajustes →
+Traefik** y **Ajustes → Autoconfiguración**.
 
 > Si actualizas Skyway desde una versión anterior y tenías un
 > `docker-compose.override.yml` para Mailway en la carpeta de Skyway,
@@ -1924,7 +1924,7 @@ sobra alguna variable. Después:
 - Ajustes → Identidad del servidor → «Nombre del servicio»: `Nubimio`. Es la
   firma de los correos que envía el panel («Ofrecido por Nubimio») y el nombre
   que muestran los gestores de llaves de acceso.
-- Opcional: Ajustes → Bulwark → «Logotipo del servicio» (PNG, JPEG o WebP),
+- Opcional: Ajustes → Correo web → «Logotipo del servicio» (PNG, JPEG o WebP),
   el que Bulwark muestra a los clientes sin logotipo propio.
 
 **4. Cómo comprobar que ha ido bien.**
@@ -2008,7 +2008,7 @@ En el panel (`https://panel.miempresa.com`):
      contiene la zona, la casilla «Configurar el DNS automáticamente en
      Cloudflare» lo deja listo en un paso. Si no, el asistente muestra los
      registros exactos (MX, SPF, DKIM, DMARC, verificación y recomendados)
-     con botón de copiar, un fichero de zona para importar y **Medir el DNS ahora**.
+     con botón de copiar, un fichero de zona para importar y **Comprobar el DNS ahora**.
    - **Propiedad del dominio**: hasta comprobarla no se pueden crear buzones
      ni alias. Si lo ha dado de alta la administración, se comprueba
      automáticamente cuando el MX apunta a este servidor o cuando existe el TXT `_mailway.<dominio>` que indica la ficha del dominio (útil
@@ -2075,8 +2075,8 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
   Thunderbird configura cualquier dominio cuyo MX sea este servidor sin
   registros adicionales. Los nombres `autoconfig.`, `autodiscover.` y
   `mta-sts.` de cada dominio se publican en Traefik solo cuando su DNS ya
-  apunta aquí. Estado en **Ajustes → Autoconfiguración de dispositivos**.
-- **Marca blanca**: en **Marca blanca**, el cliente añade
+  apunta aquí. Estado en **Ajustes → Autoconfiguración**.
+- **Marca blanca**: en **Correo web**, el cliente añade
   `webmail.sucliente.com` (debe ser un subdominio de uno de sus dominios de
   correo con la propiedad comprobada), crea el CNAME que se le indica (o pulsa «Configurar
   en Cloudflare») y pulsa **Comprobar**. El dominio pasa por *Esperando DNS →
@@ -2086,7 +2086,7 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
 - **Webmail principal**: si un cliente tiene varios dominios de webmail en
   servicio, **Usar como principal** elige el que verán sus usuarios. Sin una
   elección expresa se usa el primero que entró en servicio y, si ninguno lo
-  está, la URL general del webmail (**Ajustes**). El inicio del cliente, los
+  está, la URL general del webmail (**Ajustes → Correo web**). El inicio del cliente, los
   datos de conexión de los buzones, los enlaces de configuración y la
   autoconfiguración usan siempre ese mismo webmail; los servidores IMAP y SMTP
   conservan el nombre del servidor de correo.
@@ -2108,7 +2108,7 @@ Bulwark solo funciona con **Stalwart 0.16 o 1.x** (el navegador habla JMAP
 con el motor), y con ellas el instalador lo **activa por defecto** en la
 instalación y en la primera actualización si nunca se ha elegido, para que la
 administración pueda elegirlo. Los clientes nuevos empiezan con Roundcube,
-salvo que Ajustes → Bulwark diga Bulwark; los que ya existían no cambian
+salvo que Ajustes → Correo web diga Bulwark; los que ya existían no cambian
 hasta que la administración los pasa, en su ficha o todos a la vez desde
 Ajustes (cómo, en [INTEGRACIONES.md](INTEGRACIONES.md#74-correo-web-roundcube-y-bulwark)).
 Con la 0.15 queda desactivado y todos los clientes usan Roundcube.
@@ -2784,7 +2784,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | No se puede acceder desde el webmail | El motor no está sano o la IP del webmail está bloqueada | `docker ps`; comprueba en Ajustes → Servidor de correo que la exención de la red interna está aplicada. |
 | El webmail no muestra «Contraseña» o no la cambia | Falta `MAILWAY_WEBMAIL_TOKEN` (en `deploy/.env` y en el panel, con el mismo valor) o `MAILWAY_PANEL_INTERNAL_URL` no apunta al contenedor real del panel | Sección 6.5; recrea `mailway-webmail`. |
 | Una IP legítima no puede conectar al motor (bloqueo automático) | Stalwart bloquea de forma permanente una IP tras demasiados fallos de autenticación | Stalwart 0.15: `docker run --rm --network mailway-internal curlimages/curl:8.11.1 -sS -u "admin:$PASS" -X DELETE http://mailway-mail:8080/api/settings/server.blocked-ip.<IP>` y después `…/api/reload/server.blocked-ip`. Stalwart 0.16 y 1.x: es un objeto `x:BlockedIp`; búscalo con `x:BlockedIp/get` y bórralo con `x:BlockedIp/set` (`destroy`), por JMAP en `http://mailway-mail:8080/jmap` y con la contraseña por la entrada estándar de curl (`-K -`, como en la sección 6.3). |
-| No se pueden crear buzones: `domain_ownership_pending` | La propiedad del dominio no está comprobada | Apunta el MX a este servidor o crea el TXT `_mailway.<dominio>` de la ficha del dominio y pulsa «Medir el DNS ahora». |
+| No se pueden crear buzones: `domain_ownership_pending` | La propiedad del dominio no está comprobada | Apunta el MX a este servidor o crea el TXT `_mailway.<dominio>` de la ficha del dominio y pulsa «Comprobar el DNS ahora». |
 | Los nombres `autoconfig.` o la marca blanca dan 404 de Traefik | El DNS aún no apunta aquí (Mailway no los publica), o Traefik no consulta las rutas de Mailway | Pulsa «Comprobar» cuando el DNS esté listo. Con Skyway 0.34, comprueba que Mailway está conectado en Skyway (sección 4.2); en versiones anteriores, el override (sección 4.3). |
 | Ajustes → Rutas de Traefik indica «Destino del panel: Sin detectar» | El panel no se desplegó con Skyway y no define `MAILWAY_PANEL_BACKEND_URL` | Define `MAILWAY_PANEL_BACKEND_URL=http://<contenedor del panel>:4100`. Sin él no se publican los nombres de autoconfiguración ni los dominios de tipo panel. |
 | Un dominio de marca blanca se queda en «Emitiendo certificado» | Traefik no consulta el panel, o el puerto 80 está cerrado | Revisa la sección 4. Let's Encrypt valida por el puerto 80: debe estar abierto. |

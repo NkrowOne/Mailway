@@ -112,7 +112,7 @@ export function useDireccionPanel(opciones: { clientId?: string | null; user?: U
   });
   const esCliente = user?.role === 'client';
   const idCliente = esCliente ? user?.clientId ?? null : clientId ?? null;
-  // Mismas claves que «Marca blanca»: comparten caché e invalidaciones.
+  // Mismas claves que la página «Correo web»: comparten caché e invalidaciones.
   const marcaBlanca = useQuery({
     queryKey: ['whitelabel-domains', esCliente ? 'propio' : (idCliente ?? '')],
     queryFn: () =>

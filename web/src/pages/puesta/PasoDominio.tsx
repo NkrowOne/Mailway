@@ -333,11 +333,7 @@ function DnsDominio({
         {todoBien ? (
           'El dominio ya puede enviar y recibir correo. Sigue con los buzones de tu equipo.'
         ) : (
-          <>
-            Los registros DNS indican a Internet que el correo de tu dominio se entrega en este servidor.
-            Se cambian en el panel del proveedor donde gestionas el dominio, en el apartado «DNS» o «Zona
-            DNS».
-          </>
+          'Los registros se crean en el panel del proveedor del dominio, en «DNS» o «Zona DNS».'
         )}
       </CabeceraPaso>
 
@@ -399,8 +395,7 @@ function DnsDominio({
           explicacion={
             <p>
               Crea este registro TXT en el DNS de tu dominio y pulsa «Verificar». No afecta al correo que ya
-              funcione. La propiedad también queda comprobada en cuanto el registro MX de la lista de abajo
-              apunte a este servidor.
+              funcione.
             </p>
           }
           pie={
