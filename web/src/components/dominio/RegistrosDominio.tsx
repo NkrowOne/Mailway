@@ -150,8 +150,7 @@ export function BloquePropiedad({
             <p>
               Antes de crear buzones o alias es necesario comprobar que el dominio es tuyo: con el
               registro MX hacia este servidor o, si el correo llega todavía a otro proveedor, con este
-              registro TXT. El TXT no cambia dónde se recibe el correo: sigue llegando al proveedor
-              actual, también el que se envíe desde este servidor.
+              registro TXT, que no cambia dónde se recibe el correo.
             </p>
           )}
         </div>
