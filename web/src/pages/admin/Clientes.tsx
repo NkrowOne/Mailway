@@ -548,7 +548,18 @@ function AltaCliente({ onClose }: { onClose: () => void }) {
               onChange={(e) => limpiar(setPlanId)(e.target.value)}
               help={
                 plan
-                  ? `${plural(plan.maxDomains, 'dominio', 'dominios')} · ${plural(plan.maxMailboxes, 'buzón', 'buzones')} de ${formatQuota(plan.mailboxQuotaMb)} · ${plan.maxAliases} alias · ${plan.apiDailyLimit === 0 ? 'envíos por API sin límite diario' : plural(plan.apiDailyLimit, 'envío por API al día', 'envíos por API al día')}`
+                  ? (
+                      <EnLinea
+                        datos={[
+                          plural(plan.maxDomains, 'dominio', 'dominios'),
+                          `${plural(plan.maxMailboxes, 'buzón', 'buzones')} de ${formatQuota(plan.mailboxQuotaMb)}`,
+                          `${plan.maxAliases} alias`,
+                          plan.apiDailyLimit === 0
+                            ? 'envíos por API sin límite diario'
+                            : plural(plan.apiDailyLimit, 'envío por API al día', 'envíos por API al día'),
+                        ]}
+                      />
+                    )
                   : plans.isPending
                     ? 'Cargando planes…'
                     : undefined

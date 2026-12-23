@@ -180,12 +180,12 @@ export default function PanelAdmin() {
         title="Resumen del servicio"
         meta={
           <>
-            <p className="flex flex-wrap gap-x-2">
-              <span className="[overflow-wrap:anywhere]">{instance.mailHostname || 'Servidor sin nombre'}</span>
-              <span aria-hidden>·</span>
+            <p>
               {/* La hora de la última lectura real, no la del reloj: si el
                   sondeo falla, la hora no debe seguir avanzando. */}
-              <span>Actualizado {formatDate(dashboard.dataUpdatedAt)}</span>
+              <EnLinea
+                datos={[instance.mailHostname || 'Servidor sin nombre', `Actualizado ${formatDate(dashboard.dataUpdatedAt)}`]}
+              />
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               <MarcaFondo veredicto={veredictoGlobal}>{estadoGlobal}</MarcaFondo>

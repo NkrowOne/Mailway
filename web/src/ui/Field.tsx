@@ -14,7 +14,7 @@ type OcultarEtiqueta = 'siempre' | 'escritorio';
 interface FieldWrapProps {
   label: string;
   ocultarEtiqueta?: OcultarEtiqueta;
-  help?: string;
+  help?: ReactNode;
   error?: string;
   children: (id: string, describedBy: string | undefined) => ReactNode;
 }
@@ -58,7 +58,7 @@ const controlBase =
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   ocultarEtiqueta?: OcultarEtiqueta;
-  help?: string;
+  help?: ReactNode;
   error?: string;
   mono?: boolean;
 }
@@ -86,7 +86,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
   ocultarEtiqueta?: OcultarEtiqueta;
-  help?: string;
+  help?: ReactNode;
   error?: string;
 }
 
@@ -123,7 +123,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
 
 interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: string;
-  help?: string;
+  help?: ReactNode;
   error?: string;
 }
 
@@ -149,7 +149,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
 
 interface InputColorProps {
   label: string;
-  help?: string;
+  help?: ReactNode;
   error?: string;
   /** '' (sin color propio), #rgb o #rrggbb; también lo que se esté escribiendo. */
   value: string;
