@@ -140,18 +140,11 @@ export default function Avisos() {
                   const meta = severidad[alert.severity];
                   const abierta = !alert.resolvedAt;
                   const destino = abierta ? destinoDeAviso(alert) : null;
-                  // La fila abierta se tiñe con su veredicto; resuelta, ya no califica nada.
-                  const tinte = !abierta
-                    ? ''
-                    : meta.veredicto === 'fuera'
-                      ? 'fila-fuera'
-                      : meta.veredicto === 'vigilar'
-                        ? 'fila-vigilar'
-                        : '';
+                  // Sin teñir la fila: aquí todas necesitan atención y la gravedad ya la dice su etiqueta.
                   return (
                     <li
                       key={alert.id}
-                      className={`regla-fila grid gap-x-4 gap-y-2 px-4 py-3 last:border-b-0 ${rejilla} ${tinte}`}
+                      className={`regla-fila grid gap-x-4 gap-y-2 px-4 py-3 last:border-b-0 ${rejilla}`}
                     >
                       <span className="justify-self-start sm:pt-0.5">
                         <MarcaFondo veredicto={abierta ? meta.veredicto : 'sin-dato'}>
@@ -167,10 +160,7 @@ export default function Avisos() {
                           {alert.message}
                         </p>
                         {alert.remedy && abierta && (
-                          <div className="mt-2 rounded-lg bg-hoja-2 px-3 py-2">
-                            <p className="rotulo">Solución</p>
-                            <p className="mt-0.5 text-base text-tinta-2 [overflow-wrap:anywhere]">{alert.remedy}</p>
-                          </div>
+                          <p className="mt-1.5 text-base text-tinta [overflow-wrap:anywhere]">{alert.remedy}</p>
                         )}
                         {destino && (
                           <Link to={destino.to} className={estiloBoton('perfil', 'mt-2.5 !h-8')}>

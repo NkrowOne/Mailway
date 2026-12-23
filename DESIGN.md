@@ -200,7 +200,8 @@ filas están bien, y si todas llevan color no destaca ninguna.
   en `tinta-3`, sin fondo. Cuando algo no se ha podido
   comprobar no se finge un estado.
 - Una fila que necesita atención o revisión se tiñe entera (`.fila-fuera`,
-  `.fila-vigilar`) para que se vea de un vistazo.
+  `.fila-vigilar`) para que se vea de un vistazo entre las demás. En «Avisos»
+  no: todas la necesitan, y basta la etiqueta de gravedad sobre blanco.
 
 ### Neutral
 
@@ -369,7 +370,7 @@ completa de siempre con `clienteFijo`, que oculta el selector y la columna de
 cliente y cambia el `Membrete` por una línea de recuentos con la acción a la
 derecha. Pestañas de 36 px, 8 px de radio; la activa en tinta tenue con
 texto de marca, peso 600 y una barra de cursor de 3 px debajo; recuento en `tinta-3`, sin píldora. En el móvil la tira se
-desplaza dentro de su marco, nunca la página. Mientras se está en la ficha,
+desplaza dentro de su marco, nunca la página, y se desvanece por el borde por el que sigue. Mientras se está en la ficha,
 «Clientes» sigue activo en la barra lateral.
 
 **Ajustes** usa las mismas pestañas, una por tema (`lib/ajustes.ts`): General,
