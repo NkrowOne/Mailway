@@ -2819,7 +2819,8 @@ imagen de los compose o de un motor), el driver del motor o la herramienta del
 motor del panel, a mano y cada semana (una misma etiqueta puede volver a
 publicarse con arreglos de su sistema base). Al fusionar no se repite:
 `pila-noche.yml` la lanza sobre `main` de noche, antes de la actualización del
-servidor, solo si hay cambios sin probar. `parches-automaticos.yml` solo fusiona un
+servidor, solo si hay cambios sin probar. Lo mira a dos horas distintas, porque
+GitHub puede retrasar varias horas una tarea programada. `parches-automaticos.yml` solo fusiona un
 parche de Dependabot cuando todo esto ha terminado bien en su commit (sección
 8.1):
 

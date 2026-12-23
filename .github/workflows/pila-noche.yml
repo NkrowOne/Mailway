@@ -11,7 +11,12 @@ name: Pila de correo (noche)
 # también los que dependen de los que dependen de él, y parches-automaticos.yml
 # daría por buena una pila que no se ha ejecutado.
 on:
+  # Dos horas, porque GitHub no asegura ninguna: la primera noche, la de las
+  # 22:47 empezó a las 02:57 UTC, con el servidor ya actualizado. La primera
+  # llega a tiempo aunque se retrase varias horas; la segunda recoge lo que se
+  # fusione después. Sin cambios entre una y otra, la segunda no lanza nada.
   schedule:
+    - cron: '17 19 * * *'
     - cron: '47 22 * * *'
   workflow_dispatch:
 
@@ -41,6 +46,14 @@ jobs:
             --jq '[.workflow_runs[] | select(.event != "pull_request" and (.conclusion == "success" or .conclusion == "failure"))][0].head_sha // ""')
           if [ "$desde" = "$HASTA" ]; then
             echo "Ya se ha probado $HASTA."
+            exit 0
+          fi
+          # Si las dos horas llegan juntas, la pila de la primera sigue en
+          # marcha: no se lanza otra para el mismo commit.
+          en_curso=$(gh api "repos/$GH_REPO/actions/workflows/stack.yml/runs?branch=main&head_sha=$HASTA&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request" and .status != "completed")] | length')
+          if [ "$en_curso" != 0 ]; then
+            echo "Ya se está probando $HASTA."
             exit 0
           fi
           # Más amplio que los `paths` de stack.yml a propósito: ante la duda,
