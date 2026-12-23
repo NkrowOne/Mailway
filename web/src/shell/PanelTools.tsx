@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, type KeyboardEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, SearchX } from 'lucide-react';
+import { SearchX } from 'lucide-react';
 import { api, type Client, type DomainRecord, type Mailbox, type User } from '../lib/api';
-import { coincide } from '../lib/busqueda';
+import { coincide, normalizar } from '../lib/busqueda';
 import { AvisoError, Dialogo, Cargando, Vacio } from '../ui/kit';
 import { rutaCliente } from '../components/gestion/comun';
 
@@ -29,6 +29,7 @@ export function PanelTools({
 }) {
   const searchOpen = abierta === 'buscar';
   const [term, setTerm] = useState('');
+  const navigate = useNavigate();
   const esAdmin = user.role === 'admin';
   const domains = useQuery({
     queryKey: ['domains'],
@@ -78,7 +79,18 @@ export function PanelTools({
       to: `/clientes/${c.id}`,
     })),
   ];
-  const results = encontrados.filter((r) => coincide([r.label, r.contiene], query)).slice(0, 12);
+  const buscado = normalizar(query);
+  // Antes lo que empieza por el texto, después lo que lo lleva en el nombre y al final las páginas
+  // que solo lo contienen: con «do», «Dominios» va delante de «Ajustes» («servidor»).
+  const cercania = (label: string) => {
+    const nombre = normalizar(label);
+    return nombre.startsWith(buscado) ? 0 : coincide([label], query) ? 1 : 2;
+  };
+  const results = encontrados
+    .filter((r) => coincide([r.label, r.contiene], query))
+    .map((r) => ({ ...r, cerca: cercania(r.label) }))
+    .sort((a, b) => a.cerca - b.cerca)
+    .slice(0, 12);
   const loading = domains.isPending || mailboxes.isPending || (esAdmin && clients.isPending);
   const error = domains.isError || mailboxes.isError || (esAdmin && clients.isError);
   const reintentando = domains.isFetching || mailboxes.isFetching || (esAdmin && clients.isFetching);
@@ -89,53 +101,69 @@ export function PanelTools({
     if (esAdmin && clients.isError) void clients.refetch();
   }
 
+  /** Las flechas pasan del campo a los resultados y vuelven; Intro en el campo abre el primero. */
+  function alTeclear(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.nativeEvent.isComposing) return;
+    const sitios = [...e.currentTarget.querySelectorAll<HTMLElement>('input, li > a')];
+    const actual = sitios.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const siguiente = sitios[actual + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (!siguiente) return;
+      e.preventDefault();
+      siguiente.focus();
+    } else if (e.key === 'Enter' && actual === 0 && query && results[0]) {
+      e.preventDefault();
+      onCerrar();
+      navigate(results[0].to);
+    }
+  }
+
   return (
     <>
-      <Dialogo open={searchOpen} onClose={onCerrar} title="Buscar en el panel">
-        <input
-          data-autofocus
-          type="search"
-          aria-label={esAdmin ? 'Buscar páginas, clientes, dominios o buzones' : 'Buscar páginas, dominios o buzones'}
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder={esAdmin ? 'Página, cliente, dominio o buzón' : 'Página, dominio o buzón'}
-          className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
-            focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
-        />
-        <div className="mt-3" aria-live="polite">
-          {error && (
-            <AvisoError onRetry={reintentar} retrying={reintentando}>
-              No se han podido cargar todos los resultados.
-            </AvisoError>
-          )}
-          {loading && !error ? (
-            <Cargando label="Cargando dominios y buzones…" />
-          ) : results.length === 0 ? (
-            !error && (
-              <Vacio icono={SearchX} title="Sin resultados">
-                {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
-              </Vacio>
-            )
-          ) : (
-            <ul>
-              {results.map((r) => (
-                <li key={r.key}>
-                  <Link
-                    to={r.to}
-                    onClick={onCerrar}
-                    className="flex items-center gap-3 border-b border-regla py-3 text-tinta hover:text-marca"
-                  >
-                    {/* Un identificador largo parte de línea, no se recorta. */}
-                    <span className="min-w-0 flex-1 break-words">
-                      {r.label}
-                      <span className="block text-sm text-tinta-3">{r.kind}</span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+      <Dialogo open={searchOpen} onClose={onCerrar} title="Buscar en el panel" arriba>
+        <div onKeyDown={alTeclear}>
+          <input
+            data-autofocus
+            type="search"
+            aria-label={esAdmin ? 'Buscar páginas, clientes, dominios o buzones' : 'Buscar páginas, dominios o buzones'}
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder={esAdmin ? 'Página, cliente, dominio o buzón' : 'Página, dominio o buzón'}
+            className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
+              focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
+          />
+          <div className="mt-3" aria-live="polite">
+            {error && (
+              <AvisoError onRetry={reintentar} retrying={reintentando}>
+                No se han podido cargar todos los resultados.
+              </AvisoError>
+            )}
+            {loading && !error ? (
+              <Cargando label="Cargando dominios y buzones…" />
+            ) : results.length === 0 ? (
+              !error && (
+                <Vacio icono={SearchX} title="Sin resultados">
+                  {query ? 'Revisa el texto o prueba con otra parte del nombre.' : 'Todavía no hay dominios ni buzones.'}
+                </Vacio>
+              )
+            ) : (
+              <ul>
+                {results.map((r) => (
+                  <li key={r.key}>
+                    <Link
+                      to={r.to}
+                      onClick={onCerrar}
+                      className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 text-tinta hover:bg-hoja-3"
+                    >
+                      {/* Un identificador largo parte de línea, no se recorta. */}
+                      <span className="min-w-0 flex-1 break-words">{r.label}</span>
+                      <span className="shrink-0 text-sm text-tinta-3">{r.kind}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </Dialogo>
 

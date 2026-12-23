@@ -16,6 +16,7 @@ import {
   type Veredicto,
 } from '../../ui/kit';
 import { estiloBoton } from '../../ui/Button';
+import { EnLinea } from '../../ui/listas';
 import { formatDate } from '../../lib/format';
 import { medicionCompleta, TEXTO_MEDICION_INCOMPLETA } from '../../lib/entregabilidad';
 import { nombreMotor } from '../../lib/motor';
@@ -179,12 +180,12 @@ export default function PanelAdmin() {
         title="Resumen del servicio"
         meta={
           <>
-            <p className="flex flex-wrap gap-x-2">
-              <span className="[overflow-wrap:anywhere]">{instance.mailHostname || 'Servidor sin nombre'}</span>
-              <span aria-hidden>·</span>
+            <p>
               {/* La hora de la última lectura real, no la del reloj: si el
                   sondeo falla, la hora no debe seguir avanzando. */}
-              <span>Actualizado {formatDate(dashboard.dataUpdatedAt)}</span>
+              <EnLinea
+                datos={[instance.mailHostname || 'Servidor sin nombre', `Actualizado ${formatDate(dashboard.dataUpdatedAt)}`]}
+              />
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               <MarcaFondo veredicto={veredictoGlobal}>{estadoGlobal}</MarcaFondo>
@@ -366,7 +367,7 @@ export default function PanelAdmin() {
               {entradas.slice(0, 8).map((entry) => {
                 // Las mismas etiquetas y el mismo detalle que «Actividad»: nada de
                 // códigos de acción, identificadores internos ni marcas de tiempo.
-                const detalle = detalleAnotacion(entry.detail).join(' · ');
+                const detalle = detalleAnotacion(entry.detail);
                 const autor = autorAnotacion(entry);
                 return (
                   <li
@@ -376,16 +377,16 @@ export default function PanelAdmin() {
                     <span className="min-w-0 text-base text-tinta [overflow-wrap:anywhere]">
                       {entry.label ?? entry.action}
                       {/* El autor, salvo si ya figura en el detalle (inicio de sesión). */}
-                      {autor.texto !== 'Sistema' && !detalle.includes(autor.texto) && (
+                      {autor.texto !== 'Sistema' && !detalle.some((d) => d.includes(autor.texto)) && (
                         <span className="text-sm text-tinta-3"> · {autor.texto}</span>
                       )}
                     </span>
                     {/* El detalle va siempre en su propia línea: esta tarjeta ocupa
                         media columna también en escritorio, y encajonado junto a
                         la fecha quedaba en una columna de pocas letras. */}
-                    {detalle && (
-                      <span className="valor order-last min-w-0 basis-full text-sm text-tinta-3 [overflow-wrap:anywhere]">
-                        {detalle}
+                    {detalle.length > 0 && (
+                      <span className="valor order-last min-w-0 basis-full text-sm text-tinta-3">
+                        <EnLinea datos={detalle} />
                       </span>
                     )}
                     <span className="valor ml-auto shrink-0 text-sm text-tinta-3">

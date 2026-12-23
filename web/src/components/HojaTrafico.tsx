@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { AvisoError, Cargando, Hoja, Marca } from '../ui/kit';
 import { useToast } from '../ui/toast';
+import { EnLinea } from '../ui/listas';
 
 interface EstadoTrafico {
   activo: boolean;
@@ -103,8 +104,13 @@ export function HojaTrafico() {
             {d.activo ? 'Guardando' : d.compatible ? 'Sin guardar' : 'No disponible con Stalwart 0.15'}
           </Marca>
           <span className="text-tinta-2">
-            {plural(d.conexiones, 'conexión', 'conexiones')} · {plural(d.envios, 'envío', 'envíos')}
-            {d.ultimoSuceso ? ` · último, ${formatDate(d.ultimoSuceso)}` : ''}
+            <EnLinea
+              datos={[
+                plural(d.conexiones, 'conexión', 'conexiones'),
+                plural(d.envios, 'envío', 'envíos'),
+                d.ultimoSuceso && `último, ${formatDate(d.ultimoSuceso)}`,
+              ]}
+            />
           </span>
         </div>
         {d.errores.length > 0 && <p className="break-words text-sm text-tinta">{d.errores[0]}</p>}
@@ -133,11 +139,11 @@ export function HojaTrafico() {
           <ul className="divide-y divide-regla border-t border-regla text-sm">
             {d.entregas.map((e) => (
               <li key={e.id} className="py-2">
-                <span className="break-words text-tinta">
-                  {e.autoridad} · {e.referencia}
+                <span className="block text-tinta">
+                  <EnLinea datos={[e.autoridad, e.referencia]} />
                 </span>
                 <span className="block text-tinta-2">
-                  {formatDate(e.fecha)} · {e.persona} · {plural(e.filas, 'registro', 'registros')}
+                  <EnLinea datos={[formatDate(e.fecha), e.persona, plural(e.filas, 'registro', 'registros')]} />
                 </span>
               </li>
             ))}

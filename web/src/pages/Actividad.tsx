@@ -11,7 +11,7 @@ import {
 } from '../lib/tokens';
 import { Button } from '../ui/Button';
 import { AvisoError, Hoja, Cargando, Vacio } from '../ui/kit';
-import { Direccion, SelectorFiltro, useParametro } from '../ui/listas';
+import { Direccion, EnLinea, SelectorFiltro, useParametro } from '../ui/listas';
 import { CabeceraVista } from '../components/gestion/comun';
 
 /** Anotaciones por página: suficiente para una jornada sin cargar el registro entero. */
@@ -144,7 +144,7 @@ function FilaActividad({
   anotacion: AnotacionActividad;
   verCliente: boolean;
 }) {
-  const detalle = detalleAnotacion(anotacion.detail).join(' · ');
+  const detalle = detalleAnotacion(anotacion.detail);
   const token = tokenDeAnotacion(anotacion.detail);
   const autor = autorAnotacion(anotacion);
   const cliente = anotacion.clientName ?? 'Instancia';
@@ -161,10 +161,13 @@ function FilaActividad({
       </p>
       <div className="min-w-0 max-xl:order-3 max-xl:col-span-2 xl:grow xl:basis-0">
         <p className="hidden text-base text-tinta [overflow-wrap:anywhere] xl:block">{anotacion.label ?? anotacion.action}</p>
-        {detalle && <p className="valor text-sm text-tinta-3 [overflow-wrap:anywhere]">{detalle}</p>}
-        <p className="text-sm text-tinta-2 [overflow-wrap:anywhere] xl:hidden">
-          {nombreAutor}
-          {verCliente && ` · ${cliente}`}
+        {detalle.length > 0 && (
+          <p className="valor text-sm text-tinta-3">
+            <EnLinea datos={detalle} />
+          </p>
+        )}
+        <p className="text-sm text-tinta-2 xl:hidden">
+          <EnLinea datos={[nombreAutor, verCliente && cliente]} />
         </p>
         {token && (
           <p className="text-sm text-tinta-2 [overflow-wrap:anywhere]">

@@ -23,6 +23,7 @@ import {
   Buscador,
   ColumnaOrden,
   Direccion,
+  EnLinea,
   FILAS_CON_BARRA,
   SelectorFiltro,
   SelectorOrden,
@@ -557,9 +558,11 @@ function FilaBuzon({
           <Direccion>{mailbox.email}</Direccion>
         </button>
         <div className="col-start-1 min-w-0">
-          <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">
+          <p className="text-sm text-tinta-3 xl:hidden">
+            <EnLinea datos={[mailbox.displayName || 'Sin nombre visible', verCliente && mailbox.clientName]} />
+          </p>
+          <p className="hidden text-sm text-tinta-3 [overflow-wrap:anywhere] xl:block">
             {mailbox.displayName || 'Sin nombre visible'}
-            {verCliente && mailbox.clientName && <span className="xl:hidden"> · {mailbox.clientName}</span>}
           </p>
           {mailbox.loginPending && (
             <LineaUsuarioPendiente login={mailbox.login} onActualizar={() => onAbrir('usuario')} className="relative z-10 mt-0.5" />

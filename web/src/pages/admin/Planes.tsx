@@ -10,6 +10,7 @@ import { Input, Textarea } from '../../ui/Field';
 import { Dialogo, Hoja, Membrete, Cargando, Vacio } from '../../ui/kit';
 import { accionesDeFila, MenuFila } from '../../ui/MenuFila';
 import { useToast } from '../../ui/toast';
+import { EnLinea } from '../../ui/listas';
 import { BandaAviso, BandaError, Botonera } from '../../components/gestion/comun';
 
 type Editor = { modo: 'crear' } | { modo: 'editar'; plan: Plan };
@@ -122,8 +123,14 @@ export default function Planes() {
                 </div>
                 <div className="col-span-2 text-sm text-tinta-2 xl:hidden">
                   <p>
-                    {plural(plan.maxDomains, 'dominio', 'dominios')} · {plural(plan.maxMailboxes, 'buzón', 'buzones')} ·{' '}
-                    {plan.maxAliases} alias · <span className="whitespace-nowrap">{formatQuota(plan.mailboxQuotaMb)} por buzón</span>
+                    <EnLinea
+                      datos={[
+                        plural(plan.maxDomains, 'dominio', 'dominios'),
+                        plural(plan.maxMailboxes, 'buzón', 'buzones'),
+                        `${plan.maxAliases} alias`,
+                        `${formatQuota(plan.mailboxQuotaMb)} por buzón`,
+                      ]}
+                    />
                   </p>
                   <p className="text-tinta-3">
                     Envíos al día: {porBuzon} y {porApi} ({porMinuto})
