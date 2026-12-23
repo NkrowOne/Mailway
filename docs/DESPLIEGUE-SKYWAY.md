@@ -1143,6 +1143,9 @@ abrir el 587 (sección 2.3, paso 10).
   la versión anterior y la orden para volver a ella. Con las copias externas
   de Skyway configuradas (sección 13.4), antes de traer el código copia el
   correo; si esa copia falla, pregunta si seguir (con `-y`, sigue).
+  Con el correo trasladado a otro servidor (`skyway mudanza`), las órdenes que
+  lo arrancarían aquí (`update`, `reiniciar`, `migrar-motor`, `revertir-motor`,
+  `bulwark` y `traslado`) no hacen nada y dicen en cuál está.
   `mailway comprobar` y `mailway probar-acceso` son `--comprobar` y
   `--probar-acceso` del instalador.
   O a mano: `docker compose --env-file deploy/.env -f

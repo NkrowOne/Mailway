@@ -832,6 +832,22 @@ ejecutar_mailway PRUEBA_ROTAS=1.3.0 reiniciar -y
 comprobar "no supera la comprobación: termina con 1" igual "$CODIGO" 1
 comprobar "avisa con el detalle" contiene "$REGISTRO" "mailway-webmail: unhealthy"
 
+echo "# Con el correo trasladado a otro servidor (skyway mudanza), ninguna orden lo arranca aquí"
+nuevo_escenario
+publicar 1.3.1 >/dev/null
+mkdir -p "$TMP/copias"
+printf '{\n  "ip": "203.0.113.9",\n  "terminado": "2026-12-23T03:00:00Z"\n}\n' >"$TMP/copias/mudanza-correo.json"
+for orden in "update -y" "update --auto" "reiniciar -y" "migrar-motor -y" "bulwark on" "traslado on"; do
+  read -ra partes <<<"$orden"
+  MAILWAY_CERROJO_COPIAS="$TMP/copias/cerrojo" ejecutar_mailway "${partes[@]}"
+  comprobar "$orden: termina con 1" igual "$CODIGO" 1
+  comprobar "dice dónde está" contiene "$SALIDA" "El correo está en otro servidor (203.0.113.9)"
+  comprobar "y no toca nada" igual "$(cat "$REGISTRO")" ""
+done
+printf '{\n  "ip": "203.0.113.9"\n}\n' >"$TMP/copias/mudanza-correo.json"
+MAILWAY_CERROJO_COPIAS="$TMP/copias/cerrojo" ejecutar_mailway update -y
+comprobar "con el traslado sin terminar, sigue siendo de este" igual "$CODIGO" 0
+
 echo "# mailway acceso: el enlace de emergencia sale solo del contenedor del panel"
 nuevo_escenario
 ejecutar_mailway acceso admin@ejemplo.com

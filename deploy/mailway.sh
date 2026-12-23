@@ -77,6 +77,8 @@ MARCA_HORA_ELEGIDA="# Hora elegida con --hora."
 # pruebas.
 CERROJO_COPIAS="${MAILWAY_CERROJO_COPIAS:-/var/lib/skyway-copias/cerrojo}"
 ESPERA_COPIAS=3600
+# Lo deja Skyway mientras el correo está en otro servidor («skyway mudanza»).
+CORREO_FUERA="$(dirname "$CERROJO_COPIAS")/mudanza-correo.json"
 # Fin del soporte de seguridad de Stalwart 0.15 (fechas ISO: se comparan
 # como texto).
 FIN_SOPORTE_015="2026-12-01"
@@ -350,6 +352,16 @@ esperar_copias_externas() {
   fi
   exec 8<&-
   return "$codigo"
+}
+
+# Con el correo trasladado a otro servidor, aquí quedan parados los buzones de
+# antes. Las órdenes que arrancan la pila los servirían, con su cola de salida:
+# los mensajes que ya salieron desde el otro se enviarían otra vez.
+exigir_correo_aqui() {
+  local ip
+  grep -qE '"terminado": *"' "$CORREO_FUERA" 2>/dev/null || return 0
+  ip=$(sed -nE 's/.*"ip": *"([0-9.]+)".*/\1/p' "$CORREO_FUERA" | head -n 1)
+  fallo "El correo está en otro servidor${ip:+ ($ip)}: la orden se ejecuta en aquel. Para traerlo de vuelta a este: sudo skyway mudanza volver correo"
 }
 
 # ------------------------------------------------------------- contenedores --
@@ -1089,6 +1101,9 @@ auto_actualizacion() {
 main() {
   local orden="${1:-ayuda}"
   [ $# -eq 0 ] || shift
+  case "$orden" in
+    update | actualizar | reiniciar | restart | migrar-motor | revertir-motor | bulwark | traslado) exigir_correo_aqui ;;
+  esac
   case "$orden" in
     update|actualizar)
       como_root update "$@"

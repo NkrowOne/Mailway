@@ -361,7 +361,7 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
                 label="Repositorio de GitHub"
-                help="Propietario/nombre. Cada aviso crítico o de atención abre una incidencia con una propuesta de solución."
+                help="Escribe el propietario y el nombre de un repositorio privado (propietario/nombre). Cada aviso crítico o de atención abre una incidencia con una propuesta de solución."
                 mono
                 value={form.githubRepo}
                 onChange={(e) => setForm({ ...form, githubRepo: e.target.value })}
