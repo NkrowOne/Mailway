@@ -387,6 +387,20 @@ IMAP de Roundcube. Los compose montan esa carpeta en `/opt/mailway`, fuera de
 la raíz web y de `/var/roundcube/config/` (cuyos `.php` se cargarían como
 configuración).
 
+## Cabeceras: `cabeceras.conf`
+
+Apache, que sirve tanto el webmail general como los de marca con Roundcube,
+pone `Strict-Transport-Security` de un año (solo si la petición llegó a Traefik
+por HTTPS y sin `includeSubDomains`) y retira `X-Powered-By`. No se hace con
+etiquetas de Traefik porque las rutas de los webmails de marca salen de
+`/api/traefik/config`, donde Skyway solo admite redirecciones. Dentro del
+webmail de Bulwark (`/roundcube/`) la pone su pasarela y Apache no la repite.
+El fichero activa `mod_headers`, que la imagen trae apagado; con él vale también
+el `X-Robots-Tag: noindex, nofollow` del `.htaccess` de Roundcube.
+
+Los compose lo montan en `/etc/apache2/conf-enabled/`. `deploy/prueba-stack.py`
+comprueba las respuestas con la imagen real.
+
 ## Aplicar los cambios
 
 Después de actualizar el repositorio, aplica los cambios con el instalador
@@ -755,7 +769,8 @@ Con esa cabecera:
   cookies quedan bajo esa ruta, sin mezclarse con las de Bulwark. Del valor de
   la cabecera solo se comprueba si es `anterior`; nunca se copia en la
   configuración. Quien la envíe a mano a la dirección general solo consigue,
-  para sí mismo, enlaces que no funcionan.
+  para sí mismo, enlaces que no funcionan y una respuesta sin HSTS.
+- **HSTS** (`cabeceras.conf`): la pone la pasarela y Apache no la repite.
 - **Enlace «Usar Bulwark»** (`mailway_theme`): un enlace discreto en la
   pantalla de acceso, al pie de las carpetas y en las preferencias, sin avisos
   ni franjas. Lleva a `/_mailway/usar-bulwark`, donde la pasarela olvida la

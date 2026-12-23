@@ -86,7 +86,8 @@ $config['proxy_whitelist'] = array_values(array_filter(array_map(
 // /roundcube/ y sus cookies quedan bajo esa ruta, sin mezclarse con las de
 // Bulwark. Del valor de la cabecera solo se comprueba si es «anterior»; nunca
 // se copia en la configuración. Quien la mande a mano al webmail general solo
-// consigue, para sí mismo, enlaces que no funcionan.
+// consigue, para sí mismo, enlaces que no funcionan y una respuesta sin HSTS
+// (cabeceras.conf).
 $mailwayDisenoAnterior = ($_SERVER['HTTP_X_MAILWAY_DISENO'] ?? '') === 'anterior';
 if ($mailwayDisenoAnterior) {
     $config['request_path'] = '/roundcube/';
