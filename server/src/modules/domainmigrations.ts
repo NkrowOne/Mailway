@@ -10,7 +10,7 @@ import { canonicalIpv6 } from '../core/hostnames';
 import { cambioLockKey, clientLockKey, withLock } from '../core/locks';
 import { getEngine } from '../engine';
 import type { EngineDnsRecord, EngineHealth } from '../engine/types';
-import { fireAlert, resolveAlert } from './alerts';
+import { fireAlert, olvidarEnAvisos, resolveAlert } from './alerts';
 import { esperarTrasladosAjustes } from './ajustesbulwark';
 import { audit, auditSystem } from './audit';
 import { refreshAutoconfigHosts } from './autoconfig';
@@ -2421,6 +2421,7 @@ async function cancelarSinCerrojo(
       db.prepare('DELETE FROM domains WHERE id = ?').run(to.id);
       programarLimiteEnvio();
       resolveAlert(`domain_dns:${to.id}`);
+      olvidarEnAvisos(to.domain);
       if (to.recepcionExterna) void sincronizarRecepcionExterna().catch(() => undefined);
       destinoEliminado = true;
       audit(req, 'domain.deleted', { id: to.id, domain: to.domain, migrationId: fila.id }, fila.client_id);
@@ -2535,6 +2536,7 @@ async function darDeBajaSinCerrojo(
   })();
   // El vigilante ya no volverá a medir este dominio.
   resolveAlert(`domain_dns:${fromId}`);
+  if (anterior) olvidarEnAvisos(anterior.domain);
   programarLimiteEnvio();
   return { forzados, propios, recepcionExterna: Boolean(anterior?.recepcionExterna) };
 }

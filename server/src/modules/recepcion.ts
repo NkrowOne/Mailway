@@ -36,6 +36,20 @@ export function dominiosConRecepcionExterna(): string[] {
 }
 
 /**
+ * Los que hay que avisar si el motor no puede entregarles por su MX. Un cliente
+ * suspendido se está yendo o no paga: pedir que cambie el MX a este servidor le
+ * quitaría el correo a su proveedor nuevo (como en el aviso de su DNS). Cuando
+ * se va, Skyway cierra la recepción y el motor ya entrega fuera.
+ */
+function dominiosSinEntregaExterna(): string[] {
+  return (
+    db
+      .prepare('SELECT d.domain FROM domains d JOIN clients c ON c.id = d.client_id WHERE d.recepcion_externa = 1 AND c.suspended = 0 ORDER BY d.domain')
+      .all() as { domain: string }[]
+  ).map((r) => r.domain);
+}
+
+/**
  * Deja el motor con la lista actual. La llaman la medición de un dominio
  * cuando su recepción cambia, el borrado de un dominio y el vigilante (que
  * repara lo que no se pudo aplicar: un motor caído o una recarga fallida).
@@ -57,14 +71,16 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
     if (r.unsupported) {
       // Stalwart 0.16 y 1.x: las reglas de 0.15 no valen y aún no hay equivalente
       // comprobado. Se avisa solo si algún dominio las necesita.
-      if (dominios.length > 0) {
+      const afectados = dominiosSinEntregaExterna();
+      if (afectados.length > 0) {
         fireAlert({
           severity: 'warning',
           type: 'engine_recepcion',
           dedupeKey: ALERTA_SIN_SOPORTE,
+          actualizar: true,
           title: 'El correo enviado desde este servidor no llega a los dominios que reciben en otro proveedor',
           message:
-            `Dominios: ${dominios.join(', ')}. Con Stalwart 0.16 y 1.x, esos mensajes se entregan en los buzones de este servidor, o se rechazan si la dirección no existe en él.`,
+            `Dominios: ${afectados.join(', ')}. Con Stalwart 0.16 y 1.x, esos mensajes se entregan en los buzones de este servidor, o se rechazan si la dirección no existe en él.`,
           remedy:
             'Cambia el MX de esos dominios a este servidor cuando sus buzones estén listos. Hasta entonces, avisa a quien les escriba desde aquí.',
         });
@@ -84,6 +100,7 @@ export async function sincronizarRecepcionExterna(): Promise<RemoteDomainsResult
           severity: 'warning',
           type: 'engine_recepcion',
           dedupeKey: ALERTA_PERSONALIZADA,
+          actualizar: true,
           title: 'El servidor de correo tiene personalizada la entrega de los mensajes',
           message:
             `Las reglas session.rcpt.directory, queue.strategy.route o queue.strategy.schedule tienen valores ajenos a Mailway y no se han modificado. ` +

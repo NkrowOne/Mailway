@@ -1,3 +1,4 @@
+import { domainToUnicode } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db, now } from '../core/db';
@@ -64,6 +65,12 @@ export interface FireInput {
   dedupeKey: string;
   /** Solo campana en el panel, sin enviar a Discord/Telegram/webhook. */
   quiet?: boolean;
+  /**
+   * Si ya está abierta, se cambia su texto por el de ahora, sin volver a
+   * avisar. Para los avisos que enumeran dominios: la lista varía mientras
+   * siguen abiertos.
+   */
+  actualizar?: boolean;
 }
 
 /**
@@ -93,7 +100,17 @@ export function fireAlert(input: FireInput): boolean {
     // con esta clave. No es un error, es el dedupe funcionando. Cualquier
     // otro fallo (base bloqueada, cliente inexistente…) sí lo es: tragárselo
     // haría creer que el aviso ya estaba abierto cuando no se ha guardado.
-    if (isUniqueViolation(err)) return false;
+    if (isUniqueViolation(err)) {
+      if (input.actualizar) {
+        db.prepare('UPDATE alerts SET title = ?, message = ?, remedy = ? WHERE dedupe_key = ? AND resolved_at IS NULL').run(
+          input.title,
+          input.message,
+          input.remedy ?? '',
+          input.dedupeKey,
+        );
+      }
+      return false;
+    }
     throw err;
   }
   if (!inserted) return false;
@@ -138,6 +155,41 @@ export function resolveAlert(dedupeKey: string, opts: { notify?: boolean; what?:
       title: 'Resuelto: ' + (opts.what || first.title),
       message: 'El problema notificado anteriormente ya no está presente.',
     }).catch(() => undefined);
+  }
+}
+
+/** Lo que queda escrito en un aviso abierto en lugar de un dominio o un buzón eliminado. */
+const ELIMINADO = '(eliminado)';
+
+/**
+ * Un dominio o un buzón eliminado deja de aparecer en los avisos. Los de un
+ * cliente se borran con él, pero los del servidor enumeran dominios y buzones
+ * de varios. Los resueltos que lo nombran se borran; en los abiertos, que
+ * siguen siendo útiles para los demás, se quita solo ese nombre.
+ */
+export function olvidarEnAvisos(nombre: string): void {
+  const dominio = nombre.slice(nombre.lastIndexOf('@') + 1);
+  const visible = nombre.slice(0, nombre.length - dominio.length) + (domainToUnicode(dominio) || dominio);
+  for (const forma of new Set([nombre.toLowerCase(), visible.toLowerCase()])) {
+    const filas = db
+      .prepare("SELECT * FROM alerts WHERE instr(lower(title || ' ' || message || ' ' || remedy || ' ' || COALESCE(dedupe_key, '')), ?) > 0")
+      .all(forma) as AlertRow[];
+    if (filas.length === 0) continue;
+    // Con sus subdominios y direcciones, y sin confundirlo con otro que termine igual («mi-dominio.es» y «dominio.es»).
+    const delante = forma.includes('@') ? '' : '(?:[^\\s,;:«»()<>@]+@)?(?:[\\p{L}\\p{N}_-]+\\.)*';
+    const patron = new RegExp(`(?<![\\p{L}\\p{N}@._+-])${delante}${forma.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}@-]|\\.[\\p{L}\\p{N}])`, 'giu');
+    for (const f of filas) {
+      if (f.resolved_at !== null) {
+        if ([f.title, f.message, f.remedy, f.dedupe_key ?? ''].some((t) => t.search(patron) >= 0)) db.prepare('DELETE FROM alerts WHERE id = ?').run(f.id);
+        continue;
+      }
+      db.prepare('UPDATE alerts SET title = ?, message = ?, remedy = ? WHERE id = ?').run(
+        f.title.replace(patron, ELIMINADO),
+        f.message.replace(patron, ELIMINADO),
+        f.remedy.replace(patron, ELIMINADO),
+        f.id,
+      );
+    }
   }
 }
 

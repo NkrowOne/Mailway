@@ -1601,6 +1601,9 @@ en los ficheros. Dejan de estar así:
   mayúscula y todo en mayúsculas; otra combinación quedaría, cifrada y sin nombre.
 - **Bases del panel.** Lo borrado se sobrescribe (`secure_delete`) y el registro de
   escritura se vacía cada hora.
+- **Avisos del panel.** Los del servidor nombran dominios y buzones de varios clientes.
+  Al eliminar uno, los resueltos que lo nombran se borran y en los abiertos se quita
+  solo su nombre (`olvidarEnAvisos`).
 - **Motores anteriores.** Los volúmenes que se conservan tras cambiar de versión
   también guardan correo antiguo: se cuentan en `motoresAnteriores` y se retiran con
   `sudo mailway retirar-motor-anterior`.

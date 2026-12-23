@@ -6,6 +6,7 @@ import { generateMailboxPassword, randomId } from '../core/crypto';
 import { HttpError, badRequest, conflict, isUniqueViolation, notFound } from '../core/errors';
 import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
+import { olvidarEnAvisos } from './alerts';
 import { audit } from './audit';
 import { anotarBuzonEnWebmail } from './borradowebmail';
 import { requireAuth, requireClientAccess, type AuthedUser } from './auth';
@@ -994,6 +995,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       await engine.deleteMailbox(login);
       anotarBuzonEnWebmail(id);
       db.prepare('DELETE FROM mailboxes WHERE id = ?').run(id);
+      olvidarEnAvisos(mailbox.email);
       audit(req, 'mailbox.deleted', { id, email: mailbox.email, aliasesUpdated, aliasesDeleted }, domain.clientId);
       return { ok: true, aliasesUpdated, aliasesDeleted };
     });
