@@ -504,7 +504,7 @@ export function describeSmtpError(err: unknown, host: string): string {
     return `el buzón remitente ha alcanzado su límite de envío de hoy en el servidor de correo (cuentan también sus envíos por SMTP y desde el correo web). El contador se reinicia a medianoche UTC (${message.slice(0, 200)})`;
   }
   if (/number of messages per session/i.test(message)) {
-    return `el servidor de correo admite menos de ${MENSAJES_POR_CONEXION} mensajes por conexión y ha rechazado este. El administrador debe permitir al menos ${MENSAJES_POR_CONEXION} en los límites de sesión del servidor de correo (${message.slice(0, 200)})`;
+    return `el servidor de correo admite menos de ${MENSAJES_POR_CONEXION} mensajes por conexión y ha rechazado este envío. El administrador debe permitir al menos ${MENSAJES_POR_CONEXION} en los límites de sesión del servidor de correo (${message.slice(0, 200)})`;
   }
   return message.slice(0, 500);
 }
