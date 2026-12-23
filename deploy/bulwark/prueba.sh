@@ -1313,7 +1313,7 @@ ANTES /_mailway/diseno-anterior 302 https://webmail.cliente.test/_mailway/usar-r
 ANTES /_mailway/nuevo-diseno 302 https://webmail.cliente.test/_mailway/usar-bulwark" \
   "$(grep '^ANTES ' <<<"$SALIDA" | tr '\n' ' ' | sed 's/ $//')"
 comprobar 'la pantalla de acceso de Roundcube en /roundcube/, con «Usar Bulwark»' 'ACCESO 200 1 1' "$(grep '^ACCESO' <<<"$SALIDA")"
-comprobar 'con HSTS una sola vez (la de la pasarela) y sin X-Powered-By' 'SEGURAS 1 0' "$(grep '^SEGURAS' <<<"$SALIDA")"
+comprobar 'con HSTS una sola vez y sin X-Powered-By' 'SEGURAS 1 0' "$(grep '^SEGURAS' <<<"$SALIDA")"
 comprobar 'las cookies de Roundcube, solo bajo /roundcube/' 'sí' \
   "$(sed -n 's/^GALLETAS //p' <<<"$SALIDA" | awk '{print ($1 >= 1 && $1 == $2) ? "sí" : $0}')"
 comprobar 'el formulario de acceso envía a /roundcube/?_task=login' 'FORMULARIO /roundcube/?_task=login' \

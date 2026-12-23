@@ -769,7 +769,8 @@ Con esa cabecera:
   cookies quedan bajo esa ruta, sin mezclarse con las de Bulwark. Del valor de
   la cabecera solo se comprueba si es `anterior`; nunca se copia en la
   configuración. Quien la envíe a mano a la dirección general solo consigue,
-  para sí mismo, enlaces que no funcionan.
+  para sí mismo, enlaces que no funcionan y una respuesta sin HSTS.
+- **HSTS** (`cabeceras.conf`): la pone la pasarela y Apache no la repite.
 - **Enlace «Usar Bulwark»** (`mailway_theme`): un enlace discreto en la
   pantalla de acceso, al pie de las carpetas y en las preferencias, sin avisos
   ni franjas. Lleva a `/_mailway/usar-bulwark`, donde la pasarela olvida la

@@ -19,6 +19,9 @@ for (const fichero of ['docker-compose.mail.yml', 'docker-compose.standalone.yml
   });
 }
 
-test('un cambio en las cabeceras recrea el webmail al actualizar', () => {
+test('un cambio en las cabeceras cambia la huella que recrea el webmail al actualizar', () => {
   assert.match(leer('instalar.sh'), /^MAILWAY_ROUNDCUBE_CONFIG_HASH=.*roundcube\/cabeceras\.conf/m);
+  for (const fichero of ['docker-compose.mail.yml', 'docker-compose.standalone.yml']) {
+    assert.ok(leer(fichero).includes('- mailway.roundcube-config=${MAILWAY_ROUNDCUBE_CONFIG_HASH:-}\n'), fichero);
+  }
 });

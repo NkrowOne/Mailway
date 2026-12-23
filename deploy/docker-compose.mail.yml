@@ -283,9 +283,9 @@ services:
       - skyway-edge
     labels:
       - traefik.enable=true
-      # Huella de roundcube/mailway.php (la pone el instalador): se monta como
-      # fichero suelto y, tras «git pull», el contenedor seguiría leyendo la
-      # versión anterior. Si cambia, Compose recrea el webmail.
+      # Huella de los ficheros sueltos de roundcube/: mailway.php y los dos de
+      # Apache (la pone el instalador). Tras «git pull», el contenedor seguiría
+      # leyendo la versión anterior. Si cambia, Compose recrea el webmail.
       - mailway.roundcube-config=${MAILWAY_ROUNDCUBE_CONFIG_HASH:-}
       - traefik.docker.network=skyway-edge
       - traefik.http.routers.mailway-webmail.rule=Host(`${WEBMAIL_HOSTNAME:?Define WEBMAIL_HOSTNAME en deploy/.env}`)
