@@ -7,6 +7,7 @@ import { plural } from '../lib/format';
 import { dominiosQueCuentan } from '../lib/cambioDominio';
 import { lecturaDominio } from '../lib/cloudflare';
 import { pesoVeredicto } from '../lib/dominios';
+import { limiteContratado } from '../lib/gestion';
 import { useDireccionPanel, useUsuario } from '../components/gestion/consultas';
 import { estiloBoton } from '../ui/Button';
 import {
@@ -33,6 +34,51 @@ interface Paso {
 
 /** Enlace dentro de la pista de un paso: por encima del enlace que ocupa la fila. */
 const enlacePista = 'relative z-10 text-marca underline underline-offset-2 hover:text-tinta';
+
+/** Un paso. El número es solo de los necesarios, los que cuentan en «2/4». */
+function FilaPaso({ paso, numero, esSiguiente = false }: { paso: Paso; numero?: number; esSiguiente?: boolean }) {
+  return (
+    <li
+      className="regla-fila relative flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3
+        transition-colors duration-100 last:border-b-0 focus-within:bg-hoja-3 hover:bg-hoja-3"
+    >
+      {numero !== undefined && (
+        <span
+          aria-hidden
+          className={`valor shrink-0 text-sm ${
+            paso.done ? 'text-normal' : esSiguiente ? 'text-marca' : 'text-tinta-3'
+          }`}
+        >
+          {numero}
+        </span>
+      )}
+      <div className="min-w-0 flex-1 basis-48">
+        {/* Un solo enlace por fila; su ::after cubre la fila entera
+            para que todo el renglón sea pulsable sin anidar enlaces. */}
+        <Link
+          to={paso.to}
+          className={`text-base after:absolute after:inset-0 after:content-[''] ${
+            paso.done ? 'text-tinta-2' : 'font-medium text-tinta'
+          }`}
+        >
+          {paso.label}
+        </Link>
+        {!paso.done && <p className="text-sm text-tinta-2">{paso.hint}</p>}
+      </div>
+      <span className="ml-auto shrink-0">
+        {paso.done ? (
+          <Marca veredicto="normal">Hecho</Marca>
+        ) : esSiguiente ? (
+          <Marca veredicto="vigilar">Siguiente</Marca>
+        ) : paso.obligatorio ? (
+          <Marca veredicto="sin-dato">Pendiente</Marca>
+        ) : (
+          paso.done === null && <Marca veredicto="sin-dato">Recomendado</Marca>
+        )}
+      </span>
+    </li>
+  );
+}
 
 /**
  * El parte del cliente. Arriba, la puesta en marcha como lista de pasos
@@ -62,7 +108,7 @@ export default function InicioCliente() {
     );
   }
 
-  const { onboarding, plan, usage, domains, messages } = data;
+  const { client, onboarding, plan, usage, domains, messages } = data;
   // El paso del DNS lleva al dominio que falta por verificar, no al primero
   // de la lista (que puede estar ya verificado).
   const porVerificar = domains.find((d) => d.status !== 'active') ?? domains[0];
@@ -140,8 +186,8 @@ export default function InicioCliente() {
   const obligatorios = pasos.filter((p) => p.obligatorio);
   const hechos = obligatorios.filter((p) => p.done).length;
   const siguiente = obligatorios.find((p) => !p.done);
-  // Terminada la puesta en marcha, la lista enseña solo lo que aún se puede hacer.
-  const visibles = siguiente ? pasos : pasos.filter((p) => !p.done);
+  // Terminada la puesta en marcha, solo queda a la vista lo que aún se puede hacer.
+  const opcionales = pasos.filter((p) => !p.obligatorio && (siguiente || !p.done));
   // Mismo veredicto que en «Dominios»: un dominio pendiente no se ve ámbar
   // aquí y carmín allí, y sin lectura del DNS no se afirma que esté mal.
   const dominiosOrdenados = [...domains].sort(
@@ -215,62 +261,33 @@ export default function InicioCliente() {
           }
           flush
         >
-          <ol>
-            {visibles.map((paso, i) => {
-              const esSiguiente = paso === siguiente;
-              return (
-                <li
-                  key={paso.key}
-                  className="regla-fila relative flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3
-                    transition-colors duration-100 last:border-b-0 focus-within:bg-hoja-3 hover:bg-hoja-3"
-                >
-                  {siguiente && (
-                    <span
-                      aria-hidden
-                      className={`valor shrink-0 text-sm ${
-                        paso.done ? 'text-normal' : esSiguiente ? 'text-marca' : 'text-tinta-3'
-                      }`}
-                    >
-                      {i + 1}
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1 basis-48">
-                    {/* Un solo enlace por fila; su ::after cubre la fila entera
-                        para que todo el renglón sea pulsable sin anidar enlaces. */}
-                    <Link
-                      to={paso.to}
-                      className={`text-base after:absolute after:inset-0 after:content-[''] ${
-                        paso.done ? 'text-tinta-2' : 'font-medium text-tinta'
-                      }`}
-                    >
-                      {paso.label}
-                    </Link>
-                    {!paso.done && <p className="text-sm text-tinta-2">{paso.hint}</p>}
-                  </div>
-                  <span className="ml-auto shrink-0">
-                    {paso.done ? (
-                      <Marca veredicto="normal">Hecho</Marca>
-                    ) : esSiguiente ? (
-                      <Marca veredicto="vigilar">Siguiente</Marca>
-                    ) : paso.done === null ? (
-                      <Marca veredicto="sin-dato">Recomendado</Marca>
-                    ) : paso.obligatorio ? (
-                      <Marca veredicto="sin-dato">Pendiente</Marca>
-                    ) : (
-                      <Marca veredicto="sin-dato">Opcional</Marca>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          {siguiente && (
+            <>
+              <ol>
+                {obligatorios.map((paso, i) => (
+                  <FilaPaso key={paso.key} paso={paso} numero={i + 1} esSiguiente={paso === siguiente} />
+                ))}
+              </ol>
+              <h3 className="rotulo regla-cabecera px-4 pb-2 pt-4">Pasos opcionales</h3>
+            </>
+          )}
+          <ul>
+            {opcionales.map((paso) => (
+              <FilaPaso key={paso.key} paso={paso} />
+            ))}
+          </ul>
         </Hoja>
 
         <Hoja title="Uso de tu plan">
           <div className="flex flex-col gap-4">
             {/* El dominio anterior de un cambio abierto no cuenta en el plan. */}
             <Escala label="Dominios" usado={dominiosQueCuentan(usage.domains, domains)} maximo={plan.maxDomains} />
-            <Escala label="Buzones" usado={usage.mailboxes} maximo={plan.maxMailboxes} />
+            <Escala
+              label="Buzones"
+              usado={usage.mailboxes}
+              maximo={plan.maxMailboxes}
+              llenoEsNormal={limiteContratado({ ...client, plan })}
+            />
             <Escala label="Alias" usado={usage.aliases} maximo={plan.maxAliases} />
             <div className="border-t border-regla pt-3">
               <div className="flex items-baseline justify-between gap-2">

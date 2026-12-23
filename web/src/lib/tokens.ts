@@ -171,6 +171,7 @@ const RECUENTOS: Record<string, [string, string]> = {
   count: ['creado', 'creados'],
   failed: ['fallido', 'fallidos'],
   mailboxes: ['buzón', 'buzones'],
+  contratados: ['buzón contratado', 'buzones contratados'],
   applied: ['registro aplicado', 'registros aplicados'],
   errors: ['error', 'errores'],
   zones: ['zona', 'zonas'],

@@ -52,6 +52,8 @@ const CLIENTES = [
     correo: 'administracion.facturacion.proveedores@electrodomesticosysuministrosindustriales.test',
     dominio: 'electrodomesticosysuministrosindustriales.test',
     buzon: 'administracion.facturacion.proveedores',
+    // Con todo lo contratado en uso: su aviso y la nota de la ficha.
+    contratados: 1,
   },
 ];
 
@@ -98,6 +100,7 @@ try {
     await api('POST', `/api/demo/domains/${domain.id}/ownership`);
     const { mailbox } = await api('POST', '/api/mailboxes', { domainId: domain.id, localPart: c.buzon, displayName: c.contacto, password: CLAVE });
     c.direccion = mailbox.email;
+    if (c.contratados) await api('PATCH', `/api/clients/${client.id}`, { buzonesContratados: c.contratados });
     await api('POST', '/api/aliases', { domainId: domain.id, localPart: `${c.buzon}.copia`, destinations: [mailbox.email] });
     await api('POST', '/api/apikeys', { clientId: client.id, name: `Web de ${c.dominio}`.slice(0, 60), senderMailboxId: mailbox.id });
     await api('POST', '/api/forms', { clientId: client.id, name: `Contacto de ${c.dominio}`.slice(0, 60), recipientMailboxId: mailbox.id, allowedOrigins: [`https://www.${c.dominio}`] });

@@ -97,6 +97,15 @@ export function formatQuota(mb: number): string {
   return `${mb} MB`;
 }
 
+/**
+ * El límite de buzones de un cliente es lo que paga, y no el máximo de su plan
+ * (`plan.maxMailboxes` ya es el menor de los dos). Con uno por persona, lo
+ * habitual es tenerlos todos en uso: no es un aviso.
+ */
+export function limiteContratado(c: { plan?: Plan; buzonesContratados?: number | null }): boolean {
+  return c.buzonesContratados != null && c.buzonesContratados <= (c.plan?.maxMailboxes ?? 0);
+}
+
 export type VeredictoUso = 'normal' | 'vigilar' | 'fuera' | 'sin-dato';
 
 /**

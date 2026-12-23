@@ -258,9 +258,11 @@ pero un tipo de identificador nuevo se apunta en `SEGMENTOS`.
   el cliente afectado para que aparezca en su Actividad, y nunca con
   secretos.
 - **Altas**: dentro de `withLock(clientLockKey(clientId), …)` (dominios:
-  `'altas:dominios'`) y con `assertWithinLimit` dentro del cerrojo. Buzones y
-  alias exigen `assertDomainOwnership(domainId)` y `assertAltasPermitidas`
-  (un dominio en un cambio de dominio no admite altas).
+  `'altas:dominios'`) y con `assertWithinLimit` dentro del cerrojo. El plan de
+  un cliente se lee con `planDe(client)`, que aplica sus buzones contratados;
+  `getPlan` es el del catálogo. Buzones y alias exigen
+  `assertDomainOwnership(domainId)` y `assertAltasPermitidas` (un dominio en un
+  cambio de dominio no admite altas).
 - **Cerrojos** (`core/locks.ts`), siempre en este orden y nunca al revés
   (`withLock` no es reentrante): `altas:dominios` → `altas:<cliente>`
   (`clientLockKey`) → `cambio:<id>` (`cambioLockKey`) → `buzon:<id>`

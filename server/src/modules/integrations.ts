@@ -9,7 +9,7 @@ import { ultimaSerieDelMotor } from '../engine/apiconocida';
 import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
 import { borradoReal } from './borradoreal';
-import { getClient, getClientUsage, getPlan } from './clients';
+import { getClient, getClientUsage, planDe } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
 import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
 import { listDomains, normalizeDomain, propiedadSinAlta } from './domains';
@@ -75,7 +75,7 @@ function clientView(id: string) {
   return {
     ...client,
     externalRef: externalRefOf(id),
-    plan: getPlan(client.planId),
+    plan: planDe(client),
     usage: getClientUsage(id),
   };
 }
@@ -392,6 +392,9 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // Hay contenedor de traslado y GET /api/mailboxes/:id/traslado da sus
         // cifras: Skyway solo las pide si lo ve en `true`.
         traslado: trasladoDisponible(),
+        // PATCH /api/clients/:id admite `buzonesContratados`: Skyway solo lleva
+        // aquí los buzones que paga cada cliente si lo ve.
+        buzonesContratados: true,
       },
       borradoReal: user.role === 'admin' ? borradoReal() : null,
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
@@ -593,10 +596,11 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         externalRef: externalRefOf(id),
         suspended: client.suspended,
         webmailAutomatico: webmailAutomaticoCliente(id),
+        buzonesContratados: client.buzonesContratados,
       },
       // Los webmail del cliente (los automáticos y los dados de alta a mano).
       webmailDomains: webmailsDelCliente(id),
-      plan: getPlan(client.planId),
+      plan: planDe(client),
       usage: getClientUsage(id),
       domains: listDomains(id),
       mailboxes: await summaryMailboxes(id),

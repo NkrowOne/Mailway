@@ -13,7 +13,7 @@ import {
 import { coincide } from '../../lib/busqueda';
 import { sugerenciaSinWww } from '../../lib/dominios';
 import { plural } from '../../lib/format';
-import { esCorreoValido, formatQuota, mensajeDe, vinculadoConSkyway } from '../../lib/gestion';
+import { esCorreoValido, formatQuota, limiteContratado, mensajeDe, vinculadoConSkyway } from '../../lib/gestion';
 import { ordenarPor, type Columna } from '../../lib/orden';
 import { Button } from '../../ui/Button';
 import { Input, Select } from '../../ui/Field';
@@ -173,7 +173,9 @@ export default function Clientes() {
           )}
           {filtrados.map((client) => {
             const buzones = client.usage?.mailboxes ?? 0;
-            const lleno = Boolean(client.plan) && buzones >= (client.plan?.maxMailboxes ?? 0) * 0.8;
+            const contratado = limiteContratado(client);
+            const maximo = client.plan?.maxMailboxes ?? 0;
+            const lleno = contratado ? buzones > maximo : Boolean(client.plan) && buzones >= maximo * 0.8;
             const envios = client.usage?.messagesLast30d ?? 0;
             return (
               <div
@@ -203,7 +205,7 @@ export default function Clientes() {
                         datos={[
                           client.plan.name,
                           <span className={`whitespace-nowrap ${lleno ? 'text-vigilar' : ''}`}>
-                            {buzones} de {client.plan.maxMailboxes} buzones
+                            {buzones} de {plural(maximo, 'buzón', 'buzones')}
                           </span>,
                           envios > 0 && plural(envios, 'envío', 'envíos'),
                         ]}
@@ -217,7 +219,7 @@ export default function Clientes() {
                 </span>
                 <div className="hidden w-40 shrink-0 xl:block">
                   {client.plan ? (
-                    <Escala label="Buzones" soloCifra usado={buzones} maximo={client.plan.maxMailboxes} />
+                    <Escala label="Buzones" soloCifra usado={buzones} maximo={maximo} llenoEsNormal={contratado} />
                   ) : (
                     <span className="valor text-sm text-tinta-3">—</span>
                   )}

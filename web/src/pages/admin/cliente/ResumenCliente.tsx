@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type Client, type ClientUsage, type DomainRecord, type Mailbox, type Plan } from '../../../lib/api';
 import { formatDate, formatDay, plural } from '../../../lib/format';
-import { formatQuota, mensajeDe, vinculadoConSkyway, type SuspensionResult } from '../../../lib/gestion';
+import { formatQuota, limiteContratado, mensajeDe, vinculadoConSkyway, type SuspensionResult } from '../../../lib/gestion';
 import { dominiosQueCuentan } from '../../../lib/cambioDominio';
 import { lecturaDominio, nombreVisible } from '../../../lib/cloudflare';
 import { pesoVeredicto } from '../../../lib/dominios';
@@ -173,7 +173,20 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
                 <>
                   <div className="flex flex-col gap-3">
                     <Escala label="Dominios" usado={usoPlan?.domains ?? usage.domains} maximo={plan.maxDomains} />
-                    <Escala label="Buzones" usado={usage.mailboxes} maximo={plan.maxMailboxes} />
+                    <div>
+                      <Escala
+                        label="Buzones"
+                        usado={usage.mailboxes}
+                        maximo={plan.maxMailboxes}
+                        llenoEsNormal={limiteContratado(data)}
+                      />
+                      {data.buzonesContratados != null && (
+                        <p className="mt-1.5 text-sm text-tinta-3">
+                          {plural(data.buzonesContratados, 'buzón contratado', 'buzones contratados')} en Skyway. Para
+                          cambiar el número, ajusta sus cuotas allí.
+                        </p>
+                      )}
+                    </div>
                     <Escala label="Alias" usado={usage.aliases} maximo={plan.maxAliases} />
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-regla pt-3">
@@ -309,7 +322,8 @@ export default function ResumenCliente({ contexto }: { contexto: ContextoCliente
       {dialogo !== null && typeof dialogo === 'object' && plan && usoPlan && (
         <CambiarPlan
           clientId={id}
-          actual={plan}
+          // El del catálogo: el de la ficha lleva ya el límite de los buzones contratados.
+          actual={plans.data?.plans.find((p) => p.id === plan.id) ?? plan}
           nuevo={dialogo.plan}
           usage={usoPlan}
           mailboxes={mailboxList}
