@@ -10,6 +10,7 @@ import { engineConfigured, getEngine } from '../engine';
 import type { QueueSummary } from '../engine/types';
 import { alertaAbierta, fireAlert, resolveAlert, resolveAlertsOfType } from './alerts';
 import { limpiarBases } from './borradoreal';
+import { getClient } from './clients';
 import { conciliarUsuariosEnCambio } from './direcciones';
 import { vigilarCambiosDeDominio } from './domainmigrations';
 import { refreshAutoconfigHosts } from './autoconfig';
@@ -414,6 +415,14 @@ export function intervaloDeMedicion(domain: DomainRecord, ahora = now()): number
   return HOUR;
 }
 
+/**
+ * Un cliente suspendido se está yendo o no paga, y sus nombres pueden dejar de
+ * apuntar aquí a propósito. Pedir que se corrijan llevaría a aplicar otra vez el
+ * DNS y a quitarle el correo a su proveedor nuevo. Si vuelve a estar activo, el
+ * dominio de correo se avisa en la medición siguiente.
+ */
+const sinAvisosDeNombres = (clientId: string): boolean => getClient(clientId).suspended;
+
 /** Mide un dominio y abre o resuelve su alerta de DNS (exportada para las pruebas). */
 export async function reviewDomainDns(domain: DomainRecord): Promise<void> {
   try {
@@ -430,6 +439,10 @@ export async function reviewDomainDns(domain: DomainRecord): Promise<void> {
     // y bloquear la baja.
     const cambio = updated.migracion;
     if (cambio?.rol === 'origen' && (cambio.estado === 'pasado' || cambio.estado === 'dando_de_baja')) {
+      resolveAlert(key);
+      return;
+    }
+    if (sinAvisosDeNombres(domain.clientId)) {
       resolveAlert(key);
       return;
     }
@@ -526,7 +539,8 @@ export async function checkWebmailsAutomaticos(): Promise<void> {
   for (const d of pendientes) await reintentarWebmailPendiente(d.id).catch(() => null);
 }
 
-async function reviewWhitelabelDomain(domain: ClientDomain): Promise<void> {
+/** Mide un dominio de marca y abre o resuelve su alerta (exportada para las pruebas). */
+export async function reviewWhitelabelDomain(domain: ClientDomain): Promise<void> {
   try {
     const updated = await refreshClientDomain(domain.id);
     if (updated.status === 'active') {
@@ -534,6 +548,10 @@ async function reviewWhitelabelDomain(domain: ClientDomain): Promise<void> {
         notify: true,
         what: `certificado de ${domain.hostname}`,
       });
+      return;
+    }
+    if (sinAvisosDeNombres(domain.clientId)) {
+      resolveAlert(`whitelabel:${domain.id}`);
       return;
     }
     // Un dominio que ESTABA activo y ha dejado de estarlo es una avería en

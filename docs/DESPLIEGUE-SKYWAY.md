@@ -2035,7 +2035,9 @@ certificado del motor, el puerto 25 de salida (cada hora mientras está
 bloqueado) y la IP pública una vez al día; el filtro de correo no deseado del
 motor, cada hora (sección 12.2). Cuando algo falla abre una
 incidencia en **Avisos** y la envía por los canales configurados, sin repetir
-el mismo aviso y con mensaje de recuperación.
+el mismo aviso y con mensaje de recuperación. De un cliente suspendido no se
+avisa por su DNS ni por su webmail: puede haberse llevado el dominio a otro
+proveedor, y corregirlo le quitaría el correo.
 
 En **Avisos → Canales de aviso** configura al menos uno:
 
