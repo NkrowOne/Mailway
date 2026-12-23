@@ -122,7 +122,7 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
             {props.thunderbirdAndroidQr && (
               <details className="mt-2 w-full rounded-xl border border-regla bg-hoja-2 px-4 py-3 text-left">
                 <summary className="cursor-pointer list-none text-base font-medium text-tinta marker:hidden">
-                  ¿Usa Thunderbird en Android?
+                  ¿Usas Thunderbird en Android?
                 </summary>
                 <div className="mt-3 flex flex-col items-center gap-3 text-center">
                   <QR texto={props.thunderbirdAndroidQr} etiqueta="Código QR de importación para Thunderbird en Android" />
