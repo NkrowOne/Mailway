@@ -8,7 +8,7 @@
 
 | Capacidad | Evidencia y contrato existente |
 |---|---|
-| Alta idempotente y asociación de clientes | [Referencia de integración](INTEGRACIONES.md#22-integración-con-otros-sistemas), [implementación](../server/src/modules/integrations.ts), [pruebas](../server/test/integrations.test.ts): `externalRef` y `clients/ensure`, búsqueda por referencia y resumen. |
+| Alta idempotente y asociación de clientes | [Referencia de integración](INTEGRACIONES.md#22-rutas-pensadas-para-integraciones), [implementación](../server/src/modules/integrations.ts), [pruebas](../server/test/integrations.test.ts): `externalRef` y `clients/ensure`, búsqueda por referencia y resumen. |
 | Capacidad contratada y ciclo de vida | [Gestión desde Skyway](INTEGRACIONES.md#36-gestión-desde-skyway-y-el-área-de-clientes-de-nubimio), [clientes](../server/src/modules/clients.ts), [pruebas de buzones contratados](../server/test/buzones-contratados.test.ts), [gestión Skyway](../server/test/gestion-skyway.test.ts). Capacidad expresada como cantidad absoluta, límites aplicados por el servidor, baja no destructiva. |
 | Propiedad y DNS | [Integraciones](INTEGRACIONES.md), [dominios](../server/src/modules/domains.ts), [pruebas de dominios](../server/test/domains.test.ts), [Cloudflare](../server/test/cloudflare.test.ts). La propiedad precede a la creación de buzones y los cambios DNS requieren respetar los registros existentes. |
 | Acceso y autogestión | [Cuenta Nubimio](INTEGRACIONES.md), [puesta en marcha](../web/src/pages/PuestaEnMarcha.tsx), [pruebas SSO](../server/test/sso.test.ts), [cuenta Nubimio obligatoria](../server/test/cuenta-nubimio-obligatoria.test.ts). Separar acceso del administrador del cliente del acceso de titulares de buzones. |
