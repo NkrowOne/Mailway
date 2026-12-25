@@ -538,7 +538,7 @@ function Equipo({
         saltar={
           usadas.length > 0 || ctx.buzones.length === 0 ? (
             <Button variant="plano" onClick={() => ctx.irA('obligatorias')}>
-              Saltar por ahora
+              Omitir por ahora
             </Button>
           ) : undefined
         }

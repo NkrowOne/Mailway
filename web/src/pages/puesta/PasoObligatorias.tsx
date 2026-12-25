@@ -15,7 +15,7 @@ const NINGUNO = '';
 
 const PORQUE = {
   postmaster: 'Avisos de entrega: mensajes que no han llegado, rebotes y problemas con otros servidores.',
-  abuse: 'Quejas de abuso: si alguien denuncia correo no deseado enviado desde tu dominio.',
+  abuse: 'Quejas de abuso: denuncias de correo no deseado enviado desde tu dominio.',
 } as const;
 
 export function PasoObligatorias({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<HTMLHeadingElement> }) {
@@ -31,7 +31,7 @@ export function PasoObligatorias({ ctx, tituloRef }: { ctx: ContextoPuesta; titu
       onAtras={() => ctx.irA('equipo')}
       saltar={
         <Button variant="plano" onClick={() => ctx.irA('dispositivos')}>
-          Saltar por ahora
+          Omitir por ahora
         </Button>
       }
     />
@@ -92,7 +92,7 @@ function Obligatorias({
           onAtras={() => ctx.irA('equipo')}
           saltar={
             <Button variant="plano" onClick={() => ctx.irA('dispositivos')}>
-              Saltar por ahora
+              Omitir por ahora
             </Button>
           }
         />
@@ -268,7 +268,7 @@ function Formulario({
         saltar={
           !configuradas ? (
             <Button variant="plano" onClick={() => ctx.irA('dispositivos')}>
-              Saltar por ahora
+              Omitir por ahora
             </Button>
           ) : undefined
         }

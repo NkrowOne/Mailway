@@ -347,7 +347,7 @@ const entregaSchema = z.object({
   ip: z.string().trim().refine((v) => isIP(v) !== 0, 'La IP no es válida.').optional(),
   desde: z.string().regex(DIA_RE, 'Indica la fecha inicial.'),
   hasta: z.string().regex(DIA_RE, 'Indica la fecha final.'),
-  autoridad: z.string().trim().min(3, 'Indica quién lo pide.').max(200),
+  autoridad: z.string().trim().min(3, 'Indica la autoridad solicitante.').max(200),
   referencia: z.string().trim().min(3, 'Indica la referencia de la autorización judicial.').max(200),
 });
 

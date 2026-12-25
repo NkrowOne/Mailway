@@ -239,7 +239,7 @@ function GuiaIphone(props: PropsGuia) {
             General → VPN y gestión de dispositivos.
           </Paso>
           {!props.perfilIncluyeContrasena && (
-            <Paso n={3}>Escribe la contraseña del buzón cuando se te pida.</Paso>
+            <Paso n={3}>Escribe la contraseña del buzón cuando se solicite.</Paso>
           )}
         </Pasos>
         <Nota>
@@ -269,7 +269,7 @@ function GuiaMac(props: PropsGuia) {
             Abre <Ui>Ajustes del Sistema</Ui> → General → <Ui>Gestión de dispositivos</Ui>, haz doble clic en el perfil y
             pulsa <Ui>Instalar</Ui>.
           </Paso>
-          {!props.perfilIncluyeContrasena && <Paso n={3}>Escribe la contraseña del buzón cuando se te pida.</Paso>}
+          {!props.perfilIncluyeContrasena && <Paso n={3}>Escribe la contraseña del buzón cuando se solicite.</Paso>}
         </Pasos>
         <Nota>En macOS Sonoma o anteriores, el perfil está en Ajustes del Sistema → Privacidad y seguridad → Perfiles.</Nota>
       </div>
