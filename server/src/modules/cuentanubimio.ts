@@ -378,12 +378,20 @@ export function registerCuentaNubimioRoutes(app: FastifyInstance): void {
   app.post('/api/integrations/cuenta-nubimio/salida', async (req) => {
     exigirTokenDeAdministracion(req);
     const body = correoSchema.parse(req.body ?? {});
-    const cerradas = db
-      .prepare(
-        "DELETE FROM sessions WHERE origen = 'nubimio' AND user_id IN (SELECT id FROM users WHERE lower(email) = lower(?))",
-      )
-      .run(body.email).changes;
-    if (cerradas > 0) audit(req, 'cuenta_nubimio.salida', { email: body.email, sesionesCerradas: cerradas });
+    const { cerradas, accesos } = db.transaction(() => {
+      const t = now();
+      const cerradas = db
+        .prepare("DELETE FROM sessions WHERE origen = 'nubimio' AND user_id IN (SELECT id FROM users WHERE lower(email) = lower(?))")
+        .run(body.email).changes;
+      const clientes = db.prepare(
+        'UPDATE sso_accesos SET used_at = ? WHERE used_at IS NULL AND expires_at > ? AND user_id IN (SELECT id FROM users WHERE lower(email) = lower(?))',
+      ).run(t, t, body.email).changes;
+      const administracion = db.prepare(
+        'UPDATE cuenta_accesos SET used_at = ? WHERE used_at IS NULL AND expires_at > ? AND emergencia = 0 AND user_id IN (SELECT id FROM users WHERE lower(email) = lower(?))',
+      ).run(t, t, body.email).changes;
+      return { cerradas, accesos: clientes + administracion };
+    })();
+    if (cerradas > 0 || accesos > 0) audit(req, 'cuenta_nubimio.salida', { email: body.email, sesionesCerradas: cerradas, accesosCerrados: accesos });
     return { ok: true, closed: cerradas };
   });
 }
