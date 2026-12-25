@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { db, now } from '../core/db';
 import { generateMailboxPassword, hashPassword, randomId } from '../core/crypto';
 import { badRequest, conflict, notFound } from '../core/errors';
-import { buzonLockKey, mailboxStateLockKey, withLock } from '../core/locks';
-import { getEngine } from '../engine';
+import { buzonLockKey, clientLockKey, mailboxStateLockKey, withLock } from '../core/locks';
+import { engineConfigured, getEngine } from '../engine';
 import { audit } from './audit';
-import { exigirSinMantenimiento } from './mantenimiento';
+import { exigirSinMantenimiento, mantenimientoActivo } from './mantenimiento';
 import { createUser, requireAdmin, requireClientAccess } from './auth';
 import { clienteExigeCuentaNubimio, nombreCuentaNubimio, sinAccesoLocal } from './cuentaobligatoria';
 import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
@@ -100,6 +100,8 @@ export interface Client {
   contactEmail: string;
   planId: string;
   suspended: boolean;
+  /** Una suspensión o reactivación del cliente aún debe conciliarse con el motor. */
+  suspensionPending: boolean;
   /** Desde cuándo sus buzones rechazan el correo que llega (recepcioncerrada.ts); null, lo reciben. */
   receptionClosedAt: number | null;
   notes: string;
@@ -126,6 +128,7 @@ interface ClientRow {
   contact_email: string;
   plan_id: string;
   suspended: number;
+  suspension_pending: string | null;
   recepcion_cerrada_at: number | null;
   notes: string;
   created_at: number;
@@ -142,6 +145,7 @@ function toClient(row: ClientRow): Client {
     contactEmail: row.contact_email,
     planId: row.plan_id,
     suspended: row.suspended === 1,
+    suspensionPending: row.suspension_pending != null,
     receptionClosedAt: row.recepcion_cerrada_at,
     notes: row.notes,
     createdAt: row.created_at,
@@ -348,7 +352,7 @@ export async function runLimited<T>(items: T[], limit: number, task: (item: T) =
 export interface SuspensionResult {
   /** Buzones cuyo estado se ha aplicado en el motor. */
   updated: number;
-  /** Buzones suspendidos individualmente: se quedan como están. */
+  /** Buzones suspendidos individualmente o que ya no están: se quedan como están. */
   skipped: number;
   failed: { email: string; error: string }[];
 }
@@ -363,45 +367,70 @@ export interface SuspensionResult {
  * cliente, y el efectivo es «suspendido si lo está el buzón o su cliente».
  * Es idempotente: repetir la operación reintenta los buzones que fallaron.
  */
-export async function applyClientSuspension(
-  clientId: string,
-  suspended: boolean,
-): Promise<SuspensionResult> {
-  const rows = db
-    .prepare(
-      `SELECT m.id, m.usuario_motor, m.local_part, m.status, d.domain
-       FROM mailboxes m JOIN domains d ON d.id = m.domain_id
-       WHERE d.client_id = ?`,
-    )
-    .all(clientId) as {
-      id: string;
-      usuario_motor: string | null;
-      local_part: string;
-      status: 'active' | 'suspended';
-      domain: string;
-    }[];
-  const result: SuspensionResult = { updated: 0, skipped: 0, failed: [] };
-  const targets = rows.filter((row) => row.status === 'active');
-  result.skipped = rows.length - targets.length;
-  if (targets.length === 0) return result;
-  const engine = getEngine();
-  // Varias a la vez, pero pocas: el motor es un único servidor compartido.
-  await runLimited(targets, 5, async (row) => {
-    const email = `${row.local_part}@${row.domain}`;
-    try {
-      // En fila con los demás cambios del buzón: primero su usuario del motor
-      // (buzonLockKey, que durante un cambio de dominio no es la dirección) y
-      // después su estado (mailboxStateLockKey), el mismo orden que la ruta
-      // del buzón.
-      await withLock(buzonLockKey(row.id), () =>
-        withLock(mailboxStateLockKey(row.id), () => engine.updateMailbox(loginParaMotor(row.id), { suspended })),
-      );
-      result.updated += 1;
-    } catch (err) {
-      result.failed.push({ email, error: (err as Error).message });
+export async function applyClientSuspension(clientId: string): Promise<SuspensionResult> {
+  // También en fila con las altas del cliente: un buzón que ya se estaba
+  // creando tiene que entrar en la conciliación. Se respeta el orden habitual
+  // de los cerrojos (cliente, usuario del buzón, estado del buzón).
+  return withLock(clientLockKey(clientId), async () => {
+    const result: SuspensionResult = { updated: 0, skipped: 0, failed: [] };
+    const pending = db.prepare('SELECT suspension_pending FROM clients WHERE id = ?').get(clientId) as
+      | { suspension_pending: string | null }
+      | undefined;
+    if (!pending) return result;
+    const rows = db
+      .prepare(
+        `SELECT m.id, m.local_part, d.domain FROM mailboxes m
+         JOIN domains d ON d.id = m.domain_id WHERE d.client_id = ?`,
+      )
+      .all(clientId) as { id: string; local_part: string; domain: string }[];
+
+    // Varias a la vez, pero pocas: el motor es un único servidor compartido.
+    await runLimited(rows, 5, async (row) => {
+      const email = `${row.local_part}@${row.domain}`;
+      try {
+        const updated = await withLock(buzonLockKey(row.id), () =>
+          withLock(mailboxStateLockKey(row.id), async () => {
+            // El estado efectivo se lee aquí, nunca de la lista inicial ni
+            // del cuerpo de una petición anterior.
+            const actual = db.prepare(
+              `SELECT m.status, c.suspended FROM mailboxes m
+               JOIN domains d ON d.id = m.domain_id JOIN clients c ON c.id = d.client_id
+               WHERE m.id = ? AND c.id = ?`,
+            ).get(row.id, clientId) as { status: 'active' | 'suspended'; suspended: number } | undefined;
+            if (!actual || actual.status === 'suspended') return false;
+            await getEngine().updateMailbox(loginParaMotor(row.id), { suspended: actual.suspended === 1 });
+            return true;
+          }),
+        );
+        if (updated) result.updated += 1;
+        else result.skipped += 1;
+      } catch (err) {
+        result.failed.push({ email, error: (err as Error).message });
+      }
+    });
+    // Si entró otro cambio mientras hablábamos con el motor, queda su revisión
+    // pendiente: terminar esta no da por conciliada una operación más reciente.
+    if (result.failed.length === 0 && pending.suspension_pending !== null) {
+      db.prepare('UPDATE clients SET suspension_pending = NULL WHERE id = ? AND suspension_pending = ?')
+        .run(clientId, pending.suspension_pending);
     }
+    return result;
   });
-  return result;
+}
+
+/** El vigilante retoma la revisión pendiente incluso si el panel se reinició.
+ * Si el motor no responde, se conserva para la próxima comprobación. */
+export async function reintentarSuspensionesClientes(): Promise<void> {
+  if (mantenimientoActivo() || !engineConfigured()) return;
+  const pendientes = db.prepare(
+    'SELECT id FROM clients WHERE suspension_pending IS NOT NULL ORDER BY id',
+  ).all() as { id: string }[];
+  if (pendientes.length === 0) return;
+  if (!(await getEngine().ping()).ok) return;
+  for (const { id } of pendientes) {
+    if (mantenimientoActivo()) return;
+    await applyClientSuspension(id);
+  }
 }
 
 /* ------------------------------- Validación ------------------------------- */
@@ -484,16 +513,19 @@ const clientCreateSchema = z.object({
   user: z.object(userFields).optional(),
 });
 
+/** La capacidad contratada tiene la misma validación en el alta integrada y en sus cambios. */
+export const buzonesContratadosSchema = z
+  .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El número de buzones contratados no es válido.') : undefined })
+  .int('El número de buzones contratados debe ser entero.')
+  .min(0, 'El número de buzones contratados no puede ser negativo.')
+  .max(100000, 'El número de buzones contratados no puede superar 100000.')
+  .nullable();
+
 const clientPatchSchema = z
   .object({
     ...clientFields,
     suspended: z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'Estado no válido.') : undefined }),
-    buzonesContratados: z
-      .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El número de buzones contratados no es válido.') : undefined })
-      .int('El número de buzones contratados debe ser entero.')
-      .min(0, 'El número de buzones contratados no puede ser negativo.')
-      .max(100000, 'El número de buzones contratados no puede superar 100000.')
-      .nullable(),
+    buzonesContratados: buzonesContratadosSchema,
     receptionClosed: z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'Estado no válido.') : undefined }),
   })
   .partial();
@@ -737,7 +769,8 @@ export function registerClientRoutes(app: FastifyInstance): void {
 
     db.prepare(
       `UPDATE clients SET name = ?, contact_email = ?, plan_id = ?, notes = ?, suspended = ?,
-         buzones_contratados = ?, recepcion_cerrada_at = ?
+         buzones_contratados = ?, recepcion_cerrada_at = ?,
+         suspension_pending = COALESCE(?, suspension_pending)
        WHERE id = ?`,
     ).run(
       body.name ?? current.name,
@@ -747,6 +780,9 @@ export function registerClientRoutes(app: FastifyInstance): void {
       suspendido ? 1 : 0,
       body.buzonesContratados === undefined ? current.buzonesContratados : body.buzonesContratados,
       cerradaAt,
+      // La intención y su tarea de conciliación nacen en la misma escritura;
+      // incluso un reinicio después de guardarla permite retomar la operación.
+      body.suspended === undefined ? null : randomId('susp'),
       id,
     );
 
@@ -771,7 +807,7 @@ export function registerClientRoutes(app: FastifyInstance): void {
       // Antes de hablar con el motor: que este falle no conserva las
       // contraseñas del proveedor anterior de sus buzones.
       if (body.suspended) cancelarTrasladosSuspendidos();
-      suspension = await applyClientSuspension(id, body.suspended);
+      suspension = await applyClientSuspension(id);
       if (body.suspended !== current.suspended) {
         audit(req, body.suspended ? 'client.suspended' : 'client.resumed', {
           id,
