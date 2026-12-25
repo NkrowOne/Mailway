@@ -28,12 +28,21 @@ actualizar, `sudo git -C /opt/mailway pull` y otra vez `instalar.sh`. Cuando el
 repositorio sea privado, se copia la carpeta `deploy/envio`: a esta máquina no se
 le da ninguna clave del repositorio.
 
+## Instalar sin entrar en el servidor
+
+`arranque.yaml` es el `user_data` de cloud-init para un Ubuntu 24.04 que se
+reinstala desde el panel o la API del proveedor. Deja el SSH en el puerto 49222,
+solo con clave, y ejecuta `instalar.sh` aunque el puerto 25 siga cerrado. Antes
+de usarlo se sustituyen `@CLAVE_PUBLICA@` y `@COMMIT@` (un commit revisado).
+`sudo bash deploy/envio/prueba-arranque.sh` lo prueba en un Ubuntu limpio.
+
 ## Cómo funciona
 
 `herramientas/maquetas` (Nubimio) → HTTPS → `envio.py` → Postfix → destino.
 
 La API acepta el mismo `POST /v1/send` que Mailway, así que la herramienta solo
-cambia `MAILWAY_API_URL` y `MAILWAY_API_KEY`. OpenDKIM firma como
+cambia `MAILWAY_API_URL` y `MAILWAY_API_KEY`. Un `from` distinto del
+remitente responde `403 sender_mismatch`, como en Mailway. OpenDKIM firma como
 `web.nubimio.com` con una clave propia (selector `envio1`). Las respuestas y los
 correos devueltos llegan a los buzones de `web.nubimio.com` del servidor
 principal, porque su MX no cambia. El 25 no se abre a Internet.

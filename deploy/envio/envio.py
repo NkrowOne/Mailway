@@ -204,7 +204,12 @@ def validar(cuerpo: object, config: dict) -> dict:
 
     if not isinstance(cuerpo, dict):
         raise Rechazo(400, 'bad_request', 'El cuerpo debe ser un objeto JSON.')
-    sobran = set(cuerpo) - {'to', 'subject', 'html', 'text', 'fromName', 'replyTo', 'headers', 'attachments'}
+    # Como Mailway: antes que nada, porque la herramienta lo comprueba con un remitente
+    # imposible y sin contenido. El «From» lo pone siempre este servidor.
+    de = cuerpo.get('from')
+    if de is not None and (not isinstance(de, str) or de.lower() != config['remitente'].lower()):
+        raise Rechazo(403, 'sender_mismatch', f'Este servidor solo envía como {config["remitente"]}.')
+    sobran = set(cuerpo) - {'to', 'subject', 'html', 'text', 'from', 'fromName', 'replyTo', 'headers', 'attachments'}
     if sobran:
         raise mal(f'Campos que este servidor no admite: {", ".join(sorted(map(str, sobran)))[:200]}.')
     para = cuerpo.get('to')
@@ -671,6 +676,7 @@ def orden_activar(config: dict, args: list[str]) -> int:
         poner(db, 'reanudado', momento)
         poner(db, 'revisado', str(ahora().date()))
     print('\nServidor activado. No ha salido ningún correo.')
+    os.makedirs('/run/sshd', mode=0o755, exist_ok=True)  # con ssh.socket puede no existir
     ssh = subprocess.run(['sshd', '-T'], capture_output=True, text=True, check=False).stdout.lower().splitlines()
     if 'passwordauthentication yes' in ssh:
         print('[aviso] El SSH de esta máquina admite contraseña. Es más seguro acceder solo con clave; no se ha cambiado nada.')
