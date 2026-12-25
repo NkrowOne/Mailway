@@ -59,3 +59,18 @@ test('cinco fallos seguidos de una clave avisan, y un envío correcto cierra el 
   assert.equal((await enviar(bueno)).statusCode, 200);
   assert.equal(abiertas('send_failing').length, 0);
 });
+
+test('«from» distinto del buzón de la clave no envía nada, ni siquiera sin contenido', async () => {
+  const enviados = () => (db.prepare("SELECT COUNT(*) AS n FROM messages WHERE status = 'sent'").get() as { n: number }).n;
+  const antes = enviados();
+  const otro = { to: 'persona@ejemplo.es', subject: 'Cita', from: 'otro@ejemplo.es' };
+  for (const payload of [otro, { ...otro, text: 'Hola' }]) {
+    const res = await enviar(payload);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.json().code, 'sender_mismatch');
+  }
+  assert.equal(enviados(), antes);
+  const { email } = db.prepare("SELECT from_address AS email FROM messages WHERE status = 'sent' LIMIT 1").get() as { email: string };
+  assert.equal((await enviar({ ...otro, from: email.toUpperCase(), text: 'Hola' })).statusCode, 200);
+  assert.equal(enviados(), antes + 1);
+});
