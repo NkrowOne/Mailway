@@ -114,7 +114,7 @@ export function normalizarUrlCuenta(entrada: string): string {
 }
 
 const configSchema = z.object({
-  url: z.string({ required_error: 'Indica la URL de Skyway.' }).max(300, 'La URL de Skyway es demasiado larga.'),
+  url: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica la URL de Skyway.' : undefined) : undefined }).max(300, 'La URL de Skyway es demasiado larga.'),
   nombre: z
     .string()
     .trim()
@@ -125,18 +125,15 @@ const configSchema = z.object({
     .optional(),
 });
 
-const adminSchema = z.object({ adminSso: z.boolean({ required_error: 'Indica si se permite el acceso.' }) });
+const adminSchema = z.object({ adminSso: z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica si se permite el acceso.' : undefined) : undefined }) });
 
 const clientesSchema = z.object({
-  exigir: z.boolean({
-    required_error: 'Indica si se exige la cuenta a los clientes.',
-    invalid_type_error: 'Indica si se exige la cuenta a los clientes.',
-  }),
+  exigir: z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica si se exige la cuenta a los clientes.' : 'Indica si se exige la cuenta a los clientes.') : undefined }),
 });
 
 const correoSchema = z.object({
   email: z
-    .string({ required_error: 'Indica el correo del usuario.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el correo del usuario.' : undefined) : undefined })
     .trim()
     .toLowerCase()
     .email('El correo del usuario no es válido.')

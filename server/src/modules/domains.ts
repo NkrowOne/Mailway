@@ -700,18 +700,18 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     const user = requireAuth(req);
     const body = z
       .object({
-        domain: z.string({ required_error: 'Introduce el dominio.' }).min(3, 'Introduce el dominio.'),
+        domain: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Introduce el dominio.' : undefined) : undefined }).min(3, 'Introduce el dominio.'),
         clientId: z.string().optional(),
         autoDns: z
-          .boolean({ invalid_type_error: 'El campo «autoDns» debe ser verdadero o falso.' })
+          .boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El campo «autoDns» debe ser verdadero o falso.') : undefined })
           .optional(),
         /** true = el correo va de verdad en www.<dominio> (ya se avisó). */
         confirmWww: z
-          .boolean({ invalid_type_error: 'El campo «confirmWww» debe ser verdadero o falso.' })
+          .boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El campo «confirmWww» debe ser verdadero o falso.') : undefined })
           .optional(),
         /** Integración: el TXT que ya ha enseñado es el de este cliente (propiedad con `clientId`). */
         propiedadPorCliente: z
-          .boolean({ invalid_type_error: 'El campo «propiedadPorCliente» debe ser verdadero o falso.' })
+          .boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El campo «propiedadPorCliente» debe ser verdadero o falso.') : undefined })
           .optional(),
       })
       .parse(req.body);
@@ -825,7 +825,7 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     const user = requireAuth(req);
     const q = z
       .object({
-        domain: z.string({ required_error: 'Introduce el dominio.' }).min(3, 'Introduce el dominio.').max(300),
+        domain: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Introduce el dominio.' : undefined) : undefined }).min(3, 'Introduce el dominio.').max(300),
         clientId: z.string().max(64).optional(),
         autoDns: z.string().max(5).optional(),
         confirmWww: z.string().max(5).optional(),

@@ -270,7 +270,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
 
 const envioSchema = z.object({
   to: z
-    .string({ required_error: 'Indica el correo al que enviar la configuración.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el correo al que enviar la configuración.' : undefined) : undefined })
     .trim()
     .toLowerCase()
     .max(254, 'Introduce una dirección de correo válida.')
@@ -286,10 +286,7 @@ const envioSchema = z.object({
 });
 
 const marcaSchema = z.object({
-  configured: z.boolean({
-    required_error: 'Indica si el buzón está configurado.',
-    invalid_type_error: 'Indica si el buzón está configurado.',
-  }),
+  configured: z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica si el buzón está configurado.' : 'Indica si el buzón está configurado.') : undefined }),
 });
 
 /** Dirección de quien envía, para que el titular pueda contestarle; solo si parece válida. */

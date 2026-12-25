@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db, now } from '../core/db';
 import { buzonLockKey, clientLockKey, mailboxStateLockKey, withLock } from '../core/locks';
 import { generateMailboxPassword, randomId } from '../core/crypto';
-import { HttpError, badRequest, conflict, isUniqueViolation, notFound } from '../core/errors';
+import { HttpError, badRequest, conflict, forbidden, isUniqueViolation, notFound } from '../core/errors';
 import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { olvidarEnAvisos } from './alerts';
@@ -19,6 +19,7 @@ import {
   getClientUsage,
   getPlan,
   planDe,
+  runLimited,
 } from './clients';
 import { cambiarContrasenaBuzon, crearBuzonEnMotor, guardarHashBuzon } from './credenciales';
 import {
@@ -350,17 +351,32 @@ const passwordSchema = z
   .max(200, 'La contraseña no puede superar los 200 caracteres.');
 
 const quotaSchema = z
-  .number({ invalid_type_error: 'La cuota debe ser un número de MB.' })
+  .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'La cuota debe ser un número de MB.') : undefined })
   .int('La cuota debe ser un número entero de MB.')
   .min(64, 'La cuota mínima es de 64 MB.')
   .max(1048576, 'La cuota no puede superar 1 TB (1048576 MB).');
 
 const displayNameSchema = nombreLimpio(z.string().max(80, 'El nombre visible no puede superar los 80 caracteres.'));
+const statusSchema = z.enum(['active', 'suspended'], {
+  error: () => ({ message: 'Estado del buzón no válido.' }),
+});
+const mailboxPatchSchema = z.object({
+  displayName: displayNameSchema.optional(),
+  quotaMb: quotaSchema.optional(),
+  status: statusSchema.optional(),
+});
+const estadoMasivoSchema = z.object({
+  mailboxIds: z.array(z.string().min(1).max(100)).min(1, 'Selecciona al menos un buzón.')
+    .max(100, 'Se pueden gestionar hasta 100 buzones a la vez.')
+    .refine((ids) => new Set(ids).size === ids.length, 'No repitas un buzón en la selección.'),
+  status: statusSchema,
+});
+
 
 const createSchema = z.object({
-  domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
+  domainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un dominio.' : undefined) : undefined }).min(1, 'Selecciona un dominio.'),
   localPart: z
-    .string({ required_error: 'Indica el nombre del buzón (la parte anterior a la @).' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del buzón (la parte anterior a la @).' : undefined) : undefined })
     .min(1, 'Indica el nombre del buzón (la parte anterior a la @).'),
   displayName: displayNameSchema.optional().default(''),
   password: passwordSchema.optional(),
@@ -368,14 +384,14 @@ const createSchema = z.object({
 });
 
 const bulkSchema = z.object({
-  domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
+  domainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un dominio.' : undefined) : undefined }).min(1, 'Selecciona un dominio.'),
   entries: z
     .array(
       z.object({
-        localPart: z.string({ required_error: 'Falta el nombre del buzón.' }).max(200),
+        localPart: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Falta el nombre del buzón.' : undefined) : undefined }).max(200),
         displayName: displayNameSchema.optional().default(''),
       }),
-      { required_error: 'Añade al menos una dirección.' },
+      { error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Añade al menos una dirección.' : undefined) : undefined },
     )
     .min(1, 'Añade al menos una dirección.')
     .max(100, 'Se pueden crear como máximo 100 buzones por lote.'),
@@ -595,7 +611,7 @@ const destinationsSchema = z
       .toLowerCase()
       .max(254, 'Cada destino debe ser una dirección de correo válida.')
       .email('Cada destino debe ser una dirección de correo válida.'),
-    { required_error: 'Añade al menos un destino.' },
+    { error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Añade al menos un destino.' : undefined) : undefined },
   )
   .min(1, 'Añade al menos un destino.')
   .max(20, 'Un alias admite como máximo 20 destinos.');
@@ -604,6 +620,61 @@ const destinationsSchema = z
 
 /** Altas masivas en curso por cliente: dos lotes a la vez podrían saltarse el plan. */
 const bulkInProgress = new Set<string>();
+
+function nuevoEstadoNoPermitido(user: AuthedUser): HttpError {
+  return conflict(
+    user.role === 'admin'
+      ? 'El cliente está suspendido: sus buzones permanecen suspendidos hasta que se reactive el cliente.'
+      : 'Tu cuenta está suspendida y sus buzones también. Ponte en contacto con tu proveedor.',
+    'client_suspended',
+  );
+}
+
+/** La edición individual y por lote comparten las comprobaciones y la
+ * actualización del motor, el estado guardado y su actividad. */
+async function actualizarBuzon(req: FastifyRequest, id: string, body: z.infer<typeof mailboxPatchSchema>) {
+  // En fila con los demás cambios del buzón (su usuario del motor puede
+  // estar cambiando): la fila se relee dentro del cerrojo.
+  return withLock(buzonLockKey(id), async () => {
+    const { mailbox, domain, user } = requireMailboxAccess(req, id);
+    const client = getClient(domain.clientId);
+    if (body.status === 'active' && client.suspended) throw nuevoEstadoNoPermitido(user);
+    // Igual que al crear: la cuota nunca supera la del plan del cliente
+    // (antes un usuario de cliente podía subirla hasta 1 TB).
+    const plan = getPlan(client.planId);
+    const quotaMb = body.quotaMb !== undefined ? Math.min(body.quotaMb, plan.mailboxQuotaMb) : undefined;
+
+    const patch = {
+      displayName: body.displayName !== undefined && body.displayName !== mailbox.displayName ? body.displayName : undefined,
+      quotaBytes: quotaMb !== undefined && quotaMb !== mailbox.quotaMb ? quotaMb * 1024 * 1024 : undefined,
+      suspended: body.status !== undefined && body.status !== mailbox.status ? body.status === 'suspended' : undefined,
+    };
+    // Motor y panel cambian juntos, en fila con los demás cambios de estado
+    // del buzón (mailboxStateLockKey): la corrección de las suspensiones
+    // antiguas lee este estado y lo aplica en el motor.
+    await withLock(mailboxStateLockKey(id), async () => {
+      if (patch.displayName !== undefined || patch.quotaBytes !== undefined || patch.suspended !== undefined) {
+        await getEngine().updateMailbox(loginParaMotor(id), patch);
+      }
+      db.prepare(
+        `UPDATE mailboxes SET display_name = COALESCE(?, display_name),
+           quota_mb = COALESCE(?, quota_mb), status = COALESCE(?, status)
+         WHERE id = ?`,
+      ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
+    });
+    // La contraseña del proveedor anterior no se conserva en un buzón suspendido.
+    if (patch.suspended) cancelarTrasladosSuspendidos();
+    // El remitente de Bulwark (identidad JMAP) sigue al nombre visible.
+    if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
+
+    const changes: Record<string, unknown> = {};
+    if (patch.displayName !== undefined) changes.displayName = patch.displayName;
+    if (patch.quotaBytes !== undefined) changes.quotaMb = quotaMb;
+    if (patch.suspended !== undefined) changes.status = body.status;
+    audit(req, 'mailbox.updated', { id, email: mailbox.email, ...changes }, domain.clientId);
+    return { mailbox: getMailbox(id) };
+  });
+}
 
 export function registerMailboxRoutes(app: FastifyInstance): void {
   app.get('/api/mailboxes', async (req) => {
@@ -780,64 +851,71 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
 
   app.patch('/api/mailboxes/:id', async (req) => {
     const { id } = req.params as { id: string };
-    const { domain, user } = requireMailboxAccess(req, id);
-    const body = z
-      .object({
-        displayName: displayNameSchema.optional(),
-        quotaMb: quotaSchema.optional(),
-        status: z
-          .enum(['active', 'suspended'], { errorMap: () => ({ message: 'Estado del buzón no válido.' }) })
-          .optional(),
-      })
-      .parse(req.body ?? {});
+    requireMailboxAccess(req, id);
+    const body = mailboxPatchSchema.parse(req.body ?? {});
+    return actualizarBuzon(req, id, body);
+  });
 
-    // En fila con los demás cambios del buzón (su usuario del motor puede
-    // estar cambiando): la fila se relee dentro del cerrojo.
-    return withLock(buzonLockKey(id), async () => {
-      const mailbox = getMailbox(id);
-      const client = getClient(domain.clientId);
-      if (body.status === 'active' && client.suspended) {
-        throw conflict(
-          user.role === 'admin'
-            ? 'El cliente está suspendido: sus buzones permanecen suspendidos hasta que se reactive el cliente.'
-            : 'Tu cuenta está suspendida y sus buzones también. Ponte en contacto con tu proveedor.',
-          'client_suspended',
-        );
-      }
-      // Igual que al crear: la cuota nunca supera la del plan del cliente
-      // (antes un usuario de cliente podía subirla hasta 1 TB).
-      const plan = getPlan(client.planId);
-      const quotaMb = body.quotaMb !== undefined ? Math.min(body.quotaMb, plan.mailboxQuotaMb) : undefined;
-
-      const patch = {
-        displayName: body.displayName !== undefined && body.displayName !== mailbox.displayName ? body.displayName : undefined,
-        quotaBytes: quotaMb !== undefined && quotaMb !== mailbox.quotaMb ? quotaMb * 1024 * 1024 : undefined,
-        suspended: body.status !== undefined && body.status !== mailbox.status ? body.status === 'suspended' : undefined,
-      };
-      // Motor y panel cambian juntos, en fila con los demás cambios de estado
-      // del buzón (mailboxStateLockKey): la corrección de las suspensiones
-      // antiguas lee este estado y lo aplica en el motor.
-      await withLock(mailboxStateLockKey(id), async () => {
-        if (patch.displayName !== undefined || patch.quotaBytes !== undefined || patch.suspended !== undefined) {
-          await getEngine().updateMailbox(loginParaMotor(id), patch);
+  // Autoriza primero toda la selección; una petición con un buzón ajeno no
+  // puede aplicar cambios a los propios que lo preceden en el mismo lote.
+  app.post('/api/mailboxes/bulk-status', async (req) => {
+    const user = requireAuth(req);
+    const body = estadoMasivoSchema.parse(req.body ?? {});
+    exigirSinMantenimiento();
+    const ids = body.mailboxIds;
+    let clientId: string | undefined;
+    for (const id of ids) {
+      let dominio: DomainRecord;
+      try {
+        dominio = requireMailboxAccess(req, id).domain;
+      } catch (err) {
+        if (user.role !== 'admin' && err instanceof HttpError && (err.status === 403 || err.status === 404)) {
+          throw forbidden('No tienes permiso para gestionar todos los buzones de la selección.');
         }
-        db.prepare(
-          `UPDATE mailboxes SET display_name = COALESCE(?, display_name),
-             quota_mb = COALESCE(?, quota_mb), status = COALESCE(?, status)
-           WHERE id = ?`,
-        ).run(body.displayName ?? null, quotaMb ?? null, body.status ?? null, id);
+        throw err;
+      }
+      if (clientId !== undefined && clientId !== dominio.clientId) {
+        throw badRequest('Selecciona buzones de un mismo cliente.', 'mixed_clients');
+      }
+      clientId = dominio.clientId;
+    }
+    const cliente = clientId!;
+    return withLock(clientLockKey(cliente), async () => {
+      // Repite la comprobación dentro del cerrojo del cliente, por si cambió
+      // algún elemento de la selección mientras esperaba la operación.
+      for (const id of ids) {
+        if (requireMailboxAccess(req, id).domain.clientId !== cliente) {
+          throw forbidden('La selección de buzones ha cambiado.');
+        }
+      }
+      if (body.status === 'active' && getClient(cliente).suspended) throw nuevoEstadoNoPermitido(user);
+      exigirSinMantenimiento();
+      const resultados: Array<{
+        id: string;
+        ok: boolean;
+        status?: 'active' | 'suspended';
+        code?: string;
+        error?: string;
+      }> = new Array(ids.length);
+      const indices = ids.map((_, i) => i);
+      await runLimited(indices, 5, async (i) => {
+        const id = ids[i]!;
+        try {
+          const { mailbox } = await actualizarBuzon(req, id, { status: body.status });
+          resultados[i] = { id, ok: true, status: mailbox.status };
+        } catch (err) {
+          resultados[i] = {
+            id,
+            ok: false,
+            code: err instanceof HttpError ? err.code : 'engine_error',
+            error: err instanceof HttpError && err.status < 500
+              ? err.message
+              : 'No se ha podido aplicar el cambio. Vuelve a intentarlo.',
+          };
+        }
       });
-      // La contraseña del proveedor anterior no se conserva en un buzón suspendido.
-      if (patch.suspended) cancelarTrasladosSuspendidos();
-      // El remitente de Bulwark (identidad JMAP) sigue al nombre visible.
-      if (patch.displayName !== undefined) programarIdentidadBuzon(id, { anterior: mailbox.displayName });
-
-      const changes: Record<string, unknown> = {};
-      if (patch.displayName !== undefined) changes.displayName = patch.displayName;
-      if (patch.quotaBytes !== undefined) changes.quotaMb = quotaMb;
-      if (patch.suspended !== undefined) changes.status = body.status;
-      audit(req, 'mailbox.updated', { id, email: mailbox.email, ...changes }, domain.clientId);
-      return { mailbox: getMailbox(id) };
+      const applied = resultados.filter((r) => r.ok).length;
+      return { results: resultados, applied, failed: resultados.length - applied };
     });
   });
 
@@ -1057,9 +1135,9 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
   app.post('/api/aliases', async (req) => {
     const body = z
       .object({
-        domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
+        domainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un dominio.' : undefined) : undefined }).min(1, 'Selecciona un dominio.'),
         localPart: z
-          .string({ required_error: 'Indica el nombre del alias.' })
+          .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del alias.' : undefined) : undefined })
           .min(1, 'Indica el nombre del alias.'),
         destinations: destinationsSchema,
       })

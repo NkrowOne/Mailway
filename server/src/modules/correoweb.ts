@@ -216,7 +216,7 @@ function esHttpsSinCredenciales(valor: string): boolean {
 /** Las mismas reglas que marcaPorHostBulwark: lo que se guarda siempre se puede publicar. */
 function textoMarca(max: number, que: string) {
   return z
-    .string({ invalid_type_error: `${que} debe ser un texto.` })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : `${que} debe ser un texto.`) : undefined })
     .trim()
     .max(max, `${que} no puede superar los ${max} caracteres.`)
     .refine((v) => !CONTROL_RE.test(v), `${que} no puede contener caracteres de control.`);
@@ -224,7 +224,7 @@ function textoMarca(max: number, que: string) {
 
 function enlaceMarca(que: string) {
   return z
-    .string({ invalid_type_error: `${que} debe ser un texto.` })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : `${que} debe ser un texto.`) : undefined })
     .trim()
     .max(2048, `${que} es demasiado larga.`)
     .refine((v) => v === '' || esHttpsSinCredenciales(v), `${que} debe ser una dirección que empiece por https://, sin usuario ni contraseña.`);
@@ -233,7 +233,7 @@ function enlaceMarca(que: string) {
 /** El mismo formato que acepta Bulwark (bulwark.ts); se guarda en minúsculas. */
 function colorMarca(que: string) {
   return z
-    .string({ invalid_type_error: `${que} debe ser un texto.` })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : `${que} debe ser un texto.`) : undefined })
     .trim()
     .toLowerCase()
     .refine((v) => v === '' || /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(v), `${que} debe ser un color como #0d5c5e.`);
@@ -332,7 +332,7 @@ const imagenSchema = z.object({
   // Holgado a propósito: el tamaño real se comprueba al decodificar
   // (image_too_large); esto solo corta cuerpos absurdos antes de hacerlo.
   imagen: z
-    .string({ required_error: 'Falta la imagen.', invalid_type_error: 'La imagen debe ir como data URL en base64.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Falta la imagen.' : 'La imagen debe ir como data URL en base64.') : undefined })
     .max(2 * Math.ceil((MAX_IMAGEN_MARCA_BYTES * 4) / 3) + 100, 'La imagen ocupa demasiado: el máximo es de 512 KB.'),
 });
 
@@ -1188,14 +1188,14 @@ export function olvidarAvisoAltaCorreoWeb(clientId: string): void {
 
 const motorSchema = z.object({
   motor: z.enum(['roundcube', 'bulwark'], {
-    errorMap: () => ({ message: 'El correo web debe ser «roundcube» o «bulwark».' }),
+    error: () => ({ message: 'El correo web debe ser «roundcube» o «bulwark».' }),
   }),
 });
 
 const ajustesSchema = z
   .object({
     paraNuevos: z.enum(['roundcube', 'bulwark'], {
-      errorMap: () => ({ message: 'El correo web de los clientes nuevos debe ser «roundcube» o «bulwark».' }),
+      error: () => ({ message: 'El correo web de los clientes nuevos debe ser «roundcube» o «bulwark».' }),
     }),
     calendario: z.boolean(),
     contactos: z.boolean(),

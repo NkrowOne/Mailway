@@ -26,6 +26,29 @@ const PROPIO = 'alfa7';
 const AJENO = 'beta7';
 const T = Date.now();
 
+// Las cuentas de Cloudflare que rellena la prueba son sintéticas. La lectura
+// de sus zonas no debe depender de una red externa ni enviar sus credenciales
+// de prueba fuera del proceso. Una zona distingue a cada uno de los clientes.
+const fetchReal = globalThis.fetch;
+before(() => {
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.hostname !== 'api.cloudflare.com') return fetchReal(input, init);
+    const auth = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('authorization');
+    const cliente = [PROPIO, AJENO].find((p) => auth === `Bearer ${p}-secreto`);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (!cliente || method !== 'GET' || url.pathname !== '/client/v4/zones') {
+      return Response.json({ success: false, errors: [{ code: 10000, message: 'Operación de prueba no admitida' }], result: null }, { status: 401 });
+    }
+    return Response.json({
+      success: true,
+      errors: [],
+      result: [{ id: `zona-${cliente}`, name: `${cliente}.test`, status: 'active', paused: false, account: { id: `cuenta-${cliente}`, name: cliente }, name_servers: [] }],
+      result_info: { total_pages: 1 },
+    });
+  };
+});
+
 const rutas = new Map<string, Ruta>();
 dc.subscribe('fastify.initialization', (mensaje) => {
   (mensaje as { fastify: FastifyInstance }).fastify.addHook('onRoute', (r) => {
@@ -143,7 +166,7 @@ before(async () => {
   suyo = [AJENO, ids[AJENO]!.clients!, ids[AJENO]!.users!, ids[AJENO]!.domains!, ids[AJENO]!.mailboxes!];
 });
 
-after(() => app.close());
+after(async () => { globalThis.fetch = fetchReal; await app.close(); });
 
 // ---------- direcciones y cuerpos ----------
 
