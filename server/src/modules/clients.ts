@@ -487,16 +487,19 @@ const clientCreateSchema = z.object({
   user: z.object(userFields).optional(),
 });
 
+/** La capacidad contratada tiene la misma validación en el alta integrada y en sus cambios. */
+export const buzonesContratadosSchema = z
+  .number({ invalid_type_error: 'El número de buzones contratados no es válido.' })
+  .int('El número de buzones contratados debe ser entero.')
+  .min(0, 'El número de buzones contratados no puede ser negativo.')
+  .max(100000, 'El número de buzones contratados no puede superar 100000.')
+  .nullable();
+
 const clientPatchSchema = z
   .object({
     ...clientFields,
     suspended: z.boolean({ invalid_type_error: 'Estado no válido.' }),
-    buzonesContratados: z
-      .number({ invalid_type_error: 'El número de buzones contratados no es válido.' })
-      .int('El número de buzones contratados debe ser entero.')
-      .min(0, 'El número de buzones contratados no puede ser negativo.')
-      .max(100000, 'El número de buzones contratados no puede superar 100000.')
-      .nullable(),
+    buzonesContratados: buzonesContratadosSchema,
     receptionClosed: z.boolean({ invalid_type_error: 'Estado no válido.' }),
   })
   .partial();
