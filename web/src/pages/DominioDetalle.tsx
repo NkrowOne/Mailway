@@ -753,8 +753,8 @@ function HojaRecogida({ dominioId, actual }: { dominioId: string; actual: string
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-60">
           <Select
-            label="El correo a una dirección que no existe llega a"
-            help="También llega el correo no deseado que se envíe a direcciones inventadas."
+            label="Destino del correo enviado a direcciones que no existen"
+            help="Incluye el correo no deseado dirigido a direcciones inventadas."
             value={elegido}
             onChange={(e) => setElegido(e.target.value)}
           >
