@@ -14,6 +14,7 @@ import {
   Cargando,
   Vacio,
   type Veredicto,
+  IconoEstado,
 } from '../../ui/kit';
 import { estiloBoton } from '../../ui/Button';
 import { EnLinea } from '../../ui/listas';
@@ -41,8 +42,14 @@ interface Constante {
   nota?: string;
 }
 
+const GRAVEDAD = {
+  critical: { veredicto: 'fuera', texto: 'Crítico', color: 'text-fuera' },
+  warning: { veredicto: 'vigilar', texto: 'Advertencia', color: 'text-vigilar' },
+  info: { veredicto: 'sin-dato', texto: 'Información', color: 'text-tinta-2' },
+} as const;
+
 /** Fuera de rango primero: lo que está mal se lee antes que lo que está bien. */
-const peso: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+const peso: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 function ordenarPorVeredicto(lista: Constante[]): Constante[] {
   return [...lista].sort((a, b) => peso[a.veredicto] - peso[b.veredicto]);
@@ -257,17 +264,14 @@ export default function PanelAdmin() {
                       to="/entregabilidad"
                       className="group flex items-start gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-2"
                     >
-                      {/* La gravedad, en un punto junto al título: el texto ya dice qué pasa. */}
+                      {/* La gravedad, con el icono de la escala: el texto ya dice qué pasa. */}
                       <span
-                        aria-hidden
-                        className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
-                          rec.severity === 'critical'
-                            ? 'bg-fuera'
-                            : rec.severity === 'warning'
-                              ? 'bg-vigilar'
-                              : 'bg-tinta-3'
-                        }`}
-                      />
+                        role="img"
+                        aria-label={GRAVEDAD[rec.severity].texto}
+                        className={`mt-1 shrink-0 ${GRAVEDAD[rec.severity].color}`}
+                      >
+                        <IconoEstado veredicto={GRAVEDAD[rec.severity].veredicto} className="h-4 w-4" />
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-base font-medium text-tinta">{rec.title}</span>
                         <span className="mt-0.5 block text-sm text-tinta-2">{rec.detail}</span>

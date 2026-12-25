@@ -41,11 +41,11 @@ import { HojaWebmailAutomatico } from '../components/WebmailAutomatico';
 const estadoMeta: Record<WhitelabelStatus, { veredicto: Veredicto; etiqueta: string; pista: string }> = {
   pending_dns: {
     veredicto: 'vigilar',
-    etiqueta: 'Esperando DNS',
+    etiqueta: 'Pendiente de DNS',
     pista: 'Crea en el proveedor de DNS el registro que se indica a continuación.',
   },
   issuing: {
-    veredicto: 'vigilar',
+    veredicto: 'curso',
     etiqueta: 'Emitiendo certificado',
     pista:
       'El DNS ya apunta a este servidor. Falta confirmar que el webmail responde por HTTPS con un certificado válido; el certificado suele tardar menos de un minuto.',

@@ -9,7 +9,7 @@ import type { Veredicto } from '../ui/kit';
 */
 
 /** Fuera de rango primero; después, vigilar y sin dato y, al final, lo que está activo. */
-export const pesoVeredicto: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+export const pesoVeredicto: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 export const TEXTO_PROPIEDAD_PENDIENTE = 'Pendiente de comprobar la propiedad';
 

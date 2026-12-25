@@ -13,12 +13,14 @@ colors:
   marca-hondo: "rgb(42 51 73)"
   marca-claro: "rgb(233 234 240)"
   cursor: "rgb(11 181 216)"
-  normal: "rgb(8 122 76)"
-  vigilar: "rgb(168 94 0)"
+  normal: "rgb(10 110 68)"
+  vigilar: "rgb(138 79 0)"
   fuera: "rgb(180 35 24)"
-  normal-fondo: "rgb(228 245 236)"
-  vigilar-fondo: "rgb(253 242 224)"
-  fuera-fondo: "rgb(253 232 235)"
+  curso: "rgb(31 79 163)"
+  normal-fondo: "rgb(227 243 234)"
+  vigilar-fondo: "rgb(252 240 220)"
+  fuera-fondo: "rgb(253 236 235)"
+  curso-fondo: "rgb(228 237 251)"
   regla: "#dcdfe6"
   regla-fuerte: "#b4bac8"
   campo: "#7a8193"
@@ -142,8 +144,8 @@ instrumento de medida ni una página de producto.
   `#131928`), para la acción principal, la navegación activa, el foco, los
   enlaces y las teselas de icono. El cian de la marca (`cursor`) no es un
   color de la interfaz: solo es el cursor (ver «Colors»).
-- **Colores de estado** (verde, ámbar, rojo) solo para calificar un dato:
-  «Correcto», «Revisar», «Necesita atención». Nunca para decorar.
+- **Colores de estado** (verde, ámbar, rojo, azul y gris) solo para calificar un
+  dato: «Correcto», «Revisar», «Necesita atención», «En curso». Nunca para decorar.
 - **Una sola familia de letra** (Figtree) para todo el texto; la
   monoespaciada (IBM Plex Mono) solo para lo que se copia tal cual.
 - **Un único motivo gráfico**: la tesela, un icono de línea dentro de un
@@ -185,23 +187,26 @@ en `docs/marca/MARCA-NUBIMIO.md`.
 
 ### Secondary — Estados
 
-Califican valores, nunca superficies de la interfaz. El fondo de color se
-reserva para lo que pide una acción o va mal: en una lista, casi todas las
-filas están bien, y si todas llevan color no destaca ninguna.
+Una sola escala en toda Nubimio (decisión de Eduardo, 25-12: «es necesario que
+todo tenga un estado CLARO Y CONCISO»). Un estado es **siempre una cápsula** con
+su color, su icono y su palabra, también en las tablas y en el móvil: nunca un
+punto ni texto suelto. Un dato que no es un estado (rol, tipo, contador) no
+lleva color de estado.
 
-- **Correcto** (`normal`, 5.4:1): un punto de 6 px y el nombre del estado en
-  `tinta-2`, sin fondo («Activo»).
-- **Revisar** (`vigilar` / `vigilar-fondo`, 4.9:1): uso del plan al 80 % o
-  más, cola de salida ≥ 20, puntuación entre 50 y 79, pasos pendientes.
-- **Necesita atención** (`fuera` / `fuera-fondo`, 6,5:1): límite superado,
-  registro que no coincide, IP listada, cliente suspendido, errores y botón
-  destructivo.
-- **Sin datos**, y lo que ya no cuenta («Revocada»): un aro de 6 px y el nombre
-  en `tinta-3`, sin fondo. Cuando algo no se ha podido
-  comprobar no se finge un estado.
+| Veredicto | Cuándo | Texto / fondo | Icono |
+|---|---|---|---|
+| `vigilar` (ámbar) | Espera algo de quien lo lee: uso del plan al 80 % o más, «Falta configurar», «Pendiente de DNS» | `#8a4f00` / `#fcf0dc` (5,8:1) | triángulo |
+| `fuera` (rojo) | Límite superado, registro que no coincide, IP listada, cliente suspendido, errores | `#b42318` / `#fdeceb` (5,7:1) | octógono |
+| `curso` (azul) | Avanza o espera a otra persona: enlace enviado, copia en marcha, certificado | `#1f4fa3` / `#e4edfb` (6,6:1) | reloj |
+| `normal` (verde) | Terminado o funcionando | `#0a6e44` / `#e3f3ea` (5,5:1) | círculo con marca |
+| `sin-dato` (gris) | Solo inactivo, archivado, anulado, sin empezar o que no se ha podido comprobar | `#4b5264` / `#e9eaf0` (6,5:1) | círculo con guion |
+
+- El tono depende de quién lo lee: «Enviado» es azul para quien lo envía.
+- El botón destructivo y los mensajes de error usan el rojo (`fuera`).
 - Una fila que necesita atención o revisión se tiñe entera (`.fila-fuera`,
   `.fila-vigilar`) para que se vea de un vistazo entre las demás. En «Avisos»
-  no: todas la necesitan, y basta la etiqueta de gravedad sobre blanco.
+  no: todas la necesitan, y basta la etiqueta de gravedad.
+- `server/test/web-estados.test.ts` comprueba los tonos y el contraste.
 
 ### Neutral
 
@@ -300,9 +305,8 @@ Dos niveles y nada más:
 
 - Controles y botones: 8 px (`rounded-lg`). Tarjetas y diálogos: 12 px
   (`rounded-xl`). Portada de acceso y teselas: 16 px (`rounded-2xl`).
-- Estados con fondo (`MarcaFondo` en ámbar o rojo): 6 px. Números de paso, avatar y
-  contadores: círculo.
-- Los glifos de estado son un trazo de 1.8 px con las puntas redondeadas.
+- Estados (`MarcaFondo`): cápsula. Números de paso, avatar y contadores: círculo.
+- Los iconos de estado son los rellenos de la escala única, de 14 px.
 
 ## Components
 

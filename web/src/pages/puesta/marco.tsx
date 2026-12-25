@@ -2,7 +2,7 @@ import { forwardRef, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import type { ClientDashboard, Mailbox, User } from '../../lib/api';
 import type { DominioCorreo } from '../../lib/cloudflare';
-import { Marca, type Veredicto } from '../../ui/kit';
+import { Marca, type Veredicto, MarcaFondo } from '../../ui/kit';
 import { PASOS, type EnlaceGuardado, type PasoId } from './comun';
 
 /*
@@ -225,18 +225,8 @@ export function IndicePasos({
                     {paso.rotulo}
                   </span>
                   {estado.detalle && (
-                    <span
-                      className={`block text-sm ${
-                        estado.veredicto === 'fuera'
-                          ? 'font-medium text-fuera'
-                          : estado.veredicto === 'vigilar'
-                            ? 'text-vigilar'
-                            : estado.veredicto === 'normal'
-                              ? 'text-normal'
-                              : 'text-tinta-3'
-                      }`}
-                    >
-                      {estado.detalle}
+                    <span className="mt-0.5 block">
+                      <MarcaFondo veredicto={estado.veredicto}>{estado.detalle}</MarcaFondo>
                     </span>
                   )}
                 </span>

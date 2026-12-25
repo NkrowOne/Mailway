@@ -135,7 +135,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
                 <span className="min-w-0 text-base text-tinta-2">
                   {configurado ? 'Tu buzón ya está configurado.' : 'Tu buzón aún no está configurado.'}
                 </span>
-                <Marca veredicto={configurado ? 'normal' : 'sin-dato'}>{configurado ? 'Configurado' : 'Sin configurar'}</Marca>
+                <Marca veredicto={configurado ? 'normal' : 'vigilar'}>{configurado ? 'Configurado' : 'Falta configurar'}</Marca>
               </div>
             )}
             <Select

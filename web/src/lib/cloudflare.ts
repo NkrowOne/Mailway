@@ -65,7 +65,7 @@ export function lecturaDominio(d: DominioCorreo): { veredicto: Veredicto; etique
   if (!d.lastCheckedAt) return { veredicto: 'sin-dato', etiqueta: 'Sin comprobar' };
   if (medicionIlegible(d)) return { veredicto: 'sin-dato', etiqueta: 'Sin datos' };
   if (d.verifiedAt) return { veredicto: 'fuera', etiqueta: 'DNS incorrecto' };
-  return { veredicto: 'vigilar', etiqueta: 'DNS pendiente' };
+  return { veredicto: 'vigilar', etiqueta: 'Pendiente de DNS' };
 }
 
 /**
@@ -248,7 +248,7 @@ export const textoAccion: Record<AccionPlan, string> = {
  */
 export const veredictoAccion: Record<AccionPlan, Veredicto> = {
   keep: 'normal',
-  create: 'sin-dato',
+  create: 'curso',
   update: 'vigilar',
   conflict: 'fuera',
 };

@@ -323,7 +323,7 @@ export function lecturaCuenta(b: Mailbox): LecturaCuenta {
   if (correo?.status === 'sent' && (!abierto || correo.at >= abierto)) {
     return {
       estado: 'enviado',
-      veredicto: 'vigilar',
+      veredicto: 'curso',
       rotulo: 'Enviado',
       nota: `Configuración enviada a ${correo.to} el ${formatDay(correo.at)}. Aún no la ha terminado.`,
     };
@@ -331,7 +331,7 @@ export function lecturaCuenta(b: Mailbox): LecturaCuenta {
   if (abierto) {
     return {
       estado: 'enviado',
-      veredicto: 'vigilar',
+      veredicto: 'curso',
       rotulo: 'Enlace abierto',
       nota: `Abrió su enlace el ${formatDay(abierto)}, pero aún no ha terminado.`,
     };
@@ -346,8 +346,8 @@ export function lecturaCuenta(b: Mailbox): LecturaCuenta {
   }
   return {
     estado: 'sin-configurar',
-    veredicto: 'sin-dato',
-    rotulo: 'Sin configurar',
+    veredicto: 'vigilar',
+    rotulo: 'Falta configurar',
     nota: b.setup?.lastLinkAt
       ? 'Su enlace aún no se ha abierto. Envíale la configuración por correo o copia el enlace y compártelo con su titular.'
       : 'Aún no ha recibido su configuración.',
@@ -440,22 +440,22 @@ export function estadosPuesta({
         ? { hecho: false, detalle: 'Propiedad pendiente', veredicto: 'vigilar' }
         : dominio.status === 'active'
           ? { hecho: true, detalle: 'Listo', veredicto: 'normal' }
-          : { hecho: true, detalle: 'DNS pendiente', veredicto: 'vigilar' },
+          : { hecho: true, detalle: 'Pendiente de DNS', veredicto: 'vigilar' },
     equipo:
       buzones.length === 0
         ? { hecho: false, detalle: 'Pendiente', veredicto: 'sin-dato' }
         : sinConfigurar > 0
-          ? { hecho: false, detalle: `${sinConfigurar} sin configurar`, veredicto: hayFallidos ? 'fuera' : 'sin-dato' }
+          ? { hecho: false, detalle: `${sinConfigurar} sin configurar`, veredicto: hayFallidos ? 'fuera' : 'vigilar' }
           : configurados === buzones.length
             ? { hecho: true, detalle: buzones.length === 1 ? '1 buzón configurado' : `${buzones.length} buzones configurados`, veredicto: 'normal' }
             : { hecho: true, detalle: `${configurados} de ${buzones.length} configurados`, veredicto: 'vigilar' },
     dispositivos: modoAdmin
-      ? { hecho: false, detalle: 'Corresponde al cliente', veredicto: 'sin-dato' }
+      ? { hecho: false, detalle: 'Corresponde al cliente', veredicto: 'curso' }
       : !buzonMio
         ? { hecho: false, detalle: buzones.length > 0 ? 'Recomendado' : 'Pendiente', veredicto: 'sin-dato' }
         : buzonMio.configuredAt
           ? { hecho: true, detalle: 'Configurados', veredicto: 'normal' }
-          : { hecho: false, detalle: 'Tu buzón sin configurar', veredicto: 'sin-dato' },
+          : { hecho: false, detalle: 'Tu buzón sin configurar', veredicto: 'vigilar' },
     listo: { hecho: false, detalle: '', veredicto: 'sin-dato' },
   };
   if (!pasoPendiente(estados, modoAdmin) && dominio?.status === 'active') {

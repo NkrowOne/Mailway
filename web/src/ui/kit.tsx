@@ -118,89 +118,65 @@ export function HojaPlegable({
 
 /* ------------------------------ Veredicto --------------------------------- */
 
-export type Veredicto = 'normal' | 'vigilar' | 'fuera' | 'sin-dato';
+export type Veredicto = 'normal' | 'vigilar' | 'fuera' | 'curso' | 'sin-dato';
 
 const veredictoTexto: Record<Veredicto, string> = {
   normal: 'Correcto',
   vigilar: 'Revisar',
   fuera: 'Necesita atención',
+  curso: 'En curso',
   'sin-dato': 'Sin datos',
 };
 
-const veredictoColor: Record<Veredicto, string> = {
-  normal: 'text-normal',
-  vigilar: 'text-vigilar',
-  fuera: 'text-fuera',
-  'sin-dato': 'text-tinta-3',
-};
-
-const veredictoFondo: Record<'vigilar' | 'fuera', string> = {
+/*
+ * La escala única de estados (Diseño, 25-12): los mismos tonos, con su icono,
+ * que en el resto de Nubimio. El gris queda para lo inactivo, anulado o sin
+ * empezar.
+ */
+const veredictoFondo: Record<Veredicto, string> = {
+  normal: 'bg-normal-fondo text-normal',
   vigilar: 'bg-vigilar-fondo text-vigilar',
   fuera: 'bg-fuera-fondo text-fuera',
+  curso: 'bg-curso-fondo text-curso',
+  'sin-dato': 'bg-hoja-3 text-tinta-2',
 };
 
-/**
- * Estado de un dato en línea: glifo y texto en el color del estado, sin
- * fondo. El glifo es un trazo dibujado, no un emoji ni un carácter suelto.
- */
-export function Marca({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium
-        ${veredictoColor[veredicto]}`}
-    >
-      <GlifoVeredicto veredicto={veredicto} />
-      {children ?? veredictoTexto[veredicto]}
-    </span>
-  );
-}
+const veredictoTrazo: Record<Veredicto, string> = {
+  normal: 'M8 .75a7.25 7.25 0 1 0 0 14.5A7.25 7.25 0 0 0 8 .75Zm3.9 5.2-4.4 5.1a.9.9 0 0 1-1.3.06L4.1 9.05a.9.9 0 0 1 1.25-1.3l1.43 1.38 3.76-4.36a.9.9 0 0 1 1.36 1.18Z',
+  vigilar: 'M6.6 1.7a1.6 1.6 0 0 1 2.8 0l5.8 10.5a1.6 1.6 0 0 1-1.4 2.4H2.2a1.6 1.6 0 0 1-1.4-2.4ZM8 5a.9.9 0 0 0-.9.9v3a.9.9 0 0 0 1.8 0v-3A.9.9 0 0 0 8 5Zm0 5.9a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
+  curso: 'M8 .75a7.25 7.25 0 1 0 0 14.5A7.25 7.25 0 0 0 8 .75ZM8 3.6a.9.9 0 0 1 .9.9v3.1l2 1.5a.9.9 0 0 1-1.1 1.45L7.46 8.8a.9.9 0 0 1-.36-.72V4.5A.9.9 0 0 1 8 3.6Z',
+  fuera: 'M5.3.9h5.4l4.4 4.4v5.4l-4.4 4.4H5.3L.9 10.7V5.3Zm.5 3.6a.9.9 0 0 0-1.3 1.3L6.7 8l-2.2 2.2a.9.9 0 0 0 1.3 1.3L8 9.3l2.2 2.2a.9.9 0 0 0 1.3-1.3L9.3 8l2.2-2.2a.9.9 0 0 0-1.3-1.3L8 6.7Z',
+  'sin-dato': 'M8 .75a7.25 7.25 0 1 0 0 14.5A7.25 7.25 0 0 0 8 .75Zm0 1.8a5.45 5.45 0 1 1 0 10.9 5.45 5.45 0 0 1 0-10.9ZM5.2 7.1h5.6v1.8H5.2Z',
+};
 
-/**
- * Estado de una fila o de una ficha. El fondo de color queda para lo que pide
- * una acción o va mal: el estado normal, que es el de casi todas las filas, y
- * el que no se conoce o ya no cuenta son un punto y su nombre en gris.
- */
-export function MarcaFondo({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
-  if (veredicto === 'normal' || veredicto === 'sin-dato') {
-    const normal = veredicto === 'normal';
-    return (
-      <span className={`inline-flex items-center gap-2 whitespace-nowrap py-1 text-sm ${normal ? 'text-tinta-2' : 'text-tinta-3'}`}>
-        <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${normal ? 'bg-normal' : 'ring-1 ring-inset ring-tinta-3'}`} />
-        {children ?? veredictoTexto[veredicto]}
-      </span>
-    );
-  }
+/** El icono de la escala: el estado se distingue también sin el color. */
+export function IconoEstado({ veredicto, className = 'h-3.5 w-3.5' }: { veredicto: Veredicto; className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1
-        text-sm font-semibold
-        ${veredictoFondo[veredicto]}`}
-    >
-      <GlifoVeredicto veredicto={veredicto} />
-      {children ?? veredictoTexto[veredicto]}
-    </span>
-  );
-}
-
-function GlifoVeredicto({ veredicto }: { veredicto: Veredicto }) {
-  // Un solo trazo y un solo peso, con las puntas redondeadas.
-  return (
-    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden>
-      {veredicto === 'normal' && (
-        <path d="M1 5.4L3.8 8 9 2.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {veredicto === 'fuera' && (
-        <path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {veredicto === 'vigilar' && (
-        <path d="M5 1.4v4.4M5 8.2v.6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {veredicto === 'sin-dato' && (
-        <path d="M1.6 5h6.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
+    <svg viewBox="0 0 16 16" fill="currentColor" fillRule="evenodd" className={`shrink-0 ${className}`} aria-hidden focusable="false">
+      <path d={veredictoTrazo[veredicto]} />
     </svg>
   );
 }
+
+/**
+ * Estado de una fila, una ficha o un dato: siempre una cápsula con su color, su
+ * icono y su palabra, también en las tablas y en el móvil.
+ */
+export function MarcaFondo({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
+  return (
+    <span
+      data-estado={veredicto}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-0.5 pl-1.5 pr-2.5 text-sm font-medium
+        ${veredictoFondo[veredicto]}`}
+    >
+      <IconoEstado veredicto={veredicto} />
+      {children ?? veredictoTexto[veredicto]}
+    </span>
+  );
+}
+
+/** El mismo estado junto a un dato medido. */
+export const Marca = MarcaFondo;
 
 /* -------------------------------- Medida ---------------------------------- */
 

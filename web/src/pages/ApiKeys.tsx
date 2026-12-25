@@ -418,7 +418,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                   <div className="min-w-0 basis-full sm:basis-0 sm:grow">
                     <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-base font-medium text-tinta">
                       <span className="min-w-0 [overflow-wrap:anywhere]">{key.name}</span>
-                      {key.revokedAt && <MarcaFondo veredicto="fuera">Revocada</MarcaFondo>}
+                      {key.revokedAt && <MarcaFondo veredicto="sin-dato">Revocada</MarcaFondo>}
                     </p>
                     {/* Prefijo y remitente identifican la clave: nunca se recortan. */}
                     <p className="mt-0.5 text-sm text-tinta-3">

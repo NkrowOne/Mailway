@@ -1908,7 +1908,7 @@ Reglas:
 - Tipo `webmail` (por defecto) o `panel`; este último requiere conocer el
   contenedor del panel (`400 kind_unavailable`).
 
-Estados: **Esperando DNS** (`pending_dns`) → **Emitiendo certificado**
+Estados: **Pendiente de DNS** (`pending_dns`) → **Emitiendo certificado**
 (`issuing`) → **En servicio** (`active`), o `error`. El DNS apunta aquí si es
 un CNAME al servidor de correo o si resuelve a la IP de Ajustes o a una de las
 IP que tiene ahora el nombre del servidor de correo: tras un cambio de IP, un

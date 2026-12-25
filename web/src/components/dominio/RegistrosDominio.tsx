@@ -29,7 +29,7 @@ export const etiquetaDe: Record<CheckStatus, string> = {
 };
 
 /** Orden de lectura del informe: primero lo que reclama una acción. */
-const prioridad: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+const prioridad: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 export function porVeredicto(checks: DnsCheck[]): DnsCheck[] {
   return [...checks].sort(
@@ -124,7 +124,7 @@ export function BloquePropiedad({
   return (
     <Hoja
       title={titulo}
-      meta="Propiedad pendiente"
+      meta={<MarcaFondo veredicto="vigilar">Propiedad pendiente</MarcaFondo>}
       actions={
         <div className="flex flex-wrap gap-2">
           {demo && (

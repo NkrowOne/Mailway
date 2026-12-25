@@ -24,7 +24,7 @@ const severidad: Record<string, Veredicto> = {
   info: 'sin-dato',
 };
 
-const pesoVeredicto: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+const pesoVeredicto: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 const estadoLista: Record<ServerHealth['dnsbl'][number]['status'], Veredicto> = {
   listed: 'fuera',
@@ -313,7 +313,8 @@ export default function Entregabilidad() {
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                       <p className="min-w-0 text-base font-medium text-tinta">{rec.title}</p>
                       <span className="ml-auto">
-                        <Marca veredicto={veredicto} />
+                        {/* Un consejo no es «Sin datos»: es información. */}
+                        <Marca veredicto={veredicto}>{rec.severity === 'info' ? 'Información' : undefined}</Marca>
                       </span>
                     </div>
                     <p className="mt-1 max-w-[70ch] text-base text-tinta-2">{rec.detail}</p>

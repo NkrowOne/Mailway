@@ -591,8 +591,8 @@ function EliminarCliente({ client, onClose }: { client: Client; onClose: () => v
 
 /**
  * Cómo va la configuración de los buzones del cliente: cuántos están ya
- * configurados por su titular y cuántos sin configurar (en rojo, porque a
- * alguien no le ha llegado o no ha abierto su configuración). Se resuelve en
+ * configurados por su titular y cuántos sin configurar (porque a alguien no le
+ * ha llegado o no ha abierto su configuración). Se resuelve en
  * la pestaña «Puesta en marcha».
  */
 function EstadoPuesta({ clientId, buzones }: { clientId: string; buzones: Mailbox[] }) {
@@ -603,9 +603,10 @@ function EstadoPuesta({ clientId, buzones }: { clientId: string; buzones: Mailbo
   const configurados = lecturas.filter((l) => l.estado === 'configurado').length;
   // Con todo configurado no hay nada que hacer: la pestaña sigue ahí para consultarlo.
   if (sinConfigurar === 0 && enviados === 0) return null;
-  // Pendiente, en gris; en rojo solo si un envío ha fallado.
+  // Falta configurar, en ámbar (lo resuelve quien lo lee); en rojo si un envío
+  // ha fallado; a la espera del titular, en azul.
   const fallidos = lecturas.some((l) => l.veredicto === 'fuera');
-  const veredicto = fallidos ? 'fuera' : sinConfigurar > 0 ? 'sin-dato' : 'vigilar';
+  const veredicto = fallidos ? 'fuera' : sinConfigurar > 0 ? 'vigilar' : 'curso';
   return (
     <div className="mb-4">
       <Hoja>
