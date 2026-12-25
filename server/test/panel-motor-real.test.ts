@@ -1265,10 +1265,11 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
 
     // El umbral sigue frenando a quien prueba direcciones, pero el bloqueo nuevo tiene fecha de fin.
     await entregarAInexistentes(DOMINIO, 40);
-    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 0, cerradas: 1 });
-    const [conFin] = await bloqueos();
+    // El motor anota el bloqueo después de responder: se espera a verlo antes de probar la conexión.
+    const [conFin] = await hasta(bloqueos, (lista) => lista.length > 0, 30_000);
     assert.equal(conFin?.reason, 'rcptToFailure');
     assert.equal(Date.parse(conFin!.expiresAt!) - Date.parse(conFin!.createdAt), 3_600_000);
+    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 0, cerradas: 1 });
     assert.equal((await aplicarCaducidadBloqueos())?.changed, false, 'el que caduca se deja estar');
     assert.equal((await bloqueos()).length, 1);
   });
