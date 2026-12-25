@@ -292,7 +292,7 @@ def componer(m: dict, config: dict) -> EmailMessage:
     usuario, dominio = config['remitente'].split('@')
     # Todo en 7 bits: si el destino no admite 8, Postfix recodifica después de
     # firmar y la firma DKIM deja de valer.
-    msg = EmailMessage(policy=policy.SMTP.clone(cte_type='7bit'))
+    msg = EmailMessage(policy=policy.SMTP.clone(cte_type='7bit', refold_source='none'))
     msg['From'] = Address(m['fromName'], usuario, dominio)
     msg['To'] = m['to']
     msg['Subject'] = m['subject']
@@ -339,6 +339,10 @@ def enviar(cuerpo: object, idempotencia: str | None, config: dict) -> tuple[dict
     contenido = resumen('cuerpo:' + json.dumps(cuerpo, sort_keys=True))
     prueba = m['to'].lower().rsplit('@', 1)[1] in config['dominios_de_prueba']
     msg = componer(m, config)
+    # El informe de quejas de Microsoft no trae la dirección, pero sí las cabeceras
+    # «X-»: con esta, Skyway sabe de qué propuesta es y a quién dar de baja.
+    # Con set_raw viaja tal cual: una clave larga no se parte ni se codifica.
+    msg.set_raw('X-Envio-Ref', idempotencia)
     t = ahora()
     ident = secrets.token_hex(12)
 

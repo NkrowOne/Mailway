@@ -812,7 +812,7 @@ test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite sol
   assert.match(conf, /location = \/_mailway\/diseno-anterior \{\s*return 302 \/_mailway\/usar-roundcube;\s*\}/);
   assert.match(conf, /location = \/_mailway\/nuevo-diseno \{\s*return 302 \/_mailway\/usar-bulwark;\s*\}/);
   // Bulwark sabe si se ofrece por la etiqueta del script, en todas sus páginas.
-  const etiquetas = conf.match(/<script src="\/_mailway\/bienvenida\.js" data-diseno-anterior="\$mw_diseno_anterior" defer><\/script>/g) ?? [];
+  const etiquetas = conf.match(/<script src="\/_mailway\/bienvenida\.js" data-diseno-anterior="\$mw_enlaza_roundcube" defer><\/script>/g) ?? [];
   assert.equal(etiquetas.length, 2);
   assert.match(leer('deploy/bulwark/nginx/mailway.js'), /export default \{[^}]*disenoAnterior[^}]*\}/);
   // Roundcube genera sus direcciones bajo /roundcube/ y enlaza con la ruta de la pasarela que vuelve a Bulwark.
