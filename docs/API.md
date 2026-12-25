@@ -43,12 +43,13 @@ muestra el prefijo para reconocerla; en la base de datos solo queda su hash.
 | `text` | cadena | `html`, `text` o ambos | Máximo 2 MB (2 097 152 bytes en UTF-8) |
 | `fromName` | cadena | no | Nombre visible del remitente, hasta 80 caracteres |
 | `replyTo` | cadena | no | Dirección de respuesta |
+| `from` | cadena | no | El buzón desde el que se espera enviar. Si no es el de la clave, responde `403 sender_mismatch` y no sale nada. Se comprueba antes que el contenido |
 | `cc`, `bcc` | lista de cadenas | no | Hasta 20 direcciones cada una |
 | `headers` | objeto | no | Hasta 30 cabeceras adicionales (p. ej. `X-Campaign`, `List-Unsubscribe`): nombres con letras, cifras y guiones, y valores de hasta 500 caracteres sin saltos de línea (sección 1.2.1) |
 | `attachments` | lista de objetos | no | Hasta 5 adjuntos y 10 MB en total una vez decodificados (sección 1.3) |
 
 El remitente (`From`) es siempre el buzón asociado a la clave: `fromName` solo
-cambia el nombre visible. La petición completa no puede superar 20 MB (los
+cambia el nombre visible y `from` no lo cambia, solo lo comprueba. La petición completa no puede superar 20 MB (los
 adjuntos en base64 ocupan un tercio más que el fichero).
 
 #### 1.2.1 Cabeceras que no se admiten en `headers`

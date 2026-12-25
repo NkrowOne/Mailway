@@ -1228,6 +1228,9 @@ const sendSchema = z.object({
   text: cuerpo('text'),
   fromName: z.string().trim().max(80).optional(),
   replyTo: z.string().email().optional(),
+  // El remitente lo fija la clave. Quien no puede saber de qué buzón es la suya dice aquí desde cuál
+  // quiere escribir y, si no es ese, no sale nada.
+  from: z.string().email().optional(),
   cc: z.array(z.string().email()).max(20).optional(),
   bcc: z.array(z.string().email()).max(20).optional(),
   headers: cabecerasSchema.optional(),
@@ -1439,6 +1442,14 @@ export function registerSendRoutes(app: FastifyInstance): void {
     // Se valida el cuerpo ANTES de contar nada: un envío malformado no debe
     // gastar ni la ventana por minuto ni el cupo diario.
     const body = sendSchema.parse(req.body);
+    // Antes que el contenido: así se puede preguntar, sin cuerpo y sin enviar nada, si esta
+    // instalación comprueba el remitente.
+    if (body.from && body.from.toLowerCase() !== mailbox.email.toLowerCase()) {
+      throw forbidden(
+        '«from» no es el buzón de esta clave: el envío no sale. Usa la clave del buzón desde el que quieres escribir.',
+        'sender_mismatch',
+      );
+    }
     if (!body.html && !body.text) {
       throw badRequest('Incluye «html», «text» o ambos con el contenido del mensaje.');
     }
