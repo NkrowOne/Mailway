@@ -239,7 +239,12 @@
     '.etiqueta{color:var(--color-muted-foreground,#555)}.etiqueta svg{flex:none}',
     // Móvil: hoja a todo el ancho, encima de la barra inferior de Bulwark
     // (la distancia al borde la pone colocar()); botones de dedo.
-    '@media (max-width:767px){.tarjeta,.tarjeta.portada{left:12px;right:12px!important;width:auto;max-width:none}',
+    // A lo ancho, solo donde el script la coloca como hoja (MOVIL): si no
+    // coincidieran, entre 600 y 767 px se saldría por un lado.
+    '@media ' + MOVIL + '{.tarjeta,.tarjeta.portada{left:12px;right:12px!important;width:auto;max-width:none}}',
+    // Móvil en horizontal: sin el dibujo, para que quepan los botones.
+    '@media (max-height:480px){.escena{display:none}}',
+    '@media (max-width:767px){',
     '.cerrar{width:40px;height:40px}button.boton{min-height:44px;padding:0 16px}.pie{padding:12px 14px 14px 18px}',
     '.portada .cabecera{padding:14px 12px 0 20px}.portada .cuerpo{padding:10px 20px 4px}.portada .pie{padding:14px 20px 20px}',
     '.portada .acciones{flex:1}.portada .acciones .boton{flex:1}',

@@ -955,6 +955,22 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   comprobar('móvil: hoja a todo el ancho, encima de la barra inferior de Bulwark',
     Boolean(g.barra) && g.tarjeta.l <= 16 && g.ancho - g.tarjeta.r <= 16 && g.tarjeta.b <= g.barra.t && g.barra.t - g.tarjeta.b <= 20,
     JSON.stringify(g));
+  // El móvil en horizontal y una ventana estrecha: entre 600 y 767 px Bulwark
+  // ya no usa su diseño de móvil. La tarjeta, entera y con sus botones a la vista.
+  const giros = [];
+  for (const [width, height] of [[844, 390], [667, 375], [568, 320], [640, 900], [767, 900]]) {
+    await movil.setViewportSize({ width, height });
+    await movil.waitForTimeout(700);
+    const t = await tarjetaDe(movil).boundingBox();
+    const b = await tarjetaDe(movil).getByRole('button', { name: 'Ver la guía' }).boundingBox();
+    if (!t || !b || t.x < 0 || t.y < 0 || t.x + t.width > width || t.y + t.height > height || b.y + b.height > height) {
+      giros.push(`${width}x${height}: ${JSON.stringify({ t, b })}`);
+    }
+    if (width === 667) await captura(movil, 'bienvenida-movil-horizontal');
+  }
+  comprobar('móvil en horizontal y ventana estrecha: la guía cabe entera, con sus botones', giros.length === 0, giros.join(' | '));
+  await movil.setViewportSize(MOVIL.viewport);
+  await movil.waitForTimeout(700);
   await tarjetaDe(movil).getByRole('button', { name: 'Ver la guía' }).click();
   await recorrerPasos(movil, ZONAS_MOVIL, 'móvil', [/mensaje nuevo\.$/, null, null, /^Están en la barra inferior/], PASOS_MOVIL);
   await tarjetaDe(movil).getByRole('button', { name: 'Cerrar la bienvenida' }).click();
