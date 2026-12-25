@@ -154,14 +154,6 @@ export default function InicioCliente() {
       obligatorio: true,
     },
     {
-      key: 'obligatorias',
-      label: 'Crear postmaster@ y abuse@',
-      done: onboarding.hasEssentialAddresses,
-      to: '/puesta-en-marcha?paso=obligatorias',
-      hint: 'Reciben los avisos de entrega y las quejas por abuso. No cuentan en tu plan.',
-      obligatorio: true,
-    },
-    {
       key: 'dispositivos',
       label: 'Conectar los dispositivos',
       done: null,

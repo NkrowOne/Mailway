@@ -27,13 +27,12 @@ import {
 } from './puesta/marco';
 import { PasoDominio } from './puesta/PasoDominio';
 import { PasoEquipo } from './puesta/PasoEquipo';
-import { PasoObligatorias } from './puesta/PasoObligatorias';
 import { buzonPropioSeguro, PasoDispositivos } from './puesta/PasoDispositivos';
 import { PasoListo } from './puesta/PasoListo';
 
 /*
   Puesta en marcha del cliente: de «no tengo nada» a «mi equipo tiene correo»
-  en cinco pasos. La persona que la hace no suele saber de correo (la dueña
+  en cuatro pasos. La persona que la hace no suele saber de correo (la dueña
   de una empresa pequeña, quien lleva la oficina), así que cada paso hace
   una sola cosa, dice por qué en una frase y deja saltar lo opcional.
 
@@ -176,7 +175,7 @@ function Asistente({
   // haya llegado (ni abierto) su configuración. Mientras quede alguno, «Tu
   // equipo» no está hecho: así la puesta en marcha vuelve ahí, que es donde
   // se resuelve, y no a un paso posterior.
-  // El buzón propio no cuenta aquí: se configura en el paso 4, que sale en
+  // El buzón propio no cuenta aquí: se configura en el paso 3, que sale en
   // rojo él solo.
   // Desde la administración no hay «buzón propio»: es el del cliente.
   const propio = modoAdmin ? null : buzonPropioSeguro({ buzones, mioId, usuario });
@@ -200,9 +199,6 @@ function Asistente({
           : configurados === buzones.length
             ? { hecho: true, detalle: buzones.length === 1 ? '1 buzón configurado' : `${buzones.length} buzones configurados`, veredicto: 'normal' }
             : { hecho: true, detalle: `${configurados} de ${buzones.length} configurados`, veredicto: 'vigilar' },
-    obligatorias: panel.onboarding.hasEssentialAddresses
-      ? { hecho: true, detalle: 'Creadas', veredicto: 'normal' }
-      : { hecho: false, detalle: 'Pendiente', veredicto: 'sin-dato' },
     dispositivos: modoAdmin
       ? { hecho: false, detalle: 'Corresponde al cliente', veredicto: 'sin-dato' }
       : !buzonMio
@@ -356,7 +352,6 @@ function Asistente({
         <section key={paso} className="vista-entrada flex min-w-0 max-w-3xl flex-col gap-4">
           {paso === 'dominio' && <PasoDominio ctx={ctx} tituloRef={tituloRef} />}
           {paso === 'equipo' && <PasoEquipo ctx={ctx} tituloRef={tituloRef} />}
-          {paso === 'obligatorias' && <PasoObligatorias ctx={ctx} tituloRef={tituloRef} />}
           {paso === 'dispositivos' && <PasoDispositivos ctx={ctx} tituloRef={tituloRef} />}
           {paso === 'listo' && <PasoListo ctx={ctx} estados={estados} tituloRef={tituloRef} />}
         </section>

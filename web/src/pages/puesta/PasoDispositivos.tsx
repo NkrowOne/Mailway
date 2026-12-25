@@ -24,7 +24,7 @@ export function buzonPropio(ctx: Pick<ContextoPuesta, 'buzones' | 'mioId' | 'usu
 /**
  * Lo mismo, pero sin recurrir al primero: solo si consta o coincide con su
  * nombre o su correo. Es el que marca «Tú» en la lista y el que da el estado
- * del paso 4; un buzón adivinado no debe salir como el suyo.
+ * del paso 3; un buzón adivinado no debe salir como el suyo.
  */
 export function buzonPropioSeguro(ctx: Pick<ContextoPuesta, 'buzones' | 'mioId' | 'usuario'>): string | null {
   const { buzones, mioId, usuario } = ctx;
@@ -67,8 +67,8 @@ function DispositivosDelCliente({ ctx, tituloRef }: { ctx: ContextoPuesta; titul
         </Vacio>
       </Hoja>
       <PieDePaso
-        atras="Direcciones obligatorias"
-        onAtras={() => ctx.irA('obligatorias')}
+        atras="Tu equipo"
+        onAtras={() => ctx.irA('equipo')}
         principal={
           <Button variant="principal" onClick={() => ctx.irA('listo')}>
             Continuar
@@ -220,8 +220,8 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
       )}
 
       <PieDePaso
-        atras="Direcciones obligatorias"
-        onAtras={() => ctx.irA('obligatorias')}
+        atras="Tu equipo"
+        onAtras={() => ctx.irA('equipo')}
         saltar={
           <Button variant="plano" onClick={() => ctx.irA('listo')}>
             Saltar por ahora
