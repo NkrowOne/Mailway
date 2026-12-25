@@ -500,6 +500,8 @@ export interface ClientDashboard {
     /** Buzones del cliente (los mismos que `usage.mailboxes`). */
     mailboxes: number;
   };
+  /** Herramientas técnicas que ya usa: el menú pliega las demás. */
+  usa: { api: boolean; formularios: boolean; conexiones: boolean };
   webmailUrl: string;
 }
 

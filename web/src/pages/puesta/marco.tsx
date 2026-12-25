@@ -291,7 +291,7 @@ export function IndiceCompacto({
                 onClick={() => onIr(paso.id)}
                 aria-current={esActual ? 'step' : undefined}
                 aria-label={`Paso ${i + 1}: ${paso.rotulo}${
-                  estado.veredicto === 'fuera' ? ` (${estado.detalle.toLowerCase()})` : estado.hecho ? ' (hecho)' : ''
+                  estado.hecho ? ' (hecho)' : estado.detalle && estado.detalle !== 'Pendiente' ? ` (${estado.detalle.toLowerCase()})` : ''
                 }`}
                 className="flex h-11 w-9 items-center justify-center rounded-lg"
               >

@@ -333,6 +333,11 @@ export function detalleAnotacion(detail: Record<string, unknown>): string[] {
       else if (clave === 'type' && valor.startsWith('image/')) texto = valor.slice('image/'.length).toUpperCase();
       else if (clave === 'scope') texto = valor === 'instance' ? 'instancia' : null;
       else texto = valor;
+      // La referencia que pone Skyway es un identificador interno: basta con decir que está vinculado.
+      if (clave === 'externalRef' && valor.startsWith('skyway:')) {
+        partes.push('vinculado con Skyway');
+        continue;
+      }
       const rotulo = ROTULOS_DETALLE[clave];
       if (texto && rotulo && clave !== 'expiresAt') texto = `${rotulo} ${texto}`;
     } else if (Array.isArray(valor)) {
