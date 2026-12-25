@@ -186,7 +186,7 @@ comprobar(
         && mailway_llave::avisoDeAlta(403, 'webmail_token_invalid') === 'fallo'
         && mailway_llave::avisoDeAlta(409, 'otro') === 'fallo'
         && mailway_llave::avisoDeAlta(500, 'internal') === 'fallo',
-    'cada error del panel al pedir el enlace tiene su aviso (y lo desconocido, el genérico)'
+    'cada error del panel al solicitar el enlace tiene su aviso (y lo desconocido, el genérico)'
 );
 $ahoraS = time();
 comprobar(
@@ -1278,7 +1278,7 @@ foreach ($casos as $caso => [$respuesta, $texto, $tipo, $codigo]) {
     );
 }
 comprobar(
-    str_contains(substr(registroDeErrores(), strlen($errores)), 'mailway_llave: El panel ha respondido 500 (internal) al pedir el enlace para añadir la llave'),
+    str_contains(substr(registroDeErrores(), strlen($errores)), 'mailway_llave: El panel ha respondido 500 (internal) al solicitar el enlace para añadir la llave'),
     'el error del panel queda en el registro de errores'
 );
 

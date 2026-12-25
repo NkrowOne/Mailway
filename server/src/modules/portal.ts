@@ -1117,14 +1117,14 @@ export function registerPortalRoutes(app: FastifyInstance): void {
         // Sin comprobarla no se guarda: podría no ser la del buzón.
         throw new HttpError(
           503,
-          'No se ha podido comprobar la contraseña con el servidor de correo, así que no se ha incluido en el enlace. Vuelve a intentarlo en unos minutos o crea el enlace sin la contraseña.',
+          'No se ha podido comprobar la contraseña con el servidor de correo, por lo que no se ha incluido en el enlace. Vuelve a intentarlo en unos minutos o crea el enlace sin la contraseña.',
           'engine_unreachable',
         );
       }
       if (resultado === 'sin_copia') {
         throw new HttpError(
           409,
-          'El panel no tiene copia de la contraseña de este buzón, así que no puede comprobarla. Restablece la contraseña del buzón o crea el enlace sin ella.',
+          'El panel no tiene copia de la contraseña de este buzón, por lo que no puede comprobarla. Restablece la contraseña del buzón o crea el enlace sin ella.',
           'password_unverifiable',
         );
       }

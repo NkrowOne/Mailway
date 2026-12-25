@@ -169,7 +169,7 @@ async function ejecutarOrden(argv: readonly string[], io: EntradaSalidaMotor): P
       if (paso === 'preparar') {
         const anteriores = opciones.length === 0 ? 0 : leerNumero(opciones, '--motores-anteriores');
         const resultado = await prepararReconstruccion(anteriores);
-        io.err(resultado.necesario ? 'Correo eliminado limpiado: toca rehacer el almacén del motor.' : resultado.motivo);
+        io.err(resultado.necesario ? 'Correo eliminado limpiado: es necesario rehacer el almacén del motor.' : resultado.motivo);
         return { ...resultado };
       }
       if (paso === 'resultado' && (opciones[0] === 'bien' || opciones[0] === 'mal' || opciones[0] === 'sin-cerrar')) {

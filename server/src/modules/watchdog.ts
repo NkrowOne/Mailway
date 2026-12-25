@@ -390,7 +390,7 @@ async function checkBlacklists(): Promise<void> {
     type: 'dnsbl_listed',
     dedupeKey: 'dnsbl_listed',
     title: `La IP del servidor está en ${listed.length === 1 ? 'una lista negra' : `${listed.length} listas negras`}`,
-    message: `${listed.map((l) => l.label).join(', ')}. Mientras siga ahí, gran parte del correo enviado se clasificará como spam o se rechazará.`,
+    message: `${listed.map((l) => l.label).join(', ')}. Mientras figure en ella, gran parte del correo enviado se clasificará como spam o se rechazará.`,
     remedy: 'Comprueba que ningún buzón comprometido esté enviando spam y solicita la baja en la web de cada lista.',
   });
 }

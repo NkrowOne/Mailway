@@ -1334,9 +1334,9 @@ function avisarEnvioRedirigido(nowMs = Date.now()): void {
   fireAlert({
     severity: 'warning',
     type: 'send_redirected',
-    title: 'Una web puede estar perdiendo sus correos',
+    title: 'Una web puede no estar enviando sus correos',
     message:
-      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ser una web con una dirección antigua del panel: sus correos no salen.',
+      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ser una web con una dirección antigua del panel: sus correos no se envían.',
     remedy: `Revisa la dirección de Mailway en las webs y aplicaciones que envían por API. La actual es ${publicBaseUrl()}.`,
     dedupeKey: 'send_redirected',
   });
@@ -1381,7 +1381,7 @@ function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
     severity: 'warning',
     type: 'send_failing',
     clientId: keyRow.client_id,
-    title: `Los correos enviados con la clave «${keyRow.name}» no salen`,
+    title: `Los correos enviados con la clave «${keyRow.name}» no se envían`,
     message: `Han fallado ${seguidos} envíos seguidos por la API. Último motivo: ${fallo}`,
     remedy: 'Revisa la web o la aplicación que usa esta clave. El aviso se cierra automáticamente con el primer envío correcto.',
     dedupeKey: claveAvisoEnvio(keyRow.id),
@@ -1601,7 +1601,7 @@ async function enviar(
         id: messageId,
         status,
         error: incierto
-          ? `La conexión con el servidor SMTP se ha interrumpido durante el envío y no hay confirmación de que el mensaje haya salido: ${error}`
+          ? `La conexión con el servidor SMTP se ha interrumpido durante el envío y no hay confirmación de que el mensaje se haya enviado: ${error}`
           : `No se ha podido entregar al servidor SMTP: ${error}`,
         ...(incierto ? { code: 'delivery_unknown' as const } : {}),
       },

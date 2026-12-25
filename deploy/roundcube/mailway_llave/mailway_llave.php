@@ -725,7 +725,7 @@ class mailway_llave extends rcube_plugin
         } elseif ($aviso === 'fallo') {
             self::registrarError("El panel ha respondido {$respuesta['estado']}"
                 . ($codigo !== '' && preg_match('/^[a-z0-9_]{1,64}$/D', $codigo) ? " ({$codigo})" : '')
-                . ' al pedir el enlace para añadir la llave' . self::pista($respuesta['estado']));
+                . ' al solicitar el enlace para añadir la llave' . self::pista($respuesta['estado']));
         }
 
         return ['error' => $aviso];

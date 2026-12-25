@@ -18,7 +18,7 @@ export function DialogoVolver({
   onClose: () => void;
 }) {
   const volver = useAccionCambio(vista.id, (id) => cambioDominio.volver(id), {
-    aviso: (v) => `El correo vuelve a salir como @${v.desde.domain}.`,
+    aviso: (v) => `El correo vuelve a enviarse como @${v.desde.domain}.`,
     onHecho: onClose,
   });
   const { reset } = volver;

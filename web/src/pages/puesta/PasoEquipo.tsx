@@ -512,7 +512,7 @@ function Equipo({
               </div>
             )}
             <p className="max-w-[68ch] text-sm text-tinta-3">
-              Las contraseñas se generan automáticamente y van en el enlace de cada persona. Con su correo personal,
+              Las contraseñas se generan automáticamente y se incluyen en el enlace de cada persona. Con su correo personal,
               podrás enviarle la configuración por correo.
             </p>
             {errorGeneral && <AvisoError>{errorGeneral}</AvisoError>}

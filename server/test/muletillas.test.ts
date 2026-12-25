@@ -47,6 +47,11 @@ const MULETILLAS: { patron: RegExp; alternativa: string }[] = [
   { patron: /(?<![\p{L}])todo\s+lo\s+(?:que|necesario|pendiente|demás)(?![\p{L}])/giu, alternativa: 'el nombre concreto: «todas las funciones», «el resto»' },
   { patron: /(?<![\p{L}])qué\s+pasa(?![\p{L}])/giu, alternativa: '«qué ocurre»; en un título, «El problema»' },
   { patron: /(?<![\p{L}])cómo\s+se\s+(?:arregla|soluciona|hace|configura|instala)(?![\p{L}])/giu, alternativa: '«Cómo arreglarlo», «Cómo configurarlo»' },
+  // Giros coloquiales que Eduardo ha rechazado (25-12-2026): registro de banco o de administración.
+  { patron: /(?<![\p{L}])se\s+te\s+[\p{L}]+/giu, alternativa: 'sujeto y verbo directos: «Puedes solicitarlo», «Te enviamos…»' },
+  { patron: /(?<![\p{L}])p[ií]d(?:e|a)(?:lo|la|los|las|nos|me|sela|selo)(?![\p{L}])/giu, alternativa: '«solicítalo», «puedes solicitarlo»' },
+  { patron: /(?<![\p{L}])(?:pide|pedir|pides|pida|pedida|pedido(?=\s+el))\s+(?:(?:un|una|otro|otra|el|la|tu|los|las)\s+)?(?:copia|presupuesto|cambios?|ajustes|enlace|código|traslado|ayuda|revisión)(?![\p{L}])/giu, alternativa: '«solicitar»: «Solicitar una copia», «Solicitar presupuesto»' },
+  { patron: /(?<![\p{L}])no\s+va\s+(?:en|incluid[oa]|dentro)(?![\p{L}])/giu, alternativa: '«no incluye», «no está incluido»' },
   {
     // Títulos de pantallas e informes: nunca empiezan por «quién», «qué», «cuándo», «dónde», «cómo»…
     // Las preguntas completas («¿…?») no cuentan; las excepciones, en `TITULOS_ADMITIDOS`.
@@ -70,7 +75,8 @@ function sinComentarios(codigo: string): string {
 }
 
 function buscarMuletillas(codigo: string): { linea: number; texto: string; alternativa: string }[] {
-  const limpio = sinComentarios(codigo);
+  // Las expresiones regulares que reconocen lo que escribe otra persona no son textos.
+  const limpio = sinComentarios(codigo).replace(/\/[^\n]*\/\.test\([a-z]+\)/g, (m) => ' '.repeat(m.length));
   return MULETILLAS.flatMap(({ patron, alternativa }) =>
     [...limpio.matchAll(patron)].filter((m) => !TITULOS_ADMITIDOS.some((t) => limpio.startsWith(t, m.index))).map((m) => ({
       linea: limpio.slice(0, m.index).split('\n').length,
@@ -93,7 +99,7 @@ test('los textos no llevan muletillas', () => {
 
 test('la búsqueda distingue la muletilla del uso normal de «solo»', () => {
   const encuentra = (texto: string) => buscarMuletillas(texto).length > 0;
-  for (const si of ['Se crean con un clic.', '<Button>\n  Ya la he guardado</Button>', 'Es gratis', 'Hay algo raro en la cuenta', 'Se configura sola.', "titulo: 'y se configura solo'", 'Skyway los prepara solo y avisa', 'dejarán de registrarse solas', 'el alta avanza sola.', 'no se están conciliando solas', 'Lo hacemos por ti', 'Un toque y listo.', 'ponerlo a mano', 'Cómo se arregla', "titulo: 'Lo que pidió'", '<h2>Lo que incluye</h2>', 'Hace falta un dominio', 'Ver todo lo pendiente', '<h2>Quién vuelve y quién acepta</h2>', '<h2 class="hoja">Cuándo y dónde</h2>', '<th scope="col">De dónde venían</th>', "titulo: 'Qué hace cada botón'", '<legend>\n  Cómo recibe su acceso', 'label="Quien acepta"'])
+  for (const si of ['Se crean con un clic.', '<Button>\n  Ya la he guardado</Button>', 'Es gratis', 'Hay algo raro en la cuenta', 'Se configura sola.', "titulo: 'y se configura solo'", 'Skyway los prepara solo y avisa', 'dejarán de registrarse solas', 'el alta avanza sola.', 'no se están conciliando solas', 'Lo hacemos por ti', 'Un toque y listo.', 'ponerlo a mano', 'Cómo se arregla', "titulo: 'Lo que pidió'", '<h2>Lo que incluye</h2>', 'Hace falta un dominio', 'Ver todo lo pendiente', '<h2>Quién vuelve y quién acepta</h2>', '<h2 class="hoja">Cuándo y dónde</h2>', '<th scope="col">De dónde venían</th>', "titulo: 'Qué hace cada botón'", '<legend>\n  Cómo recibe su acceso', 'label="Quien acepta"', 'se te entrega aparte', 'Pídelo en «Ayuda»', 'Pedir una copia', 'no va en esta copia'])
     assert.ok(encuentra(si), si);
   for (const no of ['Ya se ha guardado', 'Es gratuito', 'Se cobra una sola vez', 'Se cobra solo en enero', 'solo se puede usar una vez', 'Una mano tamiza harina', '// se configura sola', 'Configuración automática', 'No se ha guardado lo que había', 'por lo que no se publica', '<h2>¿Qué incluye el plan?</h2>', "pregunta: '¿Cómo se paga?'", '<h2>Origen de las visitas</h2>', '<p>Indica quién acepta y cuándo.</p>', "titulo: 'Elegir quién recibe los avisos'", '<h2>Persona que acepta</h2>'])
     assert.ok(!encuentra(no), no);

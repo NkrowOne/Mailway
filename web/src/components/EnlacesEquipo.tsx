@@ -46,7 +46,7 @@ function nombreDePila(nombre: string): string {
  */
 export function mailtoEnlacePersona(persona: EnlaceDePersona, firma?: string): string {
   const pila = nombreDePila(persona.nombre);
-  const asunto = `Tu correo ${persona.email} ya está listo`;
+  const asunto = `Tu correo ${persona.email} ya está disponible`;
   const lineas = [
     pila ? `Hola, ${pila}:` : 'Hola:',
     '',
