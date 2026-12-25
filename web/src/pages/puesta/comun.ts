@@ -15,12 +15,11 @@ import type { Veredicto } from '../../ui/kit';
 
 /* ---------------------------------- Pasos ---------------------------------- */
 
-export type PasoId = 'dominio' | 'equipo' | 'obligatorias' | 'dispositivos' | 'listo';
+export type PasoId = 'dominio' | 'equipo' | 'dispositivos' | 'listo';
 
 export const PASOS: { id: PasoId; rotulo: string }[] = [
   { id: 'dominio', rotulo: 'Tu dominio' },
   { id: 'equipo', rotulo: 'Tu equipo' },
-  { id: 'obligatorias', rotulo: 'Direcciones obligatorias' },
   { id: 'dispositivos', rotulo: 'Tus dispositivos' },
   { id: 'listo', rotulo: 'Listo' },
 ];
@@ -32,8 +31,7 @@ export function esPaso(valor: string | null): valor is PasoId {
 /* --------------------------- Lo que se recuerda ---------------------------- */
 
 /*
-  El estado de la puesta en marcha lo da el servidor (dominio, buzones,
-  postmaster). Aquí solo queda lo que el servidor no sabe o no debe guardar:
+  El estado de la puesta en marcha lo da el servidor (dominio y buzones). Aquí solo queda lo que el servidor no sabe o no debe guardar:
   - en esta pestaña (sessionStorage), los enlaces recién creados y el
     borrador del equipo: sobreviven a una recarga, pero no a cerrar la
     pestaña, porque los enlaces llevan la contraseña de cada buzón;
@@ -266,7 +264,7 @@ export function interpretarLista(texto: string): { nombre: string; personal: str
 
 /* ------------------------------ Invalidaciones ----------------------------- */
 
-/** Tras crear buzones o cambiar las direcciones obligatorias: listas, resumen y uso del plan. */
+/** Tras crear buzones: listas, resumen y uso del plan. */
 export function invalidarCorreo(queryClient: QueryClient): Promise<unknown> {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['mailboxes'] }),

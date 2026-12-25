@@ -828,8 +828,9 @@ controles táctiles de 44 px y un paso a la vez.
   aplicación, y un enlace de configuración nuevo para el titular.
 - **Enlace de bienvenida del cliente**: la persona de contacto crea su acceso
   y hace la **puesta en marcha** de toda la suite (dominio y DNS, buzones del
-  equipo de una vez con su enlace de configuración, postmaster y abuse, sus
-  dispositivos). postmaster@ y abuse@ no cuentan para el límite de alias.
+  equipo de una vez con su enlace de configuración y sus dispositivos).
+  postmaster@ y abuse@ las crea el vigilante hacia el primer buzón del dominio
+  y no cuentan para el límite de alias.
 - **Volver a enviar** un enlace de configuración activo (solo la
   administración) y **favicon** con el logotipo de Mailway en el panel, el
   portal y el webmail.

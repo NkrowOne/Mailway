@@ -4,8 +4,8 @@ import type { Veredicto } from '../ui/kit';
 /*
   Enlace de bienvenida del cliente: la administración lo envía a la persona
   de contacto de la empresa, que crea con él su acceso al panel y pone en
-  marcha todo el correo (dominio, direcciones obligatorias, buzones del
-  equipo y sus dispositivos).
+  marcha todo el correo (dominio, buzones del equipo y sus
+  dispositivos).
 */
 
 /** Respuesta de crear una invitación o de recuperar su enlace: la URL solo llega aquí. */
@@ -113,7 +113,6 @@ export function mailtoBienvenida(opts: {
     'Pasos de la puesta en marcha:',
     `- Crear tu acceso al panel con tu correo (${opts.email}) y una contraseña que elijas.`,
     '- Conectar el dominio de la empresa: te indicaremos qué registros DNS hay que añadir.',
-    '- Decidir quién recibe los avisos de las direcciones obligatorias (postmaster y abuse).',
     '- Crear los buzones de tu equipo en una sola operación, cada uno con un enlace de configuración para su titular.',
     '- Configurar el correo en tu móvil y en tu ordenador.',
     '',

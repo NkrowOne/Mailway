@@ -83,12 +83,6 @@ export function PasoListo({
           }
         />
         <FilaEstado
-          concepto="postmaster@ y abuse@"
-          veredicto={estados.obligatorias.hecho ? 'normal' : 'vigilar'}
-          estado={estados.obligatorias.detalle}
-          accion={!estados.obligatorias.hecho ? revisar('obligatorias', 'Crearlas') : undefined}
-        />
-        <FilaEstado
           concepto={ctx.modoAdmin ? 'Dispositivos del cliente' : 'Tus dispositivos'}
           veredicto={estados.dispositivos.veredicto}
           estado={estados.dispositivos.detalle}
@@ -112,6 +106,14 @@ export function PasoListo({
               alias
             </Link>{' '}
             que reenvían a quien las atiende.
+          </li>
+          <li className="max-w-[68ch]">
+            <span className="font-medium text-tinta">Avisos del correo:</span> postmaster@ y abuse@ se crean
+            automáticamente y llegan a tu primer buzón. Puedes elegir otro en «
+            <Link to="/alias" className={enlace}>
+              Alias
+            </Link>
+            ».
           </li>
           <li className="max-w-[68ch]">
             <span className="font-medium text-tinta">Correo automático</span> desde tu web o tus aplicaciones (avisos,
