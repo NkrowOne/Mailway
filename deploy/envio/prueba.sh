@@ -294,11 +294,63 @@ en systemctl start envio-vigilar.service
 contiene "$(pedir "$CLAVE" n9@negocio.test n9)" '"sent"' 'tras rotar el registro'
 espera en sh -c "grep -q 'n9@negocio.test.*status=sent' /var/log/envio/correo.log" || mal 'el registro no sigue tras rotar'
 ok 'se reanuda y el registro rota sin perder nada'
+# Calentamiento: solo a la lista, una vez al día, y se para con un rechazo.
+enviados() { find "$TRABAJO/correos" -name '*.eml' | wc -l; }
+calienta() { en env ENVIO_PAUSA=2 ENVIO_FECHA="$1" envio calentar hoy 2>&1; }
+contiene "$(en envio calentar activar amigo1@negocio.test amigo2@negocio.test amigo3@negocio.test)" 'En marcha' 'activar el calentamiento'
+en systemctl is-active -q envio-calentar.timer || mal 'sin temporizador'
+en systemctl stop envio-calentar.timer
+N=$(enviados)
+contiene "$(calienta 2026-12-26)" 'Enviado 2 de 2' 'primer día'
+[ "$(enviados)" = $((N + 2)) ] || mal 'no salen dos'
+contiene "$(calienta 2026-12-26)" 'Hoy no sale nada' 'segunda vez el mismo día'
+contiene "$(calienta 2026-12-25)" 'Hoy no sale nada' 'fuera del plan'
+[ "$(enviados)" = $((N + 2)) ] || mal 'ha salido un correo que no tocaba'
+C=$(cat "$TRABAJO/correos/$((N + 1)).eml"); contiene "$C" 'DKIM-Signature' 'sin firma'
+contiene "$C" 'From: Eduardo de Nubimio <hola@web.nubimio.com>' 'remitente del calentamiento'
+ok 'el calentamiento sale firmado, una vez al día y solo en sus fechas'
+en envio calentar activar noexiste@negocio.test >/dev/null
+en systemctl stop envio-calentar.timer
+contiene "$(calienta 2026-12-27)" 'Calentamiento parado: un proveedor ha rechazado' 'rechazo'
+contiene "$(en envio calentar estado)" 'rechazado' 'estado parado'
+if en systemctl is-active -q envio-calentar.timer; then mal 'sigue programado'; fi
+ok 'un rechazo para el calentamiento'
+en envio calentar activar amigo1@negocio.test >/dev/null
+en envio calentar añadir amigo2@negocio.test >/dev/null
+contiene "$(en envio calentar estado)" 'amigo1@negocio.test, amigo2@negocio.test' 'añadir'
+contiene "$(en envio calentar parar)" 'parado a mano' 'parar'
+contiene "$(calienta 2026-12-28)" 'No sale nada' 'parado'
+ok 'se añade una dirección y se para con una orden'
+# Con la tanda en marcha (tres correos), un «parar», un «quitar» o una pausa la cortan.
+tanda() {  # fecha y orden que se da después del primer correo
+  en envio calentar activar amigo1@negocio.test amigo2@negocio.test amigo3@negocio.test >/dev/null
+  en systemctl stop envio-calentar.timer
+  ANTES=$(enviados)
+  docker exec -d -e ENVIO_PAUSA=6 -e ENVIO_FECHA="$1" "$S" envio calentar hoy
+  espera test -e "$TRABAJO/correos/$((ANTES + 1)).sobre" || mal 'la tanda no empieza'
+  eval "$2"
+  sleep 16
+}
+tanda 2026-12-28 'en envio calentar parar >/dev/null'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«parar» no corta la tanda'
+contiene "$(en envio calentar estado)" 'parado a mano' 'la tanda ha pisado el «parar»'
+# shellcheck disable=SC2016  # la orden se evalúa dentro de «tanda»
+tanda 2026-12-29 'for n in 1 2 3; do grep -q "amigo$n@" "$TRABAJO/correos/$((ANTES + 1)).sobre" || en envio calentar quitar "amigo$n@negocio.test" >/dev/null; done'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«quitar» no corta la tanda'
+[ "$(en envio calentar estado | grep -o '@negocio.test' | wc -l)" = 1 ] || mal 'la tanda ha pisado el «quitar»'
+tanda 2026-12-30 'en envio pausar >/dev/null'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«pausar» no corta la tanda'
+en envio activar >/dev/null || mal 'reanudar tras la pausa'
+ok 'parar, quitar o pausar cortan también la tanda en curso'
+en envio calentar activar amigo1@negocio.test >/dev/null
+en systemctl stop envio-calentar.timer
 printf 'address=/10.9.30.172.zen.spamhaus.org/127.0.0.3\n' >>"$TRABAJO/dnsmasq.conf"; docker restart -t 1 "$D" >/dev/null; sleep 1
 en python3 -I -c "import sqlite3; db = sqlite3.connect('/var/lib/envio/estado.db'); db.execute(\"DELETE FROM ajustes WHERE clave = 'revisado'\"); db.commit()"
 en systemctl start envio-vigilar.service
 contiene "$(en envio estado)" 'en pausa (la comprobación diaria ha fallado en: Lista de bloqueo' 'lista de bloqueo'
 ok 'si la IP entra en una lista de bloqueo, el envío se detiene'
+contiene "$(calienta 2026-12-29)" 'lista de bloqueo' 'calentamiento con la IP en una lista'
+ok 'y el calentamiento también'
 if en envio activar >/dev/null 2>&1; then mal 'activa con la IP en una lista'; fi
 ok 'con la IP en una lista no se puede activar'
 

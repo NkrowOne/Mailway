@@ -225,6 +225,28 @@ OnUnitActiveSec=5min
 WantedBy=timers.target
 CONF
 
+# --- Calentamiento: desactivado hasta «envio calentar activar».
+cat >/etc/systemd/system/envio-calentar.service <<CONF
+[Unit]
+Description=Correos diarios de calentamiento a direcciones conocidas
+After=network-online.target postfix.service opendkim.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I $LIB/envio.py calentar hoy
+CONF
+cat >/etc/systemd/system/envio-calentar.timer <<'CONF'
+[Unit]
+Description=Calentamiento, una vez al día
+
+[Timer]
+OnCalendar=*-*-* 10:30 Europe/Madrid
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target
+CONF
+
 # --- Web: por ahora solo el puerto 80, para el certificado. El 443 lo abre
 # certificado.sh al activar, cuando el nombre ya apunta aquí.
 rm -f /etc/nginx/sites-enabled/default

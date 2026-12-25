@@ -89,9 +89,18 @@ Quien la administra puede leer todo lo que hay en ella. Por eso:
 - El servicio que atiende a Internet no es root, y root no abre su carpeta como
   root (`como_servicio`): un enlace dejado allí no lleva a ningún fichero ajeno.
 
+## Calentamiento
+
+`sudo envio calentar activar DIR…` programa unos pocos correos al día (de 2 a 6,
+uno por persona, del 26-12-2026 al 3-1-2027) a cuentas propias y a personas que
+han aceptado, como mucho doce. No cuentan en los límites de los negocios y no
+salen a nadie que no esté en la lista. Se para si un proveedor rechaza uno, si la
+IP entra en una lista de bloqueo o con `envio calentar parar`; con el envío en
+pausa, espera. `añadir`, `quitar` y `estado` completan la orden.
+
 ## Órdenes
 
-`sudo envio estado | dns | activar | pausar | prueba | limites | clave`
+`sudo envio estado | dns | activar | pausar | prueba | limites | calentar | clave`
 
 ## Probar
 

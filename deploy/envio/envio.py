@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -133,7 +134,9 @@ def poner(db: sqlite3.Connection, clave: str, valor: object) -> None:
 
 
 def ahora() -> datetime:
-    return datetime.now(MADRID)
+    t = datetime.now(MADRID)
+    dia = os.environ.get('ENVIO_FECHA')  # solo para las pruebas
+    return t.replace(year=int(dia[:4]), month=int(dia[5:7]), day=int(dia[8:])) if dia else t
 
 
 def inicio_dia(t: datetime) -> datetime:
@@ -610,6 +613,199 @@ def vigilar(config: dict) -> None:
             pausar(db, f'la comprobación diaria ha fallado en: {", ".join(fallos)}.')
 
 
+# ---------------------------------------------------------------- calentamiento
+#
+# Unos pocos correos al día a cuentas propias y a personas que han aceptado, para
+# que la IP nueva no estrene reputación con un negocio. Solo root toca la lista y
+# nada de esto cuenta en los límites de los negocios.
+
+CALENTAR = os.environ.get('ENVIO_CALENTAR', '/etc/envio/calentar.json')
+TEMPORIZADOR = 'envio-calentar.timer'
+MAX_CONOCIDOS = 12
+# Correos de cada día. Fuera de estas fechas no sale nada.
+PLAN = {
+    '2026-12-26': 2, '2026-12-27': 2, '2026-12-28': 3, '2026-12-29': 4, '2026-12-30': 5,
+    '2026-12-31': 5, '2027-01-01': 4, '2027-01-02': 6, '2027-01-03': 6,
+}
+ASUNTOS = (
+    'Una pregunta sobre el correo', 'Te llega bien esto', 'Planes para enero', 'Me echas un cable',
+    'Probando la nueva cuenta', 'Feliz fin de semana', 'Dos minutos de tu tiempo', 'Agenda de la semana',
+    'Comprobando la firma', 'Antes de que acabe el mes',
+)
+MENSAJES = (
+    'Estoy estrenando una cuenta de correo de Nubimio. Cuando lo veas, respóndeme y dime si te ha llegado a la bandeja de entrada.',
+    '¿Te llega bien este mensaje? Si lo ves en no deseado, márcalo como correo normal y contéstame, por favor.',
+    'Quiero organizar la primera semana de enero. ¿Qué día te viene mejor para hablar un rato?',
+    'Necesito una segunda opinión: ¿se lee bien este correo en tu móvil? Con un sí o un no me vale.',
+    'Sigo ajustando el correo nuevo. Contéstame con cualquier frase y así compruebo la ida y la vuelta.',
+    'Solo paso a desearte un buen fin de semana. Si te apetece, cuéntame qué plan tienes.',
+    '¿Con qué programa lees el correo, Gmail, Outlook u otro? Me ayuda para las pruebas.',
+    'Estoy preparando la agenda de la semana. Si tienes algo pendiente conmigo, respóndeme aquí.',
+    'Última comprobación de hoy: responde a este mensaje y dime la hora a la que lo has visto.',
+    'Antes de cerrar el mes: ¿queda algo que te deba? Respóndeme y lo apunto.',
+)
+
+
+def leer_calentar() -> dict:
+    try:
+        with open(CALENTAR, encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {'destinos': [], 'parado': 'sin activar', 'hecho': '', 'marca': '0 0'}
+
+
+def guardar_calentar(datos: dict) -> None:
+    with os.fdopen(os.open(CALENTAR + '.nuevo', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as f:
+        json.dump(datos, f, indent=2)
+    os.replace(CALENTAR + '.nuevo', CALENTAR)
+
+
+@contextmanager
+def cerrojo_calentar() -> Iterator[None]:
+    """La tanda del día tarda minutos: mientras, puede llegar un «parar» o un «quitar»."""
+    with open(CALENTAR + '.cerrojo', 'w', encoding='utf-8') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def anotar_calentar(**cambios: str) -> None:
+    """Cambia solo estos campos sobre lo que haya ahora en el fichero."""
+    with cerrojo_calentar():
+        datos = leer_calentar()
+        datos.update(cambios)
+        guardar_calentar(datos)
+
+
+def temporizador(accion: str) -> None:
+    subprocess.run(['systemctl', accion, '--now', '--quiet', TEMPORIZADOR], check=False)
+
+
+def fin_del_registro() -> str:
+    try:
+        datos = os.stat(REGISTRO)
+    except FileNotFoundError:
+        return '0 0'
+    return f'{datos.st_ino} {datos.st_size}'
+
+
+def rechazo_en_registro(datos: dict) -> str:
+    """El primer rechazo a una dirección de la lista desde la marca; la marca avanza."""
+    lineas, datos['marca'] = lineas_nuevas(datos['marca'])
+    conocidos = {d.lower() for d in datos['destinos']}
+    for linea in lineas:
+        m = ENTREGA.search(linea)
+        if not m or m[2].lower() not in conocidos:
+            continue
+        _, _, dsn, estado, detalle = m.groups()
+        if estado == 'bounced' or (estado != 'sent' and REPUTACION.search(detalle)):
+            return f'un proveedor ha rechazado un correo (código {dsn}).'
+    return ''
+
+
+def parar_calentar(motivo: str) -> None:
+    anotar_calentar(parado=motivo)
+    temporizador('disable')
+    print(f'Calentamiento parado: {motivo}', flush=True)
+
+
+def calentar_hoy(config: dict) -> None:
+    datos, t = leer_calentar(), ahora()
+    if datos['parado']:
+        print(f"No sale nada: {datos['parado']}")
+        return
+    hoy = str(t.date())
+    motivo = rechazo_en_registro(datos)
+    if not motivo and mirar_lista(config['ip'])[0] is False:
+        motivo = 'la IP está en una lista de bloqueo.'
+    if not motivo and hoy > max(PLAN):
+        motivo = 'plan terminado.'
+    anotar_calentar(marca=datos['marca'])
+    if motivo:
+        parar_calentar(motivo)
+        return
+    cuantos = min(PLAN.get(hoy, 0), len(datos['destinos']))
+    if not se_puede_enviar() or not cuantos or datos['hecho'] == hoy:
+        print('Hoy no sale nada: servidor sin activar o en pausa, retraso de un proveedor, ya enviado o sin nada previsto.')
+        return
+    # Antes de enviar: si algo se corta a medias, hoy no se repite.
+    anotar_calentar(hecho=hoy)
+    dia = t.timetuple().tm_yday
+    for i, para in enumerate(datos['destinos'][(dia + n) % len(datos['destinos'])] for n in range(cuantos)):
+        ahora_en_fichero = leer_calentar()
+        if ahora_en_fichero['parado'] or not se_puede_enviar():
+            print('Tanda interrumpida: calentamiento parado o envío en pausa.')
+            return
+        if para not in ahora_en_fichero['destinos']:
+            continue
+        msg = componer({
+            'to': para, 'subject': ASUNTOS[(dia * 3 + i) % len(ASUNTOS)], 'fromName': 'Eduardo de Nubimio', 'replyTo': None,
+            'headers': {}, 'attachments': [], 'html': '',
+            'text': f'Hola.\n\n{MENSAJES[(dia * 3 + i) % len(MENSAJES)]}\n\nUn saludo,\nEduardo\n',
+        }, config)
+        entregar(msg, config, para)
+        print(f'Enviado {i + 1} de {cuantos}.', flush=True)
+        time.sleep(float(os.environ.get('ENVIO_PAUSA', '90')))
+        # La pausa de la vigilancia o un rechazo cortan también la tanda de hoy.
+        motivo = rechazo_en_registro(datos)
+        anotar_calentar(marca=datos['marca'])
+        if motivo:
+            parar_calentar(motivo)
+            return
+
+
+def se_puede_enviar() -> bool:
+    with abrir_db() as db:
+        return ajuste(db, 'estado') == 'activo' and ahora().timestamp() >= float(ajuste(db, 'frenado_hasta', '0'))
+
+
+def cambiar_lista(orden: str, resto: list[str]) -> int:
+    datos = leer_calentar()
+    if not all(CORREO.fullmatch(d) for d in resto) or (orden != 'activar' and len(resto) != 1):
+        print('Alguna dirección no es válida. Uso: envio calentar activar DIR… | añadir DIR | quitar DIR')
+        return 2
+    lista = [] if orden == 'activar' and resto else list(datos['destinos'])
+    if orden == 'quitar':
+        lista = [d for d in lista if d not in resto]
+    else:
+        lista = list(dict.fromkeys([*lista, *resto]))
+    if len(lista) > MAX_CONOCIDOS:
+        print(f'Como mucho {MAX_CONOCIDOS} direcciones: es un calentamiento, no un envío.')
+        return 2
+    datos['destinos'] = lista
+    if orden != 'activar':
+        guardar_calentar(datos)
+        print('Direcciones: ' + (', '.join(lista) or 'ninguna'))
+        return 0
+    if not lista:
+        print('Indica al menos una dirección.')
+        return 2
+    datos.update(parado='', marca=fin_del_registro())
+    guardar_calentar(datos)
+    temporizador('enable')
+    print(f"En marcha: un envío al día, sobre las 10:30, hasta el {max(PLAN)}. Direcciones: {len(lista)}.")
+    return 0
+
+
+def orden_calentar(config: dict, args: list[str]) -> int:
+    orden, resto = (args[0] if args else 'estado'), [d.lower() for d in args[1:]]
+    if orden == 'hoy':  # lo llama el temporizador
+        calentar_hoy(config)
+    elif orden == 'parar':
+        parar_calentar('parado a mano.')
+    elif orden == 'estado':
+        datos = leer_calentar()
+        print(f"Calentamiento: {datos['parado'] or 'en marcha, hasta el ' + max(PLAN)}")
+        print('Direcciones: ' + (', '.join(datos['destinos']) or 'ninguna'))
+        print(f"Último envío: {datos['hecho'] or 'ninguno'}")
+    elif orden in ('activar', 'añadir', 'quitar'):
+        with cerrojo_calentar():
+            return cambiar_lista(orden, resto)
+    else:
+        print('Uso: envio calentar activar DIR… | añadir DIR | quitar DIR | parar | estado')
+        return 2
+    return 0
+
+
 # ---------------------------------------------------------------- órdenes
 
 
@@ -749,6 +945,7 @@ AYUDA = """Uso: sudo envio <orden>
   pausar       detiene el envío de inmediato (se reanuda con «activar»)
   prueba DIR   envía un mensaje de prueba a una dirección tuya
   limites      cambia los máximos: envio limites --semana 40 --dia 10
+  calentar     correos diarios a conocidos: envio calentar activar DIR… | añadir DIR | parar | estado
   clave        genera otra clave de envío y anula la anterior
 """
 
@@ -766,7 +963,7 @@ def main(args: list[str]) -> int:
     if orden == 'servir':
         ThreadingHTTPServer.daemon_threads = True
         ThreadingHTTPServer(('127.0.0.1', 8025), Api).serve_forever()
-    if orden not in ('estado', 'dns', 'activar', 'pausar', 'prueba', 'limites', 'clave', 'vigilar'):
+    if orden not in ('estado', 'dns', 'activar', 'pausar', 'prueba', 'limites', 'clave', 'vigilar', 'calentar'):
         print(AYUDA)
         return 0 if orden in ('ayuda', '--ayuda', '-h', '--help') else 2
     config = leer_config()
@@ -776,6 +973,8 @@ def main(args: list[str]) -> int:
         return orden_limites(resto)
     if orden == 'prueba':
         return orden_prueba(config, resto)
+    if orden == 'calentar':
+        return orden_calentar(config, resto)
     if orden == 'pausar':
         with abrir_db() as db:
             pausar(db, ' '.join(resto) or 'pausado a mano.')
