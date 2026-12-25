@@ -54,8 +54,8 @@ export function veredictoToken(
   ahora: number,
 ): { veredicto: Veredicto; texto: string } {
   if (token.status === 'revoked') return { veredicto: 'sin-dato', texto: 'Revocado' };
-  // Un token caducado hace fallar a la integración que lo use: fuera de rango.
-  if (token.status === 'expired') return { veredicto: 'fuera', texto: 'Caducado' };
+  // Ya no cuenta, como el revocado; antes de caducar se avisa con «Caduca pronto».
+  if (token.status === 'expired') return { veredicto: 'sin-dato', texto: 'Caducado' };
   if (token.expiresAt !== null && token.expiresAt - ahora <= AVISO_CADUCIDAD_MS) {
     return { veredicto: 'vigilar', texto: 'Caduca pronto' };
   }

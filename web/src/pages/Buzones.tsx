@@ -657,8 +657,10 @@ function FilaBuzon({
         >
           <div className={`h-full ${rellenoUso[veredicto]}`} style={{ width: `${Math.max(ratio * 100, ratio > 0 ? 2 : 0)}%` }} />
         </div>
-        {/* En pantalla estrecha solo se dice lo que se sale de lo normal. */}
-        {suspendido && <span className="text-sm font-medium text-fuera xl:hidden">{suspendido}</span>}
+        {/* En pantalla estrecha, el estado va debajo de la ocupación. */}
+        <span className="xl:hidden">
+          <MarcaFondo veredicto={suspendido ? 'fuera' : 'normal'}>{suspendido ?? 'Activo'}</MarcaFondo>
+        </span>
       </div>
 
       <div className="hidden w-32 shrink-0 xl:block">

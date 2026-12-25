@@ -25,9 +25,11 @@ export default {
         normal: 'rgb(var(--normal) / <alpha-value>)',
         vigilar: 'rgb(var(--vigilar) / <alpha-value>)',
         fuera: 'rgb(var(--fuera) / <alpha-value>)',
+        curso: 'rgb(var(--curso) / <alpha-value>)',
         'normal-fondo': 'rgb(var(--normal-fondo) / <alpha-value>)',
         'vigilar-fondo': 'rgb(var(--vigilar-fondo) / <alpha-value>)',
         'fuera-fondo': 'rgb(var(--fuera-fondo) / <alpha-value>)',
+        'curso-fondo': 'rgb(var(--curso-fondo) / <alpha-value>)',
       },
       borderColor: {
         DEFAULT: 'var(--regla)',

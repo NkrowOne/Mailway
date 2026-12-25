@@ -12,7 +12,7 @@
   de identidad, la tinta azul noche de Nubimio, para la acción principal y
   para orientarse. El cian es solo el cursor: el guion del logotipo y la marca
   de «aquí estás»; nunca texto ni la única señal sobre claro (2,2:1). Los
-  colores de estado (verde, ámbar, rojo) solo califican datos. La letra
+  colores de estado (verde, ámbar, rojo y azul) solo califican datos. La letra
   monoespaciada queda para lo que se copia tal cual (registros, claves,
   código), nunca como adorno.
 */
@@ -36,12 +36,14 @@
   --cursor: 11 181 216;       /* #0bb5d8: solo el guion y el «aquí estás» */
 
   /* Estados: el único color que califica un dato */
-  --normal: 8 122 76;         /* correcto — 5.4:1 sobre blanco */
-  --vigilar: 168 94 0;        /* revisar — 4.9:1 */
-  --fuera: 180 35 24;         /* necesita atención (#b42318) — 6,5:1 */
-  --normal-fondo: 228 245 236;
-  --vigilar-fondo: 253 242 224;
-  --fuera-fondo: 253 232 235;
+  --normal: 10 110 68;        /* correcto (#0a6e44) — 5,5:1 sobre su fondo */
+  --vigilar: 138 79 0;        /* revisar (#8a4f00) — 5,8:1 */
+  --fuera: 180 35 24;         /* necesita atención (#b42318) — 5,7:1 */
+  --curso: 31 79 163;         /* avanza o espera a otra persona (#1f4fa3) — 6,6:1 */
+  --normal-fondo: 227 243 234;
+  --vigilar-fondo: 252 240 220;
+  --fuera-fondo: 253 236 235;
+  --curso-fondo: 228 237 251;
 
   /* Bordes y sombras: discretos, para separar sin dibujar */
   --regla: #dcdfe6;                       /* líneas y borde de tarjeta */

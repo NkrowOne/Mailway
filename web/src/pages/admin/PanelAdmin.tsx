@@ -41,8 +41,15 @@ interface Constante {
   nota?: string;
 }
 
+/** La misma cápsula que en Entregabilidad: sin texto, la palabra de su estado. */
+const GRAVEDAD = {
+  critical: { veredicto: 'fuera', texto: undefined },
+  warning: { veredicto: 'vigilar', texto: undefined },
+  info: { veredicto: 'sin-dato', texto: 'Información' },
+} as const;
+
 /** Fuera de rango primero: lo que está mal se lee antes que lo que está bien. */
-const peso: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+const peso: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 function ordenarPorVeredicto(lista: Constante[]): Constante[] {
   return [...lista].sort((a, b) => peso[a.veredicto] - peso[b.veredicto]);
@@ -257,19 +264,11 @@ export default function PanelAdmin() {
                       to="/entregabilidad"
                       className="group flex items-start gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-2"
                     >
-                      {/* La gravedad, en un punto junto al título: el texto ya dice qué pasa. */}
-                      <span
-                        aria-hidden
-                        className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
-                          rec.severity === 'critical'
-                            ? 'bg-fuera'
-                            : rec.severity === 'warning'
-                              ? 'bg-vigilar'
-                              : 'bg-tinta-3'
-                        }`}
-                      />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-base font-medium text-tinta">{rec.title}</span>
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="min-w-0 text-base font-medium text-tinta">{rec.title}</span>
+                          <Marca veredicto={GRAVEDAD[rec.severity].veredicto}>{GRAVEDAD[rec.severity].texto}</Marca>
+                        </span>
                         <span className="mt-0.5 block text-sm text-tinta-2">{rec.detail}</span>
                       </span>
                       <ArrowRight

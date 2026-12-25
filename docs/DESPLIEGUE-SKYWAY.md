@@ -2085,7 +2085,7 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
 - **Marca blanca**: en **Correo web**, el cliente añade
   `webmail.sucliente.com` (debe ser un subdominio de uno de sus dominios de
   correo con la propiedad comprobada), crea el CNAME que se le indica (o pulsa «Configurar
-  en Cloudflare») y pulsa **Comprobar**. El dominio pasa por *Esperando DNS →
+  en Cloudflare») y pulsa **Comprobar**. El dominio pasa por *Pendiente de DNS →
   Emitiendo certificado → En servicio*. Mailway solo publica los dominios cuyo
   DNS ya apunta aquí: publicar uno que no resuelve haría fallar la validación
   de Let's Encrypt y acabaría en un bloqueo temporal por reintentos.

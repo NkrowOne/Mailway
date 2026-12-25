@@ -19,8 +19,8 @@ const CLAVE = ['portal-traslado'];
 const CLASE_BOTON = `${TACTIL} self-stretch sm:self-start`;
 
 const ESTADOS: Record<EstadoTraslado, { texto: string; veredicto: Veredicto }> = {
-  pendiente: { texto: 'En espera', veredicto: 'sin-dato' },
-  en_curso: { texto: 'Copiando', veredicto: 'sin-dato' },
+  pendiente: { texto: 'En espera', veredicto: 'curso' },
+  en_curso: { texto: 'Copiando', veredicto: 'curso' },
   copiado: { texto: 'Copiado', veredicto: 'normal' },
   fallo: { texto: 'Con errores', veredicto: 'fuera' },
   terminado: { texto: 'Terminado', veredicto: 'normal' },

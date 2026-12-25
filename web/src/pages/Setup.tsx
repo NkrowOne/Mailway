@@ -303,9 +303,9 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                       {hecho ? (
                         <Marca veredicto="normal">Hecho</Marca>
                       ) : actual ? (
-                        <span className="text-sm font-medium text-marca">En curso</span>
+                        <Marca veredicto="curso">En curso</Marca>
                       ) : (
-                        <span className="text-sm text-tinta-3">Pendiente</span>
+                        <Marca veredicto="sin-dato">Pendiente</Marca>
                       )}
                     </span>
                   </li>

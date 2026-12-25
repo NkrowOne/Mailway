@@ -496,7 +496,7 @@ function HojaMotor({
             {engine.kind === 'demo' ? 'Demostración' : 'Stalwart conectado'}
           </MarcaFondo>
         ) : (
-          <MarcaFondo veredicto="vigilar">Sin configurar</MarcaFondo>
+          <MarcaFondo veredicto="vigilar">Falta configurar</MarcaFondo>
         )
       }
     >

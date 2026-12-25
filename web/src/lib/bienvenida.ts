@@ -82,8 +82,8 @@ export function estadoInvitacion(inv: Invitacion, ahora = Date.now()): {
   if (inv.status === 'expired' || inv.expiresAt <= ahora) {
     return { etiqueta: 'Caducado', veredicto: 'sin-dato', vigente: false };
   }
-  // Pendiente de que la persona complete un paso: ámbar, como los pasos pendientes.
-  return { etiqueta: inv.openedAt ? 'Abierto' : 'Pendiente', veredicto: 'vigilar', vigente: true };
+  // Espera a que la persona complete un paso: en curso, no una tarea de quien lo lee.
+  return { etiqueta: inv.openedAt ? 'Abierto' : 'Pendiente', veredicto: 'curso', vigente: true };
 }
 
 /**
