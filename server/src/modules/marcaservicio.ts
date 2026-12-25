@@ -87,7 +87,7 @@ function huecoDe(valor: string): HuecoLogoServicio {
 const imagenSchema = z.object({
   // Holgado a propósito: el tamaño real se comprueba al decodificar.
   imagen: z
-    .string({ required_error: 'Falta la imagen.', invalid_type_error: 'La imagen debe ir como data URL en base64.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Falta la imagen.' : 'La imagen debe ir como data URL en base64.') : undefined })
     .max(2 * Math.ceil((MAX_IMAGEN_MARCA_BYTES * 4) / 3) + 100, 'La imagen ocupa demasiado: el máximo es de 512 KB.'),
 });
 

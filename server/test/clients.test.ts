@@ -57,6 +57,13 @@ test('planes: alta, edición parcial, validación en español y nombre único', 
   assert.equal(plan.maxMailboxes, 40);
   assert.equal(plan.maxDomains, planBase.maxDomains, 'lo no enviado se conserva');
   assert.equal(plan.notes, 'Ampliado');
+  const daily = await asAdmin('PATCH', `/api/plans/${id}`, { smtpDailyLimit: 3900 });
+  assert.equal(daily.statusCode, 200, daily.body);
+  const rename = await asAdmin('PATCH', `/api/plans/${id}`, { name: 'Plan cambiado' });
+  assert.equal(rename.statusCode, 200, rename.body);
+  assert.equal(rename.json().plan.maxMailboxes, 40);
+  assert.equal(rename.json().plan.smtpDailyLimit, 3900);
+  assert.equal(rename.json().plan.notes, 'Ampliado');
 
   const list = await asAdmin('GET', '/api/plans');
   const listed = (list.json().plans as { id: string; clientCount: number }[]).find((p) => p.id === id);
@@ -155,6 +162,11 @@ test('editar cliente: nombre, contacto y notas; validación en español', async 
   assert.equal(client.name, 'Nombre nuevo');
   assert.equal(client.contactEmail, 'nuevo@cliente.test');
   assert.equal(client.notes, 'Factura trimestral');
+  const rename = await asAdmin('PATCH', `/api/clients/${clientId}`, { name: 'Solo nombre' });
+  assert.equal(rename.statusCode, 200, rename.body);
+  assert.equal(rename.json().client.contactEmail, 'nuevo@cliente.test');
+  assert.equal(rename.json().client.notes, 'Factura trimestral');
+  assert.equal(rename.json().client.planId, client.planId);
 
   const bad = await asAdmin('PATCH', `/api/clients/${clientId}`, { contactEmail: 'no-es-correo' });
   assert.equal(bad.statusCode, 400);

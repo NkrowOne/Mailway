@@ -1186,6 +1186,7 @@ const CABECERA_RESERVADA =
 
 const cabecerasSchema = z
   .record(
+    z.string(),
     z
       .string()
       .max(500)
@@ -1235,13 +1236,13 @@ const sendSchema = z.object({
     .array(
       z.object({
         filename: z
-          .string({ required_error: 'Cada adjunto necesita un nombre de fichero («filename»).' })
+          .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Cada adjunto necesita un nombre de fichero («filename»).' : undefined) : undefined })
           .max(255, 'El nombre de un adjunto admite como máximo 255 caracteres.'),
         contentType: z
-          .string({ required_error: 'Cada adjunto necesita su tipo («contentType»), por ejemplo application/pdf.' })
+          .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Cada adjunto necesita su tipo («contentType»), por ejemplo application/pdf.' : undefined) : undefined })
           .max(200),
         content: z
-          .string({ required_error: 'Cada adjunto necesita su contenido en base64 («content»).' })
+          .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Cada adjunto necesita su contenido en base64 («content»).' : undefined) : undefined })
           .min(1, 'El contenido de un adjunto no puede estar vacío.'),
         // Imagen en línea: el HTML la usa con `<img src="cid:…">`.
         contentId: z

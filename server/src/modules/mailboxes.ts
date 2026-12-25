@@ -350,7 +350,7 @@ const passwordSchema = z
   .max(200, 'La contraseña no puede superar los 200 caracteres.');
 
 const quotaSchema = z
-  .number({ invalid_type_error: 'La cuota debe ser un número de MB.' })
+  .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'La cuota debe ser un número de MB.') : undefined })
   .int('La cuota debe ser un número entero de MB.')
   .min(64, 'La cuota mínima es de 64 MB.')
   .max(1048576, 'La cuota no puede superar 1 TB (1048576 MB).');
@@ -358,9 +358,9 @@ const quotaSchema = z
 const displayNameSchema = nombreLimpio(z.string().max(80, 'El nombre visible no puede superar los 80 caracteres.'));
 
 const createSchema = z.object({
-  domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
+  domainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un dominio.' : undefined) : undefined }).min(1, 'Selecciona un dominio.'),
   localPart: z
-    .string({ required_error: 'Indica el nombre del buzón (la parte anterior a la @).' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del buzón (la parte anterior a la @).' : undefined) : undefined })
     .min(1, 'Indica el nombre del buzón (la parte anterior a la @).'),
   displayName: displayNameSchema.optional().default(''),
   password: passwordSchema.optional(),
@@ -368,14 +368,14 @@ const createSchema = z.object({
 });
 
 const bulkSchema = z.object({
-  domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
+  domainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un dominio.' : undefined) : undefined }).min(1, 'Selecciona un dominio.'),
   entries: z
     .array(
       z.object({
-        localPart: z.string({ required_error: 'Falta el nombre del buzón.' }).max(200),
+        localPart: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Falta el nombre del buzón.' : undefined) : undefined }).max(200),
         displayName: displayNameSchema.optional().default(''),
       }),
-      { required_error: 'Añade al menos una dirección.' },
+      { error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Añade al menos una dirección.' : undefined) : undefined },
     )
     .min(1, 'Añade al menos una dirección.')
     .max(100, 'Se pueden crear como máximo 100 buzones por lote.'),
@@ -595,7 +595,7 @@ const destinationsSchema = z
       .toLowerCase()
       .max(254, 'Cada destino debe ser una dirección de correo válida.')
       .email('Cada destino debe ser una dirección de correo válida.'),
-    { required_error: 'Añade al menos un destino.' },
+    { error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Añade al menos un destino.' : undefined) : undefined },
   )
   .min(1, 'Añade al menos un destino.')
   .max(20, 'Un alias admite como máximo 20 destinos.');
@@ -786,7 +786,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
         displayName: displayNameSchema.optional(),
         quotaMb: quotaSchema.optional(),
         status: z
-          .enum(['active', 'suspended'], { errorMap: () => ({ message: 'Estado del buzón no válido.' }) })
+          .enum(['active', 'suspended'], { error: () => ({ message: 'Estado del buzón no válido.' }) })
           .optional(),
       })
       .parse(req.body ?? {});
@@ -1057,9 +1057,9 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
   app.post('/api/aliases', async (req) => {
     const body = z
       .object({
-        domainId: z.string({ required_error: 'Selecciona un dominio.' }).min(1, 'Selecciona un dominio.'),
+        domainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un dominio.' : undefined) : undefined }).min(1, 'Selecciona un dominio.'),
         localPart: z
-          .string({ required_error: 'Indica el nombre del alias.' })
+          .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del alias.' : undefined) : undefined })
           .min(1, 'Indica el nombre del alias.'),
         destinations: destinationsSchema,
       })

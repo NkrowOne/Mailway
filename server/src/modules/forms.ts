@@ -752,14 +752,14 @@ const turnstileCampo = z
 const crearSchema = z.object({
   clientId: z.string().optional(),
   name: z
-    .string({ required_error: 'Indica un nombre para el formulario, por ejemplo «Contacto».' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica un nombre para el formulario, por ejemplo «Contacto».' : undefined) : undefined })
     .trim()
     .min(2, 'Indica un nombre para el formulario, por ejemplo «Contacto».')
     .max(60, 'El nombre admite como máximo 60 caracteres.')
     .refine(sinControles, 'El nombre no puede contener saltos de línea.'),
-  recipientMailboxId: z.string({ required_error: 'Selecciona el buzón que recibirá los mensajes.' }).min(1, 'Selecciona el buzón que recibirá los mensajes.'),
+  recipientMailboxId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona el buzón que recibirá los mensajes.' : undefined) : undefined }).min(1, 'Selecciona el buzón que recibirá los mensajes.'),
   allowedOrigins: z
-    .array(z.string().max(300), { required_error: 'Indica al menos un origen permitido, por ejemplo https://www.tu-dominio.com.' })
+    .array(z.string().max(300), { error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica al menos un origen permitido, por ejemplo https://www.tu-dominio.com.' : undefined) : undefined })
     .min(1, 'Indica al menos un origen permitido, por ejemplo https://www.tu-dominio.com.')
     .max(MAX_ORIGENES, `Se admiten como máximo ${MAX_ORIGENES} orígenes por formulario.`),
   subject: z

@@ -38,7 +38,7 @@ import { getTraefikToken, webmailAutomaticoCliente, webmailAutomaticoGlobal, web
 const EXTERNAL_REF_RE = /^[a-z0-9][a-z0-9:._-]{2,199}$/i;
 
 const externalRefSchema = z
-  .string({ required_error: 'Indica la referencia externa (externalRef).' })
+  .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica la referencia externa (externalRef).' : undefined) : undefined })
   .trim()
   .regex(
     EXTERNAL_REF_RE,
@@ -125,7 +125,7 @@ function defaultPlanId(): string {
 const ensureSchema = z.object({
   externalRef: externalRefSchema,
   name: z
-    .string({ required_error: 'Indica el nombre del cliente.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del cliente.' : undefined) : undefined })
     .trim()
     .min(2, 'El nombre del cliente es demasiado corto.')
     .max(80, 'El nombre del cliente no puede superar los 80 caracteres.'),
