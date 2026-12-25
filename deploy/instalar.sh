@@ -3366,6 +3366,9 @@ leer_entorno_panel() {
   done <<<"$(entorno_contenedor "$1")"
 }
 
+# Con qué tapa Skyway el valor de un secreto (VALOR_TAPADO en su API).
+SKYWAY_VALOR_TAPADO='•••'
+
 # Valor de una variable del panel existente (vacío si no hay panel o no la tiene).
 valor_panel() { printf '%s' "${PANEL_EXISTENTE_ENV[$1]:-}"; }
 
@@ -3836,6 +3839,13 @@ desplegar_en_skyway() {
       cambios=1
     fi
     token_real=$(campo_json '.vars.MAILWAY_TRAEFIK_TOKEN // empty')
+    # Skyway tapa los secretos al leer con un token («•••») y conserva el que
+    # tiene si se le devuelve tapado. El de verdad se lee del contenedor del
+    # panel; si no se puede, se deja el de deploy/.env.
+    if [ "$token_real" = "$SKYWAY_VALOR_TAPADO" ]; then
+      token_real=$(valor_panel MAILWAY_TRAEFIK_TOKEN)
+      token_real=${token_real:-$MAILWAY_TRAEFIK_TOKEN}
+    fi
     if [ -n "$token_real" ]; then TRAEFIK_TOKEN_PROPIO=1; else TRAEFIK_TOKEN_PROPIO=0; fi
     if [ "$token_real" != "$MAILWAY_TRAEFIK_TOKEN" ]; then
       MAILWAY_TRAEFIK_TOKEN=$token_real
