@@ -51,7 +51,7 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
 const ssoSchema = z.object({
   email: z
-    .string({ required_error: 'Indica el correo del usuario.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el correo del usuario.' : undefined) : undefined })
     .trim()
     .toLowerCase()
     .email('El correo del usuario no es válido.')

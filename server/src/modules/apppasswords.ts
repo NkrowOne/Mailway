@@ -290,7 +290,7 @@ export async function revokeAppPassword(mailboxId: string, appId: string): Promi
 const createSchema = z.object({
   name: nombreLimpio(
     z
-      .string({ required_error: 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' })
+      .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).' : undefined) : undefined })
       .min(1, 'La contraseña necesita un nombre que la identifique (p. ej. «Móvil de Ana»).')
       .max(60, 'El nombre no puede superar los 60 caracteres.'),
   ),
