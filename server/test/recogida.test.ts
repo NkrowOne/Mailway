@@ -63,3 +63,22 @@ test('al eliminar el buzón de recogida, el dominio deja de tenerla', async () =
   const ficha = await ctx.app.inject({ method: 'GET', url: `/api/domains/${domainId}`, headers: { cookie: ctx.adminCookie } });
   assert.equal((ficha.json() as { domain: { recogidaMailboxId: string | null } }).domain.recogidaMailboxId, null);
 });
+
+test('un borrado de dominio a medias no deja la recogida apuntando a un buzón eliminado', async () => {
+  const { clientId } = await createClient(ctx);
+  const { domainId, domain } = await createDomain(ctx, clientId);
+  const info = await createMailbox(ctx, domainId, 'info');
+  const otro = await createMailbox(ctx, domainId, 'otro');
+  assert.equal((await poner(ctx.adminCookie, domainId, info.mailboxId)).statusCode, 200);
+
+  motorDemo().fallarProxima('deleteMailbox', otro.email);
+  const borrado = await ctx.app.inject({
+    method: 'DELETE',
+    url: `/api/domains/${domainId}?confirm=${domain}`,
+    headers: { cookie: ctx.adminCookie },
+  });
+  assert.equal(borrado.statusCode, 502, borrado.body);
+  assert.equal(recogidaDe(domain), null);
+  const ficha = await ctx.app.inject({ method: 'GET', url: `/api/domains/${domainId}`, headers: { cookie: ctx.adminCookie } });
+  assert.equal((ficha.json() as { domain: { recogidaMailboxId: string | null } }).domain.recogidaMailboxId, null);
+});

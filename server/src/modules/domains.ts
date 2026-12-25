@@ -690,6 +690,23 @@ function dominioDelAlta(texto: string, confirmWww: boolean): string {
   return domain;
 }
 
+/**
+ * Quita la recogida de todos los dominios que apunten a un buzón que se va a
+ * eliminar. No basta con mirar su dominio actual: tras un cambio de dominio
+ * puede apuntarle también el anterior, y el siguiente buzón con esa dirección
+ * heredaría todo ese correo.
+ */
+export async function quitarRecogidaDe(mailboxId: string): Promise<void> {
+  const filas = db.prepare('SELECT id, domain FROM domains WHERE recogida_mailbox_id = ?').all(mailboxId) as {
+    id: string;
+    domain: string;
+  }[];
+  for (const fila of filas) {
+    await getEngine().setCatchAll(fila.domain, null);
+    db.prepare('UPDATE domains SET recogida_mailbox_id = NULL WHERE id = ?').run(fila.id);
+  }
+}
+
 export function registerDomainRoutes(app: FastifyInstance): void {
   app.get('/api/domains', async (req) => {
     const user = requireAuth(req);
@@ -1107,7 +1124,11 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         // Con su usuario del motor, que tras un cambio de dominio puede no ser
         // su dirección. Con un cambio de usuario a medias responde 409 y el
         // buzón queda para el reintento, cuando se sepa con qué nombre está.
-        await engine.deleteMailbox(loginParaMotor(mailbox.id));
+        const login = loginParaMotor(mailbox.id);
+        // Antes de eliminarlo: si el borrado queda a medias, el dominio sigue
+        // existiendo y su recogida no puede apuntar a un buzón eliminado.
+        await quitarRecogidaDe(mailbox.id);
+        await engine.deleteMailbox(login);
         anotarBuzonEnWebmail(mailbox.id);
         db.prepare('DELETE FROM mailboxes WHERE id = ?').run(mailbox.id);
       } catch (err) {

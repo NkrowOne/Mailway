@@ -305,7 +305,10 @@ export class Stalwart015Engine implements MailEngine {
     });
   }
 
-  async setCatchAll(): Promise<void> {
+  async setCatchAll(_domain: string, address: string | null): Promise<void> {
+    // Quitarla no es nada que hacer (aquí no se ha podido poner) y no puede
+    // impedir que se elimine un buzón.
+    if (address === null) return;
     throw conflict('La recogida de direcciones necesita Stalwart 0.16 o posterior.', 'engine_unsupported');
   }
 
