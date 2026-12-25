@@ -750,26 +750,36 @@ function HojaRecogida({ dominioId, actual }: { dominioId: string; actual: string
   });
   return (
     <Hoja title="Direcciones que no existen">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 basis-60">
-          <Select
-            label="Destino del correo enviado a direcciones que no existen"
-            help="Incluye el correo no deseado dirigido a direcciones inventadas."
-            value={elegido}
-            onChange={(e) => setElegido(e.target.value)}
-          >
-            <option value="">Ningún buzón: se devuelve al remitente</option>
-            {buzones.data?.mailboxes.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.email}
-              </option>
-            ))}
-          </Select>
+      {!buzones.data ? (
+        buzones.isError ? (
+          <AvisoError onRetry={() => void buzones.refetch()} retrying={buzones.isFetching}>
+            No se han podido cargar los buzones.
+          </AvisoError>
+        ) : (
+          <Cargando label="Cargando los buzones…" />
+        )
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <Select
+              label="Destino del correo enviado a direcciones que no existen"
+              help="Incluye el correo no deseado dirigido a direcciones inventadas."
+              value={elegido}
+              onChange={(e) => setElegido(e.target.value)}
+            >
+              <option value="">Ningún buzón: se devuelve al remitente</option>
+              {buzones.data.mailboxes.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.email}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Button onClick={() => guardar.mutate()} disabled={elegido === (actual ?? '') || guardar.isPending}>
+            Guardar
+          </Button>
         </div>
-        <Button onClick={() => guardar.mutate()} disabled={elegido === (actual ?? '') || guardar.isPending}>
-          Guardar
-        </Button>
-      </div>
+      )}
     </Hoja>
   );
 }
