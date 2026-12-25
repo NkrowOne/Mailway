@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pestanasDeAjustes } from './pestanas.mjs';
 import { recorrer } from './recorrer.mjs';
+import { estadoMasivoDeBuzones } from './estado-masivo.mjs';
 
 const RAIZ = resolve(import.meta.dirname, '../..');
 if (!existsSync(join(RAIZ, 'web/dist/index.html'))) {
@@ -102,6 +103,10 @@ try {
     await api('POST', `/api/demo/domains/${domain.id}/ownership`);
     const { mailbox } = await api('POST', '/api/mailboxes', { domainId: domain.id, localPart: c.buzon, displayName: c.contacto, password: CLAVE });
     c.direccion = mailbox.email;
+    if (!c.contratados) {
+      const segundo = await api('POST', '/api/mailboxes', { domainId: domain.id, localPart: 'soporte', displayName: 'Soporte', password: CLAVE });
+      c.buzonesMasivos = [c.direccion, segundo.mailbox.email];
+    }
     if (c.contratados) await api('PATCH', `/api/clients/${client.id}`, { buzonesContratados: c.contratados });
     await api('POST', '/api/aliases', { domainId: domain.id, localPart: `${c.buzon}.copia`, destinations: [mailbox.email] });
     await api('POST', '/api/apikeys', { clientId: client.id, name: `Web de ${c.dominio}`.slice(0, 60), senderMailboxId: mailbox.id });
@@ -111,18 +116,21 @@ try {
     enlaces.push(new URL(link.url).pathname);
   }
 
-  const { fallos, vistas } = await recorrer(base, [
+  const soloEstado = process.env.PANTALLAS_SOLO_ESTADO_MASIVO === '1';
+  const { fallos, vistas } = soloEstado ? { fallos: [], vistas: 0 } : await recorrer(base, [
     { nombre: 'administración', entrar: entrarPor('/api/auth/login', ADMIN), inicio: ['/'] },
     ...CLIENTES.map((c) => ({ nombre: c.dominio, entrar: entrarPor('/api/auth/login', { email: c.correo, password: CLAVE }), inicio: ['/'] })),
     ...CLIENTES.map((c) => ({ nombre: c.direccion, entrar: entrarPor('/api/portal/login', { email: c.direccion, password: CLAVE }), inicio: ['/mi-buzon'] })),
     { nombre: 'sin sesión', entrar: async () => undefined, inicio: ['/login', ...enlaces] },
   ], { omitir: /^\/(api|webmail|v1)\// });
-  fallos.push(...(await pestanasDeAjustes(base, entrarPor('/api/auth/login', ADMIN))));
+  if (!soloEstado) fallos.push(...(await pestanasDeAjustes(base, entrarPor('/api/auth/login', ADMIN))));
+  const c = CLIENTES.find((c) => c.buzonesMasivos);
+  fallos.push(...(await estadoMasivoDeBuzones(base, entrarPor('/api/auth/login', { email: c.correo, password: CLAVE }), c.buzonesMasivos)));
   if (fallos.length > 0) {
     codigo = 1;
     console.error(`${fallos.length} fallos en ${vistas} pantallas:`);
     for (const f of fallos) console.error(`  - ${f}`);
-  } else console.log(`${vistas} pantallas revisadas en el móvil y en la tableta: ninguna se rompe.`);
+  } else console.log(soloEstado ? 'Flujo de suspensión y reactivación de buzones revisado en el móvil.' : `${vistas} pantallas revisadas en el móvil y en la tableta: ninguna se rompe.`);
 } catch (e) {
   codigo = 1;
   console.error(e.message, `\n${registro.join('').split('\n').filter((l) => /"level":[56]0/.test(l)).slice(-20).join('\n')}`);

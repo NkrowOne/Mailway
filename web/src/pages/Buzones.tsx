@@ -32,6 +32,7 @@ import {
   useOrden,
 } from '../ui/listas';
 import { AltaMasiva } from '../components/gestion/AltaMasiva';
+import { CambiarEstadoMasivo } from '../components/gestion/CambiarEstadoMasivo';
 import {
   BandaAviso,
   BandaError,
@@ -116,6 +117,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
   const [ficha, setFicha] = useState<FichaAbierta | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [altaOpen, setAltaOpen] = useState(false);
+  const [estadoOpen, setEstadoOpen] = useState(false);
   const [altaResultado, setAltaResultado] = useState<{ dominio: string; respuesta: BulkResponse } | null>(null);
 
   function setFiltro(clave: 'cliente' | 'dominio', valor: string) {
@@ -238,6 +240,11 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
             {all.length > 0 && (
               <Button variant="perfil" className="max-sm:hidden" disabled={altaBloqueada} onClick={() => setAltaOpen(true)}>
                 Alta masiva
+              </Button>
+            )}
+            {clienteContexto && all.length > 1 && (
+              <Button variant="perfil" onClick={() => setEstadoOpen(true)}>
+                Cambiar estado de varios
               </Button>
             )}
             <Button variant="principal" onClick={() => setCreateOpen(true)} disabled={altaBloqueada}>
@@ -457,6 +464,14 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
           etiquetaDominio={etiquetaDominio}
           motivoBloqueo={motivoBloqueo}
           porContrato={(d) => limiteContratado(clientes.get(d.clientId) ?? {})}
+        />
+      )}
+
+      {estadoOpen && clienteContexto && (
+        <CambiarEstadoMasivo
+          buzones={all.filter((m) => m.clientId === clienteContexto.id)}
+          cuentaSuspendida={clienteContexto.suspended}
+          onClose={() => setEstadoOpen(false)}
         />
       )}
 
