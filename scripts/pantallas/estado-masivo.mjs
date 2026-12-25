@@ -18,7 +18,7 @@ export async function estadoMasivoDeBuzones(base, entrar, direcciones) {
     pagina.setDefaultTimeout(10_000);
     await entrar(pagina);
     await pagina.goto(`${base}/buzones`);
-    const abrir = pagina.getByRole('button', { name: 'Cambiar estado de varios' });
+    const abrir = pagina.getByRole('button', { name: 'Cambiar estado de varios buzones' });
     for (const [accion, esperado] of [['suspensión', 'suspended'], ['reactivación', 'active']]) {
       await abrir.click();
       const dialogo = pagina.getByRole('dialog', { name: 'Cambiar estado de varios buzones' });

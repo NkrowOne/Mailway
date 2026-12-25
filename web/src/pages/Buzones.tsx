@@ -244,7 +244,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
             )}
             {clienteContexto && all.length > 1 && (
               <Button variant="perfil" onClick={() => setEstadoOpen(true)}>
-                Cambiar estado de varios
+                Cambiar estado de varios buzones
               </Button>
             )}
             <Button variant="principal" onClick={() => setCreateOpen(true)} disabled={altaBloqueada}>
