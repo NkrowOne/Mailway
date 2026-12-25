@@ -671,6 +671,7 @@ def orden_activar(config: dict, args: list[str]) -> int:
         poner(db, 'reanudado', momento)
         poner(db, 'revisado', str(ahora().date()))
     print('\nServidor activado. No ha salido ningún correo.')
+    os.makedirs('/run/sshd', mode=0o755, exist_ok=True)  # con ssh.socket puede no existir
     ssh = subprocess.run(['sshd', '-T'], capture_output=True, text=True, check=False).stdout.lower().splitlines()
     if 'passwordauthentication yes' in ssh:
         print('[aviso] El SSH de esta máquina admite contraseña. Es más seguro acceder solo con clave; no se ha cambiado nada.')
