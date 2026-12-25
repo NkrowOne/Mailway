@@ -321,6 +321,27 @@ contiene "$(en envio calentar estado)" 'amigo1@negocio.test, amigo2@negocio.test
 contiene "$(en envio calentar parar)" 'parado a mano' 'parar'
 contiene "$(calienta 2026-12-28)" 'No sale nada' 'parado'
 ok 'se añade una dirección y se para con una orden'
+# Con la tanda en marcha (tres correos), un «parar», un «quitar» o una pausa la cortan.
+tanda() {  # fecha y orden que se da después del primer correo
+  en envio calentar activar amigo1@negocio.test amigo2@negocio.test amigo3@negocio.test >/dev/null
+  en systemctl stop envio-calentar.timer
+  ANTES=$(enviados)
+  docker exec -d -e ENVIO_PAUSA=6 -e ENVIO_FECHA="$1" "$S" envio calentar hoy
+  espera test -e "$TRABAJO/correos/$((ANTES + 1)).sobre" || mal 'la tanda no empieza'
+  eval "$2"
+  sleep 16
+}
+tanda 2026-12-28 'en envio calentar parar >/dev/null'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«parar» no corta la tanda'
+contiene "$(en envio calentar estado)" 'parado a mano' 'la tanda ha pisado el «parar»'
+# shellcheck disable=SC2016  # la orden se evalúa dentro de «tanda»
+tanda 2026-12-29 'for n in 1 2 3; do grep -q "amigo$n@" "$TRABAJO/correos/$((ANTES + 1)).sobre" || en envio calentar quitar "amigo$n@negocio.test" >/dev/null; done'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«quitar» no corta la tanda'
+[ "$(en envio calentar estado | grep -o '@negocio.test' | wc -l)" = 1 ] || mal 'la tanda ha pisado el «quitar»'
+tanda 2026-12-30 'en envio pausar >/dev/null'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«pausar» no corta la tanda'
+en envio activar >/dev/null || mal 'reanudar tras la pausa'
+ok 'parar, quitar o pausar cortan también la tanda en curso'
 en envio calentar activar amigo1@negocio.test >/dev/null
 en systemctl stop envio-calentar.timer
 printf 'address=/10.9.30.172.zen.spamhaus.org/127.0.0.3\n' >>"$TRABAJO/dnsmasq.conf"; docker restart -t 1 "$D" >/dev/null; sleep 1

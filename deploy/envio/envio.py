@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -659,6 +660,22 @@ def guardar_calentar(datos: dict) -> None:
     os.replace(CALENTAR + '.nuevo', CALENTAR)
 
 
+@contextmanager
+def cerrojo_calentar() -> Iterator[None]:
+    """La tanda del día tarda minutos: mientras, puede llegar un «parar» o un «quitar»."""
+    with open(CALENTAR + '.cerrojo', 'w', encoding='utf-8') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def anotar_calentar(**cambios: str) -> None:
+    """Cambia solo estos campos sobre lo que haya ahora en el fichero."""
+    with cerrojo_calentar():
+        datos = leer_calentar()
+        datos.update(cambios)
+        guardar_calentar(datos)
+
+
 def temporizador(accion: str) -> None:
     subprocess.run(['systemctl', accion, '--now', '--quiet', TEMPORIZADOR], check=False)
 
@@ -685,9 +702,8 @@ def rechazo_en_registro(datos: dict) -> str:
     return ''
 
 
-def parar_calentar(datos: dict, motivo: str) -> None:
-    datos['parado'] = motivo
-    guardar_calentar(datos)
+def parar_calentar(motivo: str) -> None:
+    anotar_calentar(parado=motivo)
     temporizador('disable')
     print(f'Calentamiento parado: {motivo}', flush=True)
 
@@ -703,23 +719,24 @@ def calentar_hoy(config: dict) -> None:
         motivo = 'la IP está en una lista de bloqueo.'
     if not motivo and hoy > max(PLAN):
         motivo = 'plan terminado.'
+    anotar_calentar(marca=datos['marca'])
     if motivo:
-        parar_calentar(datos, motivo)
+        parar_calentar(motivo)
         return
-    with abrir_db() as db:
-        activo = ajuste(db, 'estado') == 'activo'
-        frenado = t.timestamp() < float(ajuste(db, 'frenado_hasta', '0'))
     cuantos = min(PLAN.get(hoy, 0), len(datos['destinos']))
-    if not activo or frenado or not cuantos or datos['hecho'] == hoy:
-        guardar_calentar(datos)
+    if not se_puede_enviar() or not cuantos or datos['hecho'] == hoy:
         print('Hoy no sale nada: servidor sin activar o en pausa, retraso de un proveedor, ya enviado o sin nada previsto.')
         return
     # Antes de enviar: si algo se corta a medias, hoy no se repite.
-    datos['hecho'] = hoy
-    guardar_calentar(datos)
+    anotar_calentar(hecho=hoy)
     dia = t.timetuple().tm_yday
-    for i in range(cuantos):
-        para = datos['destinos'][(dia + i) % len(datos['destinos'])]
+    for i, para in enumerate(datos['destinos'][(dia + n) % len(datos['destinos'])] for n in range(cuantos)):
+        ahora_en_fichero = leer_calentar()
+        if ahora_en_fichero['parado'] or not se_puede_enviar():
+            print('Tanda interrumpida: calentamiento parado o envío en pausa.')
+            return
+        if para not in ahora_en_fichero['destinos']:
+            continue
         msg = componer({
             'to': para, 'subject': ASUNTOS[(dia * 3 + i) % len(ASUNTOS)], 'fromName': 'Eduardo de Nubimio', 'replyTo': None,
             'headers': {}, 'attachments': [], 'html': '',
@@ -730,47 +747,59 @@ def calentar_hoy(config: dict) -> None:
         time.sleep(float(os.environ.get('ENVIO_PAUSA', '90')))
         # La pausa de la vigilancia o un rechazo cortan también la tanda de hoy.
         motivo = rechazo_en_registro(datos)
+        anotar_calentar(marca=datos['marca'])
         if motivo:
-            parar_calentar(datos, motivo)
+            parar_calentar(motivo)
             return
+
+
+def se_puede_enviar() -> bool:
+    with abrir_db() as db:
+        return ajuste(db, 'estado') == 'activo' and ahora().timestamp() >= float(ajuste(db, 'frenado_hasta', '0'))
+
+
+def cambiar_lista(orden: str, resto: list[str]) -> int:
+    datos = leer_calentar()
+    if not all(CORREO.fullmatch(d) for d in resto) or (orden != 'activar' and len(resto) != 1):
+        print('Alguna dirección no es válida. Uso: envio calentar activar DIR… | añadir DIR | quitar DIR')
+        return 2
+    lista = [] if orden == 'activar' and resto else list(datos['destinos'])
+    if orden == 'quitar':
+        lista = [d for d in lista if d not in resto]
+    else:
+        lista = list(dict.fromkeys([*lista, *resto]))
+    if len(lista) > MAX_CONOCIDOS:
+        print(f'Como mucho {MAX_CONOCIDOS} direcciones: es un calentamiento, no un envío.')
+        return 2
+    datos['destinos'] = lista
+    if orden != 'activar':
         guardar_calentar(datos)
+        print('Direcciones: ' + (', '.join(lista) or 'ninguna'))
+        return 0
+    if not lista:
+        print('Indica al menos una dirección.')
+        return 2
+    datos.update(parado='', marca=fin_del_registro())
+    guardar_calentar(datos)
+    temporizador('enable')
+    print(f"En marcha: un envío al día, sobre las 10:30, hasta el {max(PLAN)}. Direcciones: {len(lista)}.")
+    return 0
 
 
 def orden_calentar(config: dict, args: list[str]) -> int:
     orden, resto = (args[0] if args else 'estado'), [d.lower() for d in args[1:]]
-    datos = leer_calentar()
     if orden == 'hoy':  # lo llama el temporizador
         calentar_hoy(config)
     elif orden == 'parar':
-        parar_calentar(datos, 'parado a mano.')
+        parar_calentar('parado a mano.')
     elif orden == 'estado':
+        datos = leer_calentar()
         print(f"Calentamiento: {datos['parado'] or 'en marcha, hasta el ' + max(PLAN)}")
         print('Direcciones: ' + (', '.join(datos['destinos']) or 'ninguna'))
         print(f"Último envío: {datos['hecho'] or 'ninguno'}")
     elif orden in ('activar', 'añadir', 'quitar'):
-        if not all(CORREO.fullmatch(d) for d in resto) or (orden != 'activar' and len(resto) != 1):
-            print('Alguna dirección no es válida. Uso: envio calentar activar DIR… | añadir DIR | quitar DIR')
-            return 2
-        lista = [] if orden == 'activar' and resto else list(datos['destinos'])
-        if orden == 'quitar':
-            lista = [d for d in lista if d not in resto]
-        else:
-            lista = list(dict.fromkeys([*lista, *resto]))
-        if len(lista) > MAX_CONOCIDOS:
-            print(f'Como mucho {MAX_CONOCIDOS} direcciones: es un calentamiento, no un envío.')
-            return 2
-        datos['destinos'] = lista
-        if orden == 'activar':
-            if not lista:
-                print('Indica al menos una dirección.')
-                return 2
-            datos.update(parado='', marca=fin_del_registro())
-            guardar_calentar(datos)
-            temporizador('enable')
-            print(f"En marcha: un envío al día, sobre las 10:30, hasta el {max(PLAN)}. Direcciones: {len(lista)}.")
-        else:
-            guardar_calentar(datos)
-            print('Direcciones: ' + (', '.join(lista) or 'ninguna'))
+        with cerrojo_calentar():
+            return cambiar_lista(orden, resto)
     else:
         print('Uso: envio calentar activar DIR… | añadir DIR | quitar DIR | parar | estado')
         return 2
