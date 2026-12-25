@@ -85,6 +85,7 @@ const ACCIONES = {
   'domain.verified': 'Verificación de DNS',
   'domain.ownership_simulated': 'Propiedad del dominio simulada (demostración)',
   'domain.dkim_regenerated': 'DKIM regenerado',
+  'domain.catch_all': 'Recogida de direcciones cambiada',
   'domain.zonefile_downloaded': 'Fichero de zona descargado',
   'domain.deleted': 'Dominio eliminado',
   'domain.delete_partial': 'Eliminación del dominio incompleta',

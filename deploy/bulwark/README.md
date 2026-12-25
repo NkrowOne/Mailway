@@ -344,12 +344,26 @@ hay bienvenida: Bulwark nunca depende del panel.
   `GET /_mailway/bienvenida` pregunta al panel por ese buzón en ese webmail y
   `POST /_mailway/bienvenida` (solo con el `Origin` del propio webmail) la
   marca como vista. Con `sub_filter`, cada página carga
-  `/_mailway/bienvenida.js`, que la pinta abajo a la derecha en un Shadow DOM
-  con los colores de Bulwark y el logotipo del servicio (Ajustes → Correo web;
-  sin uno propio, el de Nubimio, en vector dentro del script): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
-  al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
+  `/_mailway/bienvenida.js`, que la pinta en un Shadow DOM con los colores de
+  Bulwark y el logotipo del servicio (Ajustes → Correo web; sin uno propio,
+  «Mailway» con el símbolo de Nubimio): la portada en el centro y cada paso al
+  lado de lo que señala, con el resto de la página atenuado y las teclas
+  dibujadas como teclas. Para que `sub_filter`
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
   comprime ella; el resto sigue pidiendo compresión.
+- **La guía sustituye al aviso y al recorrido de Bulwark** («Bienvenido a tu
+  buzón», «Iniciar tour»), que `tema.css` oculta siempre. Si Bulwark iba a
+  mostrar su aviso (`[data-welcome]`) y no toca la bienvenida del cambio, sale
+  la guía con «Te damos la bienvenida a tu correo»; al cerrarla se pulsa la ×
+  del aviso, que Bulwark guarda en los ajustes del buzón. Si se pide su
+  recorrido (Configuración → General o la ventana de los atajos,
+  `[data-tour-layer]`), el script lo detiene con Esc y abre la guía.
+- **Alinear una imagen no mueve el texto.** En el editor de Bulwark una imagen
+  va dentro del párrafo y alinear mueve el párrafo entero. El script envuelve
+  la orden `setTextAlign` del editor: con una imagen seleccionada (o el cursor
+  justo detrás), la pasa a su propio párrafo y alinea solo ese, en un cambio
+  que se deshace de una vez. Si una versión del editor no lo permite, queda la
+  orden de Bulwark.
 - Nubimio, la empresa que da el servicio, firma también el correo web:
   - Acceso: «Ofrecido por» y su logotipo bajo el formulario, al
     final del pie de Bulwark (la empresa y los enlaces de cada cliente siguen
@@ -591,9 +605,14 @@ no está, tampoco el router, y esa dirección es la de Roundcube, como antes.
   foco y la selección en modo oscuro (azules fijos de Bulwark), los temas
   que el usuario elija (ganan a la paleta), el modo «más contraste» y los
   nombres sin marca propia (la paleta va por nombre; no la hay de la
-  instancia). La letra es la del sistema, como en Roundcube: Bulwark no deja
-  elegir otra (sus temas no pueden cargar ficheros y `appFont` solo ofrece
-  las suyas), así que Figtree no llega al correo web sin modificar Bulwark.
+  instancia). El correo lleva la letra de Bulwark (`appFont` solo ofrece las
+  suyas); Figtree, desde `marca/mailway/figtree.woff2` y con `tema.css`, solo
+  en el nombre del correo web (barra superior y acceso) y en la guía.
+
+  Un cliente sin nombre ni logotipo propios lleva «Mailway» con el símbolo de
+  Nubimio (`logo.svg` y, en oscuro, `logo-oscuro.svg`). Escribir «Nubimio» sin
+  subir un logotipo cuenta como no tener marca. Con logotipo y sin nombre, el
+  de su empresa; con el logotipo del servicio subido en Ajustes, su marca.
 
 ## Política
 

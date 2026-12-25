@@ -377,13 +377,15 @@ peticiones por minuto e IP):
 | `GET /api/domains/:id/conflicto` | ¿El dominio ya recibe correo en otro proveedor? → `{ hayOtroProveedor, mxActuales, spfActual, dmarcPolitica, aviso, mxInternos, avisoServidor, politicaMtaSts, avisoMtaSts }`. Los MX publicados se comparan con el nombre del servidor de Ajustes y con los destinos MX que genera el motor; si el motor no responde, solo con el de Ajustes. `dmarcPolitica` es `null` si hay varios DMARC. `avisoServidor` explica `mxInternos` (null si está vacío). `politicaMtaSts` es el TXT `_mta-sts.<dominio>` (`v=STSv1`) si el dominio publica una política MTA-STS; con otro proveedor, `avisoMtaSts` (y el final de `aviso`) explica qué hacer antes de cambiar el MX: añadir el MX nuevo a la política (o pasar a `mode: none`), cambiar su `id` y esperar su `max_age`; si no, los remitentes que la tengan en caché no entregan en el MX nuevo. Mailway no descarga el fichero de la política. |
 | `POST /api/domains/:id/verify` | Mide el DNS y actualiza el estado → `{ domain, ownershipCheck }`; mientras la propiedad esté pendiente, la comprueba también. `ownershipCheck` es el resultado de esa comprobación: `true`, `false` (el TXT o el MX no están) o `null` (no se pudo consultar el DNS, o la propiedad ya estaba comprobada). Con `?auto=1` (sondeo) no se anota cada vuelta en la actividad. |
 | `POST /api/domains/:id/dkim` | Regenera las claves DKIM en el motor. |
+| `PUT /api/domains/:id/recogida` | Solo administración. `{ mailboxId \| null }` → `{ domain }`: el correo a una dirección que no existe en el dominio llega a ese buzón suyo (`null`: se devuelve al remitente). Stalwart 0.16 o posterior (en 0.15, `409 engine_unsupported`). Al eliminar ese buzón se quita. |
 | `DELETE /api/domains/:id?confirm=<dominio>` | Borra buzones, alias, dominio y los dominios de marca blanca que cuelgan de él (`webmail.<dominio>`…) → `{ ok, apiKeysRevoked, aliasesUpdated, aliasesDeleted, whitelabelDeleted }` (ver «Baja de un dominio»). Con buzones o dominios de marca blanca exige `confirm` (`409 needs_confirmation`, que ya indica cuántas claves de API dejarán de funcionar y qué nombres dejarán de publicarse). Si el motor falla a mitad: `502 partial_delete` (repetir completa el borrado). Un dominio en un cambio de dominio abierto, como origen o como destino: `409 domain_migrating` (se gestiona desde el asistente, sección 10). |
 
 `DomainRecord`: `{ id, clientId, domain, domainUnicode, status:
 pending_dns|active|error, dkimSelector, dnsStatus: { checks, requiredTotal,
 requiredOk, allRequiredOk, checkedAt }, lastCheckedAt, verifiedAt, createdAt,
 cloudflare: { accountId, zoneId } | null, dnsAppliedAt, ownershipVerifiedAt,
-ownershipRecord: { type: "TXT", name, content }, recepcionExterna, migracion }`.
+ownershipRecord: { type: "TXT", name, content }, recepcionExterna, migracion,
+recogidaMailboxId }`.
 `recepcionExterna` es `true` si la última medición definitiva del MX dice que el
 correo del dominio se recibe en otro servidor (véase «Recepción en otro
 proveedor»). `migracion` es el cambio de dominio abierto en el que participa,
@@ -1849,8 +1851,8 @@ rutas con el mismo secreto:
   buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
   cerrado; los logotipos (los del servicio, no los del cliente) van como data
   URL. Sin logotipo propio, `marca` es `{ nombre: 'Nubimio', logoClaro: null,
-  logoOscuro: null }` y el script pinta el de Nubimio. Con `repaso: true` (la
-  «Guía de la bandeja» de Configuración), `mostrar` es `true` para cualquier
+  logoOscuro: null }` y el script pinta «Mailway» con el símbolo de Nubimio. Con `repaso: true` (la
+  «Guía del correo» de Configuración), `mostrar` es `true` para cualquier
   buzón de un cliente con Bulwark, aunque ya la cerrara.
   `miBuzonUrl` (https: el «Mi buzón» del panel de marca activo del cliente o
   el general; `null` si no es https) llega siempre para los buzones de un
@@ -2168,15 +2170,16 @@ mientras la dirección anterior siga en la cuenta.
 
 **Bienvenida.** Al pasar un cliente de Roundcube a Bulwark se anota
 cuándo (`bulwark_desde`; elegirlo otra vez no mueve la fecha). Cada buzón que
-ya existía entonces ve, la primera vez que accede, una bienvenida abajo a la
-derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
-redactar, buscar, ordenar, calendario y contactos si la política los deja, y
-Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
-(cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
-sube en Ajustes → Correo web; sin uno propio, el de Nubimio, la empresa
-que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
-que nacen con Bulwark no la ven. Cualquier buzón puede repasarla
-desde Configuración → «Guía de la bandeja», que no la anota otra vez.
+ya existía entonces ve, la primera vez que accede, una guía («Hemos renovado
+tu correo web»): redactar, buscar, ordenar, calendario y contactos si la
+política los deja, los atajos de teclado (en el ordenador) y Configuración
+(firma, ausencia, tema). Los demás buzones ven la misma guía con «Te damos la
+bienvenida a tu correo», en lugar del aviso de Bulwark, que queda oculto. Se
+muestra una sola vez por buzón (cerrarla o terminarla cuenta) y la firma el
+logotipo del servicio, que se sube en Ajustes → Correo web; sin uno propio,
+«Mailway» con el símbolo de Nubimio, que el script lleva en vector.
+Cualquier buzón puede repasarla desde Configuración → «Guía del correo», que
+no la anota otra vez.
 
 **Sesión.** Como en Roundcube, Bulwark cierra la sesión con un
 aviso cuando la contraseña deja de valer (cambiada en «Mi buzón» o buzón
@@ -2187,7 +2190,7 @@ idioma que Bulwark no tiene lo ve en español.
 **Nubimio en Bulwark.** Bajo el formulario de acceso, «Correo
 gestionado por» y el logotipo de Nubimio (enlace a nubimio.com). En
 Configuración, después de «Acerca de», su bloque: el logotipo (enlace a
-nubimio.com) y, uno debajo de otro, «Guía de la bandeja», «Cambiar
+nubimio.com) y, uno debajo de otro, «Guía del correo», «Cambiar
 contraseña» (abre «Mi buzón» del cliente), «Soporte» (`hola@nubimio.com`) y
 «Usar Roundcube». Es igual para todos los clientes: la
 marca de cada uno (nombre, logotipos, web y enlaces legales) sigue en su
