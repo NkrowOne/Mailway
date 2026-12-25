@@ -954,6 +954,30 @@ test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   assert.equal(logo.replace(' width="64" height="64"', ''), leer('deploy/roundcube/mailway_theme/logo.svg'));
 });
 
+test('marca de la instancia: el símbolo para el modo oscuro y la letra del nombre, en el propio webmail', () => {
+  // El mismo dibujo con el círculo más claro.
+  const sinNota = (svg: string) => svg.replace(/<!--[\s\S]*?-->/, '').replace(/\s+/g, ' ');
+  assert.equal(sinNota(leer('deploy/bulwark/marca/mailway/logo-oscuro.svg')).replace('#2d364b', '#131928'), sinNota(leer('deploy/bulwark/marca/mailway/logo.svg')));
+  const entorno = leer('deploy/bulwark/bulwark.env');
+  assert.match(entorno, /^APP_LOGO_DARK_URL=\/branding\/mailway\/logo-oscuro\.svg$/m);
+  assert.match(entorno, /^LOGIN_LOGO_DARK_URL=\/branding\/mailway\/logo-oscuro\.svg$/m);
+  const tema = leer('deploy/bulwark/nginx/bienvenida/tema.css');
+  assert.ok(tema.includes('src: url("/branding/mailway/figtree.woff2") format("woff2");'));
+  assert.equal(fs.readFileSync(path.join(RAIZ, 'deploy/bulwark/marca/mailway/figtree.woff2')).subarray(0, 4).toString('latin1'), 'wOF2');
+});
+
+test('script de la pasarela: la guía sustituye al aviso y al recorrido de Bulwark, con teclas de verdad', () => {
+  const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
+  // Ocultos desde la hoja de estilos: no llegan a verse.
+  assert.match(leer('deploy/bulwark/nginx/bienvenida/tema.css'), /\[data-welcome\],\n\[data-tour-layer\] \{\n {2}display: none !important;/);
+  for (const texto of ['Tour introductorio', 'Reiniciar tour', 'Haz un recorrido por la interfaz']) assert.ok(script.includes(`'${texto}': '`), texto);
+  assert.ok(script.includes("el('kbd', { texto: t[0] })"));
+  // Ninguna frase de la guía mete la tecla en el texto.
+  const guia = /function pasosPara\([\s\S]*?\n {2}\}\n/.exec(script)?.[0];
+  assert.ok(guia);
+  assert.doesNotMatch(guia.replaceAll('data-tour', ''), /tecla [A-Z/?]\b|\btour\b|Pulsa [a-z?]\b [a-z]/);
+});
+
 test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
   const ensayo = leer('deploy/bulwark/prueba.sh');
   const readme = leer('deploy/bulwark/README.md');

@@ -405,7 +405,7 @@ function FormularioMarca({ clientId, marca }: { clientId: string; marca: MarcaCo
           value={campos.nombre}
           placeholder={marca.nombrePorDefecto}
           onChange={(e) => cambiar('nombre', e.target.value)}
-          help={`Título de la pestaña y de la pantalla de acceso. Si se deja vacío, «${marca.nombrePorDefecto}».`}
+          help={`Título de la pestaña, de la barra superior y de la pantalla de acceso. Si se deja vacío, «${marca.nombrePorDefecto}».`}
         />
         <Input
           label="Nombre corto"

@@ -1,10 +1,10 @@
 /*
- * Lo que Mailway añade a Bulwark: la bienvenida («Hemos
- * cambiado tu bandeja de correo»), el aviso de acceso desde el webmail de
+ * Lo que Mailway añade a Bulwark: la guía de la bandeja (la bienvenida, en
+ * lugar del aviso y del recorrido de Bulwark), el aviso de acceso desde el webmail de
  * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
  * por inactividad, Nubimio con «Cambiar contraseña» en Configuración, el
- * paso a Roundcube, una sesión por buzón (sin añadir otra cuenta) y un texto
- * de Bulwark más corto.
+ * paso a Roundcube, una sesión por buzón (sin añadir otra cuenta), alinear
+ * una imagen sin mover el texto y unos textos de Bulwark más cortos.
  *
  * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
  * página. Es de Mailway, no de Bulwark: no modifica su código, solo pinta
@@ -13,9 +13,12 @@
  *
  * - Bienvenida: cuando la bandeja está lista pregunta a /_mailway/bienvenida
  *   (la pasarela sabe quién ha accedido por una cookie firmada y pregunta al
- *   panel). Solo se muestra a los buzones que ya existían cuando su empresa
- *   pasó a Bulwark, y una sola vez: al cerrarla o terminarla se
- *   avisa al panel y no vuelve a salir en ningún dispositivo.
+ *   panel). «Hemos cambiado tu bandeja de correo» solo se muestra a los
+ *   buzones que ya existían cuando su empresa pasó a Bulwark, y una sola vez:
+ *   al cerrarla o terminarla se avisa al panel y no vuelve a salir en ningún
+ *   dispositivo. A los demás, la primera vez, la misma guía con «Te damos la
+ *   bienvenida a tu correo», cuando Bulwark mostraría su aviso (ver «Aviso y
+ *   recorrido de Bulwark»).
  * - Acceso: si el webmail rechaza a alguien que ha escrito bien su contraseña
  *   porque su buzón es de otra empresa (cabecera X-Mailway-Acceso de la
  *   pasarela), se le explica en vez de dejarle con «contraseña incorrecta».
@@ -129,14 +132,6 @@
     return null;
   }
 
-  function solapan(a, b) {
-    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  }
-
-  function ampliar(r, margen) {
-    return { left: r.left - margen, top: r.top - margen, right: r.right + margen, bottom: r.bottom + margen };
-  }
-
   /** ¿Está escribiendo? Entonces no se le quita el foco. */
   function escribiendo() {
     var activo = document.activeElement;
@@ -156,17 +151,40 @@
     ':host{all:initial}',
     '*{box-sizing:border-box}',
     '[hidden]{display:none!important}',
-    '.tarjeta{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:368px;max-width:calc(100vw - 24px);',
+    '.tarjeta{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:372px;max-width:calc(100vw - 24px);',
     'max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;',
     'background:var(--color-popover,#fff);color:var(--color-popover-foreground,#111);',
-    'border:1px solid var(--color-border,rgba(0,0,0,.12));border-radius:14px;',
-    'box-shadow:0 16px 40px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);',
+    'border:1px solid var(--color-border,rgba(0,0,0,.12));border-radius:16px;',
+    'box-shadow:0 24px 60px rgba(11,15,28,.28),0 2px 8px rgba(11,15,28,.1);',
     'font:14px/1.5 var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);',
     '-webkit-font-smoothing:antialiased;',
-    'opacity:0;transform:translateY(8px);transition:opacity .18s ease-out,transform .18s ease-out}',
+    'opacity:0;transform:translateY(8px) scale(.985);',
+    'transition:opacity .2s ease-out,transform .24s cubic-bezier(.23,1,.32,1),left .24s cubic-bezier(.23,1,.32,1),top .24s cubic-bezier(.23,1,.32,1)}',
+    '.tarjeta.portada{width:440px}',
     '.tarjeta.abierta{opacity:1;transform:none}',
     '.tarjeta.oculta{display:none}',
     '.cabecera{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 12px 0 18px;min-height:46px}',
+    '.portada .cabecera{padding:18px 16px 0 24px}',
+    // La ilustración de la portada: una bandeja en la noche de Nubimio, con su cursor.
+    '.escena{display:block;width:100%;height:auto;background:#131928}',
+    // La posición, en cada paso: su icono y «Paso 1 de 6».
+    '.guia{display:flex;align-items:center;gap:10px;min-width:0}',
+    '.ficha{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;',
+    'background:var(--color-muted,#eef0f4);color:var(--color-foreground,#131928)}',
+    // «Mailway» con el símbolo de Nubimio, como en la barra superior.
+    '.servicio{display:flex;align-items:center;gap:9px;font:650 19px/1.3 "Figtree Mailway",var(--font-sans,system-ui,sans-serif);',
+    'letter-spacing:-.025em;color:var(--color-popover-foreground,#131928)}',
+    '.servicio svg{display:block;width:28px;height:28px}',
+    // Teclas de verdad, no letras dentro de la frase.
+    'kbd{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:7px;',
+    'font:600 13px/1 "Figtree Mailway",var(--font-sans,system-ui,sans-serif);',
+    'color:var(--color-popover-foreground,#131928);background:var(--color-background,#fff);',
+    'border:1px solid var(--color-border,rgba(0,0,0,.16));',
+    'box-shadow:0 2px 0 var(--color-border,rgba(0,0,0,.16))}',
+    '.teclas{display:grid;grid-template-columns:1fr;gap:10px 16px;margin:12px 0 0;padding:12px 14px 13px;list-style:none;border-radius:12px;',
+    'background:var(--color-muted,#f1f3f7);color:var(--color-popover-foreground,#131928);font-size:13px}',
+    '.teclas.varias{grid-template-columns:1fr 1fr}',
+    '.teclas li{display:flex;align-items:center;gap:10px;min-width:0}',
     '.marca{display:flex;align-items:center;gap:10px;min-width:0}',
     '.marca img{display:block;max-height:28px;max-width:150px;width:auto;height:auto;object-fit:contain}',
     '.placa{display:block;padding:5px 8px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}',
@@ -183,14 +201,20 @@
     '.cerrar{flex:none;display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin:0;padding:0;',
     'border:0;border-radius:8px;background:transparent;color:var(--color-muted-foreground,#555);cursor:pointer}',
     '.cerrar:hover{background:var(--color-muted,rgba(0,0,0,.06));color:var(--color-foreground,#111)}',
-    '.cuerpo{padding:10px 18px 4px}',
-    '.paso{margin:0 0 2px;font-size:12px;font-weight:500;color:var(--color-muted-foreground,#666)}',
-    'h2{margin:0 0 6px;font-size:16px;line-height:1.35;font-weight:600;color:var(--color-popover-foreground,#111);letter-spacing:-.005em}',
+    '.cuerpo{padding:12px 18px 4px}',
+    '.portada .cuerpo{padding:14px 24px 4px}',
+    '.paso{margin:0;font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--color-muted-foreground,#666)}',
+    'h2{margin:0 0 6px;font:700 18px/1.3 "Figtree Mailway",var(--font-sans,system-ui,sans-serif);color:var(--color-popover-foreground,#111);',
+    'letter-spacing:-.02em;text-wrap:balance}',
+    '.portada h2{font-size:23px;line-height:1.2;letter-spacing:-.028em;margin-bottom:8px}',
+    '.portada .texto{font-size:15px}',
+    '.aviso h2{font-size:16px}',
     '.texto{margin:0;color:var(--color-muted-foreground,#444)}',
     '.texto+.texto{margin-top:8px}',
-    'a,.enlace{color:var(--color-primary,#0f766e);text-decoration:underline;text-underline-offset:2px;border-radius:3px;white-space:nowrap}',
-    '.enlace{font:inherit;font-weight:500;padding:0;margin:0;border:0;background:none;cursor:pointer}',
-    '.pie{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 14px 14px 18px}',
+    'a{color:var(--color-primary,#0f766e);text-decoration:underline;text-underline-offset:2px;border-radius:3px;white-space:nowrap}',
+    '.pie{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 16px 16px 18px}',
+    '.portada .pie{padding:18px 24px 24px}',
+    '.portada .acciones{margin-left:0}',
     '.puntos{display:flex;gap:6px}',
     '.puntos span{width:6px;height:6px;border-radius:50%;background:var(--color-border,rgba(0,0,0,.18));transition:width .18s}',
     '.puntos span.actual{width:16px;border-radius:3px;background:var(--color-primary,#0f766e)}',
@@ -202,18 +226,25 @@
     '.secundario{background:transparent;color:var(--color-foreground,#111);border-color:var(--color-border,rgba(0,0,0,.15))}',
     '.secundario:hover{background:var(--color-muted,rgba(0,0,0,.05))}',
     'button:focus-visible,a:focus-visible{outline:2px solid var(--color-ring,var(--color-primary,#0f766e));outline-offset:2px}',
+    // La página, atenuada mientras se ve la guía: con un objetivo la atenúa la
+    // sombra del propio anillo, que deja a la luz lo que señala el paso.
+    '.velo{position:fixed;inset:0;z-index:2147482998;background:rgba(11,15,28,.52);opacity:0;transition:opacity .2s ease-out}',
+    '.velo.activo{opacity:1}',
+    '.velo.con-foco{background:transparent}',
     '.foco{position:fixed;z-index:2147482999;pointer-events:none;border-radius:12px;',
-    'box-shadow:0 0 0 2px var(--color-primary,#0f766e),0 0 0 6px color-mix(in srgb,var(--color-primary,#0f766e) 22%,transparent);',
+    'box-shadow:0 0 0 2px #0bb5d8,0 0 0 6px rgba(11,181,216,.28),0 0 0 200vmax rgba(11,15,28,.52);',
     'transition:left .2s ease-out,top .2s ease-out,width .2s ease-out,height .2s ease-out,border-radius .2s ease-out,opacity .15s;opacity:0}',
     '.foco.activo{opacity:1}',
     '.aviso .cuerpo{padding-bottom:16px}',
     '.etiqueta{color:var(--color-muted-foreground,#555)}.etiqueta svg{flex:none}',
     // Móvil: hoja a todo el ancho, encima de la barra inferior de Bulwark
     // (la distancia al borde la pone colocar()); botones de dedo.
-    '@media (max-width:767px){.tarjeta{left:12px;right:12px!important;width:auto;max-width:none}',
+    '@media (max-width:767px){.tarjeta,.tarjeta.portada{left:12px;right:12px!important;width:auto;max-width:none}',
     '.cerrar{width:40px;height:40px}button.boton{min-height:44px;padding:0 16px}.pie{padding:12px 14px 14px 18px}',
+    '.portada .cabecera{padding:14px 12px 0 20px}.portada .cuerpo{padding:10px 20px 4px}.portada .pie{padding:14px 20px 20px}',
+    '.portada .acciones{flex:1}.portada .acciones .boton{flex:1}',
     '.aviso{bottom:calc(12px + env(safe-area-inset-bottom,0px))}}',
-    '@media (prefers-reduced-motion:reduce){.tarjeta,.foco,.puntos span{transition:none}.tarjeta{transform:none}}',
+    '@media (prefers-reduced-motion:reduce){.tarjeta,.foco,.velo,.puntos span{transition:none}.tarjeta{transform:none}}',
     '@media (forced-colors:active){.tarjeta{border:1px solid CanvasText}.foco{outline:3px solid Highlight;outline-offset:2px}}',
     '@media print{:host{display:none}}',
   ].join('');
@@ -290,10 +321,24 @@
   }
 
   /**
-   * Logotipo del servicio (el de quien da el correo, no el del cliente). Sin
-   * uno propio subido en Ajustes, el de Nubimio. Con uno propio: el oscuro con
-   * el tema oscuro y, si no lo hay, el normal sobre una placa clara; si no
-   * carga, sus iniciales y su nombre.
+   * «Mailway» con el símbolo de Nubimio: el nombre del correo web de quien no
+   * ha puesto su marca (deploy/bulwark/marca/mailway/logo.svg), en vector.
+   */
+  function marcaMailway() {
+    var nodo = el('div', { class: 'servicio', translate: 'no' });
+    nodo.innerHTML =
+      '<svg viewBox="0 0 512 512" aria-hidden="true"><circle cx="256" cy="256" r="256" fill="' + (oscuro() ? '#2d364b' : '#131928') + '"/>' +
+      '<path fill="#fff" d="M132.2 314.1V184.3H164.3L165.6 201.9Q172 191.8 181.9 186.5Q191.8 181.1 204.8 181.1Q220.4 181.1 231.6 187.4Q242.7 193.6 248.5 206.7Q254.3 219.8 254.3 240.6V314.1H220.4V247.6Q220.4 234.1 217.3 226.5Q214.1 218.8 208.3 215.7Q202.4 212.6 194.7 212.3Q181 212.1 173.5 220.8Q166.1 229.5 166.1 246.1V314.1Z"/>' +
+      '<rect x="275.6" y="317.6" width="119" height="32.1" fill="#0bb5d8"/></svg>';
+    nodo.appendChild(el('span', { texto: 'Mailway' }));
+    return nodo;
+  }
+
+  /**
+   * Quién firma la guía: el logotipo del servicio (Ajustes → Correo web), no
+   * el del cliente. Sin uno propio, «Mailway» con el símbolo de Nubimio. Con
+   * uno propio: el oscuro con el tema oscuro y, si no lo hay, el normal sobre
+   * una placa clara; si no carga, sus iniciales y su nombre.
    */
   function marcaVisual(marca) {
     var contenedor = el('div', { class: 'marca' });
@@ -301,7 +346,7 @@
     var oscuroUrl = logoValido(marca.logoOscuro);
     var url = oscuro() ? oscuroUrl || claro : claro || oscuroUrl;
     if (!url) {
-      contenedor.appendChild(logoNubimio());
+      contenedor.appendChild(marcaMailway());
       return contenedor;
     }
     var conTexto = function () {
@@ -316,42 +361,66 @@
     return contenedor;
   }
 
-  /* --------------------------- Banner de Bulwark --------------------------- */
+  /* ---------------------- Aviso y recorrido de Bulwark --------------------- */
 
   /*
-   * Bulwark trae su propio aviso de bienvenida («Bienvenido a tu buzón», con
-   * «Iniciar tour»). Mientras se ve el nuestro queda oculto (con una regla en
-   * la página, así que también si aparece después), para no repetir lo mismo
-   * dos veces; al terminar se cierra (o, si se elige, se lanza su recorrido
-   * guiado). Se reconoce por su icono de bombilla; si una versión lo cambia,
-   * simplemente no se toca.
+   * Bulwark trae su propio aviso («Bienvenido a tu buzón», con las teclas
+   * dentro de las frases e «Iniciar tour») y un recorrido. Los dos los
+   * sustituye esta guía, sin tocar su código:
+   *  - tema.css los oculta siempre, así que no llegan a verse;
+   *  - que el aviso esté en la página dice que a este titular le toca la
+   *    bienvenida (Bulwark lo decide y lo guarda con sus ajustes, también con
+   *    «Mostrar en dispositivos nuevos»): se abre la nuestra y, al cerrarla,
+   *    se pulsa su ×, que lo deja anotado en su cuenta;
+   *  - si se pide el recorrido (Configuración → General, la ventana de los
+   *    atajos), se detiene con Esc, como lo haría el titular, y se abre la
+   *    guía en la bandeja.
    */
-  var REGLA_BANNER = '[role="complementary"]:has(.tabler-icon-bulb){display:none!important}';
-
-  function bannerDeBulwark() {
-    var candidatos = document.querySelectorAll('[role="complementary"]');
-    for (var i = 0; i < candidatos.length; i++) {
-      if (candidatos[i].querySelector('.tabler-icon-bulb')) return candidatos[i];
+  function avisoDeBulwark() {
+    var avisos = document.querySelectorAll('[data-welcome]');
+    for (var i = 0; i < avisos.length; i++) {
+      // Al cerrarse se queda en la página, transparente, hasta que se
+      // desmonta: ya no cuenta.
+      if (!avisos[i].classList.contains('opacity-0')) return avisos[i];
     }
     return null;
   }
 
-  function botonDelBanner(icono) {
-    var banner = bannerDeBulwark();
-    var botones = banner ? banner.querySelectorAll('button') : [];
-    for (var i = 0; i < botones.length; i++) if (botones[i].querySelector(icono)) return botones[i];
-    return null;
+  function cerrarAvisoDeBulwark() {
+    var aviso = avisoDeBulwark();
+    var icono = aviso && aviso.querySelector('button svg.tabler-icon-x');
+    if (icono) icono.closest('button').click();
   }
 
-  function ocultarBanner() {
-    var estilo = el('style', { id: 'mailway-bienvenida-banner', texto: REGLA_BANNER });
-    document.head.appendChild(estilo);
-    return function mostrarBanner() {
-      // Después de que Bulwark lo retire: así no se le ve cerrarse.
-      setTimeout(function () {
-        estilo.remove();
-      }, 600);
-    };
+  var deteniendoRecorrido = false;
+
+  function sustituirRecorrido() {
+    if (deteniendoRecorrido || !document.querySelector('[data-tour-layer]')) return;
+    deteniendoRecorrido = true;
+    var intentos = 0;
+    // Escucha el teclado un instante después de pintarse.
+    var detener = setInterval(function () {
+      intentos++;
+      if (document.querySelector('[data-tour-layer]') && intentos <= 40) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        return;
+      }
+      clearInterval(detener);
+      deteniendoRecorrido = false;
+      abrirGuia();
+    }, 50);
+  }
+
+  /** La guía, a petición: señala la bandeja, así que antes se vuelve a ella. */
+  function abrirGuia() {
+    if (abierta) return;
+    guiaPendiente = true;
+    if (bandejaLista() && !enAjustes()) return;
+    // Con la navegación de Bulwark: una carga completa cerraría la sesión que
+    // no se recuerda.
+    var correo = enlaceAlCorreo();
+    if (correo) correo.click();
+    else location.assign('/');
   }
 
   /* ------------------------------- Pasos ----------------------------------- */
@@ -369,78 +438,137 @@
   var BARRA_SUPERIOR = 'header[data-mv-topbar]';
   var MENU_APPS = BARRA_SUPERIOR + ' button[aria-haspopup="menu"]:has(> svg.tabler-icon-grid-dots)';
   var AJUSTES_ARRIBA = BARRA_SUPERIOR + ' a[href$="/settings"]';
-  function conBarraSuperior() {
-    return visible(document.querySelector(BARRA_SUPERIOR));
+  var ATAJOS_ARRIBA = BARRA_SUPERIOR + ' button:has(> svg.tabler-icon-keyboard)';
+  // Su columna de la derecha: calendario (y tareas) y contactos se abren al
+  // lado del correo.
+  var COLUMNA = 'nav[data-mv-side-rail]';
+  function conColumna() {
+    return visible(document.querySelector(COLUMNA + ' button'));
   }
+
+  /* Iconos de línea (Tabler, como los de Bulwark; licencia MIT). */
+  function iconoDePaso(trazos) {
+    return '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + trazos + '</svg>';
+  }
+  var ICONOS_PASO = {
+    lapiz: iconoDePaso('<path d="M4 20h4L18.5 9.5a2.8 2.8 0 1 0-4-4L4 16v4"/><path d="m13.5 6.5 4 4"/>'),
+    lupa: iconoDePaso('<path d="M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0"/><path d="m21 21-6-6"/>'),
+    carpeta: iconoDePaso('<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/>'),
+    calendario: iconoDePaso('<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z"/><path d="M16 3v4M8 3v4M4 11h16"/>'),
+    teclado: iconoDePaso('<path d="M2 8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><path d="M6 10v.01M10 10v.01M14 10v.01M18 10v.01M6 14v.01M18 14v.01M10 14h4"/>'),
+    ajustes: iconoDePaso('<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><path d="M14 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/>'),
+  };
+
+  /* La ilustración de la portada: una bandeja con un mensaje a medio escribir. */
+  var ESCENA =
+    '<svg class="escena" viewBox="0 0 440 156" aria-hidden="true">' +
+    '<g transform="translate(56 26)"><rect width="328" height="150" rx="12" fill="#1f2840"/>' +
+    '<rect x="14" y="14" width="66" height="22" rx="11" fill="#0bb5d8"/><path d="M36 25h22" stroke="#131928" stroke-width="3.5" stroke-linecap="round"/>' +
+    '<g fill="#36415f"><rect x="14" y="50" width="62" height="7" rx="3.5"/><rect x="14" y="68" width="48" height="7" rx="3.5"/>' +
+    '<rect x="14" y="86" width="56" height="7" rx="3.5"/><rect x="14" y="104" width="40" height="7" rx="3.5"/></g>' +
+    '<path d="M96 0h220a12 12 0 0 1 12 12v138H96z" fill="#f4f4f7"/>' +
+    '<rect x="110" y="22" width="204" height="16" rx="8" fill="#dfe2ea"/>' +
+    '<circle cx="119" cy="61" r="7" fill="#131928"/><rect x="134" y="57.5" width="52" height="7" rx="3.5" fill="#131928"/><rect x="196" y="57.5" width="92" height="7" rx="3.5" fill="#c3c8d4"/>' +
+    '<circle cx="119" cy="85" r="7" fill="#c3c8d4"/><rect x="134" y="81.5" width="40" height="7" rx="3.5" fill="#c3c8d4"/><rect x="196" y="81.5" width="74" height="7" rx="3.5" fill="#dfe2ea"/>' +
+    '<circle cx="119" cy="109" r="7" fill="#c3c8d4"/><rect x="134" y="105.5" width="46" height="7" rx="3.5" fill="#c3c8d4"/><rect x="196" y="105.5" width="84" height="7" rx="3.5" fill="#dfe2ea"/></g>' +
+    '<g transform="translate(270 66)"><rect width="140" height="80" rx="12" fill="#fff" stroke="#131928" stroke-width="4"/>' +
+    '<rect x="16" y="18" width="70" height="7" rx="3.5" fill="#131928"/><rect x="16" y="36" width="106" height="6" rx="3" fill="#c3c8d4"/>' +
+    '<rect x="16" y="50" width="44" height="6" rx="3" fill="#c3c8d4"/><rect class="nubimio-cursor" x="66" y="53" width="18" height="5" fill="#0bb5d8"/></g></svg>';
 
   /*
    * Cada paso dice qué resaltar como una lista de grupos de selectores: de
    * cada grupo se toma el primero que se vea, y se resalta lo que ocupan
-   * todos juntos (calendario y contactos van uno junto al otro).
+   * todos juntos (calendario y contactos van uno junto al otro). Las teclas
+   * van aparte del texto, como teclas, y solo donde hay teclado.
+   *
+   * `modo`: 'cambio' (su empresa ha pasado a Bulwark), 'nuevo' (la primera
+   * vez, en lugar del aviso de Bulwark) o 'repaso' (la guía, a petición).
    */
-  function pasosPara(datos, repaso) {
+  function pasosPara(datos, modo) {
     var f = datos.funciones || {};
     var ambos = f.calendario && f.contactos;
     var extras = ambos ? ', con calendario y contactos' : f.calendario ? ', con calendario' : f.contactos ? ', con contactos' : '';
+    var cambio = modo === 'cambio';
+    var conTeclado = function (movil) { return !movil && !tactil(); };
+    var portadas = {
+      cambio: {
+        titulo: 'Hemos cambiado tu bandeja de correo',
+        texto: 'Tu correo ahora usa Bulwark' + extras + '. Tus mensajes y carpetas siguen igual.',
+        secundario: 'Omitir',
+        principal: 'Ver lo básico',
+      },
+      nuevo: {
+        titulo: 'Te damos la bienvenida a tu correo',
+        texto: 'Descubre en un minuto dónde está todo: escribir, buscar y organizar tus mensajes.',
+        secundario: 'Ahora no',
+        principal: 'Ver la guía',
+      },
+      repaso: {
+        titulo: 'Guía de la bandeja',
+        texto: 'Lo básico de tu correo, paso a paso.',
+        secundario: 'Cerrar',
+        principal: 'Empezar la guía',
+      },
+    };
+    var portada = portadas[modo];
     var pasos = [
-      repaso
-        ? {
-          titulo: 'Guía de la bandeja',
-          texto: function () {
-            return ['Lo básico de tu correo, paso a paso.'];
-          },
-          secundario: 'Cerrar',
-          principal: 'Empezar la guía',
-        }
-        : {
-          titulo: 'Hemos cambiado tu bandeja de correo',
-          texto: function () {
-            return ['Tu correo ahora usa Bulwark' + extras + '. Tus mensajes y carpetas siguen igual.'];
-          },
-          secundario: 'Omitir',
-          principal: 'Ver lo básico',
-        },
+      {
+        titulo: portada.titulo,
+        texto: function () { return [portada.texto]; },
+        secundario: portada.secundario,
+        principal: portada.principal,
+      },
       {
         titulo: 'Escribe un mensaje',
+        icono: 'lapiz',
         texto: function (movil) {
-          return [movil || tactil()
-            ? 'Pulsa el botón del lápiz para escribir un mensaje nuevo.'
-            : 'Pulsa «Redactar» (el lápiz) o la tecla C para escribir un mensaje nuevo.'];
+          return [conTeclado(movil)
+            ? 'Pulsa «Redactar» para empezar un mensaje nuevo.'
+            : 'Pulsa el botón del lápiz para empezar un mensaje nuevo.'];
         },
+        teclas: [['C', 'Redactar desde el teclado']],
         objetivo: [['[data-tour="compose-button"]']],
       },
       {
         titulo: 'Busca en tu correo',
-        texto: function (movil) {
-          return [movil || tactil()
-            ? 'Busca mensajes por remitente, asunto o contenido.'
-            : 'Busca mensajes por remitente, asunto o contenido. Atajo: tecla /.'];
+        icono: 'lupa',
+        texto: function () {
+          return ['Encuentra un mensaje por su remitente, su asunto o su contenido.'];
         },
+        teclas: [['/', 'Ir al buscador']],
         objetivo: [['[data-tour="search-input"]', '[data-mobile-mail-search]', '[data-tour="nav-search"]']],
       },
       {
         titulo: 'Organiza tus mensajes',
+        icono: 'carpeta',
         texto: function (movil) {
           return [movil
             ? 'Las carpetas están en el menú. Desliza un mensaje para archivarlo o eliminarlo; mantenlo pulsado para ver más opciones.'
-            : 'Las carpetas están en la barra lateral. Arrastra un mensaje a una carpeta o pulsa con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
+            : 'Arrastra un mensaje a una carpeta o pulsa sobre él con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
         },
         objetivo: [['[data-tour="sidebar"]', '[data-sidebar-toggle]']],
       },
     ];
     if (f.calendario || f.contactos) {
       var grupos = [];
-      if (f.calendario) grupos.push(['[data-tour="nav-calendar"]', enBarra('calendar')]);
-      if (f.contactos) grupos.push(['[data-tour="nav-contacts"]', enBarra('contacts')]);
-      // En Mountain View los dos están en el mismo menú: se resalta una vez.
+      if (f.calendario) grupos.push(['[data-tour="nav-calendar"]', enBarra('calendar'), COLUMNA + ' button:first-of-type']);
+      if (f.contactos) grupos.push(['[data-tour="nav-contacts"]', enBarra('contacts'), COLUMNA + ' button:last-of-type']);
+      // Sin la columna, los dos están en el mismo menú: se resalta una vez.
       grupos[0].push(MENU_APPS);
       pasos.push({
         titulo: ambos ? 'Calendario y contactos' : f.calendario ? 'Tu calendario' : 'Tus contactos',
+        icono: 'calendario',
         texto: function (movil) {
-          var lineas = [(ambos ? 'Están' : 'Está') + (!movil && conBarraSuperior()
-            ? ' en el menú «Apps», arriba a la derecha, junto a «Configuración».'
-            : ' en la barra ' + (movil ? 'inferior' : 'lateral') + ', junto a tu correo.')];
-          if (f.contactos) {
+          var abre = ambos ? 'Ábrelos' : 'Ábrelo';
+          var lineas = [movil
+            ? (ambos ? 'Están' : 'Está') + ' en la barra inferior, junto a tu correo.'
+            : conColumna()
+              ? abre + ' al lado de tu correo, sin salir de la bandeja. En el menú «Apps», arriba, ocupan toda la pantalla.'
+              : visible(document.querySelector(BARRA_SUPERIOR))
+                ? (ambos ? 'Están' : 'Está') + ' en el menú «Apps», arriba a la derecha.'
+                : (ambos ? 'Están' : 'Está') + ' en la barra lateral, junto a tu correo.'];
+          if (cambio && f.contactos) {
             lineas.push('Tus contactos y grupos de Roundcube se importarán en «Contactos».');
           }
           return lineas;
@@ -448,17 +576,28 @@
         objetivo: grupos,
       });
     }
+    // Solo con teclado, y solo si la barra tiene el botón que los enseña.
+    if (!disenoMovil() && !tactil() && primeroVisible([ATAJOS_ARRIBA])) {
+      pasos.push({
+        titulo: 'Atajos de teclado',
+        icono: 'teclado',
+        texto: function () { return ['Una sola tecla en la bandeja o con un mensaje abierto.']; },
+        teclas: [['C', 'Redactar'], ['R', 'Responder'], ['/', 'Buscar'], ['F', 'Reenviar'], ['E', 'Archivar'], ['?', 'Ver todos']],
+        objetivo: [[ATAJOS_ARRIBA]],
+      });
+    }
     pasos.push({
       titulo: 'Personaliza tu correo',
+      icono: 'ajustes',
       texto: function () {
         return [
-          'En «Configuración»: firma, respuesta automática («Ausencia») y modo oscuro.',
-          'Tus firmas de Roundcube se importarán en «Configuración».',
+          'En «Configuración» tienes tu firma, la respuesta automática («Ausencia») y el modo oscuro.',
+          cambio ? 'Tus firmas de Roundcube se importarán en «Configuración».' : 'Allí puedes volver a abrir esta guía.',
         ];
       },
       enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
       objetivo: [['[data-tour="nav-settings"]', enBarra('settings'), AJUSTES_ARRIBA]],
-      principal: 'Empezar',
+      principal: modo === 'repaso' ? 'Terminar' : 'Empezar',
       final: true,
     });
     return pasos;
@@ -501,18 +640,20 @@
 
   var abierta = null;
 
-  /** Con `opciones.repaso`, la guía a petición: no se anota como vista ni toca el banner de Bulwark. */
-  function mostrarBienvenida(datos, opciones) {
-    var repaso = Boolean(opciones && opciones.repaso);
+  /** La guía en uno de sus modos (ver pasosPara). Solo la de 'cambio' se anota en el panel. */
+  function mostrarBienvenida(datos, modo) {
     var sombra = raizSombra();
-    var pasos = pasosPara(datos, repaso);
+    var pasos = pasosPara(datos, modo);
     var actual = 0;
     var cerrada = false;
     var focoAnterior = document.activeElement;
-    var mostrarBanner = ocultarBanner();
 
+    var velo = el('div', { class: 'velo', 'aria-hidden': 'true' });
+    // Pulsar fuera no la cierra ni le quita el foco.
+    velo.addEventListener('mousedown', function (e) { e.preventDefault(); });
     var foco = el('div', { class: 'foco', 'aria-hidden': 'true' });
     var marca = marcaVisual(datos.marca);
+    var ficha = el('span', { class: 'ficha', 'aria-hidden': 'true' });
     var titulo = el('h2', { id: 'mw-titulo' });
     var texto = el('div', { id: 'mw-texto' });
     var contador = el('p', { class: 'paso' });
@@ -520,14 +661,22 @@
     var acciones = el('div', { class: 'acciones' });
     for (var i = 1; i < pasos.length; i++) puntos.appendChild(el('span'));
 
-    var cabecera = el('div', { class: 'cabecera' }, [marca, botonCerrar(repaso ? 'Cerrar la guía' : 'Cerrar la bienvenida', function () { cerrar(); })]);
+    var guia = el('div', { class: 'guia' }, [ficha, contador]);
+    var escena = el('div');
+    escena.innerHTML = ESCENA;
+    var cabecera = el('div', { class: 'cabecera' }, [
+      marca,
+      guia,
+      botonCerrar(modo === 'repaso' ? 'Cerrar la guía' : 'Cerrar la bienvenida', function () { cerrar(); }),
+    ]);
     var tarjeta = el(
       'div',
-      { class: 'tarjeta', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'mw-titulo', 'aria-describedby': 'mw-texto' },
+      { class: 'tarjeta', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mw-titulo', 'aria-describedby': 'mw-texto' },
       [
+        escena,
         cabecera,
         // Cada paso nuevo se anuncia entero, no solo su botón.
-        el('div', { class: 'cuerpo', 'aria-live': 'polite' }, [contador, titulo, texto]),
+        el('div', { class: 'cuerpo', 'aria-live': 'polite' }, [titulo, texto]),
         el('div', { class: 'pie' }, [puntos, acciones]),
       ],
     );
@@ -537,6 +686,14 @@
         e.stopPropagation();
         e.preventDefault();
         cerrar();
+      } else if (e.key === 'Tab') {
+        // La página está atenuada: el tabulador no sale de la tarjeta.
+        var paradas = tarjeta.querySelectorAll('button, a[href]');
+        var borde = e.shiftKey ? paradas[0] : paradas[paradas.length - 1];
+        if (raiz.activeElement === borde) {
+          e.preventDefault();
+          paradas[e.shiftKey ? paradas.length - 1 : 0].focus();
+        }
       } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.altKey && !e.ctrlKey && !e.metaKey) {
         var destino = actual + (e.key === 'ArrowRight' ? 1 : -1);
         if (destino >= 0 && destino < pasos.length) {
@@ -546,6 +703,7 @@
         }
       }
     });
+    sombra.appendChild(velo);
     sombra.appendChild(foco);
     sombra.appendChild(tarjeta);
 
@@ -553,77 +711,121 @@
       return el('button', { type: 'button', class: 'boton ' + clase, texto: textoBoton, onclick: alPulsar });
     }
 
+    function colocarFoco(zona, vw, vh) {
+      velo.classList.toggle('con-foco', Boolean(zona));
+      if (!zona) {
+        foco.classList.remove('activo');
+        return;
+      }
+      // La primera vez aparece en su sitio, sin venir de otro.
+      var aparece = !foco.classList.contains('activo');
+      if (aparece) foco.style.transition = 'none';
+      // El anillo, dentro de la pantalla aunque lo resaltado toque el borde
+      // (en móvil, «Configuración» llega hasta el borde derecho).
+      var margen = 4;
+      var izquierda = Math.max(2, zona.left - margen);
+      var arriba = Math.max(2, zona.top - margen);
+      foco.style.left = izquierda + 'px';
+      foco.style.top = arriba + 'px';
+      foco.style.width = Math.min(vw - 2, zona.right + margen) - izquierda + 'px';
+      foco.style.height = Math.min(vh - 2, zona.bottom + margen) - arriba + 'px';
+      foco.style.borderRadius = zona.redondo ? '50%' : '12px';
+      if (aparece) {
+        void foco.offsetWidth;
+        foco.style.transition = '';
+      }
+      foco.classList.add('activo');
+    }
+
     /*
-     * Coloca el anillo sobre lo que resalta el paso y la tarjeta donde no lo
-     * tape: abajo a la derecha (en móvil, a todo el ancho y encima de la
-     * barra inferior de Bulwark) y, si ahí lo taparía, encima de ello, debajo
-     * o, en escritorio, a su izquierda.
+     * Coloca el anillo sobre lo que resalta el paso y la tarjeta al lado, sin
+     * taparlo ni salirse de la pantalla. La portada, en el centro. En el
+     * móvil, siempre una hoja a todo el ancho, encima de la barra inferior de
+     * Bulwark y, si ahí tapa lo que señala, encima o debajo de ello.
      */
     function colocar() {
       if (cerrada || tarjeta.classList.contains('oculta')) return;
       var zona = zonaDe(pasos[actual]);
       var vw = document.documentElement.clientWidth || window.innerWidth;
       var vh = window.innerHeight;
-      if (zona) {
-        // El anillo, dentro de la pantalla aunque lo resaltado toque el borde
-        // (en móvil, «Configuración» llega hasta el borde derecho).
-        var margen = 4;
-        var izquierda = Math.max(2, zona.left - margen);
-        var arribaFoco = Math.max(2, zona.top - margen);
-        foco.style.left = izquierda + 'px';
-        foco.style.top = arribaFoco + 'px';
-        foco.style.width = Math.min(vw - 2, zona.right + margen) - izquierda + 'px';
-        foco.style.height = Math.min(vh - 2, zona.bottom + margen) - arribaFoco + 'px';
-        foco.style.borderRadius = zona.redondo ? '50%' : '12px';
-        foco.classList.add('activo');
-      } else {
-        foco.classList.remove('activo');
-      }
+      colocarFoco(zona, vw, vh);
+      if (disenoMovil()) colocarHoja(zona, vh);
+      else colocarAlLado(zona, vw, vh);
+    }
 
-      var movil = disenoMovil();
-      var borde = movil ? HUECO : 20;
+    function colocarHoja(zona, vh) {
       var barra = barraInferior();
-      var abajo = barra ? Math.max(borde, vh - barra.top + HUECO) : borde;
+      var abajo = barra ? Math.max(HUECO, vh - barra.top + HUECO) : HUECO;
+      var alto = tarjeta.offsetHeight;
+      var tapa = function (top) {
+        return top < HUECO || top + alto > vh - abajo + 0.5 ||
+          Boolean(zona) && zona.top - 8 < top + alto && top < zona.bottom + 8;
+      };
+      var top = null;
+      if (tapa(vh - abajo - alto) && zona) {
+        [zona.top - HUECO - alto, zona.bottom + HUECO].forEach(function (candidato) {
+          if (top === null && !tapa(candidato)) top = candidato;
+        });
+      }
+      tarjeta.style.left = tarjeta.style.right = '';
+      tarjeta.style.top = top === null ? 'auto' : top + 'px';
+      // Sin barra inferior, por encima de la zona segura del teléfono.
+      tarjeta.style.bottom = top !== null ? 'auto'
+        : barra ? abajo + 'px' : 'calc(' + abajo + 'px + env(safe-area-inset-bottom, 0px))';
+    }
+
+    function colocarAlLado(zona, vw, vh) {
       var ancho = tarjeta.offsetWidth;
       var alto = tarjeta.offsetHeight;
-      var derecha = movil ? HUECO : borde;
-      var posicion = { abajo: abajo, arriba: null, derecha: derecha };
-      var rect = function (p) {
-        var top = p.arriba !== null ? p.arriba : vh - p.abajo - alto;
-        var right = vw - p.derecha;
-        return { left: right - ancho, top: top, right: right, bottom: top + alto };
-      };
-      // Dentro de la pantalla, nunca sobre la barra inferior y sin tapar nada.
-      var cabe = function (p) {
-        var r = rect(p);
-        return r.top >= HUECO && r.left >= HUECO && r.bottom <= vh - abajo + 0.5 &&
-          (!zona || !solapan(r, ampliar(zona, 8)));
-      };
-      if (zona && !cabe(posicion)) {
-        var opciones = [
-          { abajo: vh - zona.top + HUECO, arriba: null, derecha: derecha },
-          { abajo: null, arriba: zona.bottom + HUECO, derecha: derecha },
-        ];
-        if (!movil) opciones.push({ abajo: abajo, arriba: null, derecha: vw - zona.left + HUECO });
-        for (var k = 0; k < opciones.length; k++) {
-          if (cabe(opciones[k])) {
-            posicion = opciones[k];
+      var separacion = 16;
+      var barra = barraInferior();
+      var fondo = (barra ? barra.top : vh) - HUECO;
+      var ajustar = function (v, max) { return Math.max(HUECO, Math.min(v, max)); };
+      var x = (vw - ancho) / 2;
+      var y = (vh - alto) / 2;
+      if (zona) {
+        var alLado = ajustar(zona.top, fondo - alto);
+        var centrada = ajustar((zona.left + zona.right - ancho) / 2, vw - HUECO - ancho);
+        var derecha = [zona.right + separacion, alLado];
+        var izquierda = [zona.left - separacion - ancho, alLado];
+        var debajo = [centrada, zona.bottom + separacion];
+        var encima = [centrada, zona.top - separacion - alto];
+        // Lo que está en la barra superior, con la tarjeta debajo; lo demás, al lado.
+        var enBarraSuperior = zona.bottom <= 72;
+        var orden = enBarraSuperior ? [debajo, derecha, izquierda, encima] : [derecha, izquierda, debajo, encima];
+        // Si no cabe en ningún sitio, abajo a la derecha.
+        x = vw - ancho - 20;
+        y = fondo - alto - 8;
+        for (var k = 0; k < orden.length; k++) {
+          var p = orden[k];
+          if (p[0] >= HUECO && p[0] + ancho <= vw - HUECO && p[1] >= HUECO && p[1] + alto <= fondo + 0.5) {
+            x = p[0];
+            y = p[1];
             break;
           }
         }
       }
-      // Sin barra inferior, por encima de la zona segura del teléfono.
-      tarjeta.style.bottom = posicion.arriba !== null ? 'auto'
-        : barra ? posicion.abajo + 'px' : 'calc(' + posicion.abajo + 'px + env(safe-area-inset-bottom, 0px))';
-      tarjeta.style.top = posicion.arriba === null ? 'auto' : posicion.arriba + 'px';
-      tarjeta.style.right = posicion.derecha + 'px';
+      tarjeta.style.right = tarjeta.style.bottom = 'auto';
+      tarjeta.style.left = Math.round(x) + 'px';
+      tarjeta.style.top = Math.round(Math.max(HUECO, y)) + 'px';
+    }
+
+    /** Las teclas del paso, cada una con lo que hace. */
+    function listaDeTeclas(teclas) {
+      return el('ul', { class: teclas.length > 1 ? 'teclas varias' : 'teclas' }, teclas.map(function (t) {
+        return el('li', {}, [el('kbd', { texto: t[0] }), el('span', { texto: t[1] })]);
+      }));
     }
 
     function pintar() {
       var paso = pasos[actual];
       var movil = disenoMovil();
-      contador.textContent = actual === 0 ? '' : 'Paso ' + actual + ' de ' + (pasos.length - 1);
-      contador.hidden = actual === 0;
+      var portada = actual === 0;
+      tarjeta.classList.toggle('portada', portada);
+      escena.hidden = marca.hidden = !portada;
+      guia.hidden = portada;
+      contador.textContent = portada ? '' : 'Paso ' + actual + ' de ' + (pasos.length - 1);
+      ficha.innerHTML = paso.icono ? ICONOS_PASO[paso.icono] : '';
       titulo.textContent = paso.titulo;
       texto.replaceChildren();
       paso.texto(movil).forEach(function (linea) {
@@ -635,25 +837,24 @@
         parrafo.appendChild(el('a', { href: paso.enlace.url, target: '_blank', rel: 'noopener', texto: paso.enlace.texto }));
         parrafo.appendChild(document.createTextNode(paso.enlace.despues));
       }
-      // El recorrido guiado de Bulwark, si su banner sigue ahí para lanzarlo.
-      if (paso.final && botonDelBanner('.tabler-icon-player-play')) {
-        texto.appendChild(el('p', { class: 'texto' }, [
-          el('button', { type: 'button', class: 'enlace', texto: 'Ver el recorrido guiado', onclick: function () { cerrar({ tour: true }); } }),
-        ]));
-      }
+      if (paso.teclas && !movil && !tactil()) texto.appendChild(listaDeTeclas(paso.teclas));
       puntos.hidden = actual === 0;
       Array.prototype.forEach.call(puntos.children, function (p, i) {
         p.className = i === actual - 1 ? 'actual' : '';
       });
       acciones.replaceChildren();
-      acciones.appendChild(actual === 0
-        ? boton(paso.secundario, 'secundario', function () { cerrar(); })
-        : boton('Atrás', 'secundario', function () { ir(actual - 1); }));
       var principal = boton(paso.principal || 'Siguiente', 'primario', function () {
         if (paso.final) cerrar();
         else ir(actual + 1);
       });
-      acciones.appendChild(principal);
+      if (portada) {
+        // En la portada, lo que se propone va primero, alineado con el texto.
+        acciones.appendChild(principal);
+        acciones.appendChild(boton(paso.secundario, 'secundario', function () { cerrar(); }));
+      } else {
+        acciones.appendChild(boton('Atrás', 'secundario', function () { ir(actual - 1); }));
+        acciones.appendChild(principal);
+      }
       colocar();
       return principal;
     }
@@ -670,6 +871,7 @@
       var dialogo = document.querySelector('[data-tour="composer"], [role="dialog"][aria-modal="true"], [role="alertdialog"]');
       var apartar = Boolean(dialogo && visible(dialogo));
       tarjeta.classList.toggle('oculta', apartar);
+      velo.hidden = apartar;
       if (apartar) foco.classList.remove('activo');
       else colocar();
     }
@@ -680,6 +882,7 @@
     // Si cambia el tema mientras se ve, el logotipo que toca.
     var tema = new MutationObserver(function () {
       var nueva = marcaVisual(datos.marca);
+      nueva.hidden = marca.hidden;
       cabecera.replaceChild(nueva, marca);
       marca = nueva;
     });
@@ -694,10 +897,13 @@
       window.removeEventListener('scroll', colocar, true);
       tarjeta.classList.remove('abierta');
       foco.classList.remove('activo');
+      velo.classList.remove('activo', 'con-foco');
+      velo.style.pointerEvents = 'none';
       var teniaFoco = raiz.activeElement !== null;
       setTimeout(function () {
         tarjeta.remove();
         foco.remove();
+        velo.remove();
       }, menosMovimiento() ? 0 : 200);
       // El foco vuelve a donde estaba, si sigue ahí.
       if (teniaFoco && focoAnterior && focoAnterior !== document.body && focoAnterior.isConnected &&
@@ -706,13 +912,13 @@
       }
     }
 
-    function cerrar(opciones) {
+    function cerrar() {
       if (cerrada) return;
       retirar();
-      if (repaso) {
-        mostrarBanner();
-        return;
-      }
+      // Con cualquiera de ellas ya se ha visto la guía: el aviso de Bulwark
+      // queda cerrado en su cuenta y no se vuelve a mostrar.
+      cerrarAvisoDeBulwark();
+      if (modo !== 'cambio') return;
       try {
         sessionStorage.setItem(SESION_VISTA, '1');
       } catch (e) {
@@ -720,17 +926,13 @@
       }
       // Una sola vez: el panel lo anota para todos sus dispositivos.
       fetch(RUTA, { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(function () {});
-      // El nuestro ya ha dado la bienvenida: el de Bulwark se cierra, salvo
-      // que se quiera su recorrido guiado (que también lo cierra).
-      var destino = botonDelBanner(opciones && opciones.tour ? '.tabler-icon-player-play' : '.tabler-icon-x');
-      if (destino) destino.click();
-      mostrarBanner();
     }
 
-    abierta = { retirar: function () { retirar(); mostrarBanner(); } };
+    abierta = { retirar: retirar };
     var principal = pintar();
     requestAnimationFrame(function () {
       tarjeta.classList.add('abierta');
+      velo.classList.add('activo');
       // Al teclado, la tarjeta; salvo que esté escribiendo en otro sitio.
       if (!escribiendo()) principal.focus({ preventScroll: true });
     });
@@ -753,6 +955,10 @@
   // panel con la bienvenida, se muestre o no.
   var miBuzonUrl = null;
   var enlacePedido = false;
+  // El panel ha dicho que no toca la del cambio (o no ha respondido): si
+  // Bulwark iba a mostrar su aviso, la guía de la primera vez. Una por sesión.
+  var sinCambio = false;
+  var nuevaVista = false;
 
   function quizaBienvenida() {
     if (pantallaDeAcceso()) {
@@ -762,6 +968,8 @@
       guiaPendiente = false;
       miBuzonUrl = null;
       enlacePedido = false;
+      sinCambio = false;
+      nuevaVista = false;
       if (abierta) abierta.retirar();
       return;
     }
@@ -770,7 +978,8 @@
       if (abierta || !bandejaLista() || enAjustes()) return;
       guiaPendiente = false;
       preguntado = true;
-      pedirBienvenida({ repaso: true });
+      nuevaVista = true;
+      pedirGuia('repaso');
       return;
     }
     if (!preguntado && bandejaLista()) {
@@ -783,6 +992,9 @@
       // abre ahí): solo hace falta el enlace.
       enlacePedido = true;
       pedirBienvenida({ soloEnlace: true });
+    } else if (sinCambio && !nuevaVista && !abierta && bandejaLista() && avisoDeBulwark()) {
+      nuevaVista = true;
+      pedirGuia('nuevo');
     }
   }
 
@@ -791,24 +1003,46 @@
     return typeof url === 'string' && url.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(url) ? url : null;
   }
 
-  function pedirBienvenida(opciones) {
-    var repaso = Boolean(opciones.repaso);
-    fetch(RUTA + (repaso ? '?repaso=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+  function pedirDatos(consulta) {
+    return fetch(RUTA + consulta, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
+      .catch(function () { return null; })
       .then(function (datos) {
-        if (!datos) return;
-        miBuzonUrl = urlSegura(datos.miBuzonUrl) || miBuzonUrl;
-        if (opciones.soloEnlace || datos.mostrar !== true || !datos.marca || typeof datos.marca.nombre !== 'string') return;
-        // Ya cerrada en esta pestaña (el panel la anota, pero el aviso puede no haber llegado).
-        if (!repaso && leer('sessionStorage', SESION_VISTA) === '1') return;
-        // Un momento para que la bandeja termine de pintarse.
-        setTimeout(function () {
-          if (!abierta && bandejaLista()) mostrarBienvenida(datos, { repaso: repaso });
-        }, 600);
-      })
-      .catch(function () {});
+        if (datos) miBuzonUrl = urlSegura(datos.miBuzonUrl) || miBuzonUrl;
+        return datos && datos.mostrar === true && datos.marca && typeof datos.marca.nombre === 'string' ? datos : null;
+      });
+  }
+
+  /** Un momento para que la bandeja termine de pintarse. */
+  function mostrarEnBreve(datos, modo) {
+    setTimeout(function () {
+      if (!abierta && bandejaLista()) mostrarBienvenida(datos, modo);
+    }, 600);
+  }
+
+  function pedirBienvenida(opciones) {
+    pedirDatos('').then(function (datos) {
+      if (opciones.soloEnlace) return;
+      // Ya cerrada en esta pestaña (el panel la anota, pero el aviso puede no haber llegado).
+      if (datos && leer('sessionStorage', SESION_VISTA) !== '1') mostrarEnBreve(datos, 'cambio');
+      else sinCambio = true;
+    });
+  }
+
+  /** La guía ('nuevo' o 'repaso'). No depende del panel: sin él, con lo que se ve en la página. */
+  function pedirGuia(modo) {
+    pedirDatos('?repaso=1').then(function (datos) {
+      mostrarEnBreve(datos || {
+        marca: { nombre: 'Mailway' },
+        miBuzonUrl: miBuzonUrl,
+        funciones: {
+          calendario: Boolean(primeroVisible([enBarra('calendar'), COLUMNA + ' button:first-of-type'])),
+          contactos: Boolean(primeroVisible([enBarra('contacts'), COLUMNA + ' button:last-of-type'])),
+        },
+      }, modo);
+    });
   }
 
   /* ------------------------------ Nubimio ---------------------------------- */
@@ -928,15 +1162,7 @@
     var guia = el('button', {
       type: 'button',
       texto: 'Guía de la bandeja',
-      onclick: function () {
-        // La guía señala la bandeja: se vuelve a ella con la navegación de
-        // Bulwark (una carga completa cerraría la sesión que no se recuerda)
-        // y allí se abre.
-        guiaPendiente = true;
-        var correo = enlaceAlCorreo();
-        if (correo) correo.click();
-        else location.assign('/');
-      },
+      onclick: abrirGuia,
     });
     // El logotipo lleva a nubimio.com; debajo, la guía y el soporte. Con
     // ellos ya se ve quién da el servicio: sin «Correo gestionado por».
@@ -1097,6 +1323,13 @@
       'Recibe un aviso cuando llegue correo nuevo, aunque tengas el correo cerrado.',
     'Receive system notifications for new mail when this site is closed. Delivered via the Bulwark push relay; the relay never sees mail content.':
       'Get notified when new mail arrives, even with your mail closed.',
+    // El recorrido de Bulwark es la guía de Mailway (ver «Aviso y recorrido de Bulwark»).
+    'Tour introductorio': 'Guía de la bandeja',
+    'Repetir el recorrido guiado por la interfaz': 'Lo básico de tu correo, paso a paso',
+    'Reiniciar tour': 'Ver la guía',
+    'Haz un recorrido por la interfaz': 'Ver la guía de la bandeja',
+    'Vuelve a mostrar el banner de bienvenida y el tour la primera vez que inicies sesión en un dispositivo nuevo, incluso si ya los completaste en otro lugar':
+      'Mostrar la guía la primera vez que accedas desde un dispositivo nuevo',
   };
   // «Recordarme» dura 7 días como mucho (organisation.session.maxHours de la
   // política de Mailway, server/src/modules/bulwark.ts), como en Roundcube:
@@ -1147,6 +1380,7 @@
       if (cambios[i].type === 'characterData') acortarTexto(cambios[i].target);
       else for (var j = 0; j < cambios[i].addedNodes.length; j++) acortarEn(cambios[i].addedNodes[j]);
     }
+    sustituirRecorrido();
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
   acortarEn(document.body);
 
@@ -1183,7 +1417,7 @@
 
   /*
    * Junto al recuadro de acceso, donde se mira tras pulsar «Acceder»: a su
-   * derecha si cabe; si no, abajo (en móvil, a todo el ancho), sin taparlo
+   * derecha si cabe o, si no, a su izquierda; si tampoco, abajo (en móvil, a todo el ancho), sin taparlo
    * si hay sitio debajo o encima.
    */
   function colocarAviso() {
@@ -1198,6 +1432,12 @@
     var alto = aviso.offsetHeight;
     if (!disenoMovil() && vw - recuadro.right >= ancho + 24 + 20) {
       aviso.style.left = recuadro.right + 24 + 'px';
+      aviso.style.right = 'auto';
+      aviso.style.top = Math.max(HUECO, Math.min(recuadro.top, vh - alto - 20)) + 'px';
+      aviso.style.bottom = 'auto';
+    } else if (!disenoMovil() && recuadro.left >= ancho + 24 + 20) {
+      // Sin sitio a la derecha, a la izquierda, sobre el panel del dibujo.
+      aviso.style.left = recuadro.left - 24 - ancho + 'px';
       aviso.style.right = 'auto';
       aviso.style.top = Math.max(HUECO, Math.min(recuadro.top, vh - alto - 20)) + 'px';
       aviso.style.bottom = 'auto';
@@ -1863,6 +2103,102 @@
     }
   }
 
+  /* ----------------------- Alinear solo la imagen --------------------------- */
+
+  /*
+   * En Bulwark una imagen va dentro de un párrafo, como una letra más, y
+   * alinear mueve el párrafo entero: con el texto y la imagen en el mismo, se
+   * mueve todo el mensaje. Aquí, con una imagen seleccionada (o el cursor
+   * justo detrás de ella), la imagen pasa antes a su propio párrafo y solo se
+   * alinea ese. El texto conserva su alineación.
+   *
+   * Se cambia la orden «setTextAlign» del editor (TipTap, que deja su editor
+   * en el propio nodo), así que vale para los botones y para el teclado. Va
+   * todo en una transacción: Ctrl+Z lo deshace de una vez, y el mensaje sale
+   * con párrafos normales, que cualquier correo sabe leer. En los demás casos
+   * (texto, varias líneas, una imagen que ya está sola), la orden de siempre.
+   */
+  function sinBordes(contenido, alFinal) {
+    // El salto de línea que separaba la imagen del texto sobra entre párrafos.
+    var borde = alFinal ? contenido.lastChild : contenido.firstChild;
+    if (borde && borde.type.name === 'hardBreak') {
+      contenido = alFinal ? contenido.cut(0, contenido.size - borde.nodeSize) : contenido.cut(borde.nodeSize);
+    }
+    var vacio = true;
+    contenido.forEach(function (nodo) {
+      if (!nodo.isText || /[^\s\u00a0]/.test(nodo.text)) vacio = false;
+    });
+    return vacio ? null : contenido;
+  }
+
+  /** Posición de la imagen a la que se refiere la selección, o -1. */
+  function imagenElegida(seleccion) {
+    if (seleccion.node) return seleccion.node.type.name === 'image' ? seleccion.from : -1;
+    var antes = seleccion.empty && seleccion.$from.nodeBefore;
+    if (antes && antes.type.name === 'image') return seleccion.from - antes.nodeSize;
+    var despues = seleccion.$from.nodeAfter;
+    return !seleccion.empty && despues && despues.type.name === 'image' && seleccion.to === seleccion.from + despues.nodeSize
+      ? seleccion.from : -1;
+  }
+
+  function separarImagen(tr, alineacion) {
+    var pos = imagenElegida(tr.selection);
+    if (pos < 0) return false;
+    var lugar = tr.doc.resolve(pos);
+    var bloque = lugar.parent;
+    var imagen = lugar.nodeAfter;
+    var parrafo = tr.doc.type.schema.nodes.paragraph;
+    if (!bloque.isTextblock || !parrafo || !('textAlign' in (parrafo.spec.attrs || {}))) return false;
+    var antes = sinBordes(bloque.content.cut(0, lugar.parentOffset), true);
+    var despues = sinBordes(bloque.content.cut(lugar.parentOffset + imagen.nodeSize), false);
+    if (!antes && !despues) return false;
+    var atributos = {};
+    if (bloque.type === parrafo) for (var k in bloque.attrs) atributos[k] = bloque.attrs[k];
+    atributos.textAlign = alineacion;
+    var nodos = [parrafo.create(atributos, imagen)];
+    if (antes) nodos.unshift(bloque.copy(antes));
+    if (despues) nodos.push(bloque.copy(despues));
+    var indice = lugar.index(-1);
+    // Donde no caben varios párrafos seguidos, como siempre.
+    if (!lugar.node(-1).canReplaceWith(indice, indice + 1, parrafo)) return false;
+    var inicio = lugar.before();
+    var seleccion = tr.selection;
+    tr.replaceWith(inicio, lugar.after(), nodos);
+    var nueva = inicio + (antes ? nodos[0].nodeSize : 0) + 1;
+    // La misma selección que había: la imagen, o el cursor detrás de ella.
+    tr.setSelection(seleccion.node
+      ? seleccion.constructor.create(tr.doc, nueva)
+      : seleccion.constructor.create(tr.doc, seleccion.empty ? nueva + imagen.nodeSize : nueva, nueva + imagen.nodeSize));
+    return true;
+  }
+
+  function alinearSoloLaImagen() {
+    var editores = document.querySelectorAll('.ProseMirror[contenteditable="true"]');
+    for (var i = 0; i < editores.length; i++) {
+      var editor = editores[i].editor;
+      var ordenes = editor && editor.commandManager && editor.commandManager.rawCommands;
+      if (!ordenes || typeof ordenes.setTextAlign !== 'function' || ordenes.setTextAlign.mailway) continue;
+      ordenes.setTextAlign = conImagenAparte(ordenes.setTextAlign);
+    }
+  }
+
+  function conImagenAparte(original) {
+    var orden = function (alineacion) {
+      var deSiempre = original(alineacion);
+      return function (props) {
+        try {
+          // Sin dispatch solo se pregunta si se puede.
+          if (props.dispatch && separarImagen(props.tr, alineacion)) return true;
+        } catch (e) {
+          /* otra versión del editor: la orden de siempre */
+        }
+        return deSiempre(props);
+      };
+    };
+    orden.mailway = true;
+    return orden;
+  }
+
   /* ------------------------------ Llave de acceso --------------------------- */
 
   /*
@@ -1961,6 +2297,7 @@
     volverAlCorreo();
     nubimioEnCarpetas();
     insertarImagenEnRedactores();
+    alinearSoloLaImagen();
     botonLlave();
   }, 500);
 })();

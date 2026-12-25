@@ -387,11 +387,13 @@ describe('quién puede hacer qué', () => {
       assert.equal(res.json().code, 'validation');
       assert.ok(/[áéíóúñ]|debe|puede|demasiado/i.test(res.json().error), res.json().error);
     }
-    // Vacío = valor por defecto (el nombre del cliente).
+    // Vacío = valor por defecto: «Mailway» o, con el logotipo del cliente, su nombre.
     const res = await comoAdmin('PATCH', url, { nombre: '' });
     assert.equal(res.statusCode, 200);
     assert.equal(res.json().marca.nombre, '');
-    assert.match(res.json().marca.nombrePorDefecto, /^Cliente /);
+    assert.equal(res.json().marca.nombrePorDefecto, 'Mailway');
+    await comoAdmin('PUT', `${url}/imagenes/logoClaro`, { imagen: dataUrl(png(300, 80, 1)) });
+    assert.match((await comoAdmin('PATCH', url, { nombre: '' })).json().marca.nombrePorDefecto, /^Cliente /);
   });
 });
 
@@ -552,6 +554,30 @@ describe('sincronización con Bulwark', () => {
     db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id = ?`).run(datos.clientId);
     return datos;
   }
+
+  test('sin marca propia, Bulwark se llama Mailway; el nombre de quien da el correo no cuenta como marca', async () => {
+    const { clientId, hosts } = await clienteConBulwark(['active']);
+    const nombreCliente = (db.prepare('SELECT name FROM clients WHERE id = ?').get(clientId) as { name: string }).name;
+    const url = `/api/clients/${clientId}/webmail/marca`;
+    const entrada = () => calcularEstadoDeseado().marca.find((e) => e.host === hosts[0])!;
+    assert.equal(entrada().appName, 'Mailway');
+    assert.equal(entrada().appDescription, `Correo de ${nombreCliente}`);
+    // El logotipo, el montado en Bulwark (el símbolo de Nubimio).
+    assert.equal(entrada().appLogoLightUrl, undefined);
+
+    await comoAdmin('PATCH', url, { nombre: ' nubimio', empresa: 'Nubimio' });
+    assert.equal(entrada().appName, 'Mailway');
+    assert.equal(entrada().loginCompanyName, undefined);
+
+    // Lo que escribe el cliente se respeta, y con su logotipo, también ese nombre.
+    await comoAdmin('PATCH', url, { nombre: 'Correo de prueba', empresa: 'Prueba S.L.' });
+    assert.equal(entrada().appName, 'Correo de prueba');
+    assert.equal(entrada().loginCompanyName, 'Prueba S.L.');
+    await comoAdmin('PATCH', url, { nombre: 'Nubimio' });
+    await comoAdmin('PUT', `${url}/imagenes/logoClaro`, { imagen: dataUrl(png(300, 80, 1)) });
+    assert.equal(entrada().appName, 'Nubimio');
+    await esperarTareasCorreoWeb();
+  });
 
   test('marca, imágenes y política en Bulwark con una sola sesión; la segunda pasada no escribe nada', async () => {
     const { clientId, hosts } = await clienteConBulwark(['active', 'active', 'pending_dns']);
