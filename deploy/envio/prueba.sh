@@ -234,6 +234,7 @@ espera test -s "$TRABAJO/correos/2.eml" || mal 'el correo no ha llegado'
 C=$(cat "$TRABAJO/correos/2.eml")
 contiene "$C" 'From: Eduardo Rubio / Nubimio <hola@web.nubimio.com>' 'remitente'
 contiene "$C" 'List-Unsubscribe: <mailto:respuestas@web.nubimio.com?subject=baja>' 'baja'
+contiene "$C" 'X-Envio-Ref: idem-1' 'referencia para las quejas'
 for i in logo-marca tipo-correo fondo-cabecera logo-pie; do contiene "$C" "Content-ID: <$i@correo>" 'imagen'; done
 contiene "$C" 'Reply-To: respuestas@web.nubimio.com' 'respuestas'
 contiene "$(cat "$TRABAJO/correos/2.sobre")" 'EHLO envio.nubimio.com' 'nombre con el que se presenta'
