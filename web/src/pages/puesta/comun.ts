@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { VALIDEZ_ENLACE_HORAS, type EnlaceDePersona } from '../../components/EnlacesEquipo';
-import { api, type Mailbox } from '../../lib/api';
+import { api, type Mailbox, type User } from '../../lib/api';
+import { propiedadPendiente, type DominioCorreo } from '../../lib/cloudflare';
 import { formatDay } from '../../lib/format';
 import { errorNombreBuzon, REMITENTE_CONFIGURACION } from '../../lib/gestion';
 import type { EnlaceCreado } from '../../lib/portal';
 import type { Veredicto } from '../../ui/kit';
+import type { EstadoPaso } from './marco';
 
 /*
   Piezas de la puesta en marcha del cliente que no son vista: los pasos, lo
@@ -15,12 +17,11 @@ import type { Veredicto } from '../../ui/kit';
 
 /* ---------------------------------- Pasos ---------------------------------- */
 
-export type PasoId = 'dominio' | 'equipo' | 'obligatorias' | 'dispositivos' | 'listo';
+export type PasoId = 'dominio' | 'equipo' | 'dispositivos' | 'listo';
 
 export const PASOS: { id: PasoId; rotulo: string }[] = [
   { id: 'dominio', rotulo: 'Tu dominio' },
   { id: 'equipo', rotulo: 'Tu equipo' },
-  { id: 'obligatorias', rotulo: 'Direcciones obligatorias' },
   { id: 'dispositivos', rotulo: 'Tus dispositivos' },
   { id: 'listo', rotulo: 'Listo' },
 ];
@@ -32,8 +33,7 @@ export function esPaso(valor: string | null): valor is PasoId {
 /* --------------------------- Lo que se recuerda ---------------------------- */
 
 /*
-  El estado de la puesta en marcha lo da el servidor (dominio, buzones,
-  postmaster). Aquí solo queda lo que el servidor no sabe o no debe guardar:
+  El estado de la puesta en marcha lo da el servidor (dominio y buzones). Aquí solo queda lo que el servidor no sabe o no debe guardar:
   - en esta pestaña (sessionStorage), los enlaces recién creados y el
     borrador del equipo: sobreviven a una recarga, pero no a cerrar la
     pestaña, porque los enlaces llevan la contraseña de cada buzón;
@@ -266,7 +266,7 @@ export function interpretarLista(texto: string): { nombre: string; personal: str
 
 /* ------------------------------ Invalidaciones ----------------------------- */
 
-/** Tras crear buzones o cambiar las direcciones obligatorias: listas, resumen y uso del plan. */
+/** Tras crear buzones: listas, resumen y uso del plan. */
 export function invalidarCorreo(queryClient: QueryClient): Promise<unknown> {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['mailboxes'] }),
@@ -302,8 +302,8 @@ export async function enlaceConContrasenaNueva(mailboxId: string): Promise<Enlac
  *   entró en «Mi buzón» o en el webmail) o se marcó a mano;
  * - enviado: tiene la configuración en camino (correo enviado o enlace
  *   abierto), pero aún no ha terminado;
- * - sin configurar: nadie le ha hecho llegar nada que haya abierto. Es lo
- *   que se pinta en rojo: depende de quien hace la puesta en marcha.
+ * - sin configurar: nadie le ha hecho llegar nada que haya abierto. Está
+ *   pendiente (en gris); en rojo solo si el envío ha fallado.
  */
 export type EstadoCuenta = 'configurado' | 'enviado' | 'sin-configurar';
 
@@ -346,7 +346,7 @@ export function lecturaCuenta(b: Mailbox): LecturaCuenta {
   }
   return {
     estado: 'sin-configurar',
-    veredicto: 'fuera',
+    veredicto: 'sin-dato',
     rotulo: 'Sin configurar',
     nota: b.setup?.lastLinkAt
       ? 'Su enlace aún no se ha abierto. Envíale la configuración por correo o copia el enlace y compártelo con su titular.'
@@ -382,4 +382,89 @@ export function enviarConfiguracion(mailboxId: string, to: string, includePasswo
 /** Marca (o desmarca) a mano un buzón como configurado. */
 export function marcarConfigurado(mailboxId: string, configured: boolean): Promise<{ configuredAt: number | null }> {
   return api.post<{ configuredAt: number | null }>(`/api/mailboxes/${mailboxId}/configured`, { configured });
+}
+
+/* --------------------------- Estado de cada paso -------------------------- */
+
+/*
+  Lo calculan la guía y el Resumen con la misma función: si cada uno contara a
+  su manera, dirían números distintos del mismo avance.
+*/
+
+/**
+ * Lo mismo, pero sin recurrir al primero: solo si consta o coincide con su
+ * nombre o su correo. Es el que marca «Tú» en la lista y el que da el estado
+ * del paso 3; un buzón adivinado no debe salir como el suyo.
+ */
+export function buzonPropioSeguro(ctx: { buzones: Mailbox[]; mioId: string | null; usuario: User }): string | null {
+  const { buzones, mioId, usuario } = ctx;
+  if (mioId && buzones.some((b) => b.id === mioId)) return mioId;
+  const nombre = usuario.name.trim().toLowerCase();
+  const porNombre = buzones.find(
+    (b) => b.email.toLowerCase() === usuario.email.toLowerCase() || (nombre && b.displayName.trim().toLowerCase() === nombre),
+  );
+  return porNombre?.id ?? null;
+}
+
+/** Los dominios del cliente, del primero que se dio de alta al último: la guía empieza por el primero. */
+export function dominiosDelCliente(dominios: DominioCorreo[], clientId: string): DominioCorreo[] {
+  return dominios.filter((d) => d.clientId === clientId).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** El estado de los cuatro pasos para un dominio y sus buzones. */
+export function estadosPuesta({
+  dominio,
+  buzones,
+  propio,
+  modoAdmin,
+}: {
+  dominio: DominioCorreo | null;
+  buzones: Mailbox[];
+  /** El buzón de quien hace la guía; `null` si no consta o si la hace la administración. */
+  propio: string | null;
+  modoAdmin: boolean;
+}): Record<PasoId, EstadoPaso> {
+  const buzonMio = buzones.find((b) => b.id === propio) ?? null;
+  // Mientras quede alguien sin su configuración, «Tu equipo» no está hecho: la
+  // puesta en marcha vuelve ahí, que es donde se resuelve. El buzón propio no
+  // cuenta aquí: se configura en el paso 3.
+  const ajenos = buzones.filter((b) => b.id !== propio).map(lecturaCuenta);
+  const sinConfigurar = ajenos.filter((l) => l.estado === 'sin-configurar').length;
+  const hayFallidos = ajenos.some((l) => l.veredicto === 'fuera');
+  const configurados = buzones.filter((b) => lecturaCuenta(b).estado === 'configurado').length;
+
+  const estados: Record<PasoId, EstadoPaso> = {
+    dominio: !dominio
+      ? { hecho: false, detalle: 'Pendiente', veredicto: 'sin-dato' }
+      : propiedadPendiente(dominio)
+        ? { hecho: false, detalle: 'Propiedad pendiente', veredicto: 'vigilar' }
+        : dominio.status === 'active'
+          ? { hecho: true, detalle: 'Listo', veredicto: 'normal' }
+          : { hecho: true, detalle: 'DNS pendiente', veredicto: 'vigilar' },
+    equipo:
+      buzones.length === 0
+        ? { hecho: false, detalle: 'Pendiente', veredicto: 'sin-dato' }
+        : sinConfigurar > 0
+          ? { hecho: false, detalle: `${sinConfigurar} sin configurar`, veredicto: hayFallidos ? 'fuera' : 'sin-dato' }
+          : configurados === buzones.length
+            ? { hecho: true, detalle: buzones.length === 1 ? '1 buzón configurado' : `${buzones.length} buzones configurados`, veredicto: 'normal' }
+            : { hecho: true, detalle: `${configurados} de ${buzones.length} configurados`, veredicto: 'vigilar' },
+    dispositivos: modoAdmin
+      ? { hecho: false, detalle: 'Corresponde al cliente', veredicto: 'sin-dato' }
+      : !buzonMio
+        ? { hecho: false, detalle: buzones.length > 0 ? 'Recomendado' : 'Pendiente', veredicto: 'sin-dato' }
+        : buzonMio.configuredAt
+          ? { hecho: true, detalle: 'Configurados', veredicto: 'normal' }
+          : { hecho: false, detalle: 'Tu buzón sin configurar', veredicto: 'sin-dato' },
+    listo: { hecho: false, detalle: '', veredicto: 'sin-dato' },
+  };
+  if (!pasoPendiente(estados, modoAdmin) && dominio?.status === 'active') {
+    estados.listo = { hecho: true, detalle: 'Todo en marcha', veredicto: 'normal' };
+  }
+  return estados;
+}
+
+/** El primer paso sin hacer, que es el que toca; `undefined` si solo queda el último. */
+export function pasoPendiente(estados: Record<PasoId, EstadoPaso>, modoAdmin: boolean): PasoId | undefined {
+  return PASOS.find((p) => p.id !== 'listo' && !(modoAdmin && p.id === 'dispositivos') && !estados[p.id].hecho)?.id;
 }

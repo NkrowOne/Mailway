@@ -38,6 +38,7 @@ import {
   type ClientDomain,
 } from './whitelabel';
 import { retirarSesionesWebmailPendientes } from './llaves';
+import { completarObligatorias } from './mailboxes';
 import { fechaCorreo } from './plantillacorreo';
 
 /**
@@ -743,6 +744,10 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
     if (!mantenimiento) {
       await paso('buzones suspendidos', async () => {
         await repararSuspensiones();
+      }, log);
+      await paso('direcciones obligatorias', async () => {
+        if (!engineConfigured()) return;
+        await completarObligatorias(log);
       }, log);
       await paso('conciliación de suspensión de clientes', async () => {
         if (!due('suspension_clientes', 10 * MINUTE)) return;

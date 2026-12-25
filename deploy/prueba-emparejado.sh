@@ -767,6 +767,32 @@ comprobar "y el resto de variables del instalador" contiene <(cuerpo_put) '"MAIL
 comprobar "no envía la clave de deploy/.env" no_contiene <(cuerpo_put) "0123456789abcdef0123456789abcdef"
 comprobar "avisa de la diferencia" contiene "$SALIDA" "se conserva la del panel"
 
+echo "# Skyway tapa los secretos a un token: se devuelven tapados y deploy/.env guarda los del contenedor"
+reiniciar_panel
+detectar_respondiendo s >/dev/null 2>&1
+FAKE_ENV_PANEL='{"vars":{"MAILWAY_SECRET":"•••","MAILWAY_TRAEFIK_TOKEN":"•••","MI_VARIABLE":"•••"}}'
+datos_instalacion
+(
+  PANEL_EXISTENTE_ENV[MAILWAY_SECRET]="la-del-panel-0123456789abcdef"
+  PANEL_EXISTENTE_ENV[MAILWAY_TRAEFIK_TOKEN]="token-del-panel"
+  desplegar_en_skyway
+  printf 'QUEDAN %s %s\n' "$MAILWAY_SECRET" "$MAILWAY_TRAEFIK_TOKEN"
+) >"$SALIDA" 2>&1
+comprobar "devuelve la clave tapada" contiene <(cuerpo_put) '"MAILWAY_SECRET":"•••"'
+comprobar "y el token" contiene <(cuerpo_put) '"MAILWAY_TRAEFIK_TOKEN":"•••"'
+comprobar "se queda con los del contenedor" contiene "$SALIDA" "QUEDAN la-del-panel-0123456789abcdef token-del-panel"
+reiniciar_panel
+detectar_respondiendo s >/dev/null 2>&1
+FAKE_ENV_PANEL='{"vars":{"MAILWAY_TRAEFIK_TOKEN":"•••"}}'
+datos_instalacion
+(
+  unset 'PANEL_EXISTENTE_ENV[MAILWAY_TRAEFIK_TOKEN]'
+  MAILWAY_TRAEFIK_TOKEN="el-de-deploy-env"
+  desplegar_en_skyway
+  printf 'QUEDA %s\n' "$MAILWAY_TRAEFIK_TOKEN"
+) >"$SALIDA" 2>&1
+comprobar "sin el del contenedor, no toca el de deploy/.env" contiene "$SALIDA" "QUEDA el-de-deploy-env"
+
 echo "# Bulwark activo (Stalwart 0.16): el panel recibe sus tres variables"
 reiniciar_panel
 detectar_respondiendo s >/dev/null 2>&1

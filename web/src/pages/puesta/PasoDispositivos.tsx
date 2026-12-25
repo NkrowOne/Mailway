@@ -9,7 +9,7 @@ import { esDispositivoMovil, fechaLarga } from '../../lib/portal';
 import { Button, estiloBoton } from '../../ui/Button';
 import { Select } from '../../ui/Field';
 import { AvisoError, Hoja, Marca, Vacio } from '../../ui/kit';
-import { enlaceConContrasenaNueva, invalidarCorreo, marcarConfigurado, type EnlaceGuardado } from './comun';
+import { buzonPropioSeguro, enlaceConContrasenaNueva, invalidarCorreo, marcarConfigurado, type EnlaceGuardado } from './comun';
 import { CabeceraPaso, PieDePaso, type ContextoPuesta } from './marco';
 
 /**
@@ -19,21 +19,6 @@ import { CabeceraPaso, PieDePaso, type ContextoPuesta } from './marco';
  */
 export function buzonPropio(ctx: Pick<ContextoPuesta, 'buzones' | 'mioId' | 'usuario'>): string | null {
   return buzonPropioSeguro(ctx) ?? ctx.buzones[0]?.id ?? null;
-}
-
-/**
- * Lo mismo, pero sin recurrir al primero: solo si consta o coincide con su
- * nombre o su correo. Es el que marca «Tú» en la lista y el que da el estado
- * del paso 4; un buzón adivinado no debe salir como el suyo.
- */
-export function buzonPropioSeguro(ctx: Pick<ContextoPuesta, 'buzones' | 'mioId' | 'usuario'>): string | null {
-  const { buzones, mioId, usuario } = ctx;
-  if (mioId && buzones.some((b) => b.id === mioId)) return mioId;
-  const nombre = usuario.name.trim().toLowerCase();
-  const porNombre = buzones.find(
-    (b) => b.email.toLowerCase() === usuario.email.toLowerCase() || (nombre && b.displayName.trim().toLowerCase() === nombre),
-  );
-  return porNombre?.id ?? null;
 }
 
 export function PasoDispositivos({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<HTMLHeadingElement> }) {
@@ -67,8 +52,8 @@ function DispositivosDelCliente({ ctx, tituloRef }: { ctx: ContextoPuesta; titul
         </Vacio>
       </Hoja>
       <PieDePaso
-        atras="Direcciones obligatorias"
-        onAtras={() => ctx.irA('obligatorias')}
+        atras="Tu equipo"
+        onAtras={() => ctx.irA('equipo')}
         principal={
           <Button variant="principal" onClick={() => ctx.irA('listo')}>
             Continuar
@@ -150,7 +135,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
                 <span className="min-w-0 text-base text-tinta-2">
                   {configurado ? 'Tu buzón ya está configurado.' : 'Tu buzón aún no está configurado.'}
                 </span>
-                <Marca veredicto={configurado ? 'normal' : 'fuera'}>{configurado ? 'Configurado' : 'Sin configurar'}</Marca>
+                <Marca veredicto={configurado ? 'normal' : 'sin-dato'}>{configurado ? 'Configurado' : 'Sin configurar'}</Marca>
               </div>
             )}
             <Select
@@ -220,8 +205,8 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
       )}
 
       <PieDePaso
-        atras="Direcciones obligatorias"
-        onAtras={() => ctx.irA('obligatorias')}
+        atras="Tu equipo"
+        onAtras={() => ctx.irA('equipo')}
         saltar={
           <Button variant="plano" onClick={() => ctx.irA('listo')}>
             Saltar por ahora

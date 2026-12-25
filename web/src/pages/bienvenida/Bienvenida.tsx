@@ -136,10 +136,6 @@ const PASOS: { titulo: string; texto: string }[] = [
     texto: 'Se indica qué registros DNS hay que añadir y se comprueba que todo esté en orden.',
   },
   {
-    titulo: 'Elegir quién recibe los avisos',
-    texto: 'Las direcciones postmaster y abuse, que exigen los estándares del correo.',
-  },
-  {
     titulo: 'Crear los buzones de tu equipo',
     texto: 'Todos a la vez, cada uno con un enlace de configuración para su titular.',
   },
