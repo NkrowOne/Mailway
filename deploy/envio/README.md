@@ -91,12 +91,13 @@ Quien la administra puede leer todo lo que hay en ella. Por eso:
 
 ## Calentamiento
 
-`sudo envio calentar activar DIR…` programa unos pocos correos al día (de 2 a 6,
-uno por persona, del 26-12-2026 al 3-1-2027) a cuentas propias y a personas que
-han aceptado, como mucho doce. No cuentan en los límites de los negocios y no
-salen a nadie que no esté en la lista. Se para si un proveedor rechaza uno, si la
-IP entra en una lista de bloqueo o con `envio calentar parar`; con el envío en
-pausa, espera. `añadir`, `quitar` y `estado` completan la orden.
+`sudo envio calentar activar DIR…` programa correos a cuentas propias y a
+personas que han aceptado, como mucho doce, del 26-12-2026 al 3-1-2027: a cada
+dirección, 2 al día (26 a 28 y 1-1) o 3 (el resto), en tandas a las 10:30, las
+14:30 y las 18:30. No cuentan en los límites de los negocios y no salen a nadie
+que no esté en la lista. Se para si un proveedor rechaza uno, si la IP entra en
+una lista de bloqueo o con `envio calentar parar`; con el envío en pausa,
+espera. `añadir`, `quitar` y `estado` completan la orden.
 
 ## Órdenes
 

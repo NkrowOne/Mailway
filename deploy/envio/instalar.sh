@@ -228,7 +228,7 @@ CONF
 # --- Calentamiento: desactivado hasta «envio calentar activar».
 cat >/etc/systemd/system/envio-calentar.service <<CONF
 [Unit]
-Description=Correos diarios de calentamiento a direcciones conocidas
+Description=Correos de calentamiento a direcciones conocidas
 After=network-online.target postfix.service opendkim.service
 
 [Service]
@@ -237,10 +237,10 @@ ExecStart=/usr/bin/python3 -I $LIB/envio.py calentar hoy
 CONF
 cat >/etc/systemd/system/envio-calentar.timer <<'CONF'
 [Unit]
-Description=Calentamiento, una vez al día
+Description=Calentamiento, tres tandas al día
 
 [Timer]
-OnCalendar=*-*-* 10:30 Europe/Madrid
+OnCalendar=*-*-* 10,14,18:30 Europe/Madrid
 RandomizedDelaySec=30min
 
 [Install]
@@ -295,6 +295,8 @@ echo "   Abiertos: SSH (${PUERTOS_SSH//$'\n'/, }), 80 y 443. El resto, cerrado."
 
 titulo 'Arranque'
 systemctl daemon-reload
+# Si el calentamiento ya estaba en marcha, que tome el horario nuevo.
+systemctl try-restart envio-calentar.timer
 nginx -t -q
 postfix check
 for s in opendkim postfix nginx envio fail2ban; do

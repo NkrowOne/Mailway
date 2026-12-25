@@ -622,14 +622,14 @@ def vigilar(config: dict) -> None:
 CALENTAR = os.environ.get('ENVIO_CALENTAR', '/etc/envio/calentar.json')
 TEMPORIZADOR = 'envio-calentar.timer'
 MAX_CONOCIDOS = 12
-# Correos de cada día. Fuera de estas fechas no sale nada.
+# Correos a CADA dirección en cada fecha, uno por tanda. Fuera de estas fechas no sale nada.
 PLAN = {
-    '2026-12-26': 2, '2026-12-27': 2, '2026-12-28': 3, '2026-12-29': 4, '2026-12-30': 5,
-    '2026-12-31': 5, '2027-01-01': 4, '2027-01-02': 6, '2027-01-03': 6,
+    '2026-12-26': 2, '2026-12-27': 2, '2026-12-28': 2, '2026-12-29': 3, '2026-12-30': 3,
+    '2026-12-31': 3, '2027-01-01': 2, '2027-01-02': 3, '2027-01-03': 3,
 }
 ASUNTOS = (
     'Una pregunta sobre el correo', 'Te llega bien esto', 'Planes para enero', 'Me echas un cable',
-    'Probando la nueva cuenta', 'Feliz fin de semana', 'Dos minutos de tu tiempo', 'Agenda de la semana',
+    'Probando la nueva cuenta', 'Un saludo rápido', 'Dos minutos de tu tiempo', 'Agenda de la semana',
     'Comprobando la firma', 'Antes de que acabe el mes',
 )
 MENSAJES = (
@@ -638,10 +638,10 @@ MENSAJES = (
     'Quiero organizar la primera semana de enero. ¿Qué día te viene mejor para hablar un rato?',
     'Necesito una segunda opinión: ¿se lee bien este correo en tu móvil? Con un sí o un no me vale.',
     'Sigo ajustando el correo nuevo. Contéstame con cualquier frase y así compruebo la ida y la vuelta.',
-    'Solo paso a desearte un buen fin de semana. Si te apetece, cuéntame qué plan tienes.',
+    'Solo paso a saludarte. Si te apetece, cuéntame qué plan tienes para estos días.',
     '¿Con qué programa lees el correo, Gmail, Outlook u otro? Me ayuda para las pruebas.',
     'Estoy preparando la agenda de la semana. Si tienes algo pendiente conmigo, respóndeme aquí.',
-    'Última comprobación de hoy: responde a este mensaje y dime la hora a la que lo has visto.',
+    'Una comprobación rápida: responde a este mensaje y dime la hora a la que lo has visto.',
     'Antes de cerrar el mes: ¿queda algo que te deba? Respóndeme y lo apunto.',
 )
 
@@ -651,7 +651,7 @@ def leer_calentar() -> dict:
         with open(CALENTAR, encoding='utf-8') as f:
             return json.load(f)
     except FileNotFoundError:
-        return {'destinos': [], 'parado': 'sin activar', 'hecho': '', 'marca': '0 0'}
+        return {'destinos': [], 'parado': 'sin activar', 'hecho': '', 'tandas': 0, 'marca': '0 0'}
 
 
 def guardar_calentar(datos: dict) -> None:
@@ -668,7 +668,7 @@ def cerrojo_calentar() -> Iterator[None]:
         yield
 
 
-def anotar_calentar(**cambios: str) -> None:
+def anotar_calentar(**cambios: object) -> None:
     """Cambia solo estos campos sobre lo que haya ahora en el fichero."""
     with cerrojo_calentar():
         datos = leer_calentar()
@@ -723,29 +723,33 @@ def calentar_hoy(config: dict) -> None:
     if motivo:
         parar_calentar(motivo)
         return
-    cuantos = min(PLAN.get(hoy, 0), len(datos['destinos']))
-    if not se_puede_enviar() or not cuantos or datos['hecho'] == hoy:
-        print('Hoy no sale nada: servidor sin activar o en pausa, retraso de un proveedor, ya enviado o sin nada previsto.')
+    tanda = datos.get('tandas', 1) if datos['hecho'] == hoy else 0
+    cuantos = len(datos['destinos'])
+    if not se_puede_enviar() or not cuantos or tanda >= PLAN.get(hoy, 0):
+        print('Ahora no sale nada: servidor sin activar o en pausa, retraso de un proveedor, ya enviado o sin nada previsto.')
         return
-    # Antes de enviar: si algo se corta a medias, hoy no se repite.
-    anotar_calentar(hecho=hoy)
+    # Antes de enviar: si algo se corta a medias, esta tanda no se repite.
+    anotar_calentar(hecho=hoy, tandas=tanda + 1)
     dia = t.timetuple().tm_yday
-    for i, para in enumerate(datos['destinos'][(dia + n) % len(datos['destinos'])] for n in range(cuantos)):
+    giro = (dia + tanda) % cuantos
+    for i, para in enumerate(datos['destinos'][giro:] + datos['destinos'][:giro]):
         ahora_en_fichero = leer_calentar()
         if ahora_en_fichero['parado'] or not se_puede_enviar():
             print('Tanda interrumpida: calentamiento parado o envío en pausa.')
             return
         if para not in ahora_en_fichero['destinos']:
             continue
+        # A una misma dirección le toca un texto distinto en cada tanda del día.
+        n = dia * 3 + tanda + datos['destinos'].index(para) * 3
         msg = componer({
-            'to': para, 'subject': ASUNTOS[(dia * 3 + i) % len(ASUNTOS)], 'fromName': 'Eduardo de Nubimio', 'replyTo': None,
+            'to': para, 'subject': ASUNTOS[(n + dia) % len(ASUNTOS)], 'fromName': 'Eduardo de Nubimio', 'replyTo': None,
             'headers': {}, 'attachments': [], 'html': '',
-            'text': f'Hola.\n\n{MENSAJES[(dia * 3 + i) % len(MENSAJES)]}\n\nUn saludo,\nEduardo\n',
+            'text': f'Hola.\n\n{MENSAJES[n % len(MENSAJES)]}\n\nUn saludo,\nEduardo\n',
         }, config)
         entregar(msg, config, para)
         print(f'Enviado {i + 1} de {cuantos}.', flush=True)
         time.sleep(float(os.environ.get('ENVIO_PAUSA', '90')))
-        # La pausa de la vigilancia o un rechazo cortan también la tanda de hoy.
+        # La pausa de la vigilancia o un rechazo cortan también esta tanda.
         motivo = rechazo_en_registro(datos)
         anotar_calentar(marca=datos['marca'])
         if motivo:
@@ -782,7 +786,7 @@ def cambiar_lista(orden: str, resto: list[str]) -> int:
     datos.update(parado='', marca=fin_del_registro())
     guardar_calentar(datos)
     temporizador('enable')
-    print(f"En marcha: un envío al día, sobre las 10:30, hasta el {max(PLAN)}. Direcciones: {len(lista)}.")
+    print(f"En marcha: de 2 a 3 correos al día a cada dirección (10:30, 14:30 y 18:30), hasta el {max(PLAN)}. Direcciones: {len(lista)}.")
     return 0
 
 
@@ -945,7 +949,7 @@ AYUDA = """Uso: sudo envio <orden>
   pausar       detiene el envío de inmediato (se reanuda con «activar»)
   prueba DIR   envía un mensaje de prueba a una dirección tuya
   limites      cambia los máximos: envio limites --semana 40 --dia 10
-  calentar     correos diarios a conocidos: envio calentar activar DIR… | añadir DIR | parar | estado
+  calentar     correos a conocidos, varios al día: envio calentar activar DIR… | añadir DIR | parar | estado
   clave        genera otra clave de envío y anula la anterior
 """
 

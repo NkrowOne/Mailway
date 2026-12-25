@@ -301,14 +301,16 @@ contiene "$(en envio calentar activar amigo1@negocio.test amigo2@negocio.test am
 en systemctl is-active -q envio-calentar.timer || mal 'sin temporizador'
 en systemctl stop envio-calentar.timer
 N=$(enviados)
-contiene "$(calienta 2026-12-26)" 'Enviado 2 de 2' 'primer día'
-[ "$(enviados)" = $((N + 2)) ] || mal 'no salen dos'
-contiene "$(calienta 2026-12-26)" 'Hoy no sale nada' 'segunda vez el mismo día'
-contiene "$(calienta 2026-12-25)" 'Hoy no sale nada' 'fuera del plan'
-[ "$(enviados)" = $((N + 2)) ] || mal 'ha salido un correo que no tocaba'
+contiene "$(calienta 2026-12-26)" 'Enviado 3 de 3' 'primera tanda'
+contiene "$(calienta 2026-12-26)" 'Enviado 3 de 3' 'segunda tanda'
+contiene "$(calienta 2026-12-26)" 'Ahora no sale nada' 'tercera tanda en un día de dos'
+contiene "$(calienta 2026-12-25)" 'Ahora no sale nada' 'fuera del plan'
+[ "$(enviados)" = $((N + 6)) ] || mal 'no salen dos por dirección'
+[ "$(cat "$TRABAJO/correos"/*.sobre | grep -c 'amigo1@')" = 2 ] || mal 'una dirección no recibe dos'
+grep -q '10,14,18:30' <(en systemctl cat envio-calentar.timer) || mal 'sin las tres tandas'
 C=$(cat "$TRABAJO/correos/$((N + 1)).eml"); contiene "$C" 'DKIM-Signature' 'sin firma'
 contiene "$C" 'From: Eduardo de Nubimio <hola@web.nubimio.com>' 'remitente del calentamiento'
-ok 'el calentamiento sale firmado, una vez al día y solo en sus fechas'
+ok 'el calentamiento sale firmado, dos o tres veces al día a cada dirección y solo en sus fechas'
 en envio calentar activar noexiste@negocio.test >/dev/null
 en systemctl stop envio-calentar.timer
 contiene "$(calienta 2026-12-27)" 'Calentamiento parado: un proveedor ha rechazado' 'rechazo'
