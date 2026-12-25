@@ -8,6 +8,7 @@ import {
   BellRing,
   Building2,
   Cable,
+  ChevronDown,
   CircleHelp,
   ClipboardList,
   FormInput,
@@ -24,7 +25,16 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { api, ApiError, esSesionLocal, type Alert, type SetupStatus, type User, type Yo } from '../lib/api';
+import {
+  api,
+  ApiError,
+  esSesionLocal,
+  type Alert,
+  type ClientDashboard,
+  type SetupStatus,
+  type User,
+  type Yo,
+} from '../lib/api';
 import { PAGINAS_AJUSTES } from '../lib/ajustes';
 import { plural } from '../lib/format';
 import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
@@ -71,9 +81,11 @@ interface NavItem {
 interface NavGroup {
   section: string;
   items: NavItem[];
+  /** Plegado, salvo que se esté en una de sus páginas. */
+  plegado?: boolean;
 }
 
-function buildNav(user: User): NavGroup[] {
+function buildNav(user: User, usa?: ClientDashboard['usa']): NavGroup[] {
   const iconClass = 'h-4 w-4';
   if (user.role === 'admin') {
     /*
@@ -124,6 +136,11 @@ function buildNav(user: User): NavGroup[] {
       },
     ];
   }
+  const tecnicas: (NavItem & { usa: keyof ClientDashboard['usa'] })[] = [
+    { usa: 'api', to: '/api-envio', label: 'API de envío', icon: <KeyRound className={iconClass} /> },
+    { usa: 'formularios', to: '/formularios', label: 'Formularios', icon: <FormInput className={iconClass} /> },
+    { usa: 'conexiones', to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} />, contiene: 'Cloudflare tokens de gestión' },
+  ];
   return [
     {
       section: 'Tu correo',
@@ -135,14 +152,18 @@ function buildNav(user: User): NavGroup[] {
         { to: '/marca-blanca', label: 'Correo web', icon: <AppWindow className={iconClass} />, contiene: 'webmail marca blanca dirección web propia dominio propio Roundcube Bulwark' },
       ],
     },
-    {
-      section: 'Automatización',
-      items: [
-        { to: '/api-envio', label: 'API de envío', icon: <KeyRound className={iconClass} /> },
-        { to: '/formularios', label: 'Formularios', icon: <FormInput className={iconClass} /> },
-        { to: '/conexiones', label: 'Conexiones', icon: <Cable className={iconClass} />, contiene: 'Cloudflare tokens de gestión' },
-      ],
-    },
+    // Lo técnico solo está a la vista para quien ya lo usa; el resto, plegado.
+    ...[
+      {
+        section: 'Automatización',
+        items: tecnicas.filter((t) => usa?.[t.usa]),
+      },
+      {
+        section: 'Opciones técnicas',
+        items: tecnicas.filter((t) => !usa?.[t.usa]),
+        plegado: true,
+      },
+    ].filter((g) => g.items.length > 0),
     {
       section: 'Cuenta',
       items: [
@@ -215,8 +236,14 @@ export function AppShell({
   const [saliendo, setSaliendo] = useState(false);
   const [herramienta, setHerramienta] = useState<Herramienta | null>(null);
   const [tituloPropio, setTituloPropio] = useState<string | null>(null);
-  const nav = buildNav(user);
   const esAdmin = user.role === 'admin';
+  // La misma consulta que el Resumen del cliente: comparten caché.
+  const resumen = useQuery({
+    queryKey: ['client-dashboard'],
+    queryFn: () => api.get<ClientDashboard>('/api/dashboard/client'),
+    enabled: !esAdmin,
+  });
+  const nav = buildNav(user, resumen.data?.usa);
 
   const menuRef = useRef<HTMLButtonElement>(null);
   const cajonRef = useRef<HTMLDivElement>(null);
@@ -427,9 +454,8 @@ export function AppShell({
           </div>
         )}
         <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-3 pb-5 pt-1">
-          {nav.map((group) => (
-            <div key={group.section} className="mt-4 first:mt-0">
-              <p className="px-3 pb-1.5 text-sm font-medium text-tinta-3">{group.section}</p>
+          {nav.map((group) => {
+            const lista = (
               <ul className="flex flex-col gap-0.5">
                 {group.items.map((item) => (
                   <li key={item.to}>
@@ -475,8 +501,29 @@ export function AppShell({
                   </li>
                 ))}
               </ul>
-            </div>
-          ))}
+            );
+            if (!group.plegado) {
+              return (
+                <div key={group.section} className="mt-4 first:mt-0">
+                  <p className="px-3 pb-1.5 text-sm font-medium text-tinta-3">{group.section}</p>
+                  {lista}
+                </div>
+              );
+            }
+            const aqui = group.items.some((item) => location.pathname.startsWith(item.to));
+            return (
+              <details key={group.section} className="group mt-4" open={aqui || undefined}>
+                <summary
+                  className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 text-sm font-medium
+                    text-tinta-3 transition-colors duration-150 hover:bg-mesa hover:text-tinta lg:min-h-8 [&::-webkit-details-marker]:hidden"
+                >
+                  {group.section}
+                  <ChevronDown aria-hidden className="h-4 w-4 group-open:rotate-180" />
+                </summary>
+                {lista}
+              </details>
+            );
+          })}
         </nav>
 
         {esAdmin && cuenta && (

@@ -7,7 +7,7 @@
 # .github/workflows/parches-automaticos.yml los fusiona solo cuando todas las
 # comprobaciones de su commit han terminado bien, incluida la pila de correo
 # con contenedores reales (stack.yml) si tocan los compose. Lo demás (versiones
-# menores, y las de seguridad que no son un parche) llega en PR sueltos que
+# menores, y las de seguridad que exigen una versión mayor) llega en PR sueltos que
 # revisa una persona.
 #
 # En cada servidor, «mailway update --auto» (sudo mailway auto-update on) aplica
@@ -42,7 +42,7 @@ updates:
         update-types: [patch]
       seguridad-npm:
         applies-to: security-updates
-        update-types: [patch]
+        update-types: [minor, patch]
     # CONGELADAS: no se actualizan salvo por algo crítico (un fallo de
     # seguridad grave que solo arregla la versión nueva, o que la nuestra deje
     # de recibir parches). Funcionan bien como están y subirlas es una

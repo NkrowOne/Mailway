@@ -369,7 +369,7 @@ function Equipo({
               : `Crear ${usadas.length} buzones`}
       </Button>
     ) : ctx.buzones.length > 0 ? (
-      <Button variant="principal" onClick={() => ctx.irA('obligatorias')}>
+      <Button variant="principal" onClick={() => ctx.irA('dispositivos')}>
         Continuar
       </Button>
     ) : (
@@ -537,7 +537,7 @@ function Equipo({
         onAtras={() => ctx.irA('dominio')}
         saltar={
           usadas.length > 0 || ctx.buzones.length === 0 ? (
-            <Button variant="plano" onClick={() => ctx.irA('obligatorias')}>
+            <Button variant="plano" onClick={() => ctx.irA('dispositivos')}>
               Omitir por ahora
             </Button>
           ) : undefined
@@ -708,7 +708,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                   <span className={`hidden [@container(min-width:40rem)]:inline`}>
                     <MarcaTu />
                   </span>
-                  Es tu buzón: lo configurarás en tus dispositivos en el paso 4.
+                  Es tu buzón: lo configurarás en tus dispositivos en el paso 3.
                 </p>
               ) : null}
             </li>

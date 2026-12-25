@@ -57,7 +57,7 @@ export function CuentasEquipo({
   onEnviar: (ids: string[]) => void;
 }) {
   const cuentas = useMemo(() => ordenarCuentas(ctx.buzones), [ctx.buzones]);
-  // Los de otras personas: el propio se configura en el paso 4 (su fila lo dice).
+  // Los de otras personas: el propio se configura en el paso 3 (su fila lo dice).
   const sinConfigurar = cuentas.filter((b) => b.id !== ctx.mioId && lecturaCuenta(b).estado === 'sin-configurar');
   const configurados = cuentas.filter((b) => b.configuredAt).length;
   const enlaces = ctx.enlaces.filter((e) => e.email.endsWith(`@${dominio.domain}`));
@@ -217,7 +217,7 @@ function FilaCuenta({
         {buzon.status !== 'active'
           ? 'El buzón está suspendido y no se puede configurar.'
           : mio && lectura.estado !== 'configurado'
-            ? 'Es tu buzón: configúralo en tus dispositivos en el paso 4.'
+            ? 'Es tu buzón: configúralo en tus dispositivos en el paso 3.'
             : lectura.nota}
       </p>
 

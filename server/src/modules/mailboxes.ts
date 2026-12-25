@@ -7,7 +7,7 @@ import { HttpError, badRequest, conflict, forbidden, isUniqueViolation, notFound
 import { nombreLimpio } from '../core/nombres';
 import { getEngine } from '../engine';
 import { olvidarEnAvisos } from './alerts';
-import { audit } from './audit';
+import { audit, auditSystem } from './audit';
 import { anotarBuzonEnWebmail } from './borradowebmail';
 import { requireAuth, requireClientAccess, type AuthedUser } from './auth';
 import {
@@ -1243,27 +1243,7 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       assertClientActive(domain.clientId, user.role === 'admin');
       assertDomainOwnership(domain.id);
       assertAltasPermitidas(domain.id);
-      const engine = getEngine();
-      await asegurarDominioEnMotor(domain.domain);
-      for (const localPart of DIRECCIONES_OBLIGATORIAS) {
-        if (mailboxExists(domain.id, localPart)) continue;
-        const email = `${localPart}@${domain.domain}`;
-        const { all, internal, external } = classifyDestinations(domain.clientId, email, body.destinations);
-        // Motor primero y base después, alias a alias: si algo falla a mitad,
-        // cada uno queda igual en los dos sitios y repetir lo completa.
-        await engine.upsertAlias(email, internal.map(nombreEnMotor), external);
-        const existing = db
-          .prepare('SELECT id FROM aliases WHERE domain_id = ? AND local_part = ?')
-          .get(domain.id, localPart) as { id: string } | undefined;
-        if (existing) {
-          db.prepare('UPDATE aliases SET destinations_json = ? WHERE id = ?').run(JSON.stringify(all), existing.id);
-        } else {
-          db.prepare(
-            `INSERT INTO aliases (id, domain_id, local_part, destinations_json, created_at)
-             VALUES (?, ?, ?, ?, ?)`,
-          ).run(randomId('als'), domain.id, localPart, JSON.stringify(all), now());
-        }
-      }
+      await guardarObligatorias(domain, body.destinations);
       audit(
         req,
         'alias.essential_updated',
@@ -1273,6 +1253,87 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
       return { addresses: direccionesObligatorias(domain) };
     });
   });
+}
+
+/** Crea o actualiza los alias; un buzón con ese nombre ya entrega y se deja. Quien llama tiene el cerrojo del cliente. */
+async function guardarObligatorias(
+  domain: DomainRecord,
+  destinations: string[],
+  nombres: readonly string[] = DIRECCIONES_OBLIGATORIAS,
+): Promise<void> {
+  const engine = getEngine();
+  await asegurarDominioEnMotor(domain.domain);
+  for (const localPart of nombres) {
+    if (mailboxExists(domain.id, localPart)) continue;
+    const email = `${localPart}@${domain.domain}`;
+    const { all, internal, external } = classifyDestinations(domain.clientId, email, destinations);
+    // Motor primero y base después, alias a alias: si algo falla a mitad,
+    // cada uno queda igual en los dos sitios y repetir lo completa.
+    await engine.upsertAlias(email, internal.map(nombreEnMotor), external);
+    const existing = db
+      .prepare('SELECT id FROM aliases WHERE domain_id = ? AND local_part = ?')
+      .get(domain.id, localPart) as { id: string } | undefined;
+    if (existing) {
+      db.prepare('UPDATE aliases SET destinations_json = ? WHERE id = ?').run(JSON.stringify(all), existing.id);
+    } else {
+      db.prepare(
+        `INSERT INTO aliases (id, domain_id, local_part, destinations_json, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).run(randomId('als'), domain.id, localPart, JSON.stringify(all), now());
+    }
+  }
+}
+
+/** Buzones que nadie lee: los avisos se perderían en ellos. */
+const SIN_LECTOR = /^(no-?reply|no-?responder|noresponder)/;
+
+/**
+ * postmaster@ y abuse@ de cada dominio, sin que las cree una persona: quien
+ * da de alta el correo de su empresa no tiene por qué saber qué son. Van al
+ * primer buzón del dominio (o adonde ya vaya la otra) y el destino se cambia
+ * en «Alias». Lo llama el vigilante, y así alcanza también a los dominios que
+ * ya existían y al que pierde la suya al eliminar el buzón que la recibía.
+ */
+export async function completarObligatorias(log?: (msg: string) => void): Promise<number> {
+  const dominios = db
+    .prepare(
+      `SELECT DISTINCT d.id FROM domains d
+       JOIN clients c ON c.id = d.client_id
+       JOIN mailboxes m ON m.domain_id = d.id AND m.status = 'active'
+       WHERE d.owner_verified_at IS NOT NULL AND c.suspended = 0`,
+    )
+    .all() as { id: string }[];
+  let creadas = 0;
+  for (const { id } of dominios) {
+    const inicial = getDomain(id);
+    if (direccionesObligatorias(inicial).every((a) => a.kind)) continue;
+    try {
+      await withLock(clientLockKey(inicial.clientId), async () => {
+        // Dentro del cerrojo todo puede haber cambiado: se vuelve a leer.
+        const domain = getDomain(id);
+        const estado = direccionesObligatorias(domain);
+        const faltan = estado.filter((a) => !a.kind).map((a) => a.localPart);
+        if (faltan.length === 0 || domain.clientId !== inicial.clientId) return;
+        assertClientActive(domain.clientId, false);
+        assertDomainOwnership(id);
+        assertAltasPermitidas(id);
+        const otra = estado.find((a) => a.kind === 'alias')?.destinations;
+        const buzones = db
+          .prepare(`SELECT local_part FROM mailboxes WHERE domain_id = ? AND status = 'active' ORDER BY created_at, rowid`)
+          .all(id) as { local_part: string }[];
+        const primero = buzones.find((b) => !SIN_LECTOR.test(b.local_part) && !esDireccionReservada(b.local_part));
+        const destinos = otra?.length ? otra : primero ? [`${primero.local_part}@${domain.domain}`] : [];
+        if (destinos.length === 0) return;
+        await guardarObligatorias(domain, destinos, faltan);
+        creadas += faltan.length;
+        auditSystem('alias.essential_updated', { domain: domain.domain, creadas: faltan }, domain.clientId);
+      });
+    } catch (err) {
+      // Un dominio en un cambio de dominio, o el motor sin responder: se completa en otra vuelta.
+      log?.(`direcciones obligatorias de ${inicial.domain}: ${(err as Error).message}`);
+    }
+  }
+  return creadas;
 }
 
 /** Estado de postmaster@ y abuse@ de un dominio: alias, buzón o sin crear. */

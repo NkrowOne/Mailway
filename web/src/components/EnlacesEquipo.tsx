@@ -151,7 +151,7 @@ export function FilaEnlace({
   firma?: string;
   /** Distintivo junto al nombre («Tú»). */
   marca?: ReactNode;
-  /** Línea bajo la dirección («Es tu buzón: lo configurarás en el paso 4»). */
+  /** Línea bajo la dirección («Es tu buzón: lo configurarás en el paso 3»). */
   nota?: ReactNode;
   /** Contenido adicional bajo la fila (la contraseña, en el alta masiva). */
   children?: ReactNode;

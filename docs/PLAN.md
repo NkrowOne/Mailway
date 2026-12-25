@@ -391,7 +391,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     grupo solo cuando han terminado bien todas las comprobaciones de su
     commit, incluida la imagen del panel arrancada y, si cambian los compose,
     la pila con Stalwart y Roundcube reales; sin ejecutar nunca el código del
-    PR con permisos de escritura. Solo parches, y los de Stalwart, cada
+    PR con permisos de escritura. Solo parches (en seguridad, también menores), y los de Stalwart, cada
     serie por su lado (una carpeta por motor) y solo si pasan además las
     pruebas con los motores reales (el panel contra cada uno, la pila con
     cada uno y la migración): un parche no migra los datos del motor; un
@@ -828,8 +828,9 @@ controles táctiles de 44 px y un paso a la vez.
   aplicación, y un enlace de configuración nuevo para el titular.
 - **Enlace de bienvenida del cliente**: la persona de contacto crea su acceso
   y hace la **puesta en marcha** de toda la suite (dominio y DNS, buzones del
-  equipo de una vez con su enlace de configuración, postmaster y abuse, sus
-  dispositivos). postmaster@ y abuse@ no cuentan para el límite de alias.
+  equipo de una vez con su enlace de configuración y sus dispositivos).
+  postmaster@ y abuse@ las crea el vigilante hacia el primer buzón del dominio
+  y no cuentan para el límite de alias.
 - **Volver a enviar** un enlace de configuración activo (solo la
   administración) y **favicon** con el logotipo de Mailway en el panel, el
   portal y el webmail.

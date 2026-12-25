@@ -348,7 +348,7 @@ contacto lo abre (`<panel>/bienvenida/<token>`, con el dominio de marca blanca
 del panel del cliente si lo tiene activo), crea su propio acceso al panel
 —nadie le dicta una contraseña— y entra en la **puesta en marcha**: dominio y
 DNS, los buzones de su equipo de una vez (cada uno con su enlace de
-configuración), postmaster y abuse, y sus dispositivos. Solo la
+configuración) y sus dispositivos. Solo la
 administración lo crea, lo vuelve a enviar o lo revoca. Sirve una vez y caduca
 (7 días por defecto); uno nuevo para el mismo correo sustituye al pendiente.
 El token se busca por su hash y se guarda además cifrado mientras está
@@ -624,7 +624,9 @@ Los alias del propio dominio se borran con él y no figuran en la respuesta.
 | `DELETE /api/aliases/:id` | Elimina el alias. |
 
 postmaster@ y abuse@ (RFC 5321 y 2142) **no cuentan para el límite de alias
-del plan**, se creen con la ruta anterior o como alias normales.
+del plan**, se creen con la ruta anterior o como alias normales. Si faltan en un
+dominio con la propiedad comprobada, el vigilante las crea hacia su primer buzón
+activo (nunca un «no-reply»); el destino se cambia como el de cualquier alias.
 
 Los destinos de un alias pueden ser buzones del **mismo cliente** o direcciones
 externas (reenvío a otro proveedor). Una dirección de un dominio de esta

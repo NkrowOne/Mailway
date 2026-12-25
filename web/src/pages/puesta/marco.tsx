@@ -6,7 +6,7 @@ import { Marca, type Veredicto } from '../../ui/kit';
 import { PASOS, type EnlaceGuardado, type PasoId } from './comun';
 
 /*
-  Marco de la puesta en marcha: lo que comparten los cinco pasos (cabecera
+  Marco de la puesta en marcha: lo que comparten los cuatro pasos (cabecera
   con el porqué, pie con la acción principal) y el índice de pasos.
 */
 
@@ -253,8 +253,8 @@ export function IndicePasos({
 }
 
 /**
- * Índice compacto para el móvil y las pantallas medianas: «Paso 2 de 5»,
- * el nombre del paso y los cinco círculos, que también llevan a cada paso.
+ * Índice compacto para el móvil y las pantallas medianas: «Paso 2 de 4»,
+ * el nombre del paso y los cuatro círculos, que también llevan a cada paso.
  */
 export function IndiceCompacto({
   actual,
@@ -291,7 +291,7 @@ export function IndiceCompacto({
                 onClick={() => onIr(paso.id)}
                 aria-current={esActual ? 'step' : undefined}
                 aria-label={`Paso ${i + 1}: ${paso.rotulo}${
-                  estado.veredicto === 'fuera' ? ` (${estado.detalle.toLowerCase()})` : estado.hecho ? ' (hecho)' : ''
+                  estado.hecho ? ' (hecho)' : estado.detalle && estado.detalle !== 'Pendiente' ? ` (${estado.detalle.toLowerCase()})` : ''
                 }`}
                 className="flex h-11 w-9 items-center justify-center rounded-lg"
               >

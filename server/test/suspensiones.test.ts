@@ -361,6 +361,9 @@ test('un alias que una ruta cambia o borra mientras se corrige se queda como dig
   }
 });
 
+/** Lo que toca la corrección: la misma vuelta del vigilante crea postmaster@ y abuse@, que se prueban en bienvenida.test.ts. */
+const deLaCorreccion = () => rutasDe(parches()).filter((r) => !/^(postmaster|abuse)@/.test(r));
+
 test('el vigilante hace la corrección que quedó pendiente', async () => {
   olvidarCorreccion();
   caido = true;
@@ -371,7 +374,7 @@ test('el vigilante hace la corrección que quedó pendiente', async () => {
   recibidas.length = 0;
   await runWatchdogOnce();
   assert.equal(reparacionSuspensionesHecha(), true);
-  assert.deepEqual(rutasDe(parches()), [...SUSPENDIDOS, ...ALIAS].sort());
+  assert.deepEqual(deLaCorreccion(), [...SUSPENDIDOS, ...ALIAS].sort());
 });
 
 test('con el motor en mantenimiento queda pendiente, sin tocarlo ni avisar, y se hace al terminar', async () => {
@@ -391,5 +394,5 @@ test('con el motor en mantenimiento queda pendiente, sin tocarlo ni avisar, y se
 
   await runWatchdogOnce();
   assert.equal(reparacionSuspensionesHecha(), true);
-  assert.deepEqual(rutasDe(parches()), [...SUSPENDIDOS, ...ALIAS].sort());
+  assert.deepEqual(deLaCorreccion(), [...SUSPENDIDOS, ...ALIAS].sort());
 });

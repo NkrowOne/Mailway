@@ -12,9 +12,10 @@ name: Parches automáticos
 # checkout, ni npm, ni scripts del repositorio; solo consulta la API con gh.
 # Lo que llega del evento pasa por variables de entorno, nunca dentro del
 # script. Solo fusiona si el PR sale de una rama de este repositorio hacia la
-# principal, es de Dependabot, su último commit es de Dependabot y es
-# exactamente el probado, pertenece a un grupo de parches, todas sus
-# dependencias suben solo un parche y todas las comprobaciones han pasado. Si
+# principal, es de Dependabot, todos sus commits son de Dependabot y están
+# firmados, el último es exactamente el probado, pertenece a un grupo de
+# parches, todas sus dependencias suben solo un parche (o una versión menor, en
+# los de seguridad) y todas las comprobaciones han pasado. Si
 # no, termina sin error y dice por qué.
 
 on:
@@ -82,16 +83,25 @@ jobs:
           [[ $titulo =~ $re ]] || saltar "el PR #$numero no es de un grupo de parches («$titulo»)."
           grupo=${BASH_REMATCH[2]}
 
-          #    Y por si un grupo se configurase mal: el commit es de
-          #    Dependabot y todas sus dependencias suben solo un parche (los
-          #    metadatos que Dependabot deja en el mensaje del commit).
-          commit=$(gh api "repos/$GH_REPO/commits/$SHA")
-          [ "$(jq -r '.author.login // empty' <<<"$commit")" = 'dependabot[bot]' ] ||
-            saltar "el último commit del PR #$numero no es de Dependabot."
-          tipos=$(jq -r '.commit.message' <<<"$commit" |
+          #    Todos sus commits son de Dependabot y los ha firmado GitHub. Solo
+          #    el autor no basta: cualquiera puede escribir otro nombre en el suyo.
+          commits=$(gh api --paginate "repos/$GH_REPO/pulls/$numero/commits?per_page=100" \
+            --jq '.[] | "\(.author.login // "-") \(.committer.login // "-") \(.commit.verification.verified)"')
+          [ -n "$commits" ] || saltar "no se han podido leer los commits del PR #$numero."
+          if grep -Fxvq 'dependabot[bot] web-flow true' <<<"$commits"; then
+            saltar "el PR #$numero tiene algún commit que no es de Dependabot o no está firmado por GitHub."
+          fi
+
+          #    Y por si un grupo se configurase mal: sus dependencias suben solo
+          #    un parche o, si corrigen un fallo de seguridad, también una versión
+          #    menor (los metadatos que Dependabot deja en el mensaje del commit).
+          admitidos='version-update:semver-patch'
+          case $grupo in seguridad-*) admitidos+=$'\nversion-update:semver-minor' ;; esac
+          tipos=$(gh api "repos/$GH_REPO/commits/$SHA" --jq .commit.message |
             sed -n -E 's/^[[:space:]]*update-type:[[:space:]]*//p' | sort -u)
-          [ "$tipos" = 'version-update:semver-patch' ] ||
-            saltar "el PR #$numero no es solo de parches (update-type: $(tr '\n' ' ' <<<"${tipos:-sin datos}"))."
+          if [ -z "$tipos" ] || grep -Fxvq "$admitidos" <<<"$tipos"; then
+            saltar "el PR #$numero sube más de lo que admite su grupo (update-type: $(tr '\n' ' ' <<<"${tipos:-sin datos}"))."
+          fi
 
           # 3. Todas las comprobaciones del commit, terminadas y bien. Una
           #    ejecución cuyos trabajos aún no han empezado (la pila espera a
