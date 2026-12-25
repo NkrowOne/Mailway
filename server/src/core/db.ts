@@ -1234,6 +1234,12 @@ const migrations: Migracion[] = [
     sql: `ALTER TABLE clients ADD COLUMN recepcion_cerrada_at INTEGER;`,
   },
   {
+    // Buzón que recibe el correo de las direcciones que no existen en el
+    // dominio (recogida). NULL: ese correo se devuelve al remitente.
+    id: '041-recogida-de-dominio',
+    sql: 'ALTER TABLE domains ADD COLUMN recogida_mailbox_id TEXT;',
+  },
+  {
     // Conserva una revisión pendiente mientras se aplica al motor el estado
     // de acceso del cliente. NULL cuando toda la operación se ha conciliado.
     id: '041-conciliacion-suspension',

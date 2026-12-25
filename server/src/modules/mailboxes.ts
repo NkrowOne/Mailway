@@ -1070,6 +1070,11 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
         }
       }
 
+      // La recogida apuntaría a un buzón que ya no existe.
+      if (domain.recogidaMailboxId === id) {
+        await engine.setCatchAll(domain.domain, null);
+        db.prepare('UPDATE domains SET recogida_mailbox_id = NULL WHERE id = ?').run(domain.id);
+      }
       await engine.deleteMailbox(login);
       anotarBuzonEnWebmail(id);
       db.prepare('DELETE FROM mailboxes WHERE id = ?').run(id);

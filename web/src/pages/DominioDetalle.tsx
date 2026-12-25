@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError, type Client, type DnsCheck, type SetupStatus, type User } from '../lib/api';
+import { api, ApiError, type Client, type DnsCheck, type Mailbox, type SetupStatus, type User } from '../lib/api';
 import {
   invalidarTrasAltaOBaja,
   lecturaDominio,
@@ -24,7 +24,7 @@ import { EnlaceVolver, rutaCliente } from '../components/gestion/comun';
 import { ANCLA_CAMBIO, HojaCambioDominio } from '../components/cambio-dominio/HojaCambioDominio';
 import { etiquetaMigracion, type CambioDominioVista } from '../lib/cambioDominio';
 import { Button } from '../ui/Button';
-import { Input } from '../ui/Field';
+import { Input, Select } from '../ui/Field';
 import {
   AvisoError,
   CabeceraMedidas,
@@ -516,6 +516,10 @@ function FichaDominio({ id }: { id: string }) {
 
         <HojaCambioDominio dominio={record} isAdmin={isAdmin} terminado={cambioTerminado} />
 
+        {isAdmin && !migracion && record.ownershipVerifiedAt ? (
+          <HojaRecogida dominioId={id} actual={record.recogidaMailboxId ?? null} />
+        ) : null}
+
         {/* La acción destructiva, lejos de la principal y sobre papel: en el
             membrete, el carmín sobre petróleo apenas se leía. */}
         <Hoja title="Eliminar el dominio" flush>
@@ -723,6 +727,49 @@ function DescargaZona({ domainId, domain }: { domainId: string; domain: string }
         El fichero se llamará <span className="valor [overflow-wrap:anywhere]">{nombre}</span> e incluye las
         instrucciones y los avisos.
       </p>
+    </Hoja>
+  );
+}
+
+/** Recogida: qué pasa con el correo a una dirección que no existe en el dominio. */
+function HojaRecogida({ dominioId, actual }: { dominioId: string; actual: string | null }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [elegido, setElegido] = useState(actual ?? '');
+  const buzones = useQuery({
+    queryKey: ['mailboxes', 'dominio', dominioId],
+    queryFn: () => api.get<{ mailboxes: Mailbox[] }>(`/api/mailboxes?domainId=${encodeURIComponent(dominioId)}`),
+  });
+  const guardar = useMutation({
+    mutationFn: () => api.put(`/api/domains/${dominioId}/recogida`, { mailboxId: elegido || null }),
+    onSuccess: () => {
+      toast('ok', 'Se ha guardado.');
+      void queryClient.invalidateQueries({ queryKey: ['domain', dominioId] });
+    },
+    onError: (err) => toast('error', err instanceof ApiError ? err.message : 'No se ha podido guardar.'),
+  });
+  return (
+    <Hoja title="Direcciones que no existen">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1 basis-60">
+          <Select
+            label="El correo a una dirección que no existe llega a"
+            help="También llega el correo no deseado que se envíe a direcciones inventadas."
+            value={elegido}
+            onChange={(e) => setElegido(e.target.value)}
+          >
+            <option value="">Ningún buzón: se devuelve al remitente</option>
+            {buzones.data?.mailboxes.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.email}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <Button onClick={() => guardar.mutate()} disabled={elegido === (actual ?? '') || guardar.isPending}>
+          Guardar
+        </Button>
+      </div>
     </Hoja>
   );
 }

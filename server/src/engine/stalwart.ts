@@ -1,4 +1,4 @@
-import { HttpError, upstream } from '../core/errors';
+import { HttpError, conflict, upstream } from '../core/errors';
 import { normalizeHostname } from '../core/hostnames';
 import { sha512Crypt } from '../core/sha512crypt';
 import { motorNoAdmite, RutaDeGestionAusente } from './errores';
@@ -303,6 +303,10 @@ export class Stalwart015Engine implements MailEngine {
       disabledPermissions: [],
       externalMembers: [],
     });
+  }
+
+  async setCatchAll(): Promise<void> {
+    throw conflict('La recogida de direcciones necesita Stalwart 0.16 o posterior.', 'engine_unsupported');
   }
 
   async deleteDomain(domain: string): Promise<void> {

@@ -22,6 +22,7 @@ export type DominioCorreo = DomainRecord & {
   domainUnicode?: string;
   cloudflare?: { accountId: string; zoneId: string } | null;
   dnsAppliedAt?: number | null;
+  recogidaMailboxId?: string | null;
   /**
    * Cuándo quedó probado que el dominio es de su cliente (MX a este servidor
    * o TXT de verificación). null = pendiente: no se pueden crear buzones ni
