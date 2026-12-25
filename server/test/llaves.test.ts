@@ -646,8 +646,8 @@ test('webmail: la pasarela de Bulwark pregunta su «Mi buzón» con webmail=bulw
     // El webmail de una empresa con Roundcube no es de Bulwark, y sigue igual para Roundcube.
     assert.equal((await portal(deRoundcube, 'bulwark')).statusCode, 404);
     assert.equal((await portal(deRoundcube)).json().portal, 'https://panel.mailway.test');
-    // La dirección general siempre es Roundcube.
-    assert.equal((await portal(GENERAL, 'bulwark')).statusCode, 404);
+    // La dirección general es de los dos: el acceso único lleva a cada titular al suyo.
+    assert.equal((await portal(GENERAL, 'bulwark')).json().portal, 'https://panel.mailway.test');
     assert.equal((await portal(GENERAL)).json().portal, 'https://panel.mailway.test');
     assert.equal((await portal('webmail.desconocido.example', 'bulwark')).statusCode, 404);
 
@@ -662,8 +662,37 @@ test('webmail: la pasarela de Bulwark pregunta su «Mi buzón» con webmail=bulw
     try {
       assert.equal((await portal(propio, 'bulwark')).statusCode, 404);
       assert.equal((await portal(propio)).json().portal, `https://panel.${dominio.domain}`);
+      // Y sin Bulwark no hay acceso único: la general, solo de Roundcube.
+      assert.equal((await portal(GENERAL, 'bulwark')).statusCode, 404);
     } finally {
       anotarApiDelMotor('jmap016');
+    }
+  });
+});
+
+test('webmail: con la llave en la dirección general, cada titular vuelve a su correo web', async () => {
+  const conBulwarkElegido = await buzonDePrueba('unico-bulwark');
+  const conRoundcube = await buzonDePrueba('unico-roundcube');
+  await conBulwark([conBulwarkElegido.cliente.clientId], async () => {
+    for (const [caso, esperado] of [
+      [conBulwarkElegido, null],
+      [conRoundcube, 'roundcube'],
+    ] as const) {
+      const { ctx, buzon } = caso;
+      const cookie = await entrarEnMiBuzon(ctx.app, buzon.email, buzon.password);
+      const aut = new Autenticador();
+      assert.equal((await registrarEn(ctx.app, '/api/portal', cookie, aut)).statusCode, 200);
+      const estado = crypto.randomBytes(24).toString('base64url');
+      const res = await entrarCon(ctx.app, '/api/portal', aut, { webmail: GENERAL, estado, correoWeb: 'bulwark' });
+      assert.equal(res.statusCode, 200, res.body);
+      const url = new URL(res.json().webmailUrl as string);
+      assert.equal(`${url.origin}${url.pathname}`, `https://${GENERAL}/_mailway/llave`);
+      assert.equal(url.searchParams.get('estado'), estado);
+      assert.equal(url.searchParams.get('correo'), esperado);
+
+      const canje = await webmailPide(ctx.app, 'POST', '/api/webmail/llave', { codigo: url.searchParams.get('codigo'), host: GENERAL });
+      assert.equal(canje.statusCode, 200, canje.body);
+      assert.equal(canje.json().usuario, buzon.email);
     }
   });
 });
@@ -706,7 +735,6 @@ test('webmail: la llave abre Bulwark por su pasarela, y el código solo se canje
     for (const [webmail, correoWeb] of [
       [ajeno, 'bulwark'],
       [deRoundcube, 'bulwark'],
-      [GENERAL, 'bulwark'],
       // El suyo, pero como Roundcube: Roundcube dentro de Bulwark no abre sesión.
       [propio, undefined],
       [propio, 'roundcube'],

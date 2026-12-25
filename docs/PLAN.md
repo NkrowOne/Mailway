@@ -464,8 +464,9 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Correo web
     puede elegir Bulwark para ellos); los que ya existían conservan el suyo
     hasta que la administración los pasa, en su ficha o todos a la vez, y
-    nunca cambian solos: cambia lo que ven todos sus usuarios. Roundcube
-    sigue siendo la dirección general del webmail. Bulwark exige estar instalado (las tres variables
+    nunca cambian solos: cambia lo que ven todos sus usuarios. La
+    dirección general es una sola para todos: con Bulwark activo, lleva a cada
+    buzón a su correo web; sin él, es Roundcube. Bulwark exige estar instalado (las tres variables
     `MAILWAY_BULWARK_*`; el instalador lo activa por defecto con Stalwart
     0.16 y respeta `MAILWAY_BULWARK=0`) y Stalwart 0.16, porque el navegador
     habla JMAP directamente con el motor. Las rutas de Traefik eligen el destino

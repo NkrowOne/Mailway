@@ -986,7 +986,7 @@ export async function refreshClientDomain(id: string): Promise<ClientDomain> {
 
 /**
  * Interruptor general (Ajustes): lo guardado manda; sin guardar, el valor de
- * MAILWAY_WEBMAIL_AUTOMATICO (por defecto, activado).
+ * MAILWAY_WEBMAIL_AUTOMATICO (por defecto, desactivado).
  */
 export function webmailAutomaticoGlobal(): boolean {
   const guardado = getSetting('webmail_automatico');

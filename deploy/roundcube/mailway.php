@@ -106,9 +106,14 @@ $config['mailway_diseno_anterior'] = $mailwayDisenoAnterior;
 // la línea se queda, como hasta ahora.
 $mailwayHostGeneral = strtolower(rtrim($mailwayEnv('MAILWAY_WEBMAIL_HOST'), '.'));
 $mailwayHostPedido = strtolower(rtrim((string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')), '.'));
-$config['mailway_webmail_general'] = !$mailwayDisenoAnterior && $mailwayHostGeneral !== ''
-    && $mailwayHostPedido === $mailwayHostGeneral;
-unset($mailwayDisenoAnterior, $mailwayHostGeneral, $mailwayHostPedido);
+$mailwayEsGeneral = $mailwayHostGeneral !== '' && $mailwayHostPedido === $mailwayHostGeneral;
+$config['mailway_webmail_general'] = !$mailwayDisenoAnterior && $mailwayEsGeneral;
+// La dirección general detrás de la pasarela de Bulwark: el acceso único de
+// todos los titulares (deploy/bulwark/nginx/mailway.js). Roundcube no enseña
+// ahí su pantalla de acceso (mailway_acceso lleva a /acceso) ni «Usar
+// Bulwark» (mailway_theme): qué correo web toca lo decide el panel.
+$config['mailway_acceso_unico'] = $mailwayDisenoAnterior && $mailwayEsGeneral;
+unset($mailwayDisenoAnterior, $mailwayHostGeneral, $mailwayHostPedido, $mailwayEsGeneral);
 
 // Webmail con el proxy de Cloudflare (nube naranja): quien conecta con
 // Traefik es un nodo de Cloudflare, y Roundcube anotaría su IP en la sesión

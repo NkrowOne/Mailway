@@ -787,8 +787,10 @@ test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite sol
     assert.match(roundcube, new RegExp(`proxy_set_header ${cabecera} "";`), cabecera);
   }
   assert.doesNotMatch(roundcube, /sub_filter/);
-  // Retirado (MAILWAY_DISENO_ANTERIOR=0): vuelve a la raíz y olvida la elección.
-  assert.match(roundcube, /if \(\$mw_diseno_anterior = 0\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
+  // Retirado (MAILWAY_DISENO_ANTERIOR=0): vuelve a la raíz y olvida la elección. En la
+  // dirección general no se retira: lo decide el buzón.
+  assert.match(conf, /map "\$mw_general:\$mw_diseno_anterior" \$mw_roundcube_retirado \{\s*default 0;\s*"0:0"\s+1;\s*\}/);
+  assert.match(roundcube, /if \(\$mw_roundcube_retirado\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
   // El límite solo cuenta los POST a «?_task=login», con la misma condición
   // que el guarda de mailway_acceso (sin ella, Roundcube no intenta el acceso).
   assert.match(conf, /"~\^POST\\\|\(\?:\.\*&\)\?_task=login\(\?:&\|\$\)" 1;/);
@@ -800,9 +802,9 @@ test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite sol
   // El valor de la cookie es el de siempre: quien ya la tenía sigue en Roundcube.
   assert.ok(conf.includes('"mw_diseno=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax"'));
   assert.match(conf, /map \$mw_diseno_anterior \$mw_destino_diseno \{\s*"0"\s+\/;\s*default \/roundcube\/;\s*\}/);
-  assert.match(conf, /location = \/_mailway\/usar-roundcube \{[^}]*return 302 \$mw_destino_diseno;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/usar-roundcube \{\s*if \(\$mw_general\) \{\s*return 302 \/;\s*\}[^}]*return 302 \$mw_destino_diseno;\s*\}/);
   assert.match(conf, /location = \/_mailway\/usar-bulwark \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
-  assert.match(conf, /location = \/ \{\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/roundcube\/;\s*\}/);
+  assert.match(conf, /location = \/ \{\s*(?:#[^\n]*\n\s*)*if \(\$mw_raiz_general\) \{[^}]*"no-store"[^}]*return 302 \$mw_raiz_general;\s*\}\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/roundcube\/;\s*\}/);
   // Las direcciones de antes (marcadores, páginas abiertas) llevan a las de
   // ahora, sin copiar nada de la petición en la redirección.
   assert.match(conf, /location = \/anterior \{\s*return 302 \/roundcube\/;\s*\}/);
@@ -850,7 +852,10 @@ test('pasarela: una sesión, un buzón (sin el acceso para añadir otra cuenta n
   for (const ruta of ['/es/mail', '/es/loginx', '/api/login', '/es/x/login', '/']) assert.ok(!pagina.test(ruta), ruta);
   // Va a la raíz sin la consulta, antes de servir la página (y sin caché).
   const raiz = /\n {8}location \/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
-  assert.match(raiz, /^\s*(?:#[^\n]*\n\s*)*if \(\$mw_agregar_cuenta\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/;\s*\}/);
+  // En la dirección general, el acceso de Bulwark es el único de todos.
+  const ACCESO_GENERAL = /if \(\$mw_acceso_general\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/acceso;\s*\}/;
+  assert.match(raiz, ACCESO_GENERAL);
+  assert.match(raiz.replace(ACCESO_GENERAL, ''), /^\s*(?:#[^\n]*\n\s*)*if \(\$mw_agregar_cuenta\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/;\s*\}/);
   // La copia de la lista de cuentas en el servidor de Bulwark: 404 sin preguntarle.
   const copia = /location ~\* (\^\/api\/account-archive\(\?:\/\|\$\)) \{\s*default_type application\/json;\s*return 404 '\{"error":"Not found"\}';\s*\}/.exec(conf);
   assert.ok(copia, 'falta el bloqueo de /api/account-archive');

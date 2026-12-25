@@ -37,6 +37,10 @@
  * lleva el «Mi buzón» de su cliente, que el script enlaza en Configuración
  * («Cambiar contraseña»).
  *
+ * Acceso único: en la dirección general (MAILWAY_WEBMAIL_HOST) hay una sola
+ * pantalla, /acceso, que lleva a cada titular al correo web de su cliente,
+ * Bulwark o Roundcube (ver «Acceso único», más abajo).
+ *
  * Llave de acceso: /_mailway/llave lleva al «Mi buzón» del cliente para usar
  * la llave y, a la vuelta, abre la sesión de Bulwark con una contraseña de
  * aplicación temporal (ver su sección, más abajo).
@@ -48,6 +52,28 @@ const PANEL = (process.env.MAILWAY_PANEL_INTERNAL_URL || '').trim().replace(/\/+
 const TOKEN = (process.env.MAILWAY_WEBMAIL_TOKEN || '').trim();
 // Solo «0» lo retira: sin la variable, o con cualquier otro valor, se ofrece.
 const DISENO_ANTERIOR = (process.env.MAILWAY_DISENO_ANTERIOR || '').trim() !== '0';
+
+// La dirección general del correo web, la del acceso único. Sin ella (una
+// instalación sin actualizar), ningún nombre lo es y todo sigue como antes.
+const HOST_GENERAL = (process.env.MAILWAY_WEBMAIL_HOST || '').trim().toLowerCase().replace(/\.+$/, '');
+const PANEL_PUBLICO = (process.env.MAILWAY_PANEL_URL || '').trim().replace(/\/+$/, '');
+
+// Cookies de Roundcube, para el acceso único y la llave. Van aquí arriba, y no
+// en su sección: njs no ve desde una función una constante declarada más abajo.
+const COOKIE_DISENO = 'mw_diseno';
+const DISENO_ROUNDCUBE = `${COOKIE_DISENO}=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax`;
+const DISENO_BORRADO = `${COOKIE_DISENO}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+/**
+ * Las cookies de una sesión anterior de Roundcube, también las de cuando la
+ * dirección general era solo suya (ruta /): Roundcube no acepta un acceso
+ * nuevo encima de una sesión abierta.
+ */
+const ROUNDCUBE_BORRADAS = ['/', '/roundcube/'].reduce((lista, ruta) => lista.concat([
+  `roundcube_sessid=; Path=${ruta}; Max-Age=0; Secure; HttpOnly`,
+  `roundcube_sessauth=; Path=${ruta}; Max-Age=0; Secure; HttpOnly`,
+]), []);
+/** Zona horaria del navegador (America/Argentina/Buenos_Aires…). */
+const ZONA_RE = /^[A-Za-z0-9/_+-]{1,64}$/;
 
 const RUTA_VERIFY = '/api/auth/verify';
 const RUTA_CONTEXTO = '/api/auth/stalwart-context';
@@ -70,6 +96,10 @@ const SIN_COPIAR = {
 function hostDe(r) {
   // $host: en minúsculas y sin puerto (de la línea de la petición o de Host).
   return String(r.variables.host || '').toLowerCase().replace(/\.+$/, '');
+}
+
+function esGeneral(r) {
+  return HOST_GENERAL !== '' && hostDe(r) === HOST_GENERAL;
 }
 
 function json(texto) {
@@ -392,7 +422,8 @@ function alAcceso(r, error, cookies) {
   r.headersOut['Cache-Control'] = 'no-store';
   r.headersOut['Referrer-Policy'] = 'no-referrer';
   // El aviso va a /login: Bulwark lleva la raíz al acceso sin la consulta.
-  r.return(302, error ? '/login?mwllave=error' : '/');
+  const conAviso = esGeneral(r) ? '/acceso?aviso=llave' : '/login?mwllave=error';
+  r.return(302, error ? conAviso : '/');
 }
 
 /** La cookie que dice qué contraseña temporal retirar al salir (firmada, ligada a este nombre). */
@@ -407,6 +438,36 @@ function sesionLlaveDeCookie(r) {
   const m = valor && valor.match(/^([A-Za-z0-9_-]{1,80})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/);
   if (!m || !TOKEN) return null;
   return iguales(m[3], firma(hostDe(r), 'llave:' + m[1], Number(m[2]))) ? m[1] : null;
+}
+
+/** El servidor de correo que usa Bulwark: el de su configuración pública. */
+async function servidorDeBulwark(r) {
+  try {
+    const config = await r.subrequest('/_mw_bulwark_config', { method: 'GET' });
+    const datos = config.status === 200 ? json(config.responseText) : null;
+    return datos ? texto(datos.jmapServerUrl) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Abre la sesión de Bulwark por su camino normal; null si no se ha podido consultar. */
+async function abrirSesionBulwark(r, servidor, usuario, contrasena, recordar) {
+  if (!servidor) return null;
+  try {
+    return await r.subrequest('/_mw_bulwark_sesion', {
+      method: 'POST',
+      body: JSON.stringify({ serverUrl: servidor, username: usuario, password: contrasena, remember: recordar }),
+    });
+  } catch (e) {
+    r.error(`mailway: no se ha podido abrir la sesión de Bulwark: ${e.message}`);
+    return null;
+  }
+}
+
+function cookiesDe(respuesta) {
+  const cookies = respuesta.headersOut['Set-Cookie'] || [];
+  return Array.isArray(cookies) ? cookies : [cookies];
 }
 
 async function llave(r) {
@@ -430,7 +491,11 @@ async function llave(r) {
     }
     const estado = aleatorio(24);
     const recordar = args.recordar === '1' ? '1' : '0';
-    r.headersOut['Set-Cookie'] = [`${COOKIE_LLAVE}=${estado}.${recordar}; Path=/; Max-Age=${VIDA_LLAVE}; Secure; HttpOnly; SameSite=Lax`];
+    // La zona horaria solo la usa Roundcube, tras el acceso único.
+    const zona = esGeneral(r) && typeof args.zona === 'string' && ZONA_RE.test(args.zona)
+      ? '.' + Buffer.from(args.zona).toString('base64url')
+      : '';
+    r.headersOut['Set-Cookie'] = [`${COOKIE_LLAVE}=${estado}.${recordar}${zona}; Path=/; Max-Age=${VIDA_LLAVE}; Secure; HttpOnly; SameSite=Lax`];
     r.headersOut['Cache-Control'] = 'no-store';
     r.headersOut['Referrer-Policy'] = 'no-referrer';
     r.return(302, `${portal}/mi-buzon/correo-web?destino=${encodeURIComponent(hostDe(r))}&estado=${estado}&webmail=bulwark`);
@@ -440,10 +505,20 @@ async function llave(r) {
   // Vuelta: el estado de este navegador, el código y la sesión de Bulwark.
   const codigo = typeof args.codigo === 'string' ? args.codigo : '';
   const estado = typeof args.estado === 'string' ? args.estado : '';
-  const guardada = (galleta(r, COOKIE_LLAVE) || '').match(/^([A-Za-z0-9_-]{16,64})\.([01])$/);
+  const guardada = (galleta(r, COOKIE_LLAVE) || '').match(/^([A-Za-z0-9_-]{16,64})\.([01])(?:\.[A-Za-z0-9_-]{1,90})?$/);
   if (!CODIGO_RE.test(codigo) || !ESTADO_RE.test(estado) || !guardada || !iguales(estado, guardada[1])) {
     r.warn(`mailway: vuelta de la llave de acceso sin el estado de este navegador en ${hostDe(r)}`);
     alAcceso(r, true, [LLAVE_BORRADA]);
+    return;
+  }
+  // Acceso único y titular con Roundcube (lo dice el panel en la vuelta): el
+  // código lo canjea su complemento mailway_llave, que vuelve a comprobar el
+  // estado con la misma cookie.
+  if (esGeneral(r) && args.correo === 'roundcube') {
+    r.headersOut['Set-Cookie'] = [DISENO_ROUNDCUBE].concat(ROUNDCUBE_BORRADAS);
+    r.headersOut['Cache-Control'] = 'no-store';
+    r.headersOut['Referrer-Policy'] = 'no-referrer';
+    r.return(302, `/roundcube/?_task=login&_action=plugin.mailway_llave&_codigo=${codigo}&_estado=${estado}`);
     return;
   }
   const recordar = guardada[2] === '1';
@@ -458,26 +533,7 @@ async function llave(r) {
   }
   const retirar = () => (sesion ? preguntarPanel('/api/webmail/llave/salir', { sesion }) : null);
 
-  // El servidor de correo que usa Bulwark: el de su configuración pública.
-  let servidor = null;
-  try {
-    const config = await r.subrequest('/_mw_bulwark/api/config', { method: 'GET' });
-    const datos = config.status === 200 ? json(config.responseText) : null;
-    servidor = datos && texto(datos.jmapServerUrl);
-  } catch (e) {
-    servidor = null;
-  }
-  let respuesta = null;
-  if (servidor) {
-    try {
-      respuesta = await r.subrequest('/_mw_bulwark_sesion', {
-        method: 'POST',
-        body: JSON.stringify({ serverUrl: servidor, username: usuario, password: canje.contrasena, remember: recordar }),
-      });
-    } catch (e) {
-      r.error(`mailway: no se ha podido abrir la sesión de Bulwark con la llave: ${e.message}`);
-    }
-  }
+  const respuesta = await abrirSesionBulwark(r, await servidorDeBulwark(r), usuario, canje.contrasena, recordar);
   if (!respuesta || respuesta.status !== 200) {
     r.warn(`mailway: Bulwark no ha abierto la sesión de la llave de acceso en ${hostDe(r)} (${respuesta ? respuesta.status : 'sin respuesta'})`);
     await retirar();
@@ -485,13 +541,147 @@ async function llave(r) {
     return;
   }
 
-  let cookies = respuesta.headersOut['Set-Cookie'] || [];
-  if (!Array.isArray(cookies)) cookies = [cookies];
-  cookies = cookies.concat([LLAVE_BORRADA]);
+  const cookies = cookiesDe(respuesta).concat([LLAVE_BORRADA]);
+  if (esGeneral(r)) cookies.push(DISENO_BORRADO);
   if (TOKEN) cookies.push(cookieIdentidad(r, usuario));
   const expira = Math.floor(Number(canje.expira) / 1000);
   if (sesion && TOKEN && expira > Date.now() / 1000) cookies.push(cookieSesionLlave(r, sesion, expira));
   alAcceso(r, false, cookies);
+}
+
+/* ------------------------------- Acceso único ------------------------------- */
+
+/*
+ * La dirección general del correo web (MAILWAY_WEBMAIL_HOST) es la misma para
+ * todos: una pantalla, /acceso, y detrás el correo web de cada titular, el que
+ * tiene su cliente. Los dos se sirven en ese mismo nombre: Bulwark en la raíz
+ * y Roundcube en /roundcube/. Los webmail.<dominio> de los clientes no cambian.
+ *
+ * POST /_mailway/acceso {usuario, contrasena, recordar}
+ *   1. Pide al panel el usuario del motor y el correo web de esa dirección
+ *      (POST /api/webmail/destino). Se pregunta siempre y el panel contesta
+ *      lo mismo exista o no el buzón («roundcube» si no existe).
+ *   2. Comprueba la contraseña, siempre por el mismo camino: Bulwark
+ *      (/api/auth/verify), con sus límites y los de esta pasarela.
+ *   3. Solo si es buena se dice el correo web. Con Bulwark, además, se abre su
+ *      sesión; con Roundcube, la pantalla envía su formulario de siempre.
+ *   Si no lo es: 401, sin más, y nunca antes de ESPERA_RECHAZO. Ni la
+ *   respuesta ni lo que tarda dicen si el buzón existe o qué correo web usa.
+ *   Si no se puede comprobar (Bulwark o el panel no responden), Roundcube, que
+ *   vale para todos los buzones y comprueba él la contraseña.
+ *
+ * La contraseña no se registra, no se guarda y no llega al panel.
+ */
+
+/** Lo que tarda como mínimo un «no»: más que cualquier comprobación normal del motor. */
+const ESPERA_RECHAZO = 1000;
+
+/** Lo que dice el panel de esa dirección; sin respuesta clara, Roundcube y lo tecleado. */
+async function destinoDe(usuario) {
+  const datos = await preguntarPanel('/api/webmail/destino', { user: usuario });
+  return {
+    usuario: (datos && texto(datos.usuario)) || usuario,
+    correoWeb: datos && datos.correoWeb === 'bulwark' ? 'bulwark' : 'roundcube',
+  };
+}
+
+/** «ok», «mal», «limite» o null si no se ha podido comprobar. */
+async function comprobarContrasena(r, servidor, usuario, contrasena) {
+  if (!servidor) return null;
+  try {
+    const respuesta = await r.subrequest('/_mw_bulwark' + RUTA_VERIFY, {
+      method: 'POST',
+      body: JSON.stringify({ serverUrl: servidor, username: usuario, password: contrasena }),
+    });
+    if (respuesta.status === 429) return 'limite';
+    const resultado = respuesta.status === 200 ? (json(respuesta.responseText) || {}).result : null;
+    if (resultado === 'ok') return 'ok';
+    return resultado === 'unauthorized' ? 'mal' : null;
+  } catch (e) {
+    r.error(`mailway: no se ha podido comprobar el acceso con Bulwark: ${e.message}`);
+    return null;
+  }
+}
+
+/** Sesiones de Bulwark de otras cuentas en este navegador (jmap_session_1…): una sesión, un buzón. */
+function otrasCuentasBorradas(r) {
+  const nombres = String(r.headersIn.Cookie || '').match(/\bjmap_(?:session|stalwart_ctx)_\d+(?==)/g) || [];
+  return nombres.map((nombre) => `${nombre}=; Path=/; Max-Age=0; Secure; HttpOnly`);
+}
+
+async function entrar(r) {
+  if (!esGeneral(r)) {
+    responderJson(r, 404, { error: 'Not found' });
+    return;
+  }
+  if (r.method !== 'POST') {
+    responderJson(r, 405, { error: 'Method not allowed' });
+    return;
+  }
+  // Solo desde la propia pantalla: otra web no puede abrir aquí una sesión.
+  if (r.headersIn.Origin !== `https://${hostDe(r)}` || !/^application\/json\b/i.test(r.headersIn['Content-Type'] || '')) {
+    responderJson(r, 403, { error: 'Forbidden' });
+    return;
+  }
+  const inicio = Date.now();
+  const datos = json(r.requestText) || {};
+  const usuario = texto(typeof datos.usuario === 'string' ? datos.usuario.trim().toLowerCase() : null);
+  const contrasena = typeof datos.contrasena === 'string' && datos.contrasena.length <= 1024 ? datos.contrasena : '';
+  const recordar = datos.recordar === true;
+  if (!usuario || contrasena === '') {
+    responderJson(r, 400, { error: 'datos' });
+    return;
+  }
+
+  const destino = await destinoDe(usuario);
+  const servidor = await servidorDeBulwark(r);
+  const resultado = await comprobarContrasena(r, servidor, destino.usuario, contrasena);
+  if (resultado === 'mal' || resultado === 'limite') {
+    const falta = ESPERA_RECHAZO - (Date.now() - inicio);
+    if (falta > 0) await new Promise((seguir) => setTimeout(seguir, falta));
+    responderJson(r, resultado === 'mal' ? 401 : 429, { error: resultado === 'mal' ? 'credenciales' : 'limite' });
+    return;
+  }
+
+  if (resultado === 'ok' && destino.correoWeb === 'bulwark') {
+    const respuesta = await abrirSesionBulwark(r, servidor, destino.usuario, contrasena, recordar);
+    if (respuesta && respuesta.status === 200) {
+      const cookies = cookiesDe(respuesta).concat([DISENO_BORRADO], ROUNDCUBE_BORRADAS, otrasCuentasBorradas(r));
+      if (TOKEN) cookies.push(cookieIdentidad(r, destino.usuario));
+      responderJson(r, 200, { correoWeb: 'bulwark' }, { 'Set-Cookie': cookies });
+      return;
+    }
+    r.warn(`mailway: Bulwark no ha abierto la sesión del acceso único (${respuesta ? respuesta.status : 'sin respuesta'}); se usa Roundcube`);
+  }
+  responderJson(r, 200, { correoWeb: 'roundcube' }, { 'Set-Cookie': [DISENO_ROUNDCUBE].concat(ROUNDCUBE_BORRADAS) });
+}
+
+/** $mw_general (js_set): «1» en la dirección general del correo web, «0» en las demás. */
+function general(r) {
+  return esGeneral(r) ? '1' : '0';
+}
+
+/**
+ * $mw_raiz_general (js_set): adónde lleva la raíz de la dirección general;
+ * vacío si se queda en Bulwark (hay una sesión suya) o si no es ese nombre.
+ */
+function raizGeneral(r) {
+  if (!esGeneral(r)) return '';
+  const consulta = String(r.variables.args || '');
+  // Direcciones de cuando este nombre era solo Roundcube (marcadores, y la
+  // vuelta de «Mi buzón» tras añadir una llave).
+  if (/(?:^|&)_(?:task|action|mwllave_alta)=/.test(consulta)) return '/roundcube/?' + consulta;
+  if (galleta(r, COOKIE_DISENO) === 'anterior') return '/roundcube/';
+  if (/(?:^|;\s*)jmap_session(?:_\d+)?=[^;]/.test(String(r.headersIn.Cookie || ''))) return '';
+  // Una sesión de Roundcube abierta antes del acceso único.
+  const sesion = galleta(r, 'roundcube_sessauth');
+  return sesion && sesion !== '-del-' ? '/roundcube/' : '/acceso';
+}
+
+/** «Mi buzón» de la instancia, desde la pantalla del acceso único. */
+function miBuzon(r) {
+  r.headersOut['Cache-Control'] = 'no-store';
+  r.return(302, /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(PANEL_PUBLICO) ? PANEL_PUBLICO + '/mi-buzon' : '/');
 }
 
 /* -------------------------------- Roundcube --------------------------------- */
@@ -538,4 +728,4 @@ function agregarCuenta(r) {
   return pide ? '1' : '0';
 }
 
-export default { acceso, bienvenida, llave, disenoAnterior, agregarCuenta };
+export default { acceso, bienvenida, llave, entrar, miBuzon, general, raizGeneral, disenoAnterior, agregarCuenta };

@@ -675,10 +675,11 @@ subdominio de la casa cuenta como el mismo sitio para la cookie `SameSite=Lax`.
 Las fotos, las imágenes de marca y la página de resultado de los formularios
 conservan su propia política.
 
-El webmail general (`WEBMAIL_HOSTNAME`) y los de marca con Roundcube no pasan por
+El webmail general (`WEBMAIL_HOSTNAME`) sin Bulwark y los de marca con Roundcube no pasan por
 el panel ni por la pasarela de Bulwark: su HSTS de un año lo pone el Apache del
 propio webmail (`deploy/roundcube/cabeceras.conf`), que también retira
-`X-Powered-By`. Los de marca con Bulwark lo llevan de su pasarela.
+`X-Powered-By`. Los de marca con Bulwark, y el general cuando Bulwark está
+activo, lo llevan de su pasarela.
 
 ## 6. Secretos
 
@@ -1114,6 +1115,27 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   solo propone sus parches y no se fusionan solos (sección 11).
 
 
+#### Acceso único (la dirección general)
+
+Con Bulwark activo, `WEBMAIL_HOSTNAME` tiene una sola pantalla para los
+buzones de todos los clientes (`deploy/bulwark/README.md`, «Acceso único»).
+
+- **No dice si un buzón existe ni qué correo web usa.** El panel se consulta
+  para cualquier dirección, antes de comprobar la contraseña, y su respuesta
+  solo sale con la contraseña buena. Con una mala, el código, el cuerpo y las
+  cabeceras son los mismos y la respuesta tarda siempre al menos un segundo.
+- **Límites**: los mismos de los demás accesos por la pasarela (20 por minuto
+  e IP, 180 en la instancia), más los de Bulwark por IP.
+- **La contraseña** va por `POST` en el mismo origen, nunca en una dirección,
+  no se guarda en el navegador, no pasa por el panel y no se registra.
+- **Otro sitio** no puede usarla: exige JSON y rechaza lo que el navegador
+  marca como de otro origen.
+- **CSP** de la pantalla: solo `'self'`, sin scripts ni estilos en línea.
+- **`POST /api/webmail/destino`** exige el secreto del webmail, como las demás.
+- **Llave de acceso**: estado de un solo navegador (`__Host-mw_llave`) y código
+  de un solo uso. En Roundcube, solo la entrada que hace `mailway_llave` con
+  ese código se libra de la exigencia de `POST` de `mailway_acceso`.
+
 #### Roundcube dentro de Bulwark (`/roundcube/`)
 
 Mientras se ofrece (`MAILWAY_DISENO_ANTERIOR`, retirable con `sudo mailway
@@ -1124,7 +1146,7 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
   (`proxy_set_header` sustituye la del navegador). Roundcube solo comprueba si
   vale «anterior», y con ella cambia las rutas de sus direcciones y cookies
   (`/roundcube/`), muestra el enlace «Usar Bulwark» y aplica un guarda de acceso más estricto.
-  Enviada a mano al webmail general, que no pasa por la pasarela, solo deja al
+  Enviada a mano a un webmail que no pasa por la pasarela, solo deja al
   remitente con enlaces que no existen y con ese guarda: no da acceso a nada.
 - **IP real**: la pasarela envía una sola IP en `X-Forwarded-For` y
   `X-Real-IP` (la de su tabla) y quita `Forwarded`, `CF-Connecting-IP` y

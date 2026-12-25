@@ -27,7 +27,9 @@
 // la vuelta con el código del doble del panel), el nombre y el correo junto
 // al avatar, «Correo» para regresar desde el calendario, «Ofrecido por» al
 // pie de las carpetas, «Insertar imagen» en el mensaje, «Llaves de acceso» en
-// Configuración y el modo oscuro más claro (tema.css).
+// Configuración y el modo oscuro más claro (tema.css). Y el acceso único de
+// la dirección general: cada buzón llega a su correo web, Bulwark o Roundcube,
+// en escritorio y en el móvil.
 //
 // La lanza prueba.sh, que pasa por el entorno:
 //   MWB_PLAYWRIGHT          módulo de Playwright (por defecto, «playwright»)
@@ -66,8 +68,10 @@ const WEBMAIL = 'https://webmail.cliente.test';
 const WEBMAIL_OTRO = 'https://webmail.otro.test';
 // Una pasarela con Roundcube retirado (MAILWAY_DISENO_ANTERIOR=0).
 const RETIRADO = 'https://correo.retirado.test';
+// La dirección general, con el acceso único de todos los clientes.
+const WEBMAIL_UNICO = 'https://webmail.mwb.test';
 const PANEL = `http://127.0.0.1:${process.env.MWB_PUERTO_PANEL}`;
-const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test', 'correo.retirado.test']);
+const PROPIOS = new Set(['webmail.cliente.test', 'webmail.otro.test', 'mail.mwb.test', 'correo.retirado.test', 'webmail.mwb.test']);
 const PESTANA_MS = Math.max(20, Number(process.env.MWB_PESTANA_SEGUNDOS || 0)) * 1000;
 const MI_BUZON = 'https://panel.cliente.test/mi-buzon';
 const AVISO_CLAVE = 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.';
@@ -496,7 +500,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const argumentos = [
     '--no-proxy-server',
     `--host-resolver-rules=MAP webmail.cliente.test 127.0.0.1:${PUERTO}, MAP webmail.otro.test 127.0.0.1:${PUERTO}, ` +
-      `MAP mail.mwb.test 127.0.0.1:${PUERTO}, MAP correo.retirado.test 127.0.0.1:${PUERTO}`,
+      `MAP mail.mwb.test 127.0.0.1:${PUERTO}, MAP correo.retirado.test 127.0.0.1:${PUERTO}, MAP webmail.mwb.test 127.0.0.1:${PUERTO}`,
   ];
   const navegador = await chromium.launch({ args: argumentos });
   const ajenos = new Set();
@@ -515,6 +519,8 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     c.on('page', (p) => {
       p.on('console', (m) => {
         if (/Content Security Policy|Refused to (connect|load|frame|execute|apply)/i.test(m.text())) csp.push(m.text().slice(0, 200));
+        // El 401 de la contraseña mala del acceso único es lo que se prueba: el navegador lo apunta como error.
+        if (/\/_mailway\/acceso$/.test(m.location().url) && / 401 /.test(m.text())) return;
         if (m.type() === 'error' && /_mailway|bienvenida/i.test(`${m.text()} ${m.location().url}`)) errores.push(m.text().slice(0, 200));
       });
       // React #418 es de Bulwark (visto en la 1.17.2): con el navegador lento, su pantalla
@@ -1393,6 +1399,56 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   // desde la IP del usuario). Dos navegadores: el de antes, sin «Recordarme»,
   // y otro con «Recordarme» y dos pestañas.
   for (const p of [oscuro, movil]) await p.context().close();
+
+  // La dirección general: una sola pantalla y cada buzón, a su correo web.
+  const accederUnico = async (p, buzon, clave) => {
+    await p.locator('#username').waitFor({ timeout: 15000 });
+    await p.fill('#username', buzon);
+    await p.fill('#password', clave);
+    await p.click('#acceder');
+  };
+  for (const [donde, opciones] of [['escritorio', {}], ['móvil', MOVIL]]) {
+    const c = await nuevoContexto(opciones);
+    const p = await c.newPage();
+    await p.goto(`${WEBMAIL_UNICO}/`, { waitUntil: 'networkidle' });
+    const ancho = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    comprobar(`acceso único (${donde}): la raíz lleva a su pantalla, sin desplazamiento horizontal`,
+      p.url() === `${WEBMAIL_UNICO}/acceso` && ancho <= 0, `${p.url()} ${ancho}`);
+    await captura(p, `acceso-unico-${donde}`);
+
+    await accederUnico(p, process.env.MWB_BUZON, 'no-es-esta');
+    const aviso = p.locator('#aviso');
+    await aviso.waitFor({ timeout: 15000 }).catch(() => {});
+    const texto = (await aviso.textContent()).trim();
+    comprobar(`acceso único (${donde}): con una contraseña mala, el aviso y la contraseña vacía`,
+      texto === 'La dirección o la contraseña no son correctas.' && (await p.inputValue('#password')) === '', texto);
+    await captura(p, `acceso-unico-error-${donde}`);
+
+    await accederUnico(p, process.env.MWB_BUZON, claveActual);
+    comprobar(`acceso único (${donde}): el buzón con Bulwark llega a su bandeja de Bulwark`,
+      (await bandejaVisible(p)) && p.url().startsWith(`${WEBMAIL_UNICO}/`) && !p.url().includes('/roundcube/'), p.url());
+    await captura(p, `acceso-unico-bulwark-${donde}`);
+
+    // Otra persona en el mismo navegador, con Roundcube: no queda nada de la sesión anterior.
+    await p.goto(`${WEBMAIL_UNICO}/acceso`, { waitUntil: 'networkidle' });
+    await accederUnico(p, process.env.MWB_BUZON_ROUNDCUBE, process.env.MWB_CLAVE_ROUNDCUBE);
+    await p.waitForURL(/\/roundcube\/\?_task=mail/, { timeout: 30000 }).catch(() => {});
+    const roundcube = await p.getByText(process.env.MWB_ASUNTO_ROUNDCUBE).first().waitFor({ timeout: 30000 }).then(() => true, () => false);
+    const deBulwark = (await c.cookies()).filter((k) => /^jmap_session/.test(k.name));
+    comprobar(`acceso único (${donde}): el buzón con Roundcube llega a su bandeja de Roundcube, sin la sesión de Bulwark`,
+      roundcube && deBulwark.length === 0, `${p.url()} ${deBulwark.map((k) => k.name).join()}`);
+    await captura(p, `acceso-unico-roundcube-${donde}`);
+    await p.goto(`${WEBMAIL_UNICO}/`, { waitUntil: 'load' });
+    comprobar(`acceso único (${donde}): al volver a la raíz sigue en Roundcube`,
+      /\/roundcube\//.test(p.url()), p.url());
+    // La orden de «Cerrar sesión» de Roundcube: su enlace, sin el token, no la cierra.
+    await p.waitForFunction(() => window.rcmail?.commands?.logout === true, null, { timeout: 15000 }).catch(() => {});
+    await p.evaluate(() => window.rcmail.command('logout'));
+    await p.waitForURL(`${WEBMAIL_UNICO}/acceso`, { timeout: 15000 }).catch(() => {});
+    comprobar(`acceso único (${donde}): al cerrar la sesión vuelve a la misma pantalla`,
+      p.url() === `${WEBMAIL_UNICO}/acceso`, p.url());
+    await c.close();
+  }
   const cambio = await nuevoContexto();
   const [unaPestana, otraPestana] = [await cambio.newPage(), await cambio.newPage()];
   await acceder(unaPestana, WEBMAIL, { recordar: true });

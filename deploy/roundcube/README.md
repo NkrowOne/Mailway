@@ -658,7 +658,9 @@ El mismo Roundcube atiende la dirección general del webmail de la instancia y
 los webmail de marca de los clientes (`webmail.<dominio>` y los demás nombres
 propios de tipo «webmail» del cliente). Los clientes son empresas distintas:
 el webmail de marca de una solo acepta los buzones de esa misma empresa. La
-dirección general sigue abierta a todos. Quién puede acceder por cada nombre
+dirección general sigue abierta a todos; con Bulwark activo, su acceso es la
+pantalla única de la pasarela (`deploy/bulwark/README.md`, «Acceso único»), y
+aquí la pantalla de acceso de Roundcube lleva a ella. Quién puede acceder por cada nombre
 lo decide el panel, que conoce los nombres y los buzones de cada cliente:
 
 ```
