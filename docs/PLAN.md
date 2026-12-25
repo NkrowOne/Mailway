@@ -391,7 +391,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     grupo solo cuando han terminado bien todas las comprobaciones de su
     commit, incluida la imagen del panel arrancada y, si cambian los compose,
     la pila con Stalwart y Roundcube reales; sin ejecutar nunca el código del
-    PR con permisos de escritura. Solo parches, y los de Stalwart, cada
+    PR con permisos de escritura. Solo parches (en seguridad, también menores), y los de Stalwart, cada
     serie por su lado (una carpeta por motor) y solo si pasan además las
     pruebas con los motores reales (el panel contra cada uno, la pila con
     cada uno y la migración): un parche no migra los datos del motor; un

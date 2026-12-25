@@ -1270,7 +1270,8 @@ el que Skyway ha comprobado.
 
 **Qué llega solo y qué no.** Cada lunes, Dependabot propone en GitHub las
 versiones nuevas de npm, de las imágenes (Node, Roundcube, Python, Traefik y
-Stalwart) y de las acciones. Solo los **parches** (x.y.Z) se fusionan solos
+Stalwart) y de las acciones. Solo los **parches** (x.y.Z), y en npm las correcciones
+de seguridad que son versión menor, se fusionan solos
 (`.github/workflows/parches-automaticos.yml`), y únicamente cuando han pasado
 todas las comprobaciones de su commit: la CI, la imagen del panel construida
 y arrancada y, si cambian los compose, la pila de correo real con Stalwart y
