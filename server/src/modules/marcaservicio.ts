@@ -12,7 +12,7 @@ import { getInstanceSettings } from './settings';
  * Logotipo del servicio: el de la empresa que da el correo (la que administra
  * esta instalación), no el de cada cliente. Lo llevan los avisos que el
  * servicio da a todos los titulares por igual, como la bienvenida del correo
- * web nuevo («Hemos cambiado tu bandeja de correo»), pinte la marca que pinte
+ * web nuevo («Hemos renovado tu correo web»), pinte la marca que pinte
  * el webmail de cada cliente.
  *
  * También es el logotipo de Bulwark para los clientes que no han subido el

@@ -89,12 +89,15 @@ const AJUSTES_ESCRITORIO = `[data-tour="nav-settings"], ${AJUSTES_ARRIBA}`;
 
 // Lo que debe resaltar cada paso de la bienvenida: grupos de selectores (de
 // cada grupo, el primero que se vea; el paso resalta la unión de todos).
-const PASOS = ['Escribe un mensaje', 'Busca en tu correo', 'Organiza tus mensajes', 'Calendario y contactos', 'Personaliza tu correo'];
+const PASOS = ['Escribe un mensaje', 'Busca en tu correo', 'Organiza tus mensajes', 'Calendario y contactos', 'Atajos de teclado', 'Personaliza tu correo'];
+// En el móvil no hay teclado: sin el paso de los atajos.
+const PASOS_MOVIL = PASOS.filter((p) => p !== 'Atajos de teclado');
 const ZONAS_ESCRITORIO = [
   [['[data-tour="compose-button"]']],
   [['[data-tour="search-input"]']],
   [['[data-tour="sidebar"]']],
-  [[MENU_APPS]],
+  [['nav[data-mv-side-rail] button:first-of-type'], ['nav[data-mv-side-rail] button:last-of-type']],
+  [[`${BARRA_SUPERIOR} button:has(> svg.tabler-icon-keyboard)`]],
   [[AJUSTES_ARRIBA]],
 ];
 const ZONAS_MOVIL = [
@@ -385,6 +388,13 @@ async function esperarTarjeta(pagina) {
     .then(() => true, () => false);
 }
 
+/** Cierra la guía si sale (la primera vez de cada buzón): atenúa la página y no deja pulsar lo de debajo. */
+async function cerrarGuia(pagina) {
+  if (!(await tarjetaDe(pagina).and(pagina.locator('.abierta')).waitFor({ timeout: 5000 }).then(() => true, () => false))) return;
+  await tarjetaDe(pagina).locator('.cerrar').click();
+  await tarjetaDe(pagina).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+}
+
 /**
  * Un bloque de Nubimio (`mailway-nubimio-acceso` o `mailway-nubimio-ajustes`):
  * dónde está, su logotipo y sus enlaces, o null si no aparece en 5 s.
@@ -472,19 +482,19 @@ const envuelve = (f, z, ancho, alto) => {
 };
 
 /** Recorre los pasos con «Siguiente» comprobando qué resalta cada uno (y, si se dan, qué dice). */
-async function recorrerPasos(pagina, zonas, donde, textos = []) {
+async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   const problemas = [];
-  for (let i = 0; i < PASOS.length; i++) {
+  for (let i = 0; i < pasos.length; i++) {
     await pagina.waitForTimeout(450);
     const g = await geometria(pagina, zonas[i]);
-    if (g.titulo !== PASOS[i]) problemas.push(`paso ${i + 1}: «${g.titulo}» en vez de «${PASOS[i]}»`);
+    if (g.titulo !== pasos[i]) problemas.push(`paso ${i + 1}: «${g.titulo}» en vez de «${pasos[i]}»`);
     if (textos[i] && !textos[i].test(g.texto)) problemas.push(`paso ${i + 1}: dice «${g.texto}»`);
     if (!g.zona) problemas.push(`paso ${i + 1}: no se ve ${g.falta}`);
     else if (!g.foco || !envuelve(g.foco, g.zona, g.ancho, g.alto)) problemas.push(`paso ${i + 1}: el anillo ${JSON.stringify(g.foco)} no rodea ${JSON.stringify(g.zona)}`);
     else if (solapan(g.tarjeta, g.zona)) problemas.push(`paso ${i + 1}: la tarjeta tapa lo que resalta`);
     if (g.barra && g.tarjeta.b > g.barra.t) problemas.push(`paso ${i + 1}: la tarjeta tapa la barra inferior`);
     if (g.tarjeta.l < 0 || g.tarjeta.r > g.ancho || g.tarjeta.t < 0 || g.tarjeta.b > g.alto) problemas.push(`paso ${i + 1}: la tarjeta se sale de la pantalla`);
-    if (i < PASOS.length - 1) await tarjetaDe(pagina).getByRole('button', { name: 'Siguiente', exact: true }).click();
+    if (i < pasos.length - 1) await tarjetaDe(pagina).getByRole('button', { name: 'Siguiente', exact: true }).click();
   }
   comprobar(`${donde}: cada paso resalta lo suyo, sin taparlo y sin salirse de la pantalla`, problemas.length === 0, problemas.join('; '));
 }
@@ -632,29 +642,26 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   // ------------------------------------------------ Bienvenida (escritorio)
   comprobar('aparece la bienvenida de Mailway', await esperarTarjeta(pagina));
   let g = await geometria(pagina, []);
-  comprobar('abajo a la derecha', g.ancho - g.tarjeta.r <= 24 && g.alto - g.tarjeta.b <= 24, JSON.stringify(g.tarjeta));
-  comprobar('con su título', g.titulo === 'Hemos cambiado tu bandeja de correo', g.titulo);
-  const nubimio = await tarjetaDe(pagina).locator('.marca svg.nubimio').evaluate((svg) => {
-    const r = svg.getBoundingClientRect();
-    const cursor = svg.querySelector('.nubimio-cursor');
-    return {
-      etiqueta: svg.getAttribute('aria-label'),
-      letras: getComputedStyle(svg).color,
-      cursor: cursor && cursor.getAttribute('fill'),
-      alto: Math.round(r.height),
-      ancho: Math.round(r.width),
-    };
-  }).catch(() => null);
-  comprobar('sin logotipo propio, firmada con el de Nubimio (vector, su tinta y su cursor cian)',
-    Boolean(nubimio && nubimio.etiqueta === 'Nubimio' && nubimio.letras === 'rgb(19, 25, 40)' && nubimio.cursor === '#0bb5d8' &&
-      nubimio.alto === 22 && nubimio.ancho > 90), JSON.stringify(nubimio));
-  comprobar('el foco va a su botón principal', g.enFoco === 'Ver lo básico', String(g.enFoco));
+  comprobar('en el centro, con la página atenuada', Math.abs(g.ancho - g.tarjeta.r - g.tarjeta.l) <= 2 && Math.abs(g.alto - g.tarjeta.b - g.tarjeta.t) <= 2 &&
+    (await pagina.locator('#mailway-bienvenida .velo.activo').count()) === 1, JSON.stringify(g.tarjeta));
+  comprobar('con su título', g.titulo === 'Hemos renovado tu correo web', g.titulo);
+  const servicio = await tarjetaDe(pagina).locator('.marca .servicio').evaluate((n) => ({
+    texto: n.textContent,
+    letra: getComputedStyle(n).fontFamily,
+    cargada: document.fonts.check('650 19px "Figtree Mailway"'),
+    simbolo: Math.round(n.querySelector('svg').getBoundingClientRect().width),
+  })).catch(() => null);
+  comprobar('sin logotipo propio, «Mailway» con el símbolo de Nubimio y en Figtree',
+    Boolean(servicio && servicio.texto === 'Mailway' && /Figtree Mailway/.test(servicio.letra) && servicio.cargada && servicio.simbolo === 28),
+    JSON.stringify(servicio));
+  comprobar('el foco va a su botón principal', g.enFoco === 'Ver la guía', String(g.enFoco));
   const banner = await bannerDe(pagina).count();
+  await captura(pagina, 'bulwark-bienvenida-escritorio');
   if (banner > 0) comprobar('el banner de bienvenida de Bulwark no se ve mientras tanto', !(await bannerDe(pagina).first().isVisible()));
   else console.log('info - Bulwark no ha mostrado su banner de bienvenida (nada que ocultar)');
 
-  // Con el ratón y con el teclado: «Ver lo básico» (clic), Atrás, flechas e Intro.
-  await tarjetaDe(pagina).getByRole('button', { name: 'Ver lo básico' }).click();
+  // Con el ratón y con el teclado: «Ver la guía» (clic), Atrás, flechas e Intro.
+  await tarjetaDe(pagina).getByRole('button', { name: 'Ver la guía' }).click();
   await pagina.keyboard.press('Enter');
   g = await geometria(pagina, []);
   comprobar('Intro en el botón con el foco avanza un paso', g.titulo === PASOS[1] && g.enFoco === 'Siguiente', `${g.titulo} / ${g.enFoco}`);
@@ -665,10 +672,9 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   await pagina.keyboard.press('ArrowRight');
   g = await geometria(pagina, []);
   comprobar('las flechas también recorren los pasos', g.titulo === PASOS[0], g.titulo);
-  await recorrerPasos(pagina, ZONAS_ESCRITORIO, 'escritorio', [null, null, null, /^Están en el menú «Apps», arriba a la derecha/]);
+  await recorrerPasos(pagina, ZONAS_ESCRITORIO, 'escritorio', [/C\s*Redactar desde el teclado$/, /\/\s*Ir al buscador$/, null, /^Ábrelos al lado de tu correo/, /\?\s*Ver todos$/]);
   const empezar = tarjetaDe(pagina).getByRole('button', { name: 'Empezar' });
-  comprobar('el último paso termina con «Empezar» y ofrece el recorrido de Bulwark si sigue ahí',
-    (await empezar.count()) === 1 && (banner === 0 || (await tarjetaDe(pagina).getByRole('button', { name: 'Ver el recorrido guiado' }).count()) === 1));
+  comprobar('el último paso termina con «Empezar»', (await empezar.count()) === 1);
   await empezar.click();
   const cerrada = await tarjetaDe(pagina).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
   comprobar('«Empezar» la cierra', cerrada);
@@ -714,8 +720,8 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
   comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» y «Llaves de acceso» ' +
     '(su «Mi buzón», en otra pestaña), el soporte y «Usar Roundcube» (en la misma)',
-    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Llaves de acceso Soporte Usar Roundcube') &&
-      enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
+    Boolean(ajustes && ajustes.texto === 'Guía del correo Cambiar contraseña Llaves de acceso Soporte Usar Roundcube') &&
+      enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía del correo== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
         `Llaves de acceso=${MI_BUZON}#llaves-acceso=noopener | Soporte=mailto:hola@nubimio.com= | Usar Roundcube=${USAR_ROUNDCUBE}=`,
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
   const enColumna = await pagina.evaluate(() => {
@@ -728,11 +734,11 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   comprobar('Configuración: la guía, «Cambiar contraseña», «Llaves de acceso», el soporte y «Usar Roundcube», uno debajo de otro y dentro del bloque', enColumna);
   await captura(pagina, 'bulwark-ajustes-escritorio');
   const llamadasAntes = (await panel('estado')).llamadas.length;
-  await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
+  await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía del correo' }).click();
   const guia = await esperarTarjeta(pagina);
   g = guia ? await geometria(pagina, []) : { titulo: null };
-  comprobar('«Guía de la bandeja» vuelve a la bandeja, sin recargar ni perder la sesión, y abre la guía',
-    guia && g.titulo === 'Guía de la bandeja' && !/\/settings/.test(pagina.url()) && (await pagina.locator('#password').count()) === 0,
+  comprobar('«Guía del correo» vuelve a la bandeja, sin recargar ni perder la sesión, y abre la guía',
+    guia && g.titulo === 'Guía del correo' && !/\/settings/.test(pagina.url()) && (await pagina.locator('#password').count()) === 0,
     `${g.titulo} / ${pagina.url()}`);
   const pedidas = (await panel('estado')).llamadas.slice(llamadasAntes).filter((l) => l.ruta === '/api/webmail/bienvenida');
   comprobar('la guía se pide al panel como repaso (aunque la bienvenida ya se viera)',
@@ -746,6 +752,15 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     await pagina.waitForTimeout(800);
     comprobar('cerrar la guía no la anota otra vez en el panel', vistas.join(',') === '204', vistas.join(','));
   }
+
+  // El recorrido de Bulwark: donde lo ofrece, abre la guía de Mailway.
+  await pagina.keyboard.press('Shift+?');
+  await pagina.getByText('Ver la guía del correo', { exact: true }).first().click().catch(() => {});
+  const enLugar = await esperarTarjeta(pagina);
+  comprobar('el recorrido de Bulwark (ventana de atajos) abre la guía de Mailway, y el suyo no queda en marcha',
+    enLugar && (await pagina.locator('[data-tour-layer]').count()) === 0);
+  await pagina.keyboard.press('Escape');
+  await tarjetaDe(pagina).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
 
   // ------------------------------------ Lo de Roundcube, en Bulwark (escritorio)
   // Nombre y correo junto al avatar (el título del selector de cuentas).
@@ -833,6 +848,40 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     })));
     comprobar('la imagen elegida queda dentro del texto del mensaje', enElTexto, JSON.stringify(editores));
     await captura(pagina, 'bulwark-redactar-imagen');
+    // Alinear la imagen: solo se mueve ella, aunque comparta párrafo con el texto.
+    await pagina.waitForTimeout(800);
+    const alineada = await pagina.evaluate(() => {
+      const editor = [...document.querySelectorAll('.ProseMirror[contenteditable="true"]')].find((n) => n.querySelector('img[src]')).editor;
+      const imagen = () => {
+        let pos = -1;
+        editor.state.doc.descendants((n, p) => { if (n.type.name === 'image' && pos < 0) pos = p; });
+        return pos;
+      };
+      const parrafos = () => {
+        const lista = [];
+        editor.state.doc.descendants((n) => {
+          if (!n.isTextblock) return true;
+          let imagenes = 0;
+          n.forEach((h) => { if (h.type.name === 'image') imagenes++; });
+          if (n.textContent.trim() || imagenes) lista.push(`${n.textContent.trim() || 'imagen'}:${n.textContent.trim() && imagenes ? 'juntos' : n.attrs.textAlign || 'sin'}`);
+          return false;
+        });
+        return lista.join(' ');
+      };
+      const pos = imagen();
+      editor.chain().insertContentAt(pos + 1, [{ type: 'hardBreak' }, { type: 'text', text: 'Después' }])
+        .insertContentAt(pos, [{ type: 'text', text: 'Antes' }, { type: 'hardBreak' }]).run();
+      const juntos = parrafos();
+      editor.commands.setNodeSelection(imagen());
+      editor.chain().focus().setTextAlign('right').run();
+      const derecha = parrafos();
+      const activo = editor.isActive({ textAlign: 'right' });
+      editor.chain().focus().setTextAlign('center').run();
+      return { juntos, derecha, activo, centro: parrafos() };
+    }).catch((e) => ({ error: String(e) }));
+    comprobar('alinear la imagen la mueve solo a ella: el texto de antes y el de después se quedan como estaban',
+      /juntos/.test(alineada.juntos || '') && /Antes:sin imagen:right Después:sin/.test(alineada.derecha || '') && alineada.activo &&
+        /Antes:sin imagen:center Después:sin/.test(alineada.centro || ''), JSON.stringify(alineada));
   }
   await pagina.keyboard.press('Escape');
   await pagina.locator('[data-composer-footer]').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
@@ -906,8 +955,24 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   comprobar('móvil: hoja a todo el ancho, encima de la barra inferior de Bulwark',
     Boolean(g.barra) && g.tarjeta.l <= 16 && g.ancho - g.tarjeta.r <= 16 && g.tarjeta.b <= g.barra.t && g.barra.t - g.tarjeta.b <= 20,
     JSON.stringify(g));
-  await tarjetaDe(movil).getByRole('button', { name: 'Ver lo básico' }).click();
-  await recorrerPasos(movil, ZONAS_MOVIL, 'móvil', [null, null, null, /^Están en la barra inferior/]);
+  // El móvil en horizontal y una ventana estrecha: entre 600 y 767 px Bulwark
+  // ya no usa su diseño de móvil. La tarjeta, entera y con sus botones a la vista.
+  const giros = [];
+  for (const [width, height] of [[844, 390], [667, 375], [568, 320], [640, 900], [767, 900]]) {
+    await movil.setViewportSize({ width, height });
+    await movil.waitForTimeout(700);
+    const t = await tarjetaDe(movil).boundingBox();
+    const b = await tarjetaDe(movil).getByRole('button', { name: 'Ver la guía' }).boundingBox();
+    if (!t || !b || t.x < 0 || t.y < 0 || t.x + t.width > width || t.y + t.height > height || b.y + b.height > height) {
+      giros.push(`${width}x${height}: ${JSON.stringify({ t, b })}`);
+    }
+    if (width === 667) await captura(movil, 'bienvenida-movil-horizontal');
+  }
+  comprobar('móvil en horizontal y ventana estrecha: la guía cabe entera, con sus botones', giros.length === 0, giros.join(' | '));
+  await movil.setViewportSize(MOVIL.viewport);
+  await movil.waitForTimeout(700);
+  await tarjetaDe(movil).getByRole('button', { name: 'Ver la guía' }).click();
+  await recorrerPasos(movil, ZONAS_MOVIL, 'móvil', [/mensaje nuevo\.$/, null, null, /^Están en la barra inferior/], PASOS_MOVIL);
   await tarjetaDe(movil).getByRole('button', { name: 'Cerrar la bienvenida' }).click();
   comprobar('× la cierra', await tarjetaDe(movil).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
   await movil.waitForTimeout(800);
@@ -918,11 +983,11 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const bloqueMovil = movil.locator('#mailway-nubimio-ajustes');
   await bloqueMovil.waitFor({ timeout: 15000 }).catch(() => {});
   await bloqueMovil.scrollIntoViewIfNeeded().catch(() => {});
-  await bloqueMovil.getByRole('button', { name: 'Guía de la bandeja' }).click().catch(() => {});
+  await bloqueMovil.getByRole('button', { name: 'Guía del correo' }).click().catch(() => {});
   const guiaMovil = await esperarTarjeta(movil);
   g = guiaMovil ? await geometria(movil, []) : { titulo: null };
-  comprobar('móvil: «Guía de la bandeja» vuelve a la bandeja por la barra inferior, sin perder la sesión',
-    guiaMovil && g.titulo === 'Guía de la bandeja' && (await movil.locator('#password').count()) === 0, `${g.titulo} / ${movil.url()}`);
+  comprobar('móvil: «Guía del correo» vuelve a la bandeja por la barra inferior, sin perder la sesión',
+    guiaMovil && g.titulo === 'Guía del correo' && (await movil.locator('#password').count()) === 0, `${g.titulo} / ${movil.url()}`);
   if (guiaMovil) {
     await tarjetaDe(movil).getByRole('button', { name: 'Cerrar', exact: true }).click();
     await movil.waitForTimeout(800);
@@ -1035,10 +1100,11 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
     Boolean(accesoRetirado && accesoRetirado.texto === 'Ofrecido por' && accesoRetirado.enlaces.length === 1), JSON.stringify(accesoRetirado));
   await acceder(retirado, RETIRADO);
   await bandejaVisible(retirado);
+  await cerrarGuia(retirado);
   await retirado.locator(AJUSTES_ESCRITORIO).first().click();
   await abrirAcercaDe(retirado);
   const ajustesRetirado = await bloqueNubimio(retirado, 'mailway-nubimio-ajustes');
-  comprobar('retirado: Configuración tampoco', Boolean(ajustesRetirado && ajustesRetirado.texto === 'Guía de la bandeja Soporte'),
+  comprobar('retirado: Configuración tampoco', Boolean(ajustesRetirado && ajustesRetirado.texto === 'Guía del correo Soporte'),
     JSON.stringify(ajustesRetirado && ajustesRetirado.texto));
   await retirado.goto(`${RETIRADO}/roundcube/`, { waitUntil: 'networkidle' });
   comprobar('retirado: /roundcube/ lleva a Bulwark', !/^\/roundcube(\/|$)/.test(new URL(retirado.url()).pathname), retirado.url());
@@ -1203,6 +1269,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const cuenta = await unaCuenta.newPage();
   await acceder(cuenta, WEBMAIL, { recordar: true });
   await bandejaVisible(cuenta);
+  await cerrarGuia(cuenta);
   // «Notificaciones cuando <nombre> está cerrado» en la 1.22 («Notificaciones
   // en segundo plano» en la 1.17); el texto que se acorta es el mismo.
   const avisoPush = cuenta.locator('div.fixed', { has: cuenta.locator('h3', { hasText: /segundo plano|está cerrado/ }) }).first();
@@ -1260,6 +1327,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   if ((await avanzados.getAttribute('aria-checked').catch(() => null)) === 'true') await avanzados.click().catch(() => {});
   await cuenta.goto(`${WEBMAIL}/es/login?mode=add-account`, { waitUntil: 'load' });
   await bandejaVisible(cuenta);
+  await cerrarGuia(cuenta);
   comprobar('escribir la dirección del acceso en ese modo lleva a la bandeja',
     /\/mail/.test(cuenta.url()) && (await cuenta.locator('#password').count()) === 0, cuenta.url());
   await unaCuenta.close();
@@ -1278,6 +1346,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const enMovil = await cuentaMovil.newPage();
   await acceder(enMovil, WEBMAIL);
   await bandejaVisible(enMovil);
+  await cerrarGuia(enMovil);
   const unaMovil = await selectorDeCuentas(enMovil);
   comprobar('selector de cuentas (móvil): la cuenta y «Cerrar sesión», sin «Agregar cuenta», sin desplazamiento horizontal',
     Boolean(unaMovil && cuentasDelSelector(unaMovil).join() === buzon && unaMovil.agregar >= 1 && unaMovil.agregarVisible === 0 && unaMovil.rayas === 0 &&
@@ -1296,6 +1365,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const dos = await dosCuentas.newPage();
   await acceder(dos, WEBMAIL, { recordar: true });
   await bandejaVisible(dos);
+  await cerrarGuia(dos);
   await dos.route(/\/login\?mode=add-account/, async (ruta) => {
     const url = new URL(ruta.request().url());
     const r = await fetch(`http://127.0.0.1:${process.env.MWB_PUERTO_BULWARK}${url.pathname}${url.search}`, {
@@ -1376,6 +1446,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   // modo y la pasarela lo devuelve a la bandeja.
   await dos.goto(`${WEBMAIL}/es/mail`, { waitUntil: 'load' });
   await bandejaVisible(dos);
+  await cerrarGuia(dos);
   await selectorDeCuentas(dos);
   await dos.evaluate(() => document.querySelector('[role="menu"] [data-testid="add-account"]').click()).catch(() => {});
   await dos.waitForTimeout(3000);
@@ -1397,11 +1468,13 @@ async function recorrerPasos(pagina, zonas, donde, textos = []) {
   const [unaPestana, otraPestana] = [await cambio.newPage(), await cambio.newPage()];
   await acceder(unaPestana, WEBMAIL, { recordar: true });
   await bandejaVisible(unaPestana);
+  await cerrarGuia(unaPestana);
   await otraPestana.goto(`${WEBMAIL}/`, { waitUntil: 'load' });
   comprobar('con «Recordarme», otra pestaña abre la bandeja sin volver a acceder', await bandejaVisible(otraPestana), otraPestana.url());
   // La primera pestaña del ensayo sigue en la bandeja desde la guía.
   if (!/\/mail/.test(pagina.url()) || (await pagina.locator('#password').count())) await acceder(pagina, WEBMAIL);
   await bandejaVisible(pagina);
+  await cerrarGuia(pagina);
 
   const nueva = `Nueva-${Date.now()}`;
   const hash = execFileSync('openssl', ['passwd', '-6', nueva], { encoding: 'utf8' }).trim();

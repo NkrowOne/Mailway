@@ -1846,8 +1846,8 @@ rutas con el mismo secreto:
   buzón que ya existía cuando su cliente pasó de Roundcube y que aún no la ha
   cerrado; los logotipos (los del servicio, no los del cliente) van como data
   URL. Sin logotipo propio, `marca` es `{ nombre: 'Nubimio', logoClaro: null,
-  logoOscuro: null }` y el script pinta el de Nubimio. Con `repaso: true` (la
-  «Guía de la bandeja» de Configuración), `mostrar` es `true` para cualquier
+  logoOscuro: null }` y el script pinta «Mailway» con el símbolo de Nubimio. Con `repaso: true` (la
+  «Guía del correo» de Configuración), `mostrar` es `true` para cualquier
   buzón de un cliente con Bulwark, aunque ya la cerrara.
   `miBuzonUrl` (https: el «Mi buzón» del panel de marca activo del cliente o
   el general; `null` si no es https) llega siempre para los buzones de un
@@ -2161,15 +2161,16 @@ mientras la dirección anterior siga en la cuenta.
 
 **Bienvenida.** Al pasar un cliente de Roundcube a Bulwark se anota
 cuándo (`bulwark_desde`; elegirlo otra vez no mueve la fecha). Cada buzón que
-ya existía entonces ve, la primera vez que accede, una bienvenida abajo a la
-derecha («Hemos cambiado tu bandeja de correo») que enseña lo básico:
-redactar, buscar, ordenar, calendario y contactos si la política los deja, y
-Configuración (firma, ausencia, tema). Se muestra una sola vez por buzón
-(cerrarla o terminarla cuenta) y la firma el logotipo del servicio, que se
-sube en Ajustes → Correo web; sin uno propio, el de Nubimio, la empresa
-que da Mailway (el script lo lleva en vector, con su tinta y su cursor cian). Los buzones creados después y los clientes
-que nacen con Bulwark no la ven. Cualquier buzón puede repasarla
-desde Configuración → «Guía de la bandeja», que no la anota otra vez.
+ya existía entonces ve, la primera vez que accede, una guía («Hemos renovado
+tu correo web»): redactar, buscar, ordenar, calendario y contactos si la
+política los deja, los atajos de teclado (en el ordenador) y Configuración
+(firma, ausencia, tema). Los demás buzones ven la misma guía con «Te damos la
+bienvenida a tu correo», en lugar del aviso de Bulwark, que queda oculto. Se
+muestra una sola vez por buzón (cerrarla o terminarla cuenta) y la firma el
+logotipo del servicio, que se sube en Ajustes → Correo web; sin uno propio,
+«Mailway» con el símbolo de Nubimio, que el script lleva en vector.
+Cualquier buzón puede repasarla desde Configuración → «Guía del correo», que
+no la anota otra vez.
 
 **Sesión.** Como en Roundcube, Bulwark cierra la sesión con un
 aviso cuando la contraseña deja de valer (cambiada en «Mi buzón» o buzón
@@ -2180,7 +2181,7 @@ idioma que Bulwark no tiene lo ve en español.
 **Nubimio en Bulwark.** Bajo el formulario de acceso, «Correo
 gestionado por» y el logotipo de Nubimio (enlace a nubimio.com). En
 Configuración, después de «Acerca de», su bloque: el logotipo (enlace a
-nubimio.com) y, uno debajo de otro, «Guía de la bandeja», «Cambiar
+nubimio.com) y, uno debajo de otro, «Guía del correo», «Cambiar
 contraseña» (abre «Mi buzón» del cliente), «Soporte» (`hola@nubimio.com`) y
 «Usar Roundcube». Es igual para todos los clientes: la
 marca de cada uno (nombre, logotipos, web y enlaces legales) sigue en su

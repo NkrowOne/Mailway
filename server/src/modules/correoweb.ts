@@ -140,6 +140,29 @@ const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const MAX_NOMBRE = 60;
 
 /**
+ * El nombre de Bulwark para quien no ha puesto su marca: el del servicio,
+ * junto al símbolo de Nubimio (deploy/bulwark/marca/mailway). Quien sube su
+ * logotipo sin escribir un nombre lleva el de su empresa.
+ */
+export const NOMBRE_DEL_SERVICIO = 'Mailway';
+
+/** Con un logotipo del servicio subido en Ajustes, el nombre es el de su marca: van juntos. */
+function nombreDelServicio(): string {
+  const conLogo = db.prepare("SELECT 1 FROM servicio_marca_imagenes WHERE hueco IN ('logoClaro', 'logoOscuro') LIMIT 1").get();
+  return (conLogo ? nombreDeCliente(getInstanceSettings().brandName) : '') || NOMBRE_DEL_SERVICIO;
+}
+
+/**
+ * ¿Es el nombre de quien da el correo, y no el de un cliente? Sin un logotipo
+ * propio no es una marca: el símbolo ya dice Nubimio y el nombre pasa a ser
+ * el del servicio.
+ */
+function esNombreDeLaEmpresa(nombre: string): boolean {
+  const n = nombre.trim().toLowerCase();
+  return n === 'nubimio' || n === getInstanceSettings().brandName.trim().toLowerCase();
+}
+
+/**
  * El nombre del cliente, apto como nombre del correo web: sin caracteres de
  * control y con 60 unidades como mucho (las que cuenta Bulwark), sin partir
  * un carácter compuesto por la mitad.
@@ -198,7 +221,7 @@ export function leerMarca(clientId: string): MarcaCorreoWeb {
     avisoLegalUrl: fila?.aviso_legal_url ?? '',
     colorTema: fila?.color_tema ?? '',
     colorFondo: fila?.color_fondo ?? '',
-    nombrePorDefecto: nombreDeCliente(cliente.name),
+    nombrePorDefecto: ((imagenes.logoClaro || imagenes.logoOscuro) && nombreDeCliente(cliente.name)) || nombreDelServicio(),
     actualizada: fila?.updated_at ?? null,
     imagenes,
   };
@@ -478,12 +501,15 @@ export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb 
           rutas[f.hueco] = recurso.ruta;
           delCliente.push({ nombre: recurso.nombre, hueco, tipo: f.mime, sha256: f.sha256, datos: f.data ?? null });
         }
-        const nombre = datos.nombre || datos.nombrePorDefecto || 'Correo';
-        const empresa = datos.empresa || undefined;
+        // Lo que ha escrito el cliente, salvo que sin su logotipo repita el
+        // nombre de quien da el correo («Ofrecido por nubimio_» ya lo dice).
+        const propio = (valor: string) => (conLogoPropio || !esNombreDeLaEmpresa(valor) ? valor : '');
+        const nombre = propio(datos.nombre) || datos.nombrePorDefecto;
+        const empresa = propio(datos.empresa) || undefined;
         const base: Omit<WebmailConMarca, 'host'> = {
           nombre,
           nombreCorto: datos.nombreCorto || undefined,
-          descripcion: `Correo de ${empresa ?? nombre}`,
+          descripcion: `Correo de ${empresa || nombreDeCliente(filaCliente(clientId).name) || nombre}`,
           empresa,
           logoClaroUrl: rutas.logoClaro,
           logoOscuroUrl: rutas.logoOscuro,
