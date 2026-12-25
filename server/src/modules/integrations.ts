@@ -402,6 +402,8 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // cliente suspendido rechazan el correo que llega. Skyway solo lo
         // pide, y solo ofrece el botón, si lo ve.
         receptionClosed: true,
+        // El estado pendiente de suspensión se puede consultar hasta que se concilie.
+        suspensionPending: true,
       },
       borradoReal: user.role === 'admin' ? borradoReal() : null,
       // Caducidad del token con el que se pregunta (null: sin caducidad o con
@@ -609,6 +611,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         slug: client.slug,
         externalRef: externalRefOf(id),
         suspended: client.suspended,
+        suspensionPending: client.suspensionPending,
         receptionClosedAt: client.receptionClosedAt,
         webmailAutomatico: webmailAutomaticoCliente(id),
         buzonesContratados: client.buzonesContratados,

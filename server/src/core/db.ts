@@ -1233,6 +1233,16 @@ const migrations: Migracion[] = [
     id: '040-recepcion-cerrada',
     sql: `ALTER TABLE clients ADD COLUMN recepcion_cerrada_at INTEGER;`,
   },
+  {
+    // Conserva una revisión pendiente mientras se aplica al motor el estado
+    // de acceso del cliente. NULL cuando toda la operación se ha conciliado.
+    id: '041-conciliacion-suspension',
+    sql: `
+      ALTER TABLE clients ADD COLUMN suspension_pending TEXT;
+      CREATE INDEX idx_clients_suspension_pending ON clients(suspension_pending)
+        WHERE suspension_pending IS NOT NULL;
+    `,
+  },
 ];
 
 /**

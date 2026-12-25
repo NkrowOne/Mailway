@@ -39,6 +39,7 @@ export const DESTINOS: Record<string, Destino | null> = {
   token_expiring: CONEXIONES,
   bulwark_alta: { to: '/clientes', texto: 'Abrir Clientes' },
   engine_recepcion: { to: '/dominios', texto: 'Abrir Dominios' },
+  engine_suspension: SERVIDOR_DE_CORREO,
   engine_app_passwords_invalidated: BUZONES,
   engine_password_copy_missing: BUZONES,
   send_redirected: { to: '/api-envio', texto: 'Abrir API de envío' },
