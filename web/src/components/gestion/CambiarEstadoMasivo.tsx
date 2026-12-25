@@ -152,7 +152,7 @@ export function CambiarEstadoMasivo({
         ) : (
           <>
             <fieldset className="space-y-3">
-              <legend className="mb-2 font-medium text-tinta">Qué quieres hacer</legend>
+              <legend className="mb-2 font-medium text-tinta">Acción sobre los buzones</legend>
               <Opcion name="estado-buzones" checked={estado === 'suspended'} onChange={() => elegirEstado('suspended')} label="Suspender el acceso" help="El correo sigue llegando. No se elimina nada." />
               {!cuentaSuspendida && <Opcion name="estado-buzones" checked={estado === 'active'} onChange={() => elegirEstado('active')} label="Reactivar el acceso" />}
               {cuentaSuspendida && <p className="text-sm text-tinta-3">No puedes reactivar buzones mientras la cuenta esté suspendida.</p>}
