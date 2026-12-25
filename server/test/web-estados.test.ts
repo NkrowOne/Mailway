@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { estadoInvitacion } from '../../web/src/lib/bienvenida';
-import { veredictoAccion } from '../../web/src/lib/cloudflare';
+import { lecturaDominio, veredictoAccion } from '../../web/src/lib/cloudflare';
 import { etiquetaHost, veredictoHost } from '../../web/src/lib/rutas';
 import { veredictoToken } from '../../web/src/lib/tokens';
 
@@ -53,6 +53,12 @@ test('los estados dicen lo que la tabla', () => {
   assert.equal(veredictoHost.pending, 'vigilar');
   assert.equal(etiquetaHost.pending, 'Pendiente de DNS');
   assert.equal(veredictoAccion.conflict, 'fuera');
+  // Un dominio consultado al que le faltan registros está pendiente (ámbar); sin poder consultar, sin datos.
+  const dominio = (estado: string, extra: object = {}) =>
+    ({ status: 'pending', lastCheckedAt: ahora, verifiedAt: null, dnsStatus: { checks: [{ required: true, status: estado }] }, ...extra }) as never;
+  assert.deepEqual(lecturaDominio(dominio('missing')), { veredicto: 'vigilar', etiqueta: 'Pendiente de DNS' });
+  assert.deepEqual(lecturaDominio(dominio('unknown')), { veredicto: 'sin-dato', etiqueta: 'Sin datos' });
+  assert.equal(lecturaDominio(dominio('missing', { verifiedAt: ahora })).veredicto, 'fuera');
 });
 
 test('ningún estado se pinta como texto de color o con un punto', () => {

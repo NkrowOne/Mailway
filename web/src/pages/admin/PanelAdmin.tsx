@@ -14,7 +14,6 @@ import {
   Cargando,
   Vacio,
   type Veredicto,
-  IconoEstado,
 } from '../../ui/kit';
 import { estiloBoton } from '../../ui/Button';
 import { EnLinea } from '../../ui/listas';
@@ -42,10 +41,11 @@ interface Constante {
   nota?: string;
 }
 
+/** La misma cápsula que en Entregabilidad: sin texto, la palabra de su estado. */
 const GRAVEDAD = {
-  critical: { veredicto: 'fuera', texto: 'Crítico', color: 'text-fuera' },
-  warning: { veredicto: 'vigilar', texto: 'Advertencia', color: 'text-vigilar' },
-  info: { veredicto: 'sin-dato', texto: 'Información', color: 'text-tinta-2' },
+  critical: { veredicto: 'fuera', texto: undefined },
+  warning: { veredicto: 'vigilar', texto: undefined },
+  info: { veredicto: 'sin-dato', texto: 'Información' },
 } as const;
 
 /** Fuera de rango primero: lo que está mal se lee antes que lo que está bien. */
@@ -264,16 +264,11 @@ export default function PanelAdmin() {
                       to="/entregabilidad"
                       className="group flex items-start gap-3 px-4 py-3 transition-colors duration-100 hover:bg-hoja-2"
                     >
-                      {/* La gravedad, con el icono de la escala: el texto ya dice qué pasa. */}
-                      <span
-                        role="img"
-                        aria-label={GRAVEDAD[rec.severity].texto}
-                        className={`mt-1 shrink-0 ${GRAVEDAD[rec.severity].color}`}
-                      >
-                        <IconoEstado veredicto={GRAVEDAD[rec.severity].veredicto} className="h-4 w-4" />
-                      </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-base font-medium text-tinta">{rec.title}</span>
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <span className="min-w-0 text-base font-medium text-tinta">{rec.title}</span>
+                          <Marca veredicto={GRAVEDAD[rec.severity].veredicto}>{GRAVEDAD[rec.severity].texto}</Marca>
+                        </span>
                         <span className="mt-0.5 block text-sm text-tinta-2">{rec.detail}</span>
                       </span>
                       <ArrowRight
