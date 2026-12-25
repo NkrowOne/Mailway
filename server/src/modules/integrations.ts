@@ -9,7 +9,7 @@ import { ultimaSerieDelMotor } from '../engine/apiconocida';
 import { audit } from './audit';
 import { requireAdmin, requireAuth, requireClientAccess } from './auth';
 import { borradoReal } from './borradoreal';
-import { getClient, getClientUsage, planDe } from './clients';
+import { buzonesContratadosSchema, getClient, getClientUsage, planDe } from './clients';
 import { getConnectionSettings, publicBaseUrl } from './connection';
 import { cerrarSesionesLocalesExigidas, cuentaNubimioObligatoria } from './cuentaobligatoria';
 import { listDomains, normalizeDomain, propiedadSinAlta } from './domains';
@@ -136,6 +136,7 @@ const ensureSchema = z.object({
     .or(z.literal(''))
     .optional(),
   planId: z.string().trim().min(1).max(64).optional(),
+  buzonesContratados: buzonesContratadosSchema.optional(),
 });
 
 const linkSchema = z.object({ externalRef: externalRefSchema });
@@ -395,6 +396,8 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         // PATCH /api/clients/:id admite `buzonesContratados`: Skyway solo lleva
         // aquí los buzones que paga cada cliente si lo ve.
         buzonesContratados: true,
+        // El alta idempotente admite también la capacidad inicial del cliente.
+        buzonesContratadosEnAlta: true,
         // `PATCH /api/clients/:id` admite `receptionClosed`: los buzones de un
         // cliente suspendido rechazan el correo que llega. Skyway solo lo
         // pide, y solo ofrece el botón, si lo ve.
@@ -455,8 +458,8 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
       const again = clientIdByRef(body.externalRef);
       if (again) return { id: again, created: false };
       db.prepare(
-        `INSERT INTO clients (id, name, slug, contact_email, plan_id, notes, created_at, external_ref, webmail_motor)
-         VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)`,
+        `INSERT INTO clients (id, name, slug, contact_email, plan_id, notes, created_at, external_ref, webmail_motor, buzones_contratados)
+         VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
       ).run(
         id,
         body.name,
@@ -466,6 +469,7 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         now(),
         body.externalRef,
         webmail,
+        body.buzonesContratados ?? null,
       );
       return { id, created: true };
     });
@@ -490,7 +494,13 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
       audit(
         req,
         'client.created',
-        { id: result.id, name: body.name, externalRef: body.externalRef, webmail: alta.motor },
+        {
+          id: result.id,
+          name: body.name,
+          externalRef: body.externalRef,
+          webmail: alta.motor,
+          ...(body.buzonesContratados != null ? { contratados: body.buzonesContratados } : {}),
+        },
         result.id,
       );
       anotarAltaCorreoWeb(req, result.id, body.name, alta);
