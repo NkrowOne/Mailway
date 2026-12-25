@@ -56,8 +56,9 @@ seguridad.
 
 ### Thunderbird (ordenador)
 
-Añade una cuenta de correo existente y escribe tu nombre, tu dirección y tu
-contraseña. La detección del resto de la configuración es automática.
+Escribe tu nombre y tu dirección, comprueba que aparece IMAP y escribe la
+contraseña. La detección del resto de la configuración es automática. Si ya usas
+Thunderbird con otra cuenta: menú → «Añadir cuenta» → «Correo electrónico».
 
 ### Outlook
 
