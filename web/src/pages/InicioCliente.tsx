@@ -141,7 +141,7 @@ export default function InicioCliente() {
               <Link to="/puesta-en-marcha?paso=equipo" className="font-medium text-tinta underline underline-offset-2">
                 Enviar su configuración a cada persona
               </Link>
-              . También puede acceder a «Mi buzón» en{' '}
+              . Cada persona también puede acceder a «Mi buzón» en{' '}
               <span className="valor text-sm text-tinta [overflow-wrap:anywhere]">{portal}</span> con su dirección y su
               contraseña.
             </p>
