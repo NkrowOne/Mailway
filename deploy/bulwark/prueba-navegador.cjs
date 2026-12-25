@@ -644,7 +644,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   let g = await geometria(pagina, []);
   comprobar('en el centro, con la página atenuada', Math.abs(g.ancho - g.tarjeta.r - g.tarjeta.l) <= 2 && Math.abs(g.alto - g.tarjeta.b - g.tarjeta.t) <= 2 &&
     (await pagina.locator('#mailway-bienvenida .velo.activo').count()) === 1, JSON.stringify(g.tarjeta));
-  comprobar('con su título', g.titulo === 'Hemos cambiado tu bandeja de correo', g.titulo);
+  comprobar('con su título', g.titulo === 'Hemos renovado tu correo web', g.titulo);
   const servicio = await tarjetaDe(pagina).locator('.marca .servicio').evaluate((n) => ({
     texto: n.textContent,
     letra: getComputedStyle(n).fontFamily,
@@ -654,14 +654,14 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   comprobar('sin logotipo propio, «Mailway» con el símbolo de Nubimio y en Figtree',
     Boolean(servicio && servicio.texto === 'Mailway' && /Figtree Mailway/.test(servicio.letra) && servicio.cargada && servicio.simbolo === 28),
     JSON.stringify(servicio));
-  comprobar('el foco va a su botón principal', g.enFoco === 'Ver lo básico', String(g.enFoco));
+  comprobar('el foco va a su botón principal', g.enFoco === 'Ver la guía', String(g.enFoco));
   const banner = await bannerDe(pagina).count();
   await captura(pagina, 'bulwark-bienvenida-escritorio');
   if (banner > 0) comprobar('el banner de bienvenida de Bulwark no se ve mientras tanto', !(await bannerDe(pagina).first().isVisible()));
   else console.log('info - Bulwark no ha mostrado su banner de bienvenida (nada que ocultar)');
 
-  // Con el ratón y con el teclado: «Ver lo básico» (clic), Atrás, flechas e Intro.
-  await tarjetaDe(pagina).getByRole('button', { name: 'Ver lo básico' }).click();
+  // Con el ratón y con el teclado: «Ver la guía» (clic), Atrás, flechas e Intro.
+  await tarjetaDe(pagina).getByRole('button', { name: 'Ver la guía' }).click();
   await pagina.keyboard.press('Enter');
   g = await geometria(pagina, []);
   comprobar('Intro en el botón con el foco avanza un paso', g.titulo === PASOS[1] && g.enFoco === 'Siguiente', `${g.titulo} / ${g.enFoco}`);
@@ -720,8 +720,8 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   const enlacesAjustes = ajustes ? ajustes.enlaces.map((e) => `${e.texto}=${e.href || ''}=${e.nueva || ''}`).join(' | ') : '';
   comprobar('Configuración: el logotipo lleva a nubimio.com; debajo, la guía, «Cambiar contraseña» y «Llaves de acceso» ' +
     '(su «Mi buzón», en otra pestaña), el soporte y «Usar Roundcube» (en la misma)',
-    Boolean(ajustes && ajustes.texto === 'Guía de la bandeja Cambiar contraseña Llaves de acceso Soporte Usar Roundcube') &&
-      enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía de la bandeja== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
+    Boolean(ajustes && ajustes.texto === 'Guía del correo Cambiar contraseña Llaves de acceso Soporte Usar Roundcube') &&
+      enlacesAjustes === `=https://www.nubimio.com=noopener noreferrer | Guía del correo== | Cambiar contraseña=${MI_BUZON}=noopener | ` +
         `Llaves de acceso=${MI_BUZON}#llaves-acceso=noopener | Soporte=mailto:hola@nubimio.com= | Usar Roundcube=${USAR_ROUNDCUBE}=`,
     `${ajustes && ajustes.texto} / ${enlacesAjustes}`);
   const enColumna = await pagina.evaluate(() => {
@@ -734,11 +734,11 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   comprobar('Configuración: la guía, «Cambiar contraseña», «Llaves de acceso», el soporte y «Usar Roundcube», uno debajo de otro y dentro del bloque', enColumna);
   await captura(pagina, 'bulwark-ajustes-escritorio');
   const llamadasAntes = (await panel('estado')).llamadas.length;
-  await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía de la bandeja' }).click();
+  await pagina.locator('#mailway-nubimio-ajustes').getByRole('button', { name: 'Guía del correo' }).click();
   const guia = await esperarTarjeta(pagina);
   g = guia ? await geometria(pagina, []) : { titulo: null };
-  comprobar('«Guía de la bandeja» vuelve a la bandeja, sin recargar ni perder la sesión, y abre la guía',
-    guia && g.titulo === 'Guía de la bandeja' && !/\/settings/.test(pagina.url()) && (await pagina.locator('#password').count()) === 0,
+  comprobar('«Guía del correo» vuelve a la bandeja, sin recargar ni perder la sesión, y abre la guía',
+    guia && g.titulo === 'Guía del correo' && !/\/settings/.test(pagina.url()) && (await pagina.locator('#password').count()) === 0,
     `${g.titulo} / ${pagina.url()}`);
   const pedidas = (await panel('estado')).llamadas.slice(llamadasAntes).filter((l) => l.ruta === '/api/webmail/bienvenida');
   comprobar('la guía se pide al panel como repaso (aunque la bienvenida ya se viera)',
@@ -755,7 +755,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
 
   // El recorrido de Bulwark: donde lo ofrece, abre la guía de Mailway.
   await pagina.keyboard.press('Shift+?');
-  await pagina.getByText('Ver la guía de la bandeja', { exact: true }).first().click().catch(() => {});
+  await pagina.getByText('Ver la guía del correo', { exact: true }).first().click().catch(() => {});
   const enLugar = await esperarTarjeta(pagina);
   comprobar('el recorrido de Bulwark (ventana de atajos) abre la guía de Mailway, y el suyo no queda en marcha',
     enLugar && (await pagina.locator('[data-tour-layer]').count()) === 0);
@@ -955,7 +955,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   comprobar('móvil: hoja a todo el ancho, encima de la barra inferior de Bulwark',
     Boolean(g.barra) && g.tarjeta.l <= 16 && g.ancho - g.tarjeta.r <= 16 && g.tarjeta.b <= g.barra.t && g.barra.t - g.tarjeta.b <= 20,
     JSON.stringify(g));
-  await tarjetaDe(movil).getByRole('button', { name: 'Ver lo básico' }).click();
+  await tarjetaDe(movil).getByRole('button', { name: 'Ver la guía' }).click();
   await recorrerPasos(movil, ZONAS_MOVIL, 'móvil', [/mensaje nuevo\.$/, null, null, /^Están en la barra inferior/], PASOS_MOVIL);
   await tarjetaDe(movil).getByRole('button', { name: 'Cerrar la bienvenida' }).click();
   comprobar('× la cierra', await tarjetaDe(movil).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
@@ -967,11 +967,11 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   const bloqueMovil = movil.locator('#mailway-nubimio-ajustes');
   await bloqueMovil.waitFor({ timeout: 15000 }).catch(() => {});
   await bloqueMovil.scrollIntoViewIfNeeded().catch(() => {});
-  await bloqueMovil.getByRole('button', { name: 'Guía de la bandeja' }).click().catch(() => {});
+  await bloqueMovil.getByRole('button', { name: 'Guía del correo' }).click().catch(() => {});
   const guiaMovil = await esperarTarjeta(movil);
   g = guiaMovil ? await geometria(movil, []) : { titulo: null };
-  comprobar('móvil: «Guía de la bandeja» vuelve a la bandeja por la barra inferior, sin perder la sesión',
-    guiaMovil && g.titulo === 'Guía de la bandeja' && (await movil.locator('#password').count()) === 0, `${g.titulo} / ${movil.url()}`);
+  comprobar('móvil: «Guía del correo» vuelve a la bandeja por la barra inferior, sin perder la sesión',
+    guiaMovil && g.titulo === 'Guía del correo' && (await movil.locator('#password').count()) === 0, `${g.titulo} / ${movil.url()}`);
   if (guiaMovil) {
     await tarjetaDe(movil).getByRole('button', { name: 'Cerrar', exact: true }).click();
     await movil.waitForTimeout(800);
@@ -1088,7 +1088,7 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   await retirado.locator(AJUSTES_ESCRITORIO).first().click();
   await abrirAcercaDe(retirado);
   const ajustesRetirado = await bloqueNubimio(retirado, 'mailway-nubimio-ajustes');
-  comprobar('retirado: Configuración tampoco', Boolean(ajustesRetirado && ajustesRetirado.texto === 'Guía de la bandeja Soporte'),
+  comprobar('retirado: Configuración tampoco', Boolean(ajustesRetirado && ajustesRetirado.texto === 'Guía del correo Soporte'),
     JSON.stringify(ajustesRetirado && ajustesRetirado.texto));
   await retirado.goto(`${RETIRADO}/roundcube/`, { waitUntil: 'networkidle' });
   comprobar('retirado: /roundcube/ lleva a Bulwark', !/^\/roundcube(\/|$)/.test(new URL(retirado.url()).pathname), retirado.url());

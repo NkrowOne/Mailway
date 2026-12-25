@@ -1,5 +1,5 @@
 /*
- * Lo que Mailway añade a Bulwark: la guía de la bandeja (la bienvenida, en
+ * Lo que Mailway añade a Bulwark: la guía del correo (la bienvenida, en
  * lugar del aviso y del recorrido de Bulwark), el aviso de acceso desde el webmail de
  * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
  * por inactividad, Nubimio con «Cambiar contraseña» en Configuración, el
@@ -13,7 +13,7 @@
  *
  * - Bienvenida: cuando la bandeja está lista pregunta a /_mailway/bienvenida
  *   (la pasarela sabe quién ha accedido por una cookie firmada y pregunta al
- *   panel). «Hemos cambiado tu bandeja de correo» solo se muestra a los
+ *   panel). «Hemos renovado tu correo web» solo se muestra a los
  *   buzones que ya existían cuando su empresa pasó a Bulwark, y una sola vez:
  *   al cerrarla o terminarla se avisa al panel y no vuelve a salir en ningún
  *   dispositivo. A los demás, la primera vez, la misma guía con «Te damos la
@@ -29,7 +29,7 @@
  *   servidor de correo»).
  * - Nubimio, la empresa que da el servicio: «Ofrecido por nubimio_» bajo el
  *   formulario de acceso y al pie de las carpetas y, en Configuración, su
- *   bloque con la guía de la bandeja (la misma bienvenida, a petición),
+ *   bloque con la guía del correo (la misma bienvenida, a petición),
  *   «Cambiar contraseña» y «Llaves de acceso» (el «Mi buzón» del cliente, que
  *   da el panel), soporte y su web.
  * - Roundcube: mientras se ofrezca, «Usar Roundcube» en Configuración y en la
@@ -493,20 +493,20 @@
     var conTeclado = function (movil) { return !movil && !tactil(); };
     var portadas = {
       cambio: {
-        titulo: 'Hemos cambiado tu bandeja de correo',
-        texto: 'Tu correo ahora usa Bulwark' + extras + '. Tus mensajes y carpetas siguen igual.',
+        titulo: 'Hemos renovado tu correo web',
+        texto: 'Tu correo ahora usa Bulwark' + extras + '. Tus mensajes y carpetas se conservan.',
         secundario: 'Omitir',
-        principal: 'Ver lo básico',
+        principal: 'Ver la guía',
       },
       nuevo: {
         titulo: 'Te damos la bienvenida a tu correo',
-        texto: 'Descubre en un minuto dónde está todo: escribir, buscar y organizar tus mensajes.',
+        texto: 'Conoce en un minuto las funciones principales: escribir, buscar y organizar tus mensajes.',
         secundario: 'Ahora no',
         principal: 'Ver la guía',
       },
       repaso: {
-        titulo: 'Guía de la bandeja',
-        texto: 'Lo básico de tu correo, paso a paso.',
+        titulo: 'Guía del correo',
+        texto: 'Las funciones principales de tu correo, paso a paso.',
         secundario: 'Cerrar',
         principal: 'Empezar la guía',
       },
@@ -545,7 +545,7 @@
         texto: function (movil) {
           return [movil
             ? 'Las carpetas están en el menú. Desliza un mensaje para archivarlo o eliminarlo; mantenlo pulsado para ver más opciones.'
-            : 'Arrastra un mensaje a una carpeta o pulsa sobre él con el botón derecho para archivarlo, moverlo o marcarlo como spam.'];
+            : 'Arrastra un mensaje a una carpeta o pulsa sobre él con el botón derecho para archivarlo, moverlo o marcarlo como correo no deseado.'];
         },
         objetivo: [['[data-tour="sidebar"]', '[data-sidebar-toggle]']],
       },
@@ -581,7 +581,7 @@
       pasos.push({
         titulo: 'Atajos de teclado',
         icono: 'teclado',
-        texto: function () { return ['Una sola tecla en la bandeja o con un mensaje abierto.']; },
+        texto: function () { return ['Con una sola tecla, desde la bandeja o con un mensaje abierto.']; },
         teclas: [['C', 'Redactar'], ['R', 'Responder'], ['/', 'Buscar'], ['F', 'Reenviar'], ['E', 'Archivar'], ['?', 'Ver todos']],
         objetivo: [[ATAJOS_ARRIBA]],
       });
@@ -1052,7 +1052,7 @@
    *  - en la pantalla de acceso, una línea bajo el formulario y, debajo,
    *    «Usar Roundcube» mientras se ofrezca;
    *  - en Configuración, junto a la tarjeta «Acerca de» de Bulwark, su bloque
-   *    con la guía de la bandeja (la misma bienvenida, a petición), soporte,
+   *    con la guía del correo (la misma bienvenida, a petición), soporte,
    *    «Usar Roundcube» mientras se ofrezca y su web. Desde la 1.21 esa
    *    tarjeta está en la página «Acerca de», la última de la lista; en la
    *    1.17 iba al pie de la barra lateral de Configuración.
@@ -1161,7 +1161,7 @@
     }
     var guia = el('button', {
       type: 'button',
-      texto: 'Guía de la bandeja',
+      texto: 'Guía del correo',
       onclick: abrirGuia,
     });
     // El logotipo lleva a nubimio.com; debajo, la guía y el soporte. Con
@@ -1324,10 +1324,10 @@
     'Receive system notifications for new mail when this site is closed. Delivered via the Bulwark push relay; the relay never sees mail content.':
       'Get notified when new mail arrives, even with your mail closed.',
     // El recorrido de Bulwark es la guía de Mailway (ver «Aviso y recorrido de Bulwark»).
-    'Tour introductorio': 'Guía de la bandeja',
-    'Repetir el recorrido guiado por la interfaz': 'Lo básico de tu correo, paso a paso',
+    'Tour introductorio': 'Guía del correo',
+    'Repetir el recorrido guiado por la interfaz': 'Las funciones principales de tu correo, paso a paso',
     'Reiniciar tour': 'Ver la guía',
-    'Haz un recorrido por la interfaz': 'Ver la guía de la bandeja',
+    'Haz un recorrido por la interfaz': 'Ver la guía del correo',
     'Vuelve a mostrar el banner de bienvenida y el tour la primera vez que inicies sesión en un dispositivo nuevo, incluso si ya los completaste en otro lugar':
       'Mostrar la guía la primera vez que accedas desde un dispositivo nuevo',
   };
