@@ -345,6 +345,8 @@ export function registerIntegrationRoutes(app: FastifyInstance): void {
         cloudflare: cloudflareAvailable(user),
         autoconfig: Boolean(config.traefik.panelBackend),
         portal: true,
+        // Cambiar el estado de varios buzones de un cliente en una operación.
+        bulkMailboxStatus: true,
         // Compromiso para quien integra (Skyway solo pide el DNS automático
         // del correo si lo ve): el alta con `autoDns` y el registro de marca
         // blanca con `soloCrear` solo crean lo que falta, nunca modifican un
