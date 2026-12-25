@@ -377,13 +377,15 @@ peticiones por minuto e IP):
 | `GET /api/domains/:id/conflicto` | ¿El dominio ya recibe correo en otro proveedor? → `{ hayOtroProveedor, mxActuales, spfActual, dmarcPolitica, aviso, mxInternos, avisoServidor, politicaMtaSts, avisoMtaSts }`. Los MX publicados se comparan con el nombre del servidor de Ajustes y con los destinos MX que genera el motor; si el motor no responde, solo con el de Ajustes. `dmarcPolitica` es `null` si hay varios DMARC. `avisoServidor` explica `mxInternos` (null si está vacío). `politicaMtaSts` es el TXT `_mta-sts.<dominio>` (`v=STSv1`) si el dominio publica una política MTA-STS; con otro proveedor, `avisoMtaSts` (y el final de `aviso`) explica qué hacer antes de cambiar el MX: añadir el MX nuevo a la política (o pasar a `mode: none`), cambiar su `id` y esperar su `max_age`; si no, los remitentes que la tengan en caché no entregan en el MX nuevo. Mailway no descarga el fichero de la política. |
 | `POST /api/domains/:id/verify` | Mide el DNS y actualiza el estado → `{ domain, ownershipCheck }`; mientras la propiedad esté pendiente, la comprueba también. `ownershipCheck` es el resultado de esa comprobación: `true`, `false` (el TXT o el MX no están) o `null` (no se pudo consultar el DNS, o la propiedad ya estaba comprobada). Con `?auto=1` (sondeo) no se anota cada vuelta en la actividad. |
 | `POST /api/domains/:id/dkim` | Regenera las claves DKIM en el motor. |
+| `PUT /api/domains/:id/recogida` | Solo administración. `{ mailboxId \| null }` → `{ domain }`: el correo a una dirección que no existe en el dominio llega a ese buzón suyo (`null`: se devuelve al remitente). Stalwart 0.16 o posterior (en 0.15, `409 engine_unsupported`). Al eliminar ese buzón se quita. |
 | `DELETE /api/domains/:id?confirm=<dominio>` | Borra buzones, alias, dominio y los dominios de marca blanca que cuelgan de él (`webmail.<dominio>`…) → `{ ok, apiKeysRevoked, aliasesUpdated, aliasesDeleted, whitelabelDeleted }` (ver «Baja de un dominio»). Con buzones o dominios de marca blanca exige `confirm` (`409 needs_confirmation`, que ya indica cuántas claves de API dejarán de funcionar y qué nombres dejarán de publicarse). Si el motor falla a mitad: `502 partial_delete` (repetir completa el borrado). Un dominio en un cambio de dominio abierto, como origen o como destino: `409 domain_migrating` (se gestiona desde el asistente, sección 10). |
 
 `DomainRecord`: `{ id, clientId, domain, domainUnicode, status:
 pending_dns|active|error, dkimSelector, dnsStatus: { checks, requiredTotal,
 requiredOk, allRequiredOk, checkedAt }, lastCheckedAt, verifiedAt, createdAt,
 cloudflare: { accountId, zoneId } | null, dnsAppliedAt, ownershipVerifiedAt,
-ownershipRecord: { type: "TXT", name, content }, recepcionExterna, migracion }`.
+ownershipRecord: { type: "TXT", name, content }, recepcionExterna, migracion,
+recogidaMailboxId }`.
 `recepcionExterna` es `true` si la última medición definitiva del MX dice que el
 correo del dominio se recibe en otro servidor (véase «Recepción en otro
 proveedor»). `migracion` es el cambio de dominio abierto en el que participa,

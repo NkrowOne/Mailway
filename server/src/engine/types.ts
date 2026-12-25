@@ -47,6 +47,12 @@ export interface MailEngine {
   createDomain(domain: string): Promise<void>;
   deleteDomain(domain: string): Promise<void>;
 
+  /**
+   * Dirección que recibe el correo de las que no existen en el dominio
+   * (`null`: ese correo se rechaza). Solo Stalwart 0.16 y 1.x.
+   */
+  setCatchAll(domain: string, address: string | null): Promise<void>;
+
   /** Genera (si no existen) las claves DKIM del dominio. */
   ensureDkim(domain: string, selector: string): Promise<void>;
 

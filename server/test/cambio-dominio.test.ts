@@ -659,6 +659,26 @@ test('cancelar: con el MX nuevo aquí no se puede; sin él, se quitan las direcc
   assert.equal(alta.statusCode, 200, alta.body);
 });
 
+test('recogida: al eliminar un buzón mudado, el dominio anterior deja de apuntar a él', async () => {
+  const e = await escenario('recoge-viejo.test', { buzones: ['ana'] });
+  const ana = e.buzones.ana!;
+  const puesta = await ctx.app.inject({
+    method: 'PUT',
+    url: `/api/domains/${e.viejo.domainId}/recogida`,
+    headers: sesion(),
+    payload: { mailboxId: ana.mailboxId },
+  });
+  assert.equal(puesta.statusCode, 200, puesta.body);
+  const vista = await cambioListo(e, 'recoge-nuevo.test');
+  assert.equal((await accion(vista.id, 'switch')).statusCode, 200);
+  assert.equal(motorDemo().recogidas.get('recoge-viejo.test'), 'ana@recoge-viejo.test');
+
+  const borrado = await ctx.app.inject({ method: 'DELETE', url: `/api/mailboxes/${ana.mailboxId}`, headers: sesion() });
+  assert.equal(borrado.statusCode, 200, borrado.body);
+  assert.equal(motorDemo().recogidas.get('recoge-viejo.test'), undefined);
+  assert.equal(getDomain(e.viejo.domainId).recogidaMailboxId, null);
+});
+
 /* ------------------------------- Dar de baja ------------------------------ */
 
 test('dar de baja: confirmación, apps, DNS y MX; después el dominio queda reservado a su cliente', async (t) => {

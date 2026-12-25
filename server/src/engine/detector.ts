@@ -252,6 +252,9 @@ export class MotorStalwart implements MailEngine {
   createDomain(domain: string): Promise<void> {
     return this.llamar((d) => d.createDomain(domain));
   }
+  setCatchAll(domain: string, address: string | null): Promise<void> {
+    return this.llamar((d) => d.setCatchAll(domain, address));
+  }
   deleteDomain(domain: string): Promise<void> {
     return this.llamar((d) => d.deleteDomain(domain));
   }

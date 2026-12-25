@@ -956,6 +956,13 @@ export class Stalwart016Engine implements MailEngine {
     }
   }
 
+  async setCatchAll(domain: string, address: string | null): Promise<void> {
+    const nombre = normalizarDominio(domain);
+    const id = await this.dominioObligatorio(nombre);
+    const res = await this.uno<ResultadoSet>('x:Domain/set', { update: { [id]: { catchAllAddress: address } } });
+    comprobarActualizado(res, id, `el dominio ${nombre}`);
+  }
+
   async deleteDomain(domain: string): Promise<void> {
     const nombre = normalizarDominio(domain);
     const que = `el dominio ${nombre}`;

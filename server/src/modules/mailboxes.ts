@@ -31,7 +31,7 @@ import {
   loginParaMotor,
   nombreEnMotor,
 } from './direcciones';
-import { asegurarDominioEnMotor, assertDomainOwnership, getDomain, type DomainRecord } from './domains';
+import { asegurarDominioEnMotor, assertDomainOwnership, getDomain, quitarRecogidaDe, type DomainRecord } from './domains';
 import { programarIdentidadBuzon } from './identidades';
 import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { exigirSinMantenimiento } from './mantenimiento';
@@ -1070,6 +1070,8 @@ export function registerMailboxRoutes(app: FastifyInstance): void {
         }
       }
 
+      // La recogida apuntaría a un buzón que ya no existe.
+      await quitarRecogidaDe(id);
       await engine.deleteMailbox(login);
       anotarBuzonEnWebmail(id);
       db.prepare('DELETE FROM mailboxes WHERE id = ?').run(id);
