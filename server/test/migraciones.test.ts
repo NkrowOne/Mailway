@@ -309,3 +309,20 @@ test('038: un dominio comprobado conserva su TXT y a uno pendiente le correspond
     { id: 'd2', propiedad_ref: 'c' },
   ]);
 });
+
+
+test('migración 041 no cambia el estado de los clientes ni repite la migración', () => {
+  const base = baseVacia();
+  try {
+    ejecutarMigraciones(base, { hasta: '040-recepcion-cerrada' });
+    base.prepare("INSERT INTO plans (id, name, created_at) VALUES ('p', 'Plan', 1)").run();
+    base.prepare("INSERT INTO clients (id, name, slug, plan_id, created_at, suspended) VALUES ('c', 'Cliente', 'cliente', 'p', 1, 1)").run();
+    ejecutarMigraciones(base);
+    assert.deepEqual(base.prepare("SELECT suspended, suspension_pending FROM clients WHERE id = 'c'").get(), { suspended: 1, suspension_pending: null });
+    base.prepare("UPDATE clients SET suspension_pending = 'revision' WHERE id = 'c'").run();
+    ejecutarMigraciones(base);
+    assert.deepEqual(base.prepare("SELECT suspended, suspension_pending FROM clients WHERE id = 'c'").get(), { suspended: 1, suspension_pending: 'revision' });
+  } finally {
+    base.close();
+  }
+});
