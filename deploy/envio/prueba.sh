@@ -197,7 +197,7 @@ cat >"$TRABAJO/pedir.py" <<'PY'
 import base64, json, ssl, sys, urllib.request, urllib.error
 clave, para, idem, extra = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
 png = base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'0' * 50).decode()
-c = {'to': para, 'subject': 'Una web para vosotros: ñandú, el menú de 14\u00a0€', 'html': '<p>Hola, señor <img src="cid:logo-marca@correo"></p>', 'text': 'Hola, señor', 'fromName': 'Eduardo Rubio / Nubimio',
+c = {'to': para, 'subject': 'Una web para vosotros: ñandú, el menú de 14\u00a0€', 'html': '<p>Hola, señor <img src="cid:logo-marca@correo"></p>', 'text': 'Hola, señor', 'fromName': 'Eduardo Rubio / Nubimio', 'from': 'hola@web.nubimio.com',
      'replyTo': 'respuestas@web.nubimio.com', 'headers': {'List-Unsubscribe': '<mailto:respuestas@web.nubimio.com?subject=baja>'},
      # Las cuatro imágenes de herramientas/maquetas/correo.ts (Nubimio), con sus identificadores.
      'attachments': [{'filename': n + '.png', 'contentType': 'image/png', 'content': png, 'contentId': i} for n, i in
@@ -244,6 +244,8 @@ contiene "$(pedir "$CLAVE" UNO@negocio.test idem-2)" 'already_contacted' 'segund
 ok 'un solo correo por negocio, también con otra clave de repetición'
 contiene "$(pedir mw_aaaaaaaa_0123456789012345678901234 dos@negocio.test i)" '401' 'clave falsa'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"headers":{}}')" 'List-Unsubscribe' 'sin baja'
+# La comprobación de herramientas/maquetas: solo destinatario, asunto y un remitente imposible.
+contiene "$(pedir "$CLAVE" hola@nubimio.com i '{"from":"comprobacion@nubimio.invalid","html":null,"text":null,"headers":null,"attachments":null,"replyTo":null,"fromName":null}')" 'sender_mismatch' 'remitente ajeno'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"to":["a@negocio.test","b@negocio.test"]}')" '400' 'dos destinatarios'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"replyTo":"otro@negocio.test"}')" '400' 'respuestas a otro buzón'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"bcc":["b@negocio.test"]}')" '400' 'copia oculta'

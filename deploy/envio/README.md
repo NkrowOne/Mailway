@@ -41,7 +41,8 @@ de usarlo se sustituyen `@CLAVE_PUBLICA@` y `@COMMIT@` (un commit revisado).
 `herramientas/maquetas` (Nubimio) → HTTPS → `envio.py` → Postfix → destino.
 
 La API acepta el mismo `POST /v1/send` que Mailway, así que la herramienta solo
-cambia `MAILWAY_API_URL` y `MAILWAY_API_KEY`. OpenDKIM firma como
+cambia `MAILWAY_API_URL` y `MAILWAY_API_KEY`. Un `from` distinto del
+remitente responde `403 sender_mismatch`, como en Mailway. OpenDKIM firma como
 `web.nubimio.com` con una clave propia (selector `envio1`). Las respuestas y los
 correos devueltos llegan a los buzones de `web.nubimio.com` del servidor
 principal, porque su MX no cambia. El 25 no se abre a Internet.
