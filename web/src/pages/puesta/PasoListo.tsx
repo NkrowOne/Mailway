@@ -48,7 +48,7 @@ export function PasoListo({
               'Dominio'
             )
           }
-          veredicto={!dominio ? 'vigilar' : dnsActivo ? 'normal' : 'vigilar'}
+          veredicto={!dominio ? 'sin-dato' : dnsActivo ? 'normal' : 'vigilar'}
           estado={!dominio ? 'Sin añadir' : dnsActivo ? 'Envía y recibe correo' : estados.dominio.detalle}
           nota={
             !dominio
@@ -63,12 +63,12 @@ export function PasoListo({
         />
         <FilaEstado
           concepto="Buzones del equipo"
-          veredicto={ctx.buzones.length === 0 ? 'vigilar' : estados.equipo.veredicto}
+          veredicto={estados.equipo.veredicto}
           estado={estados.equipo.detalle}
           nota={
             ctx.buzones.length === 0
               ? 'Crea al menos uno para empezar a usar el correo.'
-              : estados.equipo.veredicto === 'fuera'
+              : !estados.equipo.hecho
                 ? 'Hay personas que aún no han recibido su configuración: envíasela por correo o copia su enlace.'
                 : estados.equipo.veredicto === 'vigilar'
                   ? 'Hay personas con la configuración enviada que aún no la han terminado.'

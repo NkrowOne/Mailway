@@ -227,7 +227,16 @@ export function RegistroMedido({
         </p>
       )}
 
-      <p className="mt-2 max-w-[75ch] text-sm text-tinta-2">{check.help}</p>
+      {/* La explicación de un registro va plegada; la de un problema, a la vista:
+          dice qué hay que corregir. */}
+      {check.engineMissing || check.status === 'mismatch' ? (
+        <p className="mt-2 max-w-[75ch] text-sm text-tinta-2">{check.help}</p>
+      ) : (
+        <details className="mt-2 max-w-[75ch]">
+          <summary className="cursor-pointer text-sm text-tinta-3 hover:text-tinta">Función del registro</summary>
+          <p className="mt-1 text-sm text-tinta-2">{check.help}</p>
+        </details>
+      )}
       {accion && <div className="mt-2.5">{accion}</div>}
     </li>
   );
