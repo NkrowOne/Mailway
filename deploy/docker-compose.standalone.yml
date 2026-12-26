@@ -76,6 +76,7 @@ services:
       MAILWAY_SECRET: ${MAILWAY_SECRET:-}
       MAILWAY_SETUP_TOKEN: ${MAILWAY_SETUP_TOKEN:-}
       MAILWAY_TRAEFIK_TOKEN: ${MAILWAY_TRAEFIK_TOKEN:-}
+      MAILWAY_CLIENTES_PROPIOS: ${MAILWAY_CLIENTES_PROPIOS:-}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
       # Traslado del correo de otro proveedor (perfil `traslado`): deploy/.env
       # solo guarda el secreto mientras está activado; vacío, el panel no lo ofrece.

@@ -1582,7 +1582,7 @@ calendario:
   una alerta crítica abierta, la actividad se conserva desde 30 días antes de
   que empezara.
 - Envíos por la API (`messages`: remitente, destinatarios, fecha, estado y
-  tamaño; nunca el cuerpo): 12 meses exactos (Ley 25/2007, art. 5), también
+  tamaño; nunca el cuerpo, salvo en las cuentas propias, ver «Texto de los envíos propios»): 12 meses exactos (Ley 25/2007, art. 5), también
   tras la baja del cliente. Solo se entregan con orden judicial; ninguna ruta
   los expone fuera del panel. El asunto es contenido (art. 1.3): se vacía a
   los 30 días y la fila sigue (criterio de Legal).
@@ -1809,3 +1809,13 @@ seguridad.
   cifrado todo lo de Mailway, y guarda su contraseña fuera del servidor; sin
   Skyway, guarda cifradas las copias de `/data`, de los volúmenes del motor y
   de `deploy/.env` (sección 13.4 de DESPLIEGUE-SKYWAY.md).
+
+## Texto de los envíos propios
+
+De un envío por la API solo quedan sus datos (destinatario, asunto, estado y fecha). La excepción son las cuentas de
+quien da el servicio, las de `MAILWAY_CLIENTES_PROPIOS`:
+
+- La lista la fija el servidor; ni el panel ni un token la cambian. En la cuenta de un tercero no se guarda nada.
+- Se guarda solo texto (sin HTML ni adjuntos), sin claves ni la parte secreta de los enlaces, y solo de la API, no de
+  los formularios. De un correo que habla de códigos o contraseñas no queda texto (`server/src/core/copiacorreo.ts`).
+- Lo ve solo una persona administradora con su sesión (`GET /api/messages/:id`). Se borra a los 30 días.

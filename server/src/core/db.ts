@@ -1249,6 +1249,11 @@ const migrations: Migracion[] = [
         WHERE suspension_pending IS NOT NULL;
     `,
   },
+  {
+    // Copia del texto de lo enviado por la API, solo en las cuentas propias del servicio.
+    id: '042-texto-de-envios',
+    sql: 'ALTER TABLE messages ADD COLUMN body TEXT;',
+  },
 ];
 
 /**

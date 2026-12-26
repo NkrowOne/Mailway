@@ -174,7 +174,7 @@ after(async () => { globalThis.fetch = fetchReal; await app.close(); });
 const SEGMENTOS: Record<string, string> = {
   clients: 'clients', aliases: 'aliases', apikeys: 'api_keys', invites: 'client_invites', users: 'users', accounts: 'cloudflare_accounts',
   domains: 'domains', forms: 'forms', mailboxes: 'mailboxes', 'app-passwords': 'app_passwords', 'setup-links': 'setup_links',
-  tokens: 'management_tokens', 'domain-migrations': 'domain_migrations', alerts: 'alerts', whitelabel: 'client_domains',
+  tokens: 'management_tokens', 'domain-migrations': 'domain_migrations', alerts: 'alerts', whitelabel: 'client_domains', messages: 'messages',
 };
 /** No nombran nada de un cliente, o su enlace secreto no se conoce (los prueba cada módulo). */
 const SIN_DUENO = new Set(['imagenes', 'plans', 'setup', 'invite', 'password-reset', 'sso', 'by-ref']);

@@ -348,6 +348,8 @@ export interface FormInfo {
 }
 
 export interface Message {
+  /** Hay copia del texto (`GET /api/messages/:id`). */
+  hasText?: boolean;
   id: string;
   clientId: string;
   apiKeyId: string | null;

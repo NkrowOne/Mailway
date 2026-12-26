@@ -217,6 +217,13 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
     refetchInterval: 30_000,
   });
 
+  const [abierto, setAbierto] = useState<Message | null>(null);
+  const texto = useQuery({
+    queryKey: ['message-text', abierto?.id],
+    queryFn: () => api.get<{ text: string | null }>(`/api/messages/${abierto!.id}`),
+    enabled: abierto !== null,
+  });
+
   const create = useMutation({
     mutationFn: (datos: { senderMailboxId: string; dailyLimit?: number }) =>
       api.post<{ key: string; info: ApiKeyInfo; snippets?: BloqueVariables[] }>('/api/apikeys', {
@@ -611,7 +618,13 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                         {message.to.join(', ')}
                       </span>
                       <span className="min-w-0 basis-full text-sm text-tinta-2 [overflow-wrap:anywhere] sm:basis-0 sm:grow">
-                        {message.subject}
+                        {message.hasText && isAdmin ? (
+                          <button type="button" className="text-left text-marca underline underline-offset-2 hover:text-tinta" onClick={() => setAbierto(message)}>
+                            {message.subject || 'Ver el texto'}
+                          </button>
+                        ) : (
+                          message.subject
+                        )}
                         {/* Los formularios de la web tienen su propio cupo diario, aparte del de la API. */}
                         {(message.source === 'form' || message.formId) && (
                           <span className="text-tinta-3"> · formulario web</span>
@@ -642,6 +655,28 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
           )}
         </Hoja>
       </div>
+
+      {/* El texto de un envío */}
+      <Dialogo open={abierto !== null} onClose={() => setAbierto(null)} title={abierto?.subject || 'Texto del envío'} ancho="amplio">
+        {abierto && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">
+              Para {abierto.to.join(', ')} · {formatDate(abierto.createdAt)}
+            </p>
+            {texto.isPending ? (
+              <Cargando label="Cargando el texto…" />
+            ) : texto.isError ? (
+              <AvisoError onRetry={() => void texto.refetch()} retrying={texto.isFetching}>
+                No se ha podido cargar el texto.
+              </AvisoError>
+            ) : (
+              <pre className="whitespace-pre-wrap font-sans text-base text-tinta [overflow-wrap:anywhere]">
+                {texto.data.text ?? 'La copia del texto ya se ha eliminado: se conserva 30 días.'}
+              </pre>
+            )}
+          </div>
+        )}
+      </Dialogo>
 
       {/* Crear clave */}
       <Dialogo open={open} onClose={() => setOpen(false)} title="Crear clave de API">
