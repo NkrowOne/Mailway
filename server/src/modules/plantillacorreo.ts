@@ -9,19 +9,19 @@ import { getInstanceSettings } from './settings';
  * el de restablecer la contraseña del panel y el aviso tras cambiar el motor.
  * La misma estructura que los correos de Skyway (renderBrandMail) para que
  * todo lo que recibe la gente de Nubimio se vea igual: preencabezado oculto,
- * cabecera en tinta con el logotipo en blanco y el tipo de correo,
- * título, párrafos, resumen con los datos, botón de pastilla, nota y
- * pie con una línea encima.
+ * cabecera ilustrada con el logotipo y el tipo de correo, título, la frase que
+ * explica el botón, el botón, el resto del texto, resumen con los datos, notas y
+ * pie fuera de la tarjeta. Un cambio de aspecto va en las dos plantillas.
  *
  * Los programas de correo no leen variables CSS ni hojas externas: los
  * colores van en línea y el bloque <style> solo añade el móvil y el modo
- * oscuro (Apple Mail y otros). Gmail invierte los colores en modo oscuro, pero
- * no las imágenes: la cabecera son imágenes con su fondo dentro
+ * oscuro (Apple Mail y otros). Gmail cambia los colores en modo oscuro, pero
+ * no las imágenes: la cabecera es una imagen con su fondo dentro
  * (core/bandacorreo.ts). Componer no toca la base de datos: la marca
  * la lee quien envía con marcaCorreoDelServicio().
  */
 
-/** Alto del logotipo en la cabecera; el ancho sale de su proporción. */
+/** Alto del logotipo suelto (el que no se puede componer en la cabecera); el ancho sale de su proporción. */
 const ALTO_LOGO = 28;
 /** Ancho máximo de un logotipo muy apaisado. */
 const ANCHO_MAX_LOGO = 200;
@@ -52,13 +52,13 @@ export interface FilaResumen {
 export interface ContenidoCorreo {
   /** La frase que se ve en la bandeja de entrada junto al asunto. */
   preencabezado: string;
-  /** Tipo de correo, en versalitas a la derecha de la cabecera. */
+  /** Tipo de correo: va en la cabecera y elige su dibujo. */
   etiqueta: string;
   titulo: string;
   parrafos: Parrafo[];
   resumen?: FilaResumen[];
   boton?: { texto: string; url: string };
-  /** Debajo del botón, la dirección en texto (solo los correos de acceso). */
+  /** Al final, la dirección del botón en texto (solo los correos de acceso). */
   enlaceEnTexto?: boolean;
   /** Notas en gris, después del botón. */
   notas?: string[];
@@ -70,7 +70,7 @@ export interface ContenidoCorreo {
 export interface CorreoCompuesto {
   html: string;
   text: string;
-  /** Adjuntos en línea (la cabecera y los logotipos) en el formato de nodemailer. */
+  /** Adjuntos en línea (la cabecera y el logotipo del pie) en el formato de nodemailer. */
   attachments: { filename: string; content: Buffer; contentType: string; cid: string; contentDisposition: 'inline' }[];
 }
 
@@ -138,7 +138,7 @@ export function fechaHoraCorreo(t: number): string {
 let logoNubimio: LogoCorreo | null | undefined;
 
 /**
- * Logotipo de Nubimio en blanco (132×28 a 2x), el de serie. Va en
+ * Logotipo de Nubimio en blanco (528×112), el de serie. Va en
  * server/assets/correo: desde src/modules y desde dist/modules la ruta es la
  * misma. Si falta el fichero, la cabecera lleva la marca en texto.
  */
@@ -207,10 +207,20 @@ function tamanoLogo(logo: LogoCorreo): { ancho: number; alto: number } {
 
 const FUENTE = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
 
+/**
+ * El botón: el cian del cursor en el tono que admite texto blanco (4,7 a 1).
+ * No es tinta a propósito: los modos oscuros que no leen nuestros estilos
+ * (Gmail en Android, el correo web Bulwark) dejan un botón en tinta, o en blanco,
+ * casi del color de su fondo. Este se distingue del blanco y de cualquier fondo
+ * oscuro (3,5 a 1 o más), y ninguno lo cambia. El mismo que en Skyway (brandmail.ts).
+ */
+const BOTON = '#007e9c';
+
 // `.fecha`: por debajo de 361 px no hay sitio para la fecha entera y la caja se saldría.
-const ESTILOS = `@media (min-width:361px){ .fecha{white-space:nowrap} }
-@media (max-width:620px){ .caja{border-radius:0!important} .pad{padding-left:22px!important;padding-right:22px!important} .mar{width:22px!important} .btn{width:100%!important} .btn a{display:block!important;text-align:center} h1{font-size:22px!important} }
-@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important} .caja{background:#161b28!important;border-color:#262c3b!important} .txt,h1,.val,a.val{color:#eef1f6!important} .lbl,.sub{color:#a3aab8!important} .res{background:#1d2333!important} .btn td{background:#ffffff!important} .btn a{color:#131928!important} .lbl,.val{border-color:#2c3344!important} .linea{border-color:#2c3344!important} .cab{background:#0b0f19!important} }`;
+const ESTILOS = `h1{text-wrap:balance}
+@media (min-width:361px){ .fecha{white-space:nowrap} }
+@media (max-width:620px){ .caja{border-radius:0!important} .exterior-td{padding:0 0 12px!important} .pad{padding-left:6.667%!important;padding-right:6.667%!important} .btn{width:100%!important} .btn a{display:block!important;text-align:center;padding-left:12px!important;padding-right:12px!important} h1{font-size:26px!important} }
+@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important} .caja{background:#161b28!important} .txt,h1,.val,a.val,strong{color:#eef1f6!important} .lbl,.sub{color:#a7aebe!important} .linea{border-color:#2d364b!important} }`;
 
 function trozos(parrafo: Parrafo): string {
   const lista = typeof parrafo === 'string' ? [parrafo] : parrafo;
@@ -242,12 +252,12 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   // blanca se identifica en su pie («Enviado por…») y no lleva despedida.
   const firma = esNubimio ? ['Un saludo,', 'El equipo de Nubimio'] : [];
   const firmaHtml = firma.length
-    ? `<p class="txt" style="margin:24px 0 0;font-size:16px;line-height:1.6;color:#131928;">${firma.map(e).join('<br>')}</p>`
+    ? `<p class="txt" style="margin:26px 0 0;font-size:16px;line-height:1.6;color:#131928;">${firma.map(e).join('<br>')}</p>`
     : '';
 
   // Un JPEG ya es opaco: se lee sobre cualquier fondo y va suelto, como un PNG que no se pueda leer.
   const etiquetaTipo = contenido.etiqueta.replace(/\s+/g, ' ').trim();
-  const piezas = marca.logo?.tipo === 'image/png' ? piezasCorreo(marca.logo.datos, tamanoLogo(marca.logo).ancho, marca.nombre, etiquetaTipo) : null;
+  const piezas = marca.logo?.tipo === 'image/png' ? piezasCorreo(marca.logo.datos, marca.nombre, etiquetaTipo) : null;
   const cabeceraMarca = marca.logo
     ? (() => {
         const { ancho, alto } = tamanoLogo(marca.logo);
@@ -255,33 +265,37 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
       })()
     : `<span style="font-size:20px;line-height:28px;font-weight:700;letter-spacing:-.01em;color:#ffffff;">${e(marca.nombre)}${esNubimio ? '<span style="color:#0bb5d8;">_</span>' : ''}</span>`;
 
-  const parrafos = contenido.parrafos
-    .map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;">${trozos(p)}</p>`)
-    .join('');
+  // El botón va detrás de la frase que lo explica, no al final: es lo que se busca al abrir el correo.
+  // Un saludo («Hola, Ana:») no se separa de la frase que lo sigue.
+  let corte = 0;
+  while (corte < contenido.parrafos.length && /:$/.test(textoPlano(contenido.parrafos[corte]!).trim())) corte++;
+  const conBoton = Boolean(url && contenido.boton);
+  const pintar = (lista: Parrafo[]): string =>
+    lista.map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;">${trozos(p)}</p>`).join('');
+  const entrada = pintar(conBoton ? contenido.parrafos.slice(0, corte + 1) : contenido.parrafos);
+  const despues = conBoton ? pintar(contenido.parrafos.slice(corte + 1)) : '';
 
   // Una fecha no se parte en el móvil («3 de marzo de / 2026»). Con espacios duros la
   // partiría word-break, necesario para las direcciones largas.
   const valorHtml = (valor: string): string =>
     e(valor).replace(/\d{1,2} de [a-z]+ de \d{4}/g, '<span class="fecha">$&</span>');
-  // La última fila va sin raya: la caja ya la cierra.
-  const raya = (i: number): string => (i < resumenLleno.length - 1 ? 'border-bottom:1px solid #e3e6ec;' : '');
   const filas = resumenLleno
     .map(
-      (f, i) =>
-        `<tr><td class="lbl" style="padding:10px 16px 10px 0;${raya(i)}font-size:14px;color:#4b5264;">${e(f.etiqueta)}</td><td align="right" class="val" style="padding:10px 0;${raya(i)}font-size:14px;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;word-break:break-word;">${valorHtml(f.valor)}</td></tr>`,
+      (f) =>
+        `<tr><td class="lbl linea" style="padding:11px 16px 11px 0;border-top:1px solid #dcdfe6;font-size:14px;line-height:1.5;color:#4b5264;vertical-align:top;">${e(f.etiqueta)}</td><td align="right" class="val linea" style="padding:11px 0;border-top:1px solid #dcdfe6;font-size:14px;line-height:1.5;font-weight:600;color:#131928;font-variant-numeric:tabular-nums;vertical-align:top;word-break:break-word;">${valorHtml(f.valor)}</td></tr>`,
     )
     .join('');
   const resumen = filas
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="res" style="margin:8px 0 4px;background:#f6f7fa;border-radius:14px;"><tr><td style="padding:6px 22px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">${filas}</table></td></tr></table>`
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:24px 0 4px;border-collapse:collapse;">${filas}</table>`
     : '';
 
   const boton =
     url && contenido.boton
-      ? `<table role="presentation" cellspacing="0" cellpadding="0" class="btn" style="margin:28px 0 8px;"><tr><td bgcolor="#131928" style="background:#131928;border-radius:999px;"><a href="${e(url)}" style="display:inline-block;padding:15px 30px;font-size:16px;line-height:18px;font-weight:600;color:#ffffff;text-decoration:none;">${e(contenido.boton.texto)}</a></td></tr></table>`
+      ? `<table role="presentation" cellspacing="0" cellpadding="0" class="btn" style="margin:26px 0 28px;"><tr><td align="center" bgcolor="${BOTON}" style="background:${BOTON};border-radius:999px;mso-padding-alt:18px 36px;"><a href="${e(url)}" style="display:inline-block;padding:18px 36px;font-size:17px;line-height:22px;font-weight:700;color:#ffffff;text-decoration:none;">${e(contenido.boton.texto)}</a></td></tr></table>`
       : '';
   const enlaceEnTexto =
     url && contenido.enlaceEnTexto
-      ? `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copia esta dirección en el navegador:<br><a href="${e(url)}" class="val" style="color:#131928;word-break:break-all;">${e(url)}</a></p>`
+      ? `<p class="sub linea" style="margin:28px 0 0;padding-top:18px;border-top:1px solid #dcdfe6;font-size:13px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copia esta dirección en el navegador:<br><a href="${e(url)}" class="sub" style="color:#4b5264;word-break:break-all;">${e(url)}</a></p>`
       : '';
   const notas = notasLlenas
     .map((n) => `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">${e(n)}</p>`)
@@ -295,41 +309,37 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   const pie = lineasPie
     .map((linea, i) => conLogotipo(linea) ?? (i === 0 && pieDestacado ? `<strong class="val" style="color:#131928;">${e(linea)}</strong>` : e(linea)))
     .join('<br>');
-  const filaPie = pie
-    ? `<tr><td class="pad" style="padding:28px 36px 32px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="linea" style="border-top:1px solid #e3e6ec;"><tr><td class="sub" style="padding-top:20px;font-size:12px;line-height:1.6;color:#4b5264;">${pie}</td></tr></table></td></tr>`
-    : '<tr><td style="padding:0 0 28px;"></td></tr>';
+  const pieHtml = pie
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;"><tr><td class="pad sub" style="padding:24px 40px 8px;font-size:13px;line-height:1.7;color:#4b5264;">${pie}</td></tr></table>`
+    : '';
 
   const filaCabecera =
     piezas?.cabecera ??
-    `<tr><td class="pad cab" bgcolor="#131928" style="background:#131928;padding:26px 36px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle;">${cabeceraMarca}</td>${
+    `<tr><td class="pad" bgcolor="#131928" style="background:#131928;background-image:linear-gradient(#131928,#131928);padding:28px 40px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle;">${cabeceraMarca}</td>${
       etiquetaTipo
-        ? `<td align="right" style="vertical-align:middle;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a3aab8;">${e(etiquetaTipo)}</td>`
+        ? `<td align="right" style="vertical-align:middle;font-size:15px;font-weight:600;color:#a7aebe;">${e(etiquetaTipo)}</td>`
         : ''
     }</tr></table></td></tr>`;
-  // Solo si no cabe en la imagen de la cabecera.
-  const etiqueta =
-    piezas && !piezas.tipoEnCabecera && etiquetaTipo
-      ? `<p class="sub" style="margin:0 0 10px;font-size:12px;line-height:1.4;letter-spacing:.06em;text-transform:uppercase;color:#4b5264;">${e(etiquetaTipo)}</p>`
-      : '';
-
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(contenido.titulo)}</title>
 <style>
 ${ESTILOS}
 </style></head>
-<body style="margin:0;padding:0;background:#eef1f5;${FUENTE}color:#131928;">
+<body style="margin:0;padding:0;background:#e9eaf0;${FUENTE}color:#131928;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${e(contenido.preencabezado)}</div>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="exterior" style="background:#eef1f5;"><tr><td align="center" style="padding:32px 12px;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="caja" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e3e6ec;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="exterior" style="background:#e9eaf0;"><tr><td align="center" class="exterior-td" style="padding:32px 12px;${FUENTE}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="caja" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;">
 ${filaCabecera}
-<tr><td class="pad" style="padding:36px 36px 8px;${FUENTE}">
-${etiqueta}<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.01em;color:#131928;">${e(contenido.titulo)}</h1>
-${parrafos}
-${resumen}
+<tr><td class="pad" style="padding:38px 40px 40px;">
+<h1 style="margin:0 0 16px;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#131928;">${e(contenido.titulo)}</h1>
+${entrada}
 ${boton}
-${enlaceEnTexto}${notas}${firmaHtml}
+${despues}
+${resumen}
+${notas}${firmaHtml}${enlaceEnTexto}
 </td></tr>
-${filaPie}
-</table></td></tr></table></body></html>
+</table>
+${pieHtml}
+</td></tr></table></body></html>
 `;
 
   // Texto plano: el asunto ya lleva el título; se empieza por el saludo.
@@ -345,7 +355,7 @@ ${filaPie}
   const attachments: CorreoCompuesto['attachments'] = piezas
     ? piezas.imagenes
         // El logotipo del pie, solo si alguna línea lo lleva.
-        .filter((i) => filaPie.includes(i.cid) || filaCabecera.includes(i.cid))
+        .filter((i) => pieHtml.includes(i.cid) || filaCabecera.includes(i.cid))
         .map((i) => ({ ...i, contentType: 'image/png', ...enLinea }))
     : marca.logo
       ? [{ cid: CID_LOGO, filename: marca.logo.tipo === 'image/png' ? 'logo.png' : 'logo.jpg', content: marca.logo.datos, contentType: marca.logo.tipo, ...enLinea }]

@@ -14,7 +14,7 @@ import {
   urlSegura,
   type ContenidoCorreo,
 } from '../src/modules/plantillacorreo';
-import { CID_LOGO } from '../src/core/bandacorreo';
+import { CID_CABECERA } from '../src/core/bandacorreo';
 
 const base: ContenidoCorreo = {
   preencabezado: 'Tu buzón ana@acme.test ya está disponible.',
@@ -36,33 +36,35 @@ test('plantilla: estructura, móvil y modo oscuro como la referencia de Diseño'
   assert.ok(c.html.includes('<meta name="color-scheme" content="light dark">'));
   assert.ok(c.html.includes('@media (max-width:620px)'));
   assert.ok(c.html.includes('@media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important}'));
-  assert.ok(c.html.includes('.btn td{background:#ffffff!important} .btn a{color:#131928!important}'));
-  // Preencabezado oculto y cabecera en tinta con el tipo de correo a la derecha.
+  // El botón conserva su color en modo oscuro: en tinta o en blanco, hay programas que lo dejan del color del fondo.
+  assert.ok(!c.html.includes('.btn td{'));
+  // Preencabezado oculto y cabecera en una sola imagen, con el tipo de correo.
   assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Tu buzón ana@acme.test ya está disponible.</div>'));
-  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;background-image:linear-gradient(#131928,#131928);padding:0;"><table '));
-  assert.ok(c.html.includes('alt="Configuración"'));
-  assert.ok(c.html.includes('<h1 style="margin:0 0 18px;font-size:26px;'));
+  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;background-image:linear-gradient(#131928,#131928);padding:0;line-height:0;"><img '));
+  assert.ok(c.html.includes('alt="Nubimio · Configuración"'));
+  assert.ok(c.html.includes('<h1 style="margin:0 0 16px;font-size:30px;'));
   assert.ok(c.html.includes('Tu buzón <strong>ana@acme.test</strong> ya está disponible.'));
-  // Resumen en caja gris y botón de pastilla hecho con una tabla.
-  assert.ok(c.html.includes('class="res" style="margin:8px 0 4px;background:#f6f7fa;border-radius:14px;"'));
+  // Botón de pastilla hecho con una tabla, detrás de la frase que lo explica y antes del resumen.
   assert.ok(c.html.includes('font-variant-numeric:tabular-nums;'));
   assert.ok(c.html.includes('class="btn"'));
-  assert.ok(c.html.includes('<a href="https://panel.acme.test/conectar/abc" style="display:inline-block;padding:15px 30px;'));
-  assert.ok(c.html.includes('class="linea" style="border-top:1px solid #e3e6ec;"'));
+  assert.ok(c.html.includes('<a href="https://panel.acme.test/conectar/abc" style="display:inline-block;padding:18px 36px;'));
+  const orden = ['ya está disponible.</p>', 'class="btn"', '>Buzón</td>', 'El enlace es personal.', 'Si el botón no funciona', 'Enviado por Acme.'].map((t) => c.html.indexOf(t));
+  assert.ok(!orden.includes(-1));
+  assert.deepEqual(orden, [...orden].sort((a, b) => a - b));
   assert.ok(!/https?:\/\/(?!panel\.acme\.test)/.test(c.html), 'ninguna imagen ni recurso remoto');
 });
 
 test('plantilla: el logotipo va incrustado por cid, dentro de la cabecera', () => {
   const logo = logoPorDefecto();
   assert.ok(logo, 'el logotipo de serie está en server/assets/correo');
-  assert.equal(logo.ancho, 264);
-  assert.equal(logo.alto, 56);
+  assert.equal(logo.ancho, 528);
+  assert.equal(logo.alto, 112);
   const c = componerCorreoMarca(base, nubimio);
-  assert.ok(c.html.includes(`<img src="cid:${CID_LOGO}" width="132" height="80" alt="Nubimio"`));
+  assert.ok(c.html.includes(`<img src="cid:${CID_CABECERA}" width="600" height="176" alt="Nubimio · Configuración"`));
   assert.ok(c.attachments.every((a) => a.contentType === 'image/png' && c.html.includes(`cid:${a.cid}`)));
   assert.deepEqual(
     { ...c.attachments[0], content: undefined },
-    { filename: 'logo.png', content: undefined, contentType: 'image/png', cid: CID_LOGO, contentDisposition: 'inline' },
+    { filename: 'cabecera.png', content: undefined, contentType: 'image/png', cid: CID_CABECERA, contentDisposition: 'inline' },
   );
   // Fuera de un programa de correo (las capturas), el logotipo en línea.
   const suelto = htmlConLogoEnLinea(c);
@@ -163,8 +165,8 @@ test('plantilla: versión de texto plano', () => {
     ].join('\n\n') + '\n',
   );
   assert.ok(!/<[a-z]/i.test(c.text), 'sin etiquetas HTML');
-  // Sin pie no queda la línea del pie.
-  assert.ok(!componerCorreoMarca({ ...base, pie: [] }, nubimio).html.includes('class="linea"'));
+  // Sin pie no queda su hueco.
+  assert.ok(!componerCorreoMarca({ ...base, pie: [] }, nubimio).html.includes('class="pad sub"'));
 });
 
 test('plantilla: saludo y fechas en un solo formato', () => {
@@ -194,12 +196,12 @@ test('plantilla: el pie y el resumen solo enseñan lo que existe', () => {
   );
   assert.ok(!c.html.includes('>Panel<'), 'sin etiqueta suelta en el resumen');
   assert.ok(!c.text.includes('Panel:'));
-  assert.ok(c.html.includes('padding-top:20px;font-size:12px;line-height:1.6;color:#4b5264;">Ofrecido por Acme.</td>'));
+  assert.ok(c.html.includes('padding:24px 40px 8px;font-size:13px;line-height:1.7;color:#4b5264;">Ofrecido por Acme.</td>'));
   assert.ok(!c.html.includes('<br>Ofrecido') && !c.html.includes('Acme.<br>'), 'sin saltos sueltos en el pie');
   assert.ok(!c.html.includes('<strong class="val"'), 'la línea vacía no destaca a la siguiente');
   assert.ok(!/\n\n\n/.test(c.text), 'sin bloques vacíos en el texto plano');
-  // Con todo el pie vacío no queda ni la línea separadora.
-  assert.ok(!componerCorreoMarca({ ...base, pie: ['', ' '] }, nubimio).html.includes('class="linea"'));
+  // Con todo el pie vacío no queda ni su hueco.
+  assert.ok(!componerCorreoMarca({ ...base, pie: ['', ' '] }, nubimio).html.includes('class="pad sub"'));
 });
 
 test('plantilla: despedida del equipo de Nubimio, una vez y nunca en una marca blanca', () => {
@@ -211,12 +213,13 @@ test('plantilla: despedida del equipo de Nubimio, una vez y nunca en una marca b
   assert.ok(!`${blanca.html}${blanca.text}`.includes('El equipo de'));
 });
 
-test('plantilla: en el resumen, las fechas no se parten y la última fila va sin raya', () => {
+test('plantilla: en el resumen, las fechas no se parten y cada fila lleva una raya encima', () => {
   const c = componerCorreoMarca(
     { ...base, resumen: [{ etiqueta: 'Buzón', valor: 'ana@acme.test' }, { etiqueta: 'Caduca', valor: '3 de marzo de 2026 a las 10:30' }] },
     nubimio,
   );
   assert.ok(c.html.includes('<span class="fecha">3 de marzo de 2026</span> a las 10:30'));
-  assert.equal(c.html.split('border-bottom:1px solid #e3e6ec;').length - 1, 2);
+  assert.equal(c.html.split('class="lbl linea"').length - 1, 2);
+  assert.ok(!c.html.includes('border-bottom'));
   assert.ok(c.text.includes('Caduca: 3 de marzo de 2026 a las 10:30'));
 });
