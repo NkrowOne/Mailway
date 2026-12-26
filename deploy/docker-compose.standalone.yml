@@ -433,7 +433,7 @@ services:
       JMAP_SERVER_URL: https://${MAIL_HOSTNAME}
       SESSION_SECRET: ${BULWARK_SESSION_SECRET:-}
       ADMIN_PASSWORD: ${BULWARK_ADMIN_PASSWORD:-}
-      APP_NAME: ${MAILWAY_BRAND:-Webmail}
+      APP_NAME: Mailway
       LOGIN_WEBSITE_URL: ${MAILWAY_PANEL_URL:-https://${PANEL_HOSTNAME}}/mi-buzon
     extra_hosts:
       - ${MAIL_HOSTNAME}:${MAILWAY_MAIL_INTERNAL_IP:-10.203.53.10}
@@ -486,6 +486,10 @@ services:
       # para los titulares de los clientes con Bulwark que lo prefieran. Con 0
       # se quita: /roundcube/ lleva a Bulwark y Bulwark deja de ofrecerlo.
       MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}
+      # La dirección general del correo web: el acceso único, que lleva a cada
+      # titular a Bulwark o a Roundcube (bulwark/README.md, «Acceso único»).
+      MAILWAY_WEBMAIL_HOST: ${WEBMAIL_HOSTNAME:-}
+      MAILWAY_PANEL_URL: ${MAILWAY_PANEL_URL:-https://${PANEL_HOSTNAME}}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:
@@ -494,6 +498,16 @@ services:
       - mailway-edge
     labels:
       - mailway.bulwark-gw-config=${MAILWAY_BULWARK_GW_HASH:-}
+      # La dirección general del correo web pasa por aquí (el acceso único) por
+      # delante de la de mailway-webmail. Sin este contenedor, o si no está
+      # sano, Traefik quita la ruta y atiende Roundcube, como sin Bulwark.
+      - traefik.enable=true
+      - traefik.docker.network=mailway-edge
+      - traefik.http.routers.mailway-webmail-unico.rule=Host(`${WEBMAIL_HOSTNAME}`)
+      - traefik.http.routers.mailway-webmail-unico.priority=1000
+      - traefik.http.routers.mailway-webmail-unico.entrypoints=websecure
+      - traefik.http.routers.mailway-webmail-unico.tls.certresolver=le
+      - traefik.http.services.mailway-webmail-unico.loadbalancer.server.port=8080
     # Sin depender de mailway-webmail: la pasarela arranca y sigue sana sin
     # Roundcube (/roundcube/ responde 502 mientras tanto).
     depends_on:

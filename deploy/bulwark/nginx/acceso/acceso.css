@@ -1,0 +1,260 @@
+/*
+ * Acceso único al correo web. El dibujo, el cielo y la tarjeta son los de
+ * tema.css (la pantalla de acceso de Bulwark); aquí solo va lo que allí pone
+ * el propio Bulwark: la letra, la disposición y los campos.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  --color-card: #fff;
+  --color-boton: #131928;
+  --color-boton-texto: #fff;
+  --color-aviso: #fdf0ee;
+  --color-aviso-filo: #e9b8b1;
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+html.dark {
+  --color-boton: #f4f4f7;
+  --color-boton-texto: #131928;
+  --color-aviso: #3a2430;
+  --color-aviso-filo: #7a4450;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.login-frame {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--color-foreground);
+}
+
+.login-backdrop {
+  position: fixed;
+  inset: 0;
+}
+
+.login-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem 1rem;
+}
+
+.login-panel {
+  width: 100%;
+}
+
+.login-card {
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+
+.cabecera {
+  padding: 40px 32px 24px;
+  text-align: center;
+}
+
+.cabecera img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 20px;
+}
+
+h1 {
+  margin: 0;
+  /* La letra de la marca (la declara tema.css); mientras llega, la del sistema. */
+  font-family: "Figtree Mailway", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.cuerpo {
+  padding: 0 32px 32px;
+}
+
+.campo {
+  margin-bottom: 16px;
+}
+
+.campo label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.campo input {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-input);
+  background: var(--color-background, #fff);
+  color: inherit;
+  font-family: inherit;
+}
+
+.campo input::placeholder {
+  color: var(--color-muted-foreground);
+  opacity: 1;
+}
+
+.campo input:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 0;
+  border-color: var(--color-ring);
+}
+
+.con-boton {
+  position: relative;
+}
+
+.con-boton input {
+  padding-inline-end: 48px;
+}
+
+.ver {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ver .tachado {
+  display: none;
+}
+
+.ver[aria-pressed="true"] .tachado {
+  display: inline;
+}
+
+.recordar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  margin: 4px 0 20px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+
+.recordar input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-boton);
+}
+
+form > button[type="submit"],
+.llave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+form > button[type="submit"] {
+  border: 0;
+  background: var(--color-boton);
+  color: var(--color-boton-texto);
+}
+
+form > button[type="submit"]:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.llave {
+  min-height: 44px;
+  margin-top: 8px;
+  border-radius: 10px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.llave:focus-visible,
+.ver:focus-visible,
+.recordar input:focus-visible,
+.login-footer a:focus-visible,
+form > button[type="submit"]:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .llave:hover,
+  .ver:hover {
+    background: var(--color-muted);
+  }
+
+  .login-footer a:hover {
+    text-decoration: underline;
+  }
+}
+
+.aviso {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-aviso-filo);
+  border-radius: 10px;
+  background: var(--color-aviso);
+  outline: none;
+}
+
+.login-footer {
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.login-footer a {
+  display: inline-block;
+  padding: 10px 12px;
+  color: var(--color-muted-foreground);
+  font-size: 13px;
+  text-decoration: none;
+  text-underline-offset: 2px;
+}

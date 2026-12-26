@@ -284,6 +284,8 @@ class mailway_llave extends rcube_plugin
         if ($this->entrada !== null) {
             $args['user'] = $this->entrada['usuario'];
             $args['pass'] = $this->entrada['contrasena'];
+            // Para mailway_acceso: la contraseña no viene del navegador.
+            $args['mailway_llave'] = true;
         }
 
         return $args;
@@ -576,6 +578,32 @@ class mailway_llave extends rcube_plugin
     }
 
     /**
+     * La ida que guardó la pasarela (deploy/bulwark/nginx/mailway.js, «Llave
+     * de acceso») en su cookie __Host-mw_llave: estado, «Recordarme» y zona
+     * horaria. Vale una sola vez, como la de la sesión, y la cookie caduca a
+     * los 10 minutos.
+     */
+    private static function idaDelAccesoUnico(): ?array
+    {
+        $valor = (string) ($_COOKIE['__Host-mw_llave'] ?? '');
+        if ($valor === '') {
+            return null;
+        }
+        setcookie('__Host-mw_llave', '', ['expires' => 1, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        if (!preg_match('/^([A-Za-z0-9_-]{16,64})\.([01])(?:\.([A-Za-z0-9_-]{1,90}))?$/D', $valor, $m)) {
+            return null;
+        }
+        $zona = isset($m[3]) ? (string) base64_decode(strtr($m[3], '-_', '+/'), true) : '';
+
+        return [
+            'estado' => $m[1],
+            'hora' => time(),
+            'zona' => self::zonaValida($zona) ? $zona : '',
+            'recordar' => $m[2] === '1',
+        ];
+    }
+
+    /**
      * plugin.mailway_llave: comprueba el estado, canjea el código y deja que
      * Roundcube entre (acción «login»). Ante cualquier fallo vuelve al acceso
      * con un aviso.
@@ -593,6 +621,11 @@ class mailway_llave extends rcube_plugin
         // olvida de verdad lo que se quita con remove().
         $ida = $_SESSION[self::SESION_IDA] ?? null;
         $rcmail->session->remove(self::SESION_IDA);
+        // En el acceso único la ida la hizo su pantalla, por la pasarela: el
+        // estado está en su cookie y no en esta sesión.
+        if ($ida === null && $rcmail->config->get('mailway_acceso_unico', false)) {
+            $ida = self::idaDelAccesoUnico();
+        }
 
         $codigo = (string) rcube_utils::get_input_string('_codigo', rcube_utils::INPUT_GET);
         $estado = (string) rcube_utils::get_input_string('_estado', rcube_utils::INPUT_GET);

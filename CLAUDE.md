@@ -28,8 +28,8 @@ enlace de configuración o desde «Mi buzón». Motor Stalwart con versión
 exacta por serie: 1.3.1 en las instalaciones nuevas, y 0.16.27 o 0.15.5 en
 las anteriores hasta que se migran, una serie cada vez (`mailway
 migrar-motor`); correo web de cada cliente: Roundcube o Bulwark 1.22, dos
-opciones equivalentes (Bulwark con Stalwart 0.16 o 1.x; Roundcube es también
-el webmail general y el de la 0.15); panel Node + SQLite. Se despliega junto a
+opciones equivalentes (Bulwark con Stalwart 0.16 o 1.x; la dirección
+general lleva a cada buzón al suyo; Roundcube es el de la 0.15); panel Node + SQLite. Se despliega junto a
 [Skyway](https://github.com/NkrowOne/Skyway) (≥ 0.34 lo gestiona por
 proyecto y publica sus rutas de Traefik) o de forma autónoma.
 

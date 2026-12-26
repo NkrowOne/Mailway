@@ -60,6 +60,15 @@
  */
 class mailway_acceso extends rcube_plugin
 {
+    /** Pantalla del acceso único (deploy/bulwark/nginx/acceso) en la dirección general. */
+    private const ACCESO_UNICO = '/acceso';
+
+    /** Parámetro con el que esa pantalla pide el token del formulario de acceso. */
+    private const PARAM_TOKEN = '_mwtoken';
+
+    /** Avisos de los demás complementos y el que enseña esa pantalla (lista cerrada). */
+    private const AVISOS_UNICO = ['_mwllave' => 'llave', '_mwclave' => 'clave', '_mwcaducada' => 'caducada'];
+
     /** Parámetro de la pantalla de acceso que pide el aviso de este complemento. */
     public const AVISO = '_mwacceso';
 
@@ -79,6 +88,9 @@ class mailway_acceso extends rcube_plugin
         // antes de la comprobación del panel porque no depende de él.
         if (rcube::get_instance()->config->get('mailway_diseno_anterior', false)) {
             $this->add_hook('authenticate', [$this, 'authenticate']);
+        }
+        if (rcube::get_instance()->config->get('mailway_acceso_unico', false)) {
+            $this->add_hook('unauthenticated', [$this, 'accesoUnico']);
         }
 
         $panel = rtrim(trim((string) getenv('MAILWAY_PANEL_INTERNAL_URL')), '/');
@@ -126,6 +138,14 @@ class mailway_acceso extends rcube_plugin
      */
     public function authenticate($args)
     {
+        // La llave de acceso (mailway_llave, en el acceso único): la contraseña
+        // la ha dado el panel a cambio de un código de un solo uso, así que no
+        // hay nada que adivinar. La marca es del complemento: no sale de la
+        // petición.
+        if (($args['mailway_llave'] ?? false) === true) {
+            return $args;
+        }
+
         $consulta = (string) ($_SERVER['QUERY_STRING'] ?? '');
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
             || !preg_match('/(?:^|&)_task=login(?:&|$)/', $consulta)
@@ -134,6 +154,42 @@ class mailway_acceso extends rcube_plugin
         }
 
         return $args;
+    }
+
+    /**
+     * En la dirección general, la pantalla de acceso es la del acceso único:
+     * Roundcube lleva allí en lugar de enseñar la suya, con el motivo (salir,
+     * contraseña cambiada, sesión caducada o acceso fallido).
+     *
+     * Con _mwtoken=1 da el token de su formulario, que esa pantalla necesita
+     * para enviarlo: es de la sesión de este navegador y otra web no puede
+     * leerlo (sin CORS, la respuesta JSON es solo del mismo origen).
+     */
+    public function accesoUnico($args)
+    {
+        $rcmail = rcmail::get_instance();
+        header('Cache-Control: no-store');
+        if (rcube_utils::get_input_string(self::PARAM_TOKEN, rcube_utils::INPUT_GET) === '1') {
+            $_SESSION['temp'] = true;
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['token' => $rcmail->get_request_token()]);
+            exit;
+        }
+
+        $aviso = null;
+        foreach (self::AVISOS_UNICO as $parametro => $nombre) {
+            if ((string) rcube_utils::get_input_string($parametro, rcube_utils::INPUT_GET) !== '') {
+                $aviso = $nombre;
+                break;
+            }
+        }
+        if ($aviso === null && ($args['http_code'] ?? 200) === 401) {
+            $aviso = 'error';
+        } elseif ($aviso === null && (!empty($args['error']) || ($_REQUEST['_err'] ?? '') === 'session')) {
+            $aviso = 'sesion';
+        }
+        header('Location: ' . self::ACCESO_UNICO . ($aviso === null ? '' : '?aviso=' . $aviso), true, 302);
+        exit;
     }
 
     /** Cada petición con la sesión iniciada: solo pregunta la primera vez. */

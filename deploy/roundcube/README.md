@@ -222,7 +222,7 @@ fallaba con errores de conexión confusos. Con este complemento, cuando IMAP
 rechaza las credenciales de una sesión ya iniciada (respuesta `NO` sin código
 o con `AUTHENTICATIONFAILED`, `AUTHORIZATIONFAILED` o `EXPIRED`), se cierra la
 sesión y se vuelve a la pantalla de acceso con el aviso «Tu contraseña ya no es
-válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.»,
+válida, posiblemente porque ha cambiado, y la sesión se ha cerrado. Vuelve a acceder.»,
 también desde las peticiones AJAX y los marcos (refresco de la bandeja, vista
 previa), por el mismo camino que una sesión caducada; en la redacción,
 Roundcube guarda antes el borrador en el navegador. Un fallo de red, de TLS o
@@ -658,7 +658,9 @@ El mismo Roundcube atiende la dirección general del webmail de la instancia y
 los webmail de marca de los clientes (`webmail.<dominio>` y los demás nombres
 propios de tipo «webmail» del cliente). Los clientes son empresas distintas:
 el webmail de marca de una solo acepta los buzones de esa misma empresa. La
-dirección general sigue abierta a todos. Quién puede acceder por cada nombre
+dirección general sigue abierta a todos; con Bulwark activo, su acceso es la
+pantalla única de la pasarela (`deploy/bulwark/README.md`, «Acceso único»), y
+aquí la pantalla de acceso de Roundcube lleva a ella. Quién puede acceder por cada nombre
 lo decide el panel, que conoce los nombres y los buzones de cada cliente:
 
 ```

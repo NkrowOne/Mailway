@@ -106,6 +106,7 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
 | `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
+| `nginx/acceso/` | Pantalla del acceso único de la dirección general, que lleva a cada buzón a su correo web (ver «Acceso único»). |
 | `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro en la noche de Nubimio (ver «Modo oscuro») y la pantalla de acceso con el diseño de la de Roundcube (ver «Pantalla de acceso»). |
 | `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, la llave de acceso, el nombre en la barra superior, el botón «Correo», «Insertar imagen» y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
@@ -149,12 +150,13 @@ el instalador solo lo añade con Bulwark activo.
   `JMAP_SERVER_URL=https://${MAIL_HOSTNAME}`, `SESSION_SECRET` y
   `ADMIN_PASSWORD` (de `BULWARK_SESSION_SECRET` y `BULWARK_ADMIN_PASSWORD`,
   sin `:?`: Compose las exigiría también con el perfil apagado; el instalador
-  no activa Bulwark sin ellas), `APP_NAME` (`MAILWAY_BRAND`) y
+  no activa Bulwark sin ellas), `APP_NAME: Mailway` y
   `LOGIN_WEBSITE_URL` (`MAILWAY_PANEL_URL` + `/mi-buzon`).
 - **Entorno de la pasarela**: `MAILWAY_PANEL_INTERNAL_URL`,
   `MAILWAY_WEBMAIL_TOKEN` y `MAILWAY_DISENO_ANTERIOR`
   (`${MAILWAY_DISENO_ANTERIOR:-1}`; con `0`, Roundcube dentro de Bulwark
-  queda retirado: `sudo mailway bulwark roundcube off`).
+  queda retirado: `sudo mailway bulwark roundcube off`). Para el acceso único,
+  `MAILWAY_WEBMAIL_HOST` (`WEBMAIL_HOSTNAME`) y `MAILWAY_PANEL_URL`.
 - **`extra_hosts`**: `MAIL_HOSTNAME` → la IP interna del motor
   (`MAILWAY_MAIL_INTERNAL_IP`). Sus comprobaciones de acceso salen así por la
   subred exenta y llegan al 443 del motor, que sirve el certificado de
@@ -164,12 +166,13 @@ el instalador solo lo añade con Bulwark activo.
   arrancar: si cambian tras un `git pull`, Compose recrea el contenedor. Un
   cambio de `bulwark.env` lo detecta el propio Compose.
 
-Sin etiquetas de Traefik: los nombres `webmail.<dominio>` de los clientes que
+Las únicas etiquetas de Traefik son las de la dirección general
+(`mailway-webmail-unico`, ver «Acceso único»): los nombres `webmail.<dominio>` de los clientes que
 usan Bulwark los publica el panel en `/api/traefik/config`, con el servicio
 `mailway-bulwark` hacia `http://mailway-bulwark-gw:8080`. El puente de Skyway
 lo admite: su saneado (`server/src/mailwaytraefik.ts` de Skyway) acepta
 destinos `http://<contenedor>:<puerto>` cuyo nombre empieza por `mailway-`.
-Bulwark no tiene ruta pública propia.
+Bulwark no tiene ruta pública propia: siempre se llega por la pasarela.
 
 Bulwark también está en la red de Traefik para que el panel (que despliega
 Skyway) llegue a su API de administración. Cualquier otro contenedor de esa
@@ -533,11 +536,37 @@ a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
   `sudo mailway bulwark roundcube on` lo vuelve a ofrecer. Sin la variable, o
   con cualquier otro valor, se ofrece.
 
+### Acceso único (la dirección general)
+
+Con Bulwark activo, `https://WEBMAIL_HOSTNAME` la sirve esta pasarela (router
+`mailway-webmail-unico`, por delante del de Roundcube) con una sola pantalla
+para todos: el titular escribe su dirección y su contraseña una vez y llega al
+correo web que usa su cliente. Con Bulwark apagado o Stalwart 0.15, el perfil
+no está, tampoco el router, y esa dirección es la de Roundcube, como antes.
+
+- `/` lleva a la sesión que haya (Roundcube o Bulwark) o a `/acceso`, la
+  pantalla (`nginx/acceso/`), que usa la hoja `tema.css` de Bulwark.
+- `POST /_mailway/acceso` `{ usuario, contrasena, recordar }`: pregunta al
+  panel el destino (`POST /api/webmail/destino`), comprueba la contraseña con
+  `/api/auth/verify` de Bulwark y, **solo si es buena**, responde
+  `{ correoWeb }`. Con una mala, la respuesta es la misma (401, un segundo)
+  use lo que use el buzón y aunque no exista. Su límite por IP es
+  el de los demás accesos; el total, 180 por minuto, es propio.
+- Con Bulwark, la pasarela abre ya su sesión. Con Roundcube, la pantalla envía
+  el formulario de Roundcube con su token, por `POST`: la contraseña no pasa
+  nunca por una dirección ni por el panel.
+- Si el panel no responde o Bulwark ha agotado sus comprobaciones (ver «Riesgos
+  conocidos», 3), Roundcube, que sirve para cualquier buzón.
+- La llave de acceso sale de la misma pantalla y el panel devuelve el correo
+  web del buzón (`correo=roundcube` en la vuelta; sin él, Bulwark).
+- No hay «Usar Roundcube» ni «Usar Bulwark»: lo decide el cliente en el panel.
+- Al cerrar la sesión, los dos vuelven a `/acceso`, con su aviso si lo hay.
+- Los webmail de marca (`webmail.<dominio>`) no cambian.
+
 ## Marca
 
 - **De la instancia** (cualquier nombre sin marca propia): `marca/mailway/`,
-  montada en `/app/public/branding/mailway`, y `APP_NAME` desde
-  `MAILWAY_BRAND`. Para usar otra, se monta otra carpeta o se cambian las
+  montada en `/app/public/branding/mailway`, y `APP_NAME`, «Mailway». Para usar otra, se monta otra carpeta o se cambian las
   `*_URL` en el compose.
 - **De cada cliente**: el panel calcula `domainBranding` con
   `marcaPorHostBulwark()` (nombre, empresa, logotipos claro y oscuro, favicon,
@@ -784,7 +813,8 @@ Comprobados en el ensayo salvo que se diga otra cosa:
    pasarela sigue siendo el límite general.
 3. **Presupuesto global de comprobaciones**: con 30 contraseñas erróneas cada
    15 minutos, cualquiera deja `/api/auth/verify` en «inconclusive» para todos;
-   el acceso sigue funcionando (el navegador comprueba por su cuenta).
+   el acceso sigue funcionando (el navegador comprueba por su cuenta). En la
+   dirección general, mientras dura, todos acceden a Roundcube.
 4. **IP del visitante hasta el motor**: la cabecera `Forwarded` (la retira
    Traefik) y un `X-Forwarded-For` que Traefik conserve (si confía en
    Cloudflare): los neutraliza la pasarela del motor (ver «Lo que necesita del

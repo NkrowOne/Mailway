@@ -1839,6 +1839,11 @@ rutas con el mismo secreto:
   acceso permitido, si el buzón es de un cliente con Bulwark, el
   panel anota que usa Roundcube (ver «Lo cambiado después en
   Roundcube»); anotarlo no cambia la respuesta ni habla con el motor.
+- `POST /api/webmail/destino` `{ user }` → `{ correoWeb, usuario }`:
+  para el acceso único de la dirección general, qué correo web (`bulwark` o
+  `roundcube`) usa el cliente de ese buzón y el usuario con el que entra en el
+  motor. Responde igual para una dirección que no existe (Roundcube y la misma
+  dirección); la pasarela solo enseña el destino con la contraseña buena.
 - `POST /api/webmail/bienvenida` `{ host, user, repaso? }` →
   `{ mostrar, marca: { nombre, logoClaro, logoOscuro }, funciones, miBuzonUrl }`:
   la bienvenida de Bulwark (solo la pasarela de Bulwark, con el
@@ -1862,8 +1867,8 @@ rutas con el mismo secreto:
 - `GET /api/webmail/llave/portal?host=<nombre>&webmail=bulwark` → `{ portal }`
   si `<nombre>` es un webmail propio activo de un cliente servido ahora por
   Bulwark (el «Mi buzón» de su panel de marca blanca o el de la instancia);
-  `404` en cualquier otro caso, también en la dirección general, que siempre
-  es Roundcube. `webmail` admite `roundcube` (lo mismo que sin él) o
+  la dirección general también, mientras Bulwark esté en servicio;
+  `404` en cualquier otro caso. `webmail` admite `roundcube` (lo mismo que sin él) o
   `bulwark`; otro valor, `400`.
 - El navegador va a
   `${portal}/mi-buzon/correo-web?destino=<nombre>&estado=<estado>&webmail=bulwark`.
@@ -1874,7 +1879,9 @@ rutas con el mismo secreto:
   (`codigo`: 43 caracteres base64url, `^[A-Za-z0-9_-]{43}$`, 2 minutos, un
   solo uso). La pasarela comprueba que el estado es el suyo y canjea el código
   con `POST /api/webmail/llave` `{ codigo, host: "<nombre>", recordar? }`. Al
-  salir, `POST /api/webmail/llave/salir`, como Roundcube.
+  salir, `POST /api/webmail/llave/salir`, como Roundcube. En la dirección
+  general, si el buzón usa Roundcube, la vuelta lleva además
+  `&correo=roundcube` y canjea el código Roundcube.
 
 Las llaves que sirven son las registradas en ese «Mi buzón»: en Bulwark,
 «Llaves de acceso» lleva a `${portal}/mi-buzon#llaves-acceso`, la tarjeta de
@@ -1922,9 +1929,10 @@ Traefik los dominios cuyo DNS ya apunta aquí, y un dominio solo pasa a «En
 servicio» cuando responde por HTTPS con un certificado válido y un código 2xx
 o 3xx (un 404 o un 5xx indican que la ruta o su destino aún no están bien).
 
-**Webmail automático de cada dominio.** No hace falta dar de alta el webmail
-de cada cliente: en cuanto un dominio de correo tiene la propiedad
-comprobada, Mailway da de alta `webmail.<dominio>` como webmail de marca
+**Webmail automático de cada dominio.** Desactivado de serie: todos acceden
+por la dirección general, que lleva a cada buzón a su correo web. Si se
+activa, en cuanto un dominio de correo tiene la propiedad
+comprobada Mailway da de alta `webmail.<dominio>` como webmail de marca
 blanca de su cliente y crea su registro en Cloudflare con proxy (abajo). Vale
 para todos los clientes y dominios que se vayan añadiendo, y el vigilante lo
 repasa cada hora: prepara los dominios que ya existían y reintenta los
@@ -1943,7 +1951,8 @@ webmail que siguen esperando al DNS. Barandillas:
 - **Interruptores.** Uno general, en **Ajustes → Correo web**
   (apagado, no se crea el de ningún dominio, pero no se retiran los que ya
   existen; mientras no se cambie, su valor es el de
-  `MAILWAY_WEBMAIL_AUTOMATICO`, activado salvo que valga `0`), y uno por
+  `MAILWAY_WEBMAIL_AUTOMATICO`, desactivado salvo que valga `1`: todos acceden
+  por la dirección general), y uno por
   cliente, en **Correo web** de su ficha y en el panel «Correo» del
   proyecto en Skyway (activado por defecto). Desactivar el de un cliente
   retira los webmail que se crearon solos (el panel vuelve al webmail

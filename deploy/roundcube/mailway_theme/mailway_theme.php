@@ -154,6 +154,12 @@ class mailway_theme extends rcube_plugin
         // valor con la cabecera de su pasarela): con «Usar Bulwark».
         $this->dentro_de_bulwark = (bool) $rcmail->config->get('mailway_diseno_anterior', false);
         $this->host_general = !$this->dentro_de_bulwark && (bool) $rcmail->config->get('mailway_webmail_general', false);
+        // El acceso único (la dirección general, por la misma pasarela): como
+        // el webmail general y sin «Usar Bulwark», que lo decide el panel.
+        if ((bool) $rcmail->config->get('mailway_acceso_unico', false)) {
+            $this->dentro_de_bulwark = false;
+            $this->host_general = true;
+        }
 
         // Panel vacío propio (vacio.html) en lugar de la marca de agua de
         // Elastic, que muestra el logotipo de Roundcube aunque haya marca

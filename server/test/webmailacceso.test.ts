@@ -408,6 +408,70 @@ describe('bienvenida de Bulwark', () => {
   });
 });
 
+describe('acceso único: la dirección general lleva a cada titular a su correo web', () => {
+  const GENERAL = 'webmail.mailway.test';
+  const destino = async (user: string) => {
+    const res = await pedir('/api/webmail/destino', { user });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    return res.json() as { usuario: string; correoWeb: string };
+  };
+
+  test('exige el secreto del webmail', async () => {
+    assert.equal((await pedir('/api/webmail/destino', { user: 'a@x.test' }, 'otro')).statusCode, 401);
+    assert.equal((await pedir('/api/webmail/destino', { user: 'a@x.test' }, null)).statusCode, 401);
+  });
+
+  test('Bulwark o Roundcube según el cliente; lo que no existe responde como un buzón de Roundcube', async () => {
+    const a = await empresa('Única Bulwark');
+    const b = await empresa('Única Roundcube');
+    const restaurar = conBulwark();
+    try {
+      db.prepare(`UPDATE clients SET webmail_motor = 'bulwark' WHERE id = ?`).run(a.clientId);
+      assert.deepEqual(await destino(a.email), { usuario: a.email, correoWeb: 'bulwark' });
+      assert.deepEqual(await destino(b.email), { usuario: b.email, correoWeb: 'roundcube' });
+      for (const nadie of ['nadie@no-existe.test', `nadie@${a.domain}`, 'sin-arroba']) {
+        assert.deepEqual(await destino(nadie), { usuario: nadie, correoWeb: 'roundcube' });
+      }
+      // Durante un cambio de dominio entra con su usuario del motor.
+      db.prepare('UPDATE mailboxes SET usuario_motor = ? WHERE id = ?').run('ana@anterior.test', a.mailboxId);
+      assert.deepEqual(await destino(a.email), { usuario: 'ana@anterior.test', correoWeb: 'bulwark' });
+      // Con el cambio de usuario a medias, lo tecleado y sin error.
+      db.prepare('UPDATE mailboxes SET usuario_cambiando_a = ? WHERE id = ?').run(a.email, a.mailboxId);
+      assert.deepEqual(await destino(a.email), { usuario: a.email, correoWeb: 'bulwark' });
+      db.prepare('UPDATE mailboxes SET usuario_motor = NULL, usuario_cambiando_a = NULL WHERE id = ?').run(a.mailboxId);
+    } finally {
+      restaurar();
+    }
+    // Sin Bulwark en servicio, Roundcube para todos.
+    Object.assign(config.bulwark, bulwarkOriginal);
+    olvidarApiDelMotorParaPruebas();
+    assert.deepEqual(await destino(a.email), { usuario: a.email, correoWeb: 'roundcube' });
+  });
+
+  test('la bienvenida de Bulwark, también en la dirección general', async () => {
+    const a = await empresa('Única bienvenida');
+    const restaurar = conBulwark();
+    try {
+      setInstanceSettings({ webmailUrl: `https://${GENERAL}` });
+      db.prepare(`UPDATE clients SET webmail_motor = 'bulwark', bulwark_desde = ? WHERE id = ?`).run(Date.now() + 1000, a.clientId);
+      let res = await pedir('/api/webmail/bienvenida', { host: GENERAL, user: a.email });
+      assert.equal(res.json().mostrar, true, res.body);
+      assert.equal(res.json().miBuzonUrl, MI_BUZON);
+      res = await pedir('/api/webmail/bienvenida/vista', { host: GENERAL, user: a.email });
+      assert.equal(res.json().marcada, true);
+      res = await pedir('/api/webmail/bienvenida', { host: GENERAL, user: a.email });
+      assert.deepEqual(res.json(), { mostrar: false, miBuzonUrl: MI_BUZON });
+      // Otro nombre que no es de nadie sigue sin decir nada.
+      res = await pedir('/api/webmail/bienvenida', { host: 'webmail.desconocido.test', user: a.email });
+      assert.deepEqual(res.json(), { mostrar: false });
+    } finally {
+      setInstanceSettings({ webmailUrl: '' });
+      restaurar();
+    }
+  });
+});
+
 describe('logotipo del servicio', () => {
   function como(cookie: string | null, method: 'GET' | 'PUT' | 'DELETE', url: string, payload?: object) {
     return ctx.app.inject({ method, url, headers: cookie ? { cookie } : {}, ...(payload ? { payload } : {}) });
