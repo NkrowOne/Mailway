@@ -1,8 +1,7 @@
 /*
  * Pasarela de Bulwark (njs): cada webmail solo para los buzones de su cliente,
  * la identidad para la bienvenida de Bulwark, si se ofrece Roundcube (en
- * /roundcube/) y si una petición abre el acceso en modo «añadir otra cuenta»
- * (cerrado: una sesión, un buzón).
+ * /roundcube/) y varias cuentas en el mismo navegador (ver «Varias cuentas»).
  *
  * Cada webmail propio de un cliente (webmail.<dominio>…) es de esa empresa:
  * solo acceden sus buzones. Bulwark no sabe nada de clientes, así que lo
@@ -228,6 +227,27 @@ async function acceso(r) {
   const metodo = r.method;
   const cuerpo = typeof r.requestText === 'string' ? r.requestText : '';
 
+  // Otra web no puede meter ni quitar una cuenta en el navegador de nadie.
+  if (metodo !== 'GET' && !esDeAqui(r, cuerpo)) {
+    responderJson(r, 403, { error: 'Forbidden' });
+    return;
+  }
+  // La ranura de la cuenta en este navegador, con el tope de cuentas aquí y
+  // no solo en el botón de Bulwark.
+  const ranura = ranuraDe(r, cuerpo);
+  if (ranura === null) {
+    responderJson(r, 403, { error: 'Forbidden' });
+    return;
+  }
+
+  // Con el navegador lleno, «añadir otra cuenta» se rechaza ya al comprobar la
+  // contraseña: verify no dice ranura, y Bulwark enseñaría la sexta cuenta
+  // hasta recargar aunque su sesión no llegue a guardarse.
+  if (ruta === RUTA_VERIFY && metodo === 'POST' && !accesoNormal(r) && cuentasAbiertas(r) >= TOPE_CUENTAS) {
+    responderJson(r, 200, { result: 'unauthorized' }, { 'X-Mailway-Acceso': 'tope' });
+    return;
+  }
+
   const opciones = { method: metodo };
   if (r.variables.args) opciones.args = r.variables.args;
   if (cuerpo !== '') opciones.body = cuerpo;
@@ -265,6 +285,13 @@ async function acceso(r) {
     rechazada = !aceptada;
   }
 
+  // Se da por buena una cuenta que no se sabe de quién es: no se puede
+  // comprobar de qué cliente es, así que no pasa.
+  if (!usuario && aceptada && metodo !== 'DELETE') {
+    denegar(r, ruta, metodo, false);
+    return;
+  }
+
   if (usuario && !rechazada && metodo !== 'DELETE') {
     const permiso = await preguntarPanel('/api/webmail/acceso', { host: hostDe(r), user: usuario });
     if (permiso && permiso.permitido === false) {
@@ -275,14 +302,84 @@ async function acceso(r) {
 
   const propias = [];
   if (aceptada && usuario && TOKEN) propias.push(cookieIdentidad(r, usuario));
+  // Un acceso normal empieza de cero: las cuentas que dejara otra persona en
+  // este navegador no se quedan. Solo «añadir otra cuenta» las conserva.
+  if (aceptada && metodo === 'POST' && ruta !== RUTA_VERIFY && accesoNormal(r)) {
+    otrasCuentasBorradas(r, ranura).forEach((cookie) => propias.push(cookie));
+    await retirarSesionLlave(r, propias);
+  }
   if (ruta === RUTA_SESION && metodo === 'DELETE') {
     propias.push(COOKIE_BORRADA);
-    // Se entró con la llave: la contraseña temporal deja de valer al salir.
-    const sesionLlave = sesionLlaveDeCookie(r);
-    if (sesionLlave) await preguntarPanel('/api/webmail/llave/salir', { sesion: sesionLlave });
-    if (galleta(r, COOKIE_SESION_LLAVE) !== null) propias.push(SESION_LLAVE_BORRADA);
+  }
+  // Con la llave se entra siempre en la primera ranura: su contraseña
+  // temporal deja de valer al salir de esa cuenta o de todas, no de otra.
+  if (ruta === RUTA_SESION && metodo === 'DELETE' && ranura <= 0) {
+    await retirarSesionLlave(r, propias);
   }
   copiar(r, respuesta, propias);
+}
+
+/* ------------------------------ Varias cuentas ------------------------------ */
+
+/*
+ * Bulwark deja tener varios buzones en el mismo navegador (acceso en modo
+ * «añadir otra cuenta», /login?mode=add-account). Cada uno ocupa una ranura,
+ * con sus propias cookies cifradas (jmap_session, jmap_session_1…), y pasa por
+ * la misma comprobación de arriba: en un webmail de marca, todos son de ese
+ * cliente.
+ */
+
+/** Buzones a la vez en un navegador. */
+const TOPE_CUENTAS = 5;
+
+/** Las ranuras ocupadas de este navegador, según sus cookies. */
+function cuentasAbiertas(r) {
+  const ranuras = {};
+  const cookies = String(r.headersIn.Cookie || '').match(/\bjmap_(?:session|stalwart_ctx)(?:_\d+)?=[^;\s]/g) || [];
+  cookies.forEach((cookie) => {
+    ranuras[(cookie.match(/_(\d+)=/) || ['', '0'])[1]] = true;
+  });
+  return Object.keys(ranuras).length;
+}
+
+/** Una petición que cambia algo: solo desde el propio webmail y, con cuerpo, en JSON. */
+function esDeAqui(r, cuerpo) {
+  return r.headersIn.Origin === `https://${hostDe(r)}` &&
+    (cuerpo === '' || /^application\/json\b/i.test(r.headersIn['Content-Type'] || ''));
+}
+
+/**
+ * La ranura que nombra la petición, en la consulta o en el cuerpo: 0 si no
+ * dice ninguna, -1 si son todas (?all=true) y null si no es válida, está
+ * repetida, no coinciden o pasa del tope.
+ */
+function ranuraDe(r, cuerpo) {
+  const dichas = [];
+  let todas = false;
+  String(r.variables.args || '').split('&').forEach((par) => {
+    const igual = par.indexOf('=');
+    const nombre = decodificarConsulta(igual === -1 ? par : par.slice(0, igual)).toLowerCase();
+    const valor = igual === -1 ? '' : decodificarConsulta(par.slice(igual + 1));
+    if (nombre === 'slot') dichas.push(valor);
+    if (nombre === 'all' && valor === 'true') todas = true;
+  });
+  const datos = json(cuerpo);
+  if (datos && datos.slot !== undefined) dichas.push(String(datos.slot));
+  if (dichas.length === 0) return todas ? -1 : 0;
+  if (dichas.length > 2 || dichas.some((d) => d !== dichas[0]) || !/^\d$/.test(dichas[0])) return null;
+  return Number(dichas[0]) < TOPE_CUENTAS ? Number(dichas[0]) : null;
+}
+
+/**
+ * ¿Viene de la pantalla de acceso normal, y no de «añadir otra cuenta» ni del
+ * correo ya abierto (que renueva sus cookies por las mismas rutas)? Lo dice
+ * Referer, que en el mismo sitio lleva la consulta. Sin él, se trata como un
+ * acceso normal: borrar de más solo obliga a añadir la cuenta otra vez.
+ */
+function accesoNormal(r) {
+  const m = String(r.headersIn.Referer || '').match(/^https:\/\/[^/?#]+([^?#]*)(?:\?([^#]*))?/);
+  if (!m) return true;
+  return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?login\/?$/i.test(m[1]) && !pideAgregarCuenta(m[2] || '');
 }
 
 /* -------------------------------- Bienvenida -------------------------------- */
@@ -433,6 +530,13 @@ function cookieSesionLlave(r, sesion, caduca) {
   return `${COOKIE_SESION_LLAVE}=${valor}; Path=/api/auth/; Max-Age=${vida}; Secure; HttpOnly; SameSite=Strict`;
 }
 
+/** Retira la contraseña temporal de la llave de este navegador, si la hay, y su cookie. */
+async function retirarSesionLlave(r, propias) {
+  const sesion = sesionLlaveDeCookie(r);
+  if (sesion) await preguntarPanel('/api/webmail/llave/salir', { sesion });
+  if (galleta(r, COOKIE_SESION_LLAVE) !== null) propias.push(SESION_LLAVE_BORRADA);
+}
+
 function sesionLlaveDeCookie(r) {
   const valor = galleta(r, COOKIE_SESION_LLAVE);
   const m = valor && valor.match(/^([A-Za-z0-9_-]{1,80})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/);
@@ -543,8 +647,10 @@ async function llave(r) {
   }
 
   let cookies = cookiesDe(respuesta).concat([LLAVE_BORRADA]);
-  // Acceso único: ni Roundcube ni otras cuentas de quien usó antes este navegador.
-  if (esGeneral(r)) cookies = cookies.concat([DISENO_BORRADO], ROUNDCUBE_BORRADAS, otrasCuentasBorradas(r));
+  // La llave es siempre un acceso normal: las cuentas de quien usó antes este
+  // navegador no se quedan, en ningún webmail. En el acceso único, tampoco Roundcube.
+  cookies = cookies.concat(otrasCuentasBorradas(r));
+  if (esGeneral(r)) cookies = cookies.concat([DISENO_BORRADO], ROUNDCUBE_BORRADAS);
   if (TOKEN) cookies.push(cookieIdentidad(r, usuario));
   const expira = Math.floor(Number(canje.expira) / 1000);
   if (sesion && TOKEN && expira > Date.now() / 1000) cookies.push(cookieSesionLlave(r, sesion, expira));
@@ -605,10 +711,11 @@ async function comprobarContrasena(r, servidor, usuario, contrasena) {
   }
 }
 
-/** Sesiones de Bulwark de otras cuentas en este navegador (jmap_session_1…): una sesión, un buzón. */
-function otrasCuentasBorradas(r) {
-  const nombres = String(r.headersIn.Cookie || '').match(/\bjmap_(?:session|stalwart_ctx)_\d+(?==)/g) || [];
-  return nombres.map((nombre) => `${nombre}=; Path=/; Max-Age=0; Secure; HttpOnly`);
+/** Las cookies de Bulwark de las demás cuentas de este navegador (todas menos la ranura dada, 0 si no se dice). */
+function otrasCuentasBorradas(r, salvo) {
+  const sufijo = salvo > 0 ? `_${salvo}` : '';
+  const nombres = String(r.headersIn.Cookie || '').match(/\bjmap_(?:session|stalwart_ctx)(?:_\d+)?(?==)/g) || [];
+  return nombres.filter((nombre) => nombre !== `jmap_session${sufijo}` && nombre !== `jmap_stalwart_ctx${sufijo}`).map((nombre) => `${nombre}=; Path=/; Max-Age=0; Secure; HttpOnly`);
 }
 
 /** Todas las de Bulwark, también la principal: el titular que accede ahora usa Roundcube. */
@@ -704,7 +811,7 @@ function disenoAnterior() {
   return DISENO_ANTERIOR ? '1' : '0';
 }
 
-/* ------------------------- Una sesión, un buzón ----------------------------- */
+/* ----------------------- «Añadir otra cuenta» ----------------------- */
 
 /** Como decodifica URLSearchParams: «+» es un espacio y cada %XX, su byte. */
 function decodificarConsulta(texto) {
@@ -712,28 +819,28 @@ function decodificarConsulta(texto) {
 }
 
 /**
- * $mw_agregar_cuenta_consulta (js_set): «1» si la cadena de consulta pide el
- * acceso de Bulwark en modo «añadir otra cuenta» (?mode=add-account), el que
- * deja entrar con un segundo buzón en la misma sesión del navegador; «0» si
- * no. Cada webmail de marca es de una empresa y cada sesión, de un buzón.
- *
- * Se lee como la lee Bulwark (URLSearchParams en la página de acceso): por
- * «&», con el nombre y el valor decodificados, así que «mod%65=add%2Daccount»
- * cuenta igual. Cualquier «mode» con ese valor, también en mayúsculas,
- * aunque Bulwark solo mire el primero y lo compare tal cual: cerrar de más
- * aquí no quita nada. nginx.conf solo lo pregunta en la ruta del acceso.
+ * ¿Pide la consulta el acceso de Bulwark en modo «añadir otra cuenta»
+ * (?mode=add-account)? Se lee como la lee Bulwark (URLSearchParams): por «&»,
+ * con el nombre y el valor decodificados.
  */
-function agregarCuenta(r) {
-  const consulta = String(r.variables.args || '');
-  if (consulta === '') return '0';
-  const pide = consulta.split('&').some((par) => {
+function pideAgregarCuenta(consulta) {
+  return consulta.split('&').some((par) => {
     const igual = par.indexOf('=');
     if (igual === -1) return false;
     const nombre = decodificarConsulta(par.slice(0, igual)).toLowerCase();
     const valor = decodificarConsulta(par.slice(igual + 1)).trim().toLowerCase();
     return nombre === 'mode' && valor === 'add-account';
   });
-  return pide ? '1' : '0';
+}
+
+/**
+ * $mw_agregar_cuenta_consulta (js_set): «1» si se añade otra cuenta a una
+ * sesión de Bulwark ya abierta. Sin sesión, la dirección general enseña su
+ * acceso único, como siempre.
+ */
+function agregarCuenta(r) {
+  return pideAgregarCuenta(String(r.variables.args || '')) &&
+    /(?:^|;\s*)jmap_(?:session|stalwart_ctx)(?:_\d+)?=[^;]/.test(String(r.headersIn.Cookie || '')) ? '1' : '0';
 }
 
 export default { acceso, bienvenida, llave, entrar, miBuzon, general, raizGeneral, disenoAnterior, agregarCuenta };

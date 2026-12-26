@@ -219,7 +219,7 @@ services:
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,mailway_spam,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_remitente,mailway_sesion,mailway_adjuntos,mailway_theme
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,mailway_spam,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_multicuenta,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_remitente,mailway_sesion,mailway_adjuntos,mailway_theme
       ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
       # Clave fija: con la que genera la imagen en cada recreación, las
       # sesiones abiertas y las contraseñas guardadas dejarían de valer.
@@ -248,6 +248,9 @@ services:
       # Cambio de dominio: entrar con la dirección vieja o la nueva y conservar
       # contactos, firmas y preferencias (ver roundcube/README.md).
       - ./roundcube/mailway_cuentas:/var/www/html/plugins/mailway_cuentas:ro
+      # Varios buzones en el mismo navegador. Va entre mailway_llave y
+      # mailway_acceso en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_multicuenta:/var/www/html/plugins/mailway_multicuenta:ro
       # Acceso con llave de acceso desde «Mi buzón». Va antes que mailway_cuentas
       # y mailway_sesion en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
       - ./roundcube/mailway_llave:/var/www/html/plugins/mailway_llave:ro

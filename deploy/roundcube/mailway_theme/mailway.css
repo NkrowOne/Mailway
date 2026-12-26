@@ -5222,3 +5222,150 @@ html.mailway a.mw-usar-bulwark-boton {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Los demás buzones de este navegador (mailway_multicuenta): en el menú del
+   avatar y, en el teléfono, en el cajón. */
+html.mailway .mw-otras-cuentas {
+  margin: 0 0 12px;
+  padding: 4px;
+  border-radius: var(--mw-radio-tarjeta);
+  background-color: var(--mw-hoja-2);
+}
+
+html.mailway .mw-otras-cuentas form {
+  margin: 0;
+}
+
+html.mailway #layout-menu .mw-otras-cuentas {
+  display: none;
+}
+
+html.mailway.layout-phone #layout-menu .mw-otras-cuentas {
+  display: block;
+  flex: none;
+  margin: 8px 12px;
+}
+
+html.mailway .mw-otra-cuenta {
+  display: flex;
+  align-items: center;
+}
+
+html.mailway .mw-otra-cambiar {
+  flex: 1;
+  min-width: 0;
+}
+
+html.mailway .mw-otra-boton,
+html.mailway .mw-anadir-cuenta summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--mw-radio-control);
+  background: none;
+  color: var(--mw-tinta);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+html.mailway .mw-anadir-cuenta summary {
+  list-style: none;
+}
+
+html.mailway .mw-anadir-cuenta summary::-webkit-details-marker {
+  display: none;
+}
+
+html.mailway .mw-anadir-cuenta summary::before,
+html.mailway .mw-otra-inicial {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+html.mailway .mw-otra-inicial {
+  background-color: #33416b;
+  color: #fff;
+}
+
+html.mailway .mw-anadir-cuenta summary::before {
+  content: "+";
+  box-shadow: inset 0 0 0 1px var(--mw-regla);
+  color: var(--mw-tinta-2);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+html.mailway .mw-otra-correo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.mailway .mw-otra-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--mw-tinta-3);
+  cursor: pointer;
+}
+
+html.mailway .mw-otra-x::before {
+  content: "×";
+  font: 400 22px/1 Arial, sans-serif;
+}
+
+html.mailway .mw-otra-boton:hover,
+html.mailway .mw-otra-x:hover,
+html.mailway .mw-anadir-cuenta summary:hover {
+  background-color: var(--mw-hoja-3);
+}
+
+html.mailway .mw-otra-boton:focus-visible,
+html.mailway .mw-otra-x:focus-visible,
+html.mailway .mw-anadir-cuenta summary:focus-visible {
+  outline: 2px solid var(--mw-tinta);
+  outline-offset: -2px;
+}
+
+html.mailway .mw-anadir-formulario {
+  display: grid;
+  gap: 10px;
+  padding: 6px 10px 10px;
+}
+
+html.mailway .mw-anadir-formulario label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+html.mailway .mw-anadir-formulario input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--mw-tinta-3);
+  border-radius: var(--mw-radio-control);
+  background: var(--mw-hoja);
+  color: var(--mw-tinta);
+  font-size: 16px;
+}

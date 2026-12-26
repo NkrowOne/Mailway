@@ -3,7 +3,7 @@
  * lugar del aviso y del recorrido de Bulwark), el aviso de acceso desde el webmail de
  * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
  * por inactividad, Nubimio con «Cambiar contraseña» en Configuración, el
- * paso a Roundcube, una sesión por buzón (sin añadir otra cuenta), alinear
+ * paso a Roundcube, varias cuentas en el mismo navegador, alinear
  * una imagen sin mover el texto y unos textos de Bulwark más cortos.
  *
  * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
@@ -38,9 +38,9 @@
  *   lo dice la pasarela en la etiqueta de este script
  *   (data-diseno-anterior="1"): los enlaces salen con la página, sin esperar
  *   a otra petición, y sin esa marca no salen.
- * - Una sesión, un buzón: sin «Agregar cuenta» ni «Añadir otra cuenta» en el
- *   selector de cuentas, la barra y Configuración, ni la copia de la lista de
- *   cuentas (ver «Una sesión, un buzón»).
+ * - Varias cuentas: sin la copia de la lista de cuentas en el servidor de
+ *   Bulwark ni, al añadir otra, la llave de acceso o «Usar Roundcube», que
+ *   abren una sesión nueva en lugar de sumarla (ver «Varias cuentas»).
  * - Textos: el aviso para activar las notificaciones en segundo plano, en una
  *   frase, y «Recordarme durante 7 días» (ver «Textos de Bulwark, más
  *   cortos»).
@@ -950,6 +950,11 @@
     return Boolean(document.querySelector('input#password[type="password"]') && document.querySelector('input#username'));
   }
 
+  /** El acceso, pero para añadir otra cuenta a la sesión que ya está abierta. */
+  function anadiendoCuenta() {
+    return /(?:^|[?&])mode=add-account(?:&|$)/.test(location.search);
+  }
+
   /** La bandeja está a la vista (no la pantalla de acceso). */
   function bandejaLista() {
     return Boolean(document.querySelector('[data-tour="email-list"], [data-tour="sidebar"]')) && !pantallaDeAcceso();
@@ -1145,7 +1150,7 @@
     var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Ofrecido por', logoNubimio()]);
     pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [
       enlace,
-      CON_ROUNDCUBE ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
+      CON_ROUNDCUBE && !anadiendoCuenta() ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
     ]));
   }
 
@@ -1251,37 +1256,20 @@
 
   setInterval(quizaBienvenida, 1000);
 
-  /* ------------------------- Una sesión, un buzón -------------------------- */
+  /* ------------------------------ Varias cuentas --------------------------- */
 
   /*
-   * Cada webmail de marca es de una empresa y cada sesión del navegador, de
-   * un buzón. Bulwark deja añadir otra cuenta desde su selector de cuentas
-   * (en la barra, en la cabecera del móvil y en Mountain View), desde la
-   * lista de cuentas de la barra y desde Configuración → Cuenta → «Cuentas
-   * conectadas», y guardar la lista de cuentas (con sus contraseñas, si se
-   * pide) en su servidor (Configuración → Cuenta, con los ajustes avanzados;
-   * la política ya la apaga). La pasarela cierra el acceso en modo «añadir
-   * otra cuenta» y la API de la copia; aquí se ocultan los botones.
-   *
-   * Quien ya tuviera varias cuentas en este navegador las sigue viendo: puede
-   * cambiar de una a otra, quitarlas y cerrar su sesión, pero no añadir más.
+   * Bulwark deja tener varios buzones en este navegador; quién puede entrar y
+   * cuántos lo decide la pasarela (mailway.js, «Varias cuentas»). Aquí solo se
+   * oculta la copia de la lista de cuentas en su servidor (con sus
+   * contraseñas, si se pide), que la política ya apaga y la pasarela cierra.
    *
    * Solo CSS, nunca quitando nodos de React: una hoja adoptada por el
    * documento, que no añade nada al DOM y no se cruza con la hidratación, o,
    * en un navegador sin ellas, una <style> en <head> cuando React ya lo ha
-   * recorrido (ver hidratado). Los selectores son atributos de Bulwark
-   * (data-testid, data-settings-section) y su icono «+» (Tabler), no sus
-   * textos, que cambian con el idioma. Si una versión los cambia, el botón
-   * vuelve a verse, pero la pasarela sigue sin dejar añadir la cuenta.
+   * recorrido (ver hidratado).
    */
   var CSS_CUENTAS = [
-    // Selector de cuentas (todas sus variantes) y su separador, que quedaría vacío.
-    '[data-testid="add-account"]{display:none!important}',
-    '[role="menu"] div:has(> [data-testid="add-account"]:only-child){display:none!important}',
-    // Lista de cuentas de la barra (Configuración → Apariencia): su «+».
-    'button.rounded-full.border-dashed:has(> svg.tabler-icon-plus){display:none!important}',
-    // Configuración → Cuenta → «Cuentas conectadas»: «Añadir cuenta».
-    '[data-settings-section="browser"] button:has(> svg.tabler-icon-plus){display:none!important}',
     // La copia de la lista de cuentas, en Configuración → Cuenta (después de
     // su primera sección). La otra «backup», la copia de los ajustes en
     // «Copia de seguridad y restablecer», sigue a la vista.
@@ -1290,7 +1278,7 @@
 
   var hojaCuentas = null;
 
-  /** La hoja de «Una sesión, un buzón» en el documento (otra vez, si alguien la quita). */
+  /** La hoja de «Varias cuentas» en el documento (otra vez, si alguien la quita). */
   function instalarHojaCuentas() {
     try {
       if (typeof CSSStyleSheet === 'function' && typeof CSSStyleSheet.prototype.replaceSync === 'function' &&
@@ -1512,10 +1500,10 @@
    *    al acceso, que muestra el aviso de Roundcube (mailway_sesion). Al
    *    servidor de correo llegan uno o dos fallos por pestaña, no cientos.
    *  - Inactividad, como Roundcube (session_lifetime de 30 minutos en
-   *    roundcube/mailway.php): si ninguna cuenta de este navegador pidió
+   *    roundcube/mailway.php): si alguna cuenta de este navegador no pidió
    *    «Recordarme», la sesión se cierra tras 30 minutos sin actividad en
    *    ninguna de sus pestañas (la última actividad se comparte en
-   *    localStorage). Con «Recordarme», la sesión dura lo que Bulwark diga.
+   *    localStorage). Con «Recordarme» en todas, dura lo que Bulwark diga.
    */
   var AVISO_SESION = 'mailway.sesion.aviso'; // sessionStorage: por qué se cerró (clave o inactividad)
   var FIN_SESION = 'mailway.sesion.fin'; // localStorage: señal para las demás pestañas
@@ -1637,10 +1625,14 @@
     return m ? '/' + m[1] + '/login' : '/login';
   }
 
-  function olvidarSesion() {
+  function olvidarCuentas() {
     ALMACEN_DE_SESION.forEach(function (clave) {
       guardar('localStorage', clave, null);
     });
+  }
+
+  function olvidarSesion() {
+    olvidarCuentas();
     guardar('localStorage', ACTIVIDAD, null);
     guardar('sessionStorage', RECORDAR, null);
     // El aviso de sesión caducada de Bulwark repetiría el nuestro.
@@ -1679,10 +1671,11 @@
   }
 
   /*
-   * ¿Pidió alguna cuenta de este navegador «Recordarme»? Lo dice el registro
-   * de cuentas de Bulwark (account-registry, el mismo para todas las
-   * pestañas); sin él, lo marcado al acceder en esta pestaña. Ante la duda,
-   * se da por recordada: no se cierra una sesión que se pidió conservar.
+   * ¿Pidieron «Recordarme» todas las cuentas de este navegador? Lo dice el
+   * registro de cuentas de Bulwark (account-registry, el mismo para todas las
+   * pestañas); sin él, lo marcado al acceder en esta pestaña. Basta una sin
+   * «Recordarme» para que haya cierre por inactividad, que las cierra todas:
+   * recordar un buzón no deja abierto otro que no lo pidió.
    */
   function recordada() {
     var registro = null;
@@ -1693,7 +1686,7 @@
     }
     var cuentas = registro && registro.state && registro.state.accounts;
     if (Array.isArray(cuentas) && cuentas.length > 0) {
-      return cuentas.some(function (c) {
+      return cuentas.every(function (c) {
         return !c || c.rememberMe !== false;
       });
     }
@@ -1786,7 +1779,9 @@
           var url = urlDe(entrada);
           if (url && /\/api\/auth\/verify$/i.test(new URL(url, location.href).pathname)) {
             promesa.then(function (r) {
-              if (r && r.headers && r.headers.get('X-Mailway-Acceso') === 'otro-cliente') mostrarAvisoAcceso();
+              var motivo = r && r.headers && r.headers.get('X-Mailway-Acceso');
+              if (motivo === 'otro-cliente') mostrarAvisoAcceso();
+              if (motivo === 'tope') mostrarAviso('Ya tienes 5 cuentas en este navegador', 'Quita una para añadir otra.');
             }, function () {});
           }
         }
@@ -2272,7 +2267,7 @@
         .then(function (datos) { llaveDisponible = Boolean(datos && datos.disponible === true); })
         .catch(function () { llaveDisponible = false; });
     }
-    if (llaveDisponible !== true || document.getElementById('mailway-llave')) return;
+    if (llaveDisponible !== true || anadiendoCuenta() || document.getElementById('mailway-llave')) return;
     var campo = document.querySelector('input#password');
     var formulario = campo && campo.closest('form');
     var enviar = formulario && formulario.querySelector('button[type="submit"]');
@@ -2288,6 +2283,14 @@
         // tras 30 minutos sin actividad (ver «Sesión con el servidor de correo»).
         guardar('sessionStorage', RECORDAR, casilla && !casilla.checked ? '0' : '1');
         guardar('localStorage', ACTIVIDAD, String(Date.now()));
+        // La vuelta va directa a la bandeja: las cuentas que recordase Bulwark
+        // en este navegador se olvidan aquí, y otra vez al salir, por si las
+        // vuelve a escribir. Con el acceso ya hecho en esta pestaña (la llave se
+        // abrió en otra), no: serían las de la sesión nueva.
+        olvidarCuentas();
+        window.addEventListener('pagehide', function () {
+          if (enAcceso()) olvidarCuentas();
+        }, { once: true });
         cerrarAviso();
       },
     });
