@@ -723,9 +723,9 @@ export function Dialogo({
       // Esquinas redondeadas sin overflow-hidden: el <dialog> modal desplaza su
       // propio contenido (overflow: auto del navegador) y el pie fijo depende de
       // ello; con overflow-hidden un diálogo largo quedaría cortado en el móvil.
-      className={`${ancho === 'amplio' ? 'w-[min(720px,calc(100vw-32px))]' : 'w-[min(520px,calc(100vw-32px))]'}
+      className={`${ancho === 'amplio' ? 'w-[min(45rem,calc(100vw-2rem))]' : 'w-[min(32.5rem,calc(100vw-2rem))]'}
         rounded-xl border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
-        ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-32px)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
+        ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-2rem)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
         backdrop:bg-[rgb(var(--tinta)/0.4)] open:animate-aparecer`}
     >
       <div className="regla-cabecera flex items-center justify-between gap-3 px-5 py-3.5">
@@ -881,7 +881,7 @@ export function Logotipo({
       <svg
         aria-hidden
         viewBox="0 0 4137 874"
-        className={`w-auto shrink-0 ${grande ? 'h-[30px]' : 'h-[22px]'}`}
+        className={`w-auto shrink-0 ${grande ? 'h-[1.875rem]' : 'h-[1.375rem]'}`}
         fill="currentColor"
       >
         <path d={TRAZO_PALABRA} />
@@ -917,7 +917,7 @@ export function Tesela({
         tamano === 'normal' ? 'h-12 w-12 rounded-2xl' : 'h-9 w-9 rounded-xl'
       }`}
     >
-      <Icono className={tamano === 'normal' ? 'h-[22px] w-[22px]' : 'h-[18px] w-[18px]'} strokeWidth={1.75} />
+      <Icono className={tamano === 'normal' ? 'h-[1.375rem] w-[1.375rem]' : 'h-[1.125rem] w-[1.125rem]'} strokeWidth={1.75} />
     </span>
   );
 }

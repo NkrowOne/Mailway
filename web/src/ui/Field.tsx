@@ -16,6 +16,7 @@ interface FieldWrapProps {
   ocultarEtiqueta?: OcultarEtiqueta;
   help?: ReactNode;
   error?: string;
+  /** Con el rótulo a la vista, el control va en la ficha (ficha.css) y lleva `claseControl`. */
   children: (id: string, describedBy: string | undefined) => ReactNode;
 }
 
@@ -24,20 +25,20 @@ export function FieldWrap({ label, ocultarEtiqueta, help, error, children }: Fie
   const id = useId();
   const helpId = help || error ? `${id}-help` : undefined;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={ocultarEtiqueta ? 'flex flex-col gap-1.5' : 'celda'}>
       <label
         htmlFor={id}
-        className={ocultarEtiqueta === 'siempre' ? 'sr-only' : `rotulo ${ocultarEtiqueta ? 'xl:sr-only' : ''}`}
+        className={ocultarEtiqueta === 'siempre' ? 'sr-only' : `celda__rotulo rotulo ${ocultarEtiqueta ? 'xl:sr-only' : ''}`}
       >
         {label}
       </label>
       {children(id, helpId)}
       {error ? (
-        <p id={helpId} className="text-sm text-fuera">
+        <p id={helpId} className="celda__ayuda text-sm text-fuera">
           {error}
         </p>
       ) : help ? (
-        <p id={helpId} className="text-sm text-tinta-3">
+        <p id={helpId} className="celda__ayuda text-sm text-tinta-3">
           {help}
         </p>
       ) : null}
@@ -54,6 +55,10 @@ const controlBase =
   'disabled:bg-hoja-2 disabled:opacity-60 ' +
   // Un campo con error lleva el filete del veredicto, no solo el texto de debajo.
   'aria-[invalid=true]:border-[rgb(var(--fuera)/0.6)]';
+
+/** El control dentro de la ficha: sin caja propia, que la pone su celda. */
+export const claseControl =
+  'celda__control w-full min-w-0 px-[--relleno-campo] text-campo text-tinta placeholder:text-tinta-3 focus:outline-none disabled:opacity-60';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -75,7 +80,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           id={id}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={`${controlBase} ${mono ? 'codigo text-sm' : ''} ${className}`}
+          className={`${ocultarEtiqueta ? controlBase : claseControl} ${mono ? 'codigo text-sm' : ''} ${className}`}
           {...rest}
         />
       )}
@@ -103,7 +108,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             id={id}
             aria-describedby={describedBy}
             aria-invalid={error ? true : undefined}
-            className={`${controlBase} appearance-none pr-9 ${className}`}
+            className={`${ocultarEtiqueta ? controlBase : claseControl} appearance-none pr-9 ${className}`}
             {...rest}
           >
             {children}
@@ -139,7 +144,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
           id={id}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={`${controlBase} h-auto min-h-[84px] py-2 ${className}`}
+          className={`${claseControl} min-h-16 resize-y ${className}`}
           {...rest}
         />
       )}
@@ -178,9 +183,9 @@ export function InputColor({ label, help, error, value, onChange, placeholder, d
   return (
     <FieldWrap label={label} help={help} error={error}>
       {(id, describedBy) => (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 px-[--relleno-campo] pb-2">
           <span
-            className={`relative h-campo w-10 shrink-0 overflow-hidden rounded-lg border border-regla-fuerte shadow-boton
+            className={`relative h-6 w-8 shrink-0 overflow-hidden rounded-md border border-regla-fuerte shadow-boton
               focus-within:border-[rgb(var(--marca))] focus-within:ring-[3px] focus-within:ring-marca/15
               ${color ? '' : 'bg-hoja-2'} ${disabled ? 'opacity-60' : ''}`}
             style={color ? { backgroundColor: color } : undefined}
@@ -212,13 +217,13 @@ export function InputColor({ label, help, error, value, onChange, placeholder, d
             aria-describedby={describedBy}
             aria-invalid={error ? true : undefined}
             onChange={(e) => onChange(e.target.value)}
-            className={`${controlBase} codigo text-sm`}
+            className={`${claseControl} codigo !px-0 text-sm`}
           />
           {value && (
             <Button
               type="button"
               variant="plano"
-              className="shrink-0"
+              className="-my-1 shrink-0"
               aria-label={`Eliminar ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
               disabled={disabled}
               onClick={() => onChange('')}

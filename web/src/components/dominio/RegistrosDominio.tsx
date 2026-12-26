@@ -77,7 +77,7 @@ function DatoCopiable({ rotulo, sobre, texto }: { rotulo: string; sobre: string;
   const ref = useRef<HTMLSpanElement>(null);
   return (
     <>
-      <dt className="rotulo mt-1 sm:mt-0 sm:pt-[5px]">{rotulo}</dt>
+      <dt className="rotulo mt-1 sm:mt-0 sm:pt-[0.3125rem]">{rotulo}</dt>
       <dd className="flex min-w-0 items-start gap-3">
         <span ref={ref} className={`codigo min-w-0 grow pt-1 text-sm text-tinta ${partible}`}>
           {texto}

@@ -6,6 +6,7 @@ import App from './App';
 import { leerSesionInicial } from './lib/sesioninicial';
 import { ToastProvider } from './ui/toast';
 import './medidas.css';
+import './ficha.css';
 import './styles.css';
 
 const queryClient = new QueryClient({

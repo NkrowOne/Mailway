@@ -362,6 +362,18 @@ Nubimio y en Skyway (Eduardo, 26-12-2026), y si cambia uno cambian los tres
 ficheros. Ninguna pantalla escribe un alto propio en una casilla o un botón: lo
 comprueba `server/test/web-medidas.test.ts`.
 
+**La ficha.** Los datos de un formulario van juntos en una hoja, con el rótulo dentro de cada celda y rayas
+finas entre ellas (`web/src/ficha.css`), igual que en la web de Nubimio y en Skyway. `FieldWrap` pone la clase
+`celda`; una rejilla en la que todo son celdas se une sin hacer nada más. Las casillas con un botón al lado y
+los filtros conservan su borde.
+
+**Ninguna caja masiva.** Ni casillas, ni opciones, ni filas de lista con aire de más (Eduardo, 26-12-2026).
+Lo mide `scripts/pantallas/cajas.mjs` en cada pantalla, con el mismo fichero en los tres repositorios.
+
+**El tamaño según la pantalla.** Hasta 1920 px, el de siempre; de ahí a 2560 crece sin saltos hasta el
+115 %, como con un zoom. Sale de la letra de `html` (`medidas.css`), así que una medida nueva va en `rem`,
+nunca en píxeles (salvo bordes, sombras y filetes de hasta 3 px): lo comprueba la misma prueba.
+
 ### Navigation
 
 Barra lateral blanca: logotipo (nubimio_ Mailway) y búsqueda (Ctrl K) arriba;

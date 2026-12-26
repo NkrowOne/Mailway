@@ -144,7 +144,7 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
               key={d}
               type="button"
               onClick={() => elegir(d)}
-              className="flex min-h-14 items-center gap-2.5 rounded-xl border border-regla-fuerte bg-hoja px-3.5 text-left
+              className="flex min-h-campo items-center gap-2.5 rounded-lg border border-regla-fuerte bg-hoja px-3.5 text-left
                 text-base font-medium text-tinta shadow-boton transition-colors duration-100 hover:bg-hoja-2
                 active:translate-y-px"
             >
@@ -196,9 +196,9 @@ function Cabecera({ icono, contexto, titulo }: { icono: ReactNode; contexto: str
   );
 }
 
-/** Enlace principal de la guía: 56 px de alto, a todo el ancho en el móvil. */
-const BOTON_GRANDE = `${claseEnlaceBoton('principal')} min-h-14 self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
-const BOTON_GRANDE_SECUNDARIO = `${claseEnlaceBoton('perfil')} min-h-14 self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
+/** Enlace principal de la guía: el alto de cualquier botón y a todo el ancho en el móvil. */
+const BOTON_GRANDE = `${claseEnlaceBoton('principal')} min-h-campo self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
+const BOTON_GRANDE_SECUNDARIO = `${claseEnlaceBoton('perfil')} min-h-campo self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
 
 function GuiaIphone(props: PropsGuia) {
   const aqui = props.detectado === 'iphone';
