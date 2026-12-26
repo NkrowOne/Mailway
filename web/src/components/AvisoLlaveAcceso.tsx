@@ -179,7 +179,7 @@ export function AvisoLlaveAcceso({
         aria-labelledby={tituloId}
         aria-describedby={textoId}
         onKeyDown={alPulsarTecla}
-        className="hoja-panel overflow-hidden rounded-xl border border-regla bg-hoja [container-type:inline-size]"
+        className="hoja-panel overflow-hidden rounded-2xl border border-regla bg-hoja [container-type:inline-size]"
       >
         <div className="flex flex-col gap-4 p-4 [@container(min-width:42rem)]:flex-row [@container(min-width:42rem)]:items-center [@container(min-width:42rem)]:gap-6">
           <div className="flex min-w-0 flex-1 items-start gap-3.5">

@@ -56,8 +56,8 @@ typography:
     fontSize: "0.93em"
     fontWeight: 400
 rounded:
-  control: "8px"
-  tarjeta: "12px"
+  control: "10px"
+  tarjeta: "16px"
   portada: "16px"
   tesela: "16px"
   circulo: "9999px"
@@ -304,8 +304,9 @@ Dos niveles y nada más:
 
 ## Shapes
 
-- Controles y botones: 8 px (`rounded-lg`). Tarjetas y diálogos: 12 px
-  (`rounded-xl`). Portada de acceso y teselas: 16 px (`rounded-2xl`).
+- Controles y botones: 10 px (`rounded-lg`, `--radio-campo`). Tarjetas, portada de acceso y
+  teselas: 16 px (`rounded-2xl`). Diálogos: 20 px. Lo común a todos los productos, en
+  `docs/DISENO.md` del repositorio `NkrowOne/Nubimio`.
 - Estados (`MarcaFondo`): cápsula. Números de paso, avatar y contadores: círculo.
 - Los iconos de estado son los rellenos de la escala única, de 14 px.
 
@@ -484,7 +485,7 @@ valor: el proveedor los pide por separado.
 
 ### `Dialogo`
 
-`<dialog>` modal de 520 px (720 px el amplio), 12 px de radio, título de
+`<dialog>` modal de 520 px (720 px el amplio), 20 px de radio, título de
 18 px, aspa a la derecha, velo de tinta al 40 % y botonera fija al pie. Con un
 secreto de una sola vez pregunta antes de cerrarse.
 

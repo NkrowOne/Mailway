@@ -196,7 +196,7 @@ export function IndicePasos({
 }) {
   const posicion = PASOS.findIndex((p) => p.id === actual);
   return (
-    <nav aria-label="Pasos de la puesta en marcha" className="hoja-panel overflow-hidden rounded-xl border border-regla bg-hoja">
+    <nav aria-label="Pasos de la puesta en marcha" className="hoja-panel overflow-hidden rounded-2xl border border-regla bg-hoja">
       <div className="regla-cabecera flex items-baseline justify-between gap-3 px-4 py-3.5">
         <span className="text-md font-semibold text-tinta">Pasos</span>
         <span className="valor text-sm text-tinta-3">
@@ -259,7 +259,7 @@ export function IndiceCompacto({
   return (
     <nav
       aria-label="Pasos de la puesta en marcha"
-      className="hoja-panel flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-regla bg-hoja px-4 py-3"
+      className="hoja-panel flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-regla bg-hoja px-4 py-3"
     >
       <div className="min-w-0">
         <p className="valor text-sm text-tinta-3">

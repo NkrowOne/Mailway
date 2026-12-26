@@ -8,7 +8,9 @@ Skyway, Cloudflare, autoconfiguración, portal, marca blanca, correo web
 nuevo) en
 **[docs/INTEGRACIONES.md](docs/INTEGRACIONES.md)**; modelo de seguridad en
 **[docs/SEGURIDAD.md](docs/SEGURIDAD.md)**. Sistema de diseño de la web en
-**[DESIGN.md](DESIGN.md)** y producto en **[PRODUCT.md](PRODUCT.md)**.
+**[DESIGN.md](DESIGN.md)** y producto en **[PRODUCT.md](PRODUCT.md)**. Lo que comparten
+todos los productos de Nubimio (color, formas, estados, textos) está en
+`docs/DISENO.md` del repositorio `NkrowOne/Nubimio` y manda sobre el anterior.
 
 Dentro de Nubimio, Mailway es el dueño del correo y Skyway lo gobierna con un
 token de gestión; Mailway nunca llama a Skyway y tiene que seguir funcionando
