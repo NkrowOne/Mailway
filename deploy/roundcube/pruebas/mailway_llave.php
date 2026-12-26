@@ -913,7 +913,7 @@ comprobar(
 );
 [, , $html] = pedir($h, $destino);
 comprobar(
-    str_contains($html, 'llave de acceso ya no es') && !str_contains($html, 'puede que haya cambiado')
+    str_contains($html, 'llave de acceso ya no es') && !str_contains($html, 'posiblemente porque ha cambiado')
         && cookie($h, mailway_llave::COOKIE_FIN) === null,
     'la pantalla de acceso habla de la sesión con llave, no de una contraseña cambiada'
 );
@@ -933,7 +933,7 @@ $antes = count(peticionesPanel());
 [$http, $destino] = pedir($i, '?_task=mail');
 [, , $html] = pedir($i, $destino);
 comprobar(
-    $entrada && str_contains($destino, '_mwclave=1') && str_contains($html, 'puede que haya cambiado')
+    $entrada && str_contains($destino, '_mwclave=1') && str_contains($html, 'posiblemente porque ha cambiado')
         && !str_contains($html, 'llave de acceso ya no es') && !peticionesDesde($antes, '/api/webmail/llave/salir'),
     'una sesión con contraseña cerrada por mailway_sesion conserva su aviso y no llama al panel',
     "{$respuesta->getStatusCode()} {$destino}"

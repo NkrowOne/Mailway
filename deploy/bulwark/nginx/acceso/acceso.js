@@ -31,7 +31,7 @@
     datos: 'Escribe tu dirección de correo y tu contraseña.',
     red: 'No se ha podido conectar con el servidor. Vuelve a intentarlo.',
     llave: 'No se ha podido acceder con tu llave. Vuelve a intentarlo o accede con tu contraseña.',
-    clave: 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.',
+    clave: 'Tu contraseña ya no es válida, posiblemente porque ha cambiado, y la sesión se ha cerrado. Vuelve a acceder.',
     inactividad: 'Tu sesión ha caducado por inactividad. Vuelve a acceder.',
     caducada: 'Tu sesión ha caducado. Vuelve a acceder.',
     sesion: 'Tu sesión ha caducado. Vuelve a acceder.',

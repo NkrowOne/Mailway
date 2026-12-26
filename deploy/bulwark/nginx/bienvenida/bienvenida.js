@@ -1525,7 +1525,7 @@
   // Como mucho una escritura de la actividad cada 15 s: el ratón da muchos eventos.
   var ANOTAR_CADA_MS = 15 * 1000;
   var TEXTOS_SESION = {
-    clave: 'Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.',
+    clave: 'Tu contraseña ya no es válida, posiblemente porque ha cambiado, y la sesión se ha cerrado. Vuelve a acceder.',
     inactividad: 'Tu sesión ha caducado por inactividad. Vuelve a acceder.',
   };
   // Lo que Bulwark 1.17 borra del navegador al cerrar sesión (stores/auth-store.ts,
