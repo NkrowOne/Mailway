@@ -222,7 +222,7 @@ export function FotoBuzon({
   // nueva: si la recarga tarda o falla, el titular ve ya el resultado.
   const [previa, setPrevia] = useState<{ base: string | null; src: string | null } | null>(null);
   const mostrada = previa && previa.base === fotoUrl ? previa.src : fotoUrl;
-  const altura = tactil ? 'min-h-11 sm:min-h-0' : '';
+  const altura = tactil ? 'min-h-campo' : '';
 
   async function avisarCambio(cambio: CambioFoto) {
     try {

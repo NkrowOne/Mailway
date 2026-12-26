@@ -69,7 +69,7 @@ const BotonCuenta = forwardRef<HTMLAnchorElement, { cuenta: CuentaNubimio; descr
         ref={ref}
         href={enlaceCuentaNubimio(cuenta)}
         aria-describedby={descritoPor}
-        className={estiloBoton('principal', 'min-h-11 w-full sm:min-h-0')}
+        className={estiloBoton('principal', 'min-h-campo w-full')}
       >
         <LogIn className="h-4 w-4" aria-hidden />
         {/* Un solo hijo: suelto, el nombre sería otro elemento del botón y se separaría de la frase. */}
@@ -268,7 +268,7 @@ export default function Login({
             setEmail(e.target.value);
           }}
           placeholder="nombre@empresa.com"
-          className="min-h-11 sm:min-h-0"
+          className="min-h-campo"
         />
         <CampoContrasena
           label="Contraseña"
@@ -283,7 +283,7 @@ export default function Login({
         />
         {error && <AvisoError>{error}</AvisoError>}
         {/* Una sola acción principal por pantalla: con la cuenta conectada, es la suya. */}
-        <Button type="submit" variant={cuenta ? 'perfil' : 'principal'} busy={busy} className="mt-1 min-h-11 w-full sm:min-h-0">
+        <Button type="submit" variant={cuenta ? 'perfil' : 'principal'} busy={busy} className="mt-1 min-h-campo w-full">
           Acceder
         </Button>
       </form>
@@ -339,7 +339,7 @@ export default function Login({
                 </li>
 
                 <li className="mt-6 flex flex-col gap-3 border-t border-regla pt-6">
-                  <Link to="/mi-buzon" className={estiloBoton('perfil', 'min-h-11 w-full sm:min-h-0')}>
+                  <Link to="/mi-buzon" className={estiloBoton('perfil', 'min-h-campo w-full')}>
                     <Inbox className="h-4 w-4" aria-hidden />
                     Accede a tu correo
                   </Link>

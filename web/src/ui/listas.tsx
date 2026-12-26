@@ -40,7 +40,7 @@ export function BarraLista({ busqueda, puestos, children }: { busqueda: ReactNod
         aria-expanded={abierta}
         aria-controls={id}
         onClick={() => setAbierta((v) => !v)}
-        className={estiloBoton('perfil', '!h-10 shrink-0 xl:hidden')}
+        className={estiloBoton('perfil', 'shrink-0 xl:hidden')}
       >
         <SlidersHorizontal className="h-4 w-4" aria-hidden />
         Filtros

@@ -70,6 +70,15 @@
     text-align: left;
   }
 
+  /* 16 px con el dedo también en los valores en monoespaciada: el iPhone no amplía al enfocar. */
+  @media (pointer: coarse) {
+    input:not([type='checkbox']):not([type='radio']),
+    select:not([hidden]):not([aria-hidden='true']),
+    textarea:not([hidden]):not([aria-hidden='true']) {
+      font-size: 16px;
+    }
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
     /* El hueco de la barra de desplazamiento se reserva siempre: pasar de una

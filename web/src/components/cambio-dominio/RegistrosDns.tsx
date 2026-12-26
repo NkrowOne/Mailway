@@ -87,7 +87,7 @@ export function RegistrosDns({ vista }: { vista: CambioDominioVista }) {
           <BotonCopiar text={textoRegistros(principales)} label="Copiar todo" />
           <Button
             variant="perfil"
-            className="!h-7 px-2 text-sm"
+            className="!h-mini px-2 text-sm"
             busy={descarga.isPending}
             disabled={zonaRetenida || mxInterno}
             onClick={() => descarga.mutate()}

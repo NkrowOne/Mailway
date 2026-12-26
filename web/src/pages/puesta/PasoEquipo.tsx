@@ -443,10 +443,9 @@ function Equipo({
                 {FORMATOS.map((f) => (
                   <label
                     key={f.id}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
+                    className="flex min-h-campo cursor-pointer items-center gap-2 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
                       text-tinta-2 shadow-boton transition-colors hover:bg-hoja-2 has-[:checked]:border-[rgb(var(--marca)/0.45)]
-                      has-[:checked]:bg-marca-claro has-[:checked]:text-marca has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marca
-                      sm:min-h-9"
+                      has-[:checked]:bg-marca-claro has-[:checked]:text-marca has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-marca"
                   >
                     <input
                       type="radio"
@@ -560,7 +559,7 @@ function Equipo({
 /* --------------------------- Lista editable -------------------------------- */
 
 const control =
-  'h-10 w-full min-w-0 rounded-lg border bg-hoja px-3 text-base text-tinta shadow-boton placeholder:text-tinta-3 ' +
+  'h-campo w-full min-w-0 rounded-lg border bg-hoja px-[--relleno-campo] text-campo text-tinta shadow-boton placeholder:text-tinta-3 ' +
   'transition duration-150 hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--marca))] focus:outline-none ' +
   'focus:ring-[3px] focus:ring-marca/15';
 
@@ -640,7 +639,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                   type="button"
                   onClick={() => onQuitar(f.id)}
                   aria-label={`Retirar a ${quien} de la lista`}
-                  className={`col-start-2 row-start-1 flex h-10 w-10 items-center justify-center self-end rounded-lg text-tinta-3
+                  className={`col-start-2 row-start-1 flex h-campo w-10 items-center justify-center self-end rounded-lg text-tinta-3
                     transition-colors hover:bg-hoja-3 hover:text-tinta [@container(min-width:40rem)]:col-start-3`}
                 >
                   <X className="h-4 w-4" aria-hidden />
@@ -649,7 +648,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                 <label className={`col-span-2 flex min-w-0 flex-col gap-1 [@container(min-width:40rem)]:col-span-1 [@container(min-width:40rem)]:col-start-2 [@container(min-width:40rem)]:row-start-1`}>
                   <span className={`rotulo [@container(min-width:40rem)]:sr-only`}>Dirección</span>
                   <span
-                    className={`flex min-h-10 min-w-0 items-stretch rounded-lg border bg-hoja shadow-boton transition duration-150
+                    className={`flex min-h-campo min-w-0 items-stretch rounded-lg border bg-hoja shadow-boton transition duration-150
                       focus-within:border-[rgb(var(--marca))] focus-within:ring-[3px] focus-within:ring-marca/15 ${
                         invalido('local') ? 'border-[rgb(var(--fuera)/0.6)]' : 'border-regla-fuerte'
                       }`}

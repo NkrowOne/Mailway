@@ -313,7 +313,8 @@ Dos niveles y nada más:
 ### Buttons
 
 `Button` y, para enlaces con aspecto de botón, `estiloBoton(variante)` (nunca
-un `<button>` dentro de un `<a>`). Altura de 36 px, texto de 15 px en peso 500.
+un `<button>` dentro de un `<a>`). Altura de un campo (40 px con el ratón,
+44 con el dedo), texto de 15 px en peso 500.
 
 - `principal`: relleno de tinta (`marca`) con texto blanco. Una sola por zona (cabecera de página,
   diálogo o tarjeta con formulario).
@@ -350,10 +351,16 @@ hay: la explicación se queda en el estado vacío.
 ### Inputs / Fields
 
 `Input`, `Select` y `Textarea` (`ui/Field.tsx`): etiqueta `.rotulo` encima,
-control de 40 px con borde `regla-fuerte`, foco con borde `marca` y anillo de
+control de 40 px con el ratón y 44 con el dedo, letra de 15 y 16 px, con borde `regla-fuerte`, foco con borde `marca` y anillo de
 3 px al 15 %, ayuda en `text-sm tinta-3` y error en rojo con el borde del
 control también en rojo. `mono` pone el valor en `.codigo` para nombres de
 servidor, IP o URL.
+
+Los altos, la letra y el radio salen de `web/src/medidas.css` (`h-campo`,
+`h-mini`, `min-h-campo`, `text-campo`): son los mismos valores que en la web de
+Nubimio y en Skyway (Eduardo, 26-12-2026), y si cambia uno cambian los tres
+ficheros. Ninguna pantalla escribe un alto propio en una casilla o un botón: lo
+comprueba `server/test/web-medidas.test.ts`.
 
 ### Navigation
 

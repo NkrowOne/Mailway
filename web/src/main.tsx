@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { leerSesionInicial } from './lib/sesioninicial';
 import { ToastProvider } from './ui/toast';
+import './medidas.css';
 import './styles.css';
 
 const queryClient = new QueryClient({

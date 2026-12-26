@@ -108,14 +108,14 @@ export function PieDePaso({
             <button
               type="button"
               onClick={onAtras}
-              className="inline-flex h-9 min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-base font-medium
-                text-tinta-2 transition hover:bg-hoja-3 hover:text-tinta sm:min-h-0 sm:w-auto sm:justify-start"
+              className="inline-flex h-campo w-full items-center justify-center gap-1.5 rounded-lg px-3 text-base font-medium
+                text-tinta-2 transition hover:bg-hoja-3 hover:text-tinta sm:w-auto sm:justify-start"
             >
               <span aria-hidden>←</span> {atras}
             </button>
           )}
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center [&>*]:min-h-11 [&>*]:w-full sm:[&>*]:min-h-0 sm:[&>*]:w-auto">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center [&>*]:min-h-campo [&>*]:w-full sm:[&>*]:w-auto">
           {saltar}
           {principal}
         </div>
