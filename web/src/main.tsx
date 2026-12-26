@@ -4,10 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { leerSesionInicial } from './lib/sesioninicial';
+import { aplicarTema } from './lib/tema';
 import { ToastProvider } from './ui/toast';
 import './medidas.css';
 import './ficha.css';
 import './styles.css';
+
+aplicarTema();
 
 const queryClient = new QueryClient({
   defaultOptions: {

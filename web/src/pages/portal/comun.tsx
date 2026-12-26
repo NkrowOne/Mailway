@@ -25,7 +25,7 @@ export function claseEnlaceBoton(variante: 'principal' | 'perfil', tamano: 'tact
     `inline-flex ${alto} items-center justify-center gap-2 rounded-lg text-base font-medium no-underline ` +
     'transition-colors duration-100 select-none active:translate-y-px';
   return variante === 'principal'
-    ? `${base} bg-marca text-white shadow-boton hover:bg-marca-hondo`
+    ? `${base} bg-marca text-sobre-marca shadow-boton hover:bg-marca-hondo`
     : `${base} border border-regla-fuerte bg-hoja text-tinta shadow-boton hover:bg-hoja-2`;
 }
 
@@ -61,7 +61,7 @@ export function MarcoPortal({
   if (oscuro) {
     return (
       <div className="min-h-screen bg-mesa">
-        <header className="bg-tinta text-white">
+        <header className="border-b border-transparent bg-noche text-white [[data-tema=noche]_&]:border-regla">
           <div className={`mx-auto flex ${max} flex-col gap-5 px-5 pb-7 pt-5 sm:px-8 sm:pb-9`}>
             <div className="flex items-center justify-between gap-3">
               <Logotipo producto={false} className="!text-white" />

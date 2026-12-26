@@ -18,10 +18,12 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  Moon,
   Radar,
   Search,
   Settings,
   Split,
+  Sun,
   UserRound,
   X,
 } from 'lucide-react';
@@ -37,8 +39,9 @@ import {
 } from '../lib/api';
 import { PAGINAS_AJUSTES } from '../lib/ajustes';
 import { plural } from '../lib/format';
-import { Logotipo, useBloqueoDesplazamiento } from '../ui/kit';
+import { Contador, MarcaMailway, useBloqueoDesplazamiento } from '../ui/kit';
 import { useToast } from '../ui/toast';
+import { colorDeFondo, useTema, type Tema } from '../lib/tema';
 import { AvisoLlaveAcceso } from '../components/AvisoLlaveAcceso';
 import { PanelTools, type Herramienta } from './PanelTools';
 
@@ -49,8 +52,8 @@ const ICONO_BARRA =
 /** Atajo de la búsqueda, con la tecla de cada sistema. */
 const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
-/** Color de la barra del navegador móvil: el mismo blanco que la barra superior. */
-const COLOR_BARRA = '#ffffff';
+/** Color de la barra del navegador móvil: el verde de la barra superior en cada aspecto (styles.css). */
+const COLOR_BARRA: Record<Tema, string> = { claro: '#dbf0e4', noche: '#1b3630' };
 
 /**
  * Cabecera del índice: logotipo y nombre de la instancia. En el cajón móvil
@@ -60,7 +63,7 @@ function Marca({ accion }: { accion?: ReactNode }) {
   return (
     <div className="flex items-center gap-3 px-4 pb-4 pt-5">
       <div className="min-w-0 flex-1">
-        <Logotipo />
+        <MarcaMailway />
       </div>
       {accion}
     </div>
@@ -280,17 +283,17 @@ export function AppShell({
 
   useBloqueoDesplazamiento(open);
 
+  const [tema, setTema] = useTema();
   // Dentro del panel, la barra del navegador móvil continúa la barra
-  // superior blanca; al salir (portada de acceso) vuelve al color del fondo.
+  // superior verde; al salir (portada de acceso) vuelve al color del fondo.
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (!meta) return;
-    const previo = meta.content;
-    meta.content = COLOR_BARRA;
+    meta.content = COLOR_BARRA[tema];
     return () => {
-      meta.content = previo;
+      meta.content = colorDeFondo();
     };
-  }, []);
+  }, [tema]);
 
   const etiqueta = tituloPropio ?? etiquetaDeRuta(nav, location.pathname);
   useEffect(() => {
@@ -418,7 +421,7 @@ export function AppShell({
 
   function indice(enCajon: boolean) {
     return (
-      <div className="flex h-full flex-col border-r border-regla bg-hoja">
+      <div data-tema="mailway" className="flex h-full flex-col bg-hoja">
         <Marca
           accion={
             enCajon ? (
@@ -442,8 +445,8 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setHerramienta('buscar')}
-              className="flex h-campo w-full items-center gap-3 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
-                text-tinta-3 transition-colors duration-150 hover:border-[rgb(var(--tinta)/0.32)] hover:text-tinta"
+              className="flex h-campo w-full items-center gap-3 rounded-lg border border-regla bg-mesa px-3 text-base
+                text-tinta-2 transition-colors duration-150 hover:border-regla-fuerte hover:text-tinta"
             >
               <Search className="h-4 w-4" aria-hidden />
               Buscar
@@ -484,11 +487,8 @@ export function AppShell({
                           </span>
                           {item.badge === 'alerts' && avisosAbiertos > 0 && (
                             <>
-                              <span
-                                aria-hidden
-                                className="valor ml-auto rounded-full bg-fuera px-2 text-sm font-semibold text-white"
-                              >
-                                {avisosAbiertos}
+                              <span aria-hidden className="ml-auto flex">
+                                <Contador n={avisosAbiertos} atencion />
                               </span>
                               <span className="sr-only">
                                 {`, ${plural(avisosAbiertos, 'aviso sin resolver', 'avisos sin resolver')}`}
@@ -545,13 +545,16 @@ export function AppShell({
         )}
 
         <div className="flex items-center gap-2 border-t border-regla px-4 py-3">
-          <span
-            aria-hidden
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hoja-3
-              text-sm font-semibold uppercase text-tinta-2"
-          >
-            {iniciales(user.name || user.email)}
-          </span>
+          {/* En el escritorio, con la ayuda en la misma fila, el nombre necesita su sitio. */}
+          {enCajon && (
+            <span
+              aria-hidden
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hoja-3
+                text-sm font-semibold uppercase text-tinta-2"
+            >
+              {iniciales(user.name || user.email)}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-tinta" title={user.email}>
               {user.name || user.email}
@@ -569,6 +572,15 @@ export function AppShell({
               <CircleHelp className="h-4 w-4" aria-hidden />
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setTema(tema === 'noche' ? 'claro' : 'noche')}
+            aria-label={tema === 'noche' ? 'Usar el aspecto claro' : 'Usar el aspecto oscuro'}
+            title={tema === 'noche' ? 'Usar el aspecto claro' : 'Usar el aspecto oscuro'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 hover:bg-hoja-3 hover:text-tinta"
+          >
+            {tema === 'noche' ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
+          </button>
           <button
             type="button"
             onClick={() => void logout()}
@@ -612,14 +624,14 @@ export function AppShell({
               devolverFoco.current = true;
               setOpen(false);
             }}
-            className="velo-entrada absolute inset-0 bg-[rgb(var(--tinta)/0.4)]"
+            className="velo-entrada absolute inset-0 bg-[rgb(var(--velo)/0.5)]"
           />
           <div
             ref={cajonRef}
             role="dialog"
             aria-modal="true"
             aria-label="Menú de navegación"
-            className="cajon-entrada absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-flotante"
+            className="cajon-entrada absolute inset-y-0 right-0 w-72 max-w-[85vw] shadow-flotante"
           >
             {indice(true)}
           </div>
@@ -627,25 +639,28 @@ export function AppShell({
       )}
 
       <div ref={contenidoRef} className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-regla bg-hoja px-4 py-2.5 lg:hidden">
-          <button
-            ref={menuRef}
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label="Abrir menú"
-            aria-expanded={open}
-            aria-haspopup="dialog"
-            className={`-ml-1.5 ${ICONO_BARRA}`}
-          >
-            <Menu className="h-5 w-5" aria-hidden />
-          </button>
-          <Logotipo />
+        <header
+          data-tema="mailway"
+          className="sticky top-0 z-30 flex items-center gap-3 border-b border-regla bg-hoja px-4 py-2.5 lg:hidden"
+        >
+          <MarcaMailway />
           <div className="-mr-1.5 ml-auto flex shrink-0">
             <button type="button" onClick={() => setHerramienta('buscar')} aria-label="Buscar en el panel" className={ICONO_BARRA}>
               <Search className="h-5 w-5" aria-hidden />
             </button>
             <button type="button" onClick={() => setHerramienta('ayuda')} aria-label="Ayuda" className={ICONO_BARRA}>
               <CircleHelp className="h-5 w-5" aria-hidden />
+            </button>
+            <button
+              ref={menuRef}
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-label="Abrir menú"
+              aria-expanded={open}
+              aria-haspopup="dialog"
+              className={ICONO_BARRA}
+            >
+              <Menu className="h-5 w-5" aria-hidden />
             </button>
           </div>
         </header>

@@ -7,7 +7,8 @@
 @tailwind utilities;
 
 /*
-  Mailway, firmado por Nubimio: un panel de trabajo tranquilo. Tarjetas
+  Mailway, firmado por Nubimio: un panel de trabajo tranquilo, con el menú en
+  el verde de Mailway y dos aspectos (claro y oscuro, lib/tema.ts). Tarjetas
   blancas sobre papel frío, esquinas suaves, sombras mínimas y un único color
   de identidad, la tinta azul noche de Nubimio, para la acción principal y
   para orientarse. El cian es solo el cursor: el guion del logotipo y la marca
@@ -17,7 +18,10 @@
   código), nunca como adorno.
 */
 
-:root {
+:root,
+[data-tema='claro'] {
+  color-scheme: light;
+
   /* Superficies */
   --mesa: 244 244 247;        /* papel: fondo de la aplicación (#f4f4f7) */
   --hoja: 255 255 255;        /* tarjetas, barra lateral, diálogos */
@@ -33,6 +37,9 @@
   --marca: 19 25 40;          /* #131928, 17,4:1 sobre blanco */
   --marca-hondo: 42 51 73;    /* #2a3349: hover de la acción principal */
   --marca-claro: 233 234 240; /* #e9eaf0: fondo de lo activo y de los iconos */
+  --sobre-marca: 255 255 255; /* texto del botón principal */
+  --noche: 19 25 40;          /* #131928: lo que va de noche en los dos aspectos */
+  --velo: 19 25 40;           /* detrás de un diálogo o del menú del móvil */
   --cursor: 11 181 216;       /* #0bb5d8: solo el guion y el «aquí estás» */
 
   /* Estados: el único color que califica un dato */
@@ -44,6 +51,11 @@
   --vigilar-fondo: 252 240 220;
   --fuera-fondo: 253 236 235;
   --curso-fondo: 228 237 251;
+  /* El icono de un estado, un paso más vivo que su palabra */
+  --normal-vivo: 14 138 82;   /* #0e8a52 */
+  --vigilar-vivo: 196 106 0;  /* #c46a00 */
+  --fuera-vivo: 217 45 32;    /* #d92d20 */
+  --curso-vivo: 37 99 235;    /* #2563eb */
 
   /* Bordes y sombras: discretos, para separar sin dibujar */
   --regla: #dcdfe6;                       /* líneas y borde de tarjeta */
@@ -52,6 +64,94 @@
   --sombra-suave: 0 1px 2px rgb(19 25 40 / 0.04), 0 1px 3px rgb(19 25 40 / 0.03);
   --sombra-boton: 0 1px 2px rgb(19 25 40 / 0.06);
   --sombra-flotante: 0 12px 32px -8px rgb(19 25 40 / 0.18), 0 2px 6px rgb(19 25 40 / 0.06);
+}
+
+/* El aspecto oscuro, con los mismos tonos que Skyway y el panel de Nubimio. */
+[data-tema='noche'] {
+  color-scheme: dark;
+
+  --mesa: 19 25 40;           /* #131928 */
+  --hoja: 27 34 52;           /* #1b2234 */
+  --hoja-2: 32 40 60;         /* #20283c */
+  --hoja-3: 46 55 80;         /* #2e3750 */
+
+  --tinta: 244 244 247;       /* #f4f4f7 */
+  --tinta-2: 167 174 190;     /* #a7aebe */
+  --tinta-3: 150 158 176;     /* #969eb0 */
+
+  --marca: 244 244 247;       /* #f4f4f7: el botón principal, claro */
+  --marca-hondo: 255 255 255;
+  --marca-claro: 46 55 80;    /* #2e3750 */
+  --sobre-marca: 19 25 40;
+  --velo: 5 8 16;
+
+  --normal: 84 197 122;       /* #54c57a */
+  --vigilar: 235 177 67;      /* #ebb143 */
+  --fuera: 255 122 110;       /* #ff7a6e */
+  --curso: 138 217 236;       /* #8ad9ec */
+  --normal-fondo: 35 57 62;
+  --vigilar-fondo: 56 54 54;
+  --fuera-fondo: 59 46 60;
+  --curso-fondo: 43 60 78;
+  --normal-vivo: 84 197 122;
+  --vigilar-vivo: 235 177 67;
+  --fuera-vivo: 255 122 110;
+  --curso-vivo: 138 217 236;
+
+  --regla: #2d364b;
+  --regla-fuerte: #3f4a63;
+  --campo: #717c9a;           /* borde de campo, 3:1 sobre la hoja */
+  --sombra-suave: none;
+  --sombra-boton: none;
+  --sombra-flotante: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+}
+
+/*
+  El verde de Mailway es el que ya tenía el panel en «Activo» y «Correcto»: el
+  verde #0a6e44 en el icono y en la sección abierta, y su fondo suave, un punto más
+  hondo, en el menú y en la barra superior del móvil. En el aspecto oscuro, los tonos
+  de esa misma ficha de noche (Eduardo, 26-12-2026). Distingue el panel de un
+  vistazo de Skyway (azul) y del de Nubimio (noche). Nunca en botones ni enlaces;
+  un estado va siempre con su icono y su palabra.
+*/
+[data-tema='mailway'] {
+  --mesa: 201 230 214; /* #c9e6d6: al pasar por encima */
+  --hoja: 219 240 228; /* #dbf0e4: el fondo del menú */
+  --hoja-2: 233 246 239; /* #e9f6ef */
+  --hoja-3: 201 230 214; /* #c9e6d6 */
+  --tinta: 19 25 40; /* #131928 */
+  --tinta-2: 44 79 63; /* #2c4f3f */
+  --tinta-3: 66 100 84; /* #426454 */
+  --marca: 10 110 68; /* #0a6e44 */
+  --marca-claro: 255 255 255; /* #ffffff: la sección en la que estás */
+  --regla: #bcdccb;
+  --regla-fuerte: #7fae96;
+  --icono: #0a6e44;
+  --icono-letra: #ffffff;
+  color: rgb(var(--tinta));
+}
+[data-tema='noche'] [data-tema='mailway'] {
+  --mesa: 36 68 60; /* #24443c: al pasar por encima */
+  --hoja: 27 54 48; /* #1b3630: el fondo del menú */
+  --hoja-2: 36 68 60; /* #24443c */
+  --hoja-3: 36 68 60; /* #24443c */
+  --tinta: 241 250 245; /* #f1faf5 */
+  --tinta-2: 203 224 214; /* #cbe0d6 */
+  --tinta-3: 163 193 180; /* #a3c1b4 */
+  --marca: 139 224 171; /* #8be0ab */
+  --marca-claro: 42 81 71; /* #2a5147: la sección en la que estás */
+  --regla: #2a4a42;
+  --regla-fuerte: #54786c;
+  --icono: #dbf0e4;
+  --icono-letra: #0a6e44;
+}
+
+/* Hasta que el panel elige el aspecto, el fondo del dispositivo: nunca un destello blanco de noche. */
+:root:not([data-tema]) {
+  color-scheme: light dark;
+}
+:root:not([data-tema]) body {
+  background: Canvas;
 }
 
 @layer base {
@@ -90,7 +190,7 @@
   html.sin-desplazamiento {
     overflow: hidden;
     /* El velo del diálogo no llega al hueco de la barra: sin esto queda una franja clara a la derecha. */
-    background-color: color-mix(in srgb, rgb(var(--tinta)) 40%, rgb(var(--mesa)));
+    background-color: color-mix(in srgb, rgb(var(--velo)) 40%, rgb(var(--mesa)));
   }
 
   body {
@@ -289,7 +389,7 @@
 
 /* Cajón de navegación en móvil: entra desde el borde sobre un velo. */
 @keyframes cajon {
-  from { transform: translateX(-100%); }
+  from { transform: translateX(100%); }
   to { transform: none; }
 }
 
