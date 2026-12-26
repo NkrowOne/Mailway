@@ -223,6 +223,12 @@ class mailway_multicuenta extends rcube_plugin
         $sesion = $otras[$usuario]['llave']['sesion'] ?? null;
         unset($otras[$usuario]);
         $_SESSION[self::SESION] = $otras;
+        self::retirarLlave($sesion);
+    }
+
+    /** Retira en el panel la contraseña temporal de un buzón abierto con llave de acceso. */
+    private static function retirarLlave($sesion): void
+    {
         if (is_string($sesion) && $sesion !== '' && method_exists('mailway_llave', 'retirar')) {
             mailway_llave::retirar($sesion);
         }
@@ -254,11 +260,18 @@ class mailway_multicuenta extends rcube_plugin
         $otras = $cambio['otras'];
         $antes = $otras[$cambio['origen']];
         unset($otras[$cambio['origen']]);
+        // El que no se ha abierto sale de la lista: su contraseña temporal también.
+        self::retirarLlave($cambio['llave']['sesion'] ?? null);
 
         $rcmail->get_storage()->close();
         $rcmail->session->kill();
         $_SESSION = [];
         if (!$rcmail->login($cambio['origen'], (string) $rcmail->decrypt($antes['clave']), $rcmail->autoselect_host())) {
+            // Tampoco se abre el de antes: se cierra todo, y se retiran las
+            // contraseñas temporales que solo conocía esta sesión.
+            foreach ($cambio['otras'] as $otra) {
+                self::retirarLlave($otra['llave']['sesion'] ?? null);
+            }
             $rcmail->kill_session();
             $rcmail->output->redirect(['_task' => 'login']);
         }

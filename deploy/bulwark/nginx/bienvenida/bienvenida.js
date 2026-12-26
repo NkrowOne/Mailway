@@ -1500,10 +1500,10 @@
    *    al acceso, que muestra el aviso de Roundcube (mailway_sesion). Al
    *    servidor de correo llegan uno o dos fallos por pestaña, no cientos.
    *  - Inactividad, como Roundcube (session_lifetime de 30 minutos en
-   *    roundcube/mailway.php): si ninguna cuenta de este navegador pidió
+   *    roundcube/mailway.php): si alguna cuenta de este navegador no pidió
    *    «Recordarme», la sesión se cierra tras 30 minutos sin actividad en
    *    ninguna de sus pestañas (la última actividad se comparte en
-   *    localStorage). Con «Recordarme», la sesión dura lo que Bulwark diga.
+   *    localStorage). Con «Recordarme» en todas, dura lo que Bulwark diga.
    */
   var AVISO_SESION = 'mailway.sesion.aviso'; // sessionStorage: por qué se cerró (clave o inactividad)
   var FIN_SESION = 'mailway.sesion.fin'; // localStorage: señal para las demás pestañas
@@ -1625,10 +1625,14 @@
     return m ? '/' + m[1] + '/login' : '/login';
   }
 
-  function olvidarSesion() {
+  function olvidarCuentas() {
     ALMACEN_DE_SESION.forEach(function (clave) {
       guardar('localStorage', clave, null);
     });
+  }
+
+  function olvidarSesion() {
+    olvidarCuentas();
     guardar('localStorage', ACTIVIDAD, null);
     guardar('sessionStorage', RECORDAR, null);
     // El aviso de sesión caducada de Bulwark repetiría el nuestro.
@@ -1667,10 +1671,11 @@
   }
 
   /*
-   * ¿Pidió alguna cuenta de este navegador «Recordarme»? Lo dice el registro
-   * de cuentas de Bulwark (account-registry, el mismo para todas las
-   * pestañas); sin él, lo marcado al acceder en esta pestaña. Ante la duda,
-   * se da por recordada: no se cierra una sesión que se pidió conservar.
+   * ¿Pidieron «Recordarme» todas las cuentas de este navegador? Lo dice el
+   * registro de cuentas de Bulwark (account-registry, el mismo para todas las
+   * pestañas); sin él, lo marcado al acceder en esta pestaña. Basta una sin
+   * «Recordarme» para que haya cierre por inactividad, que las cierra todas:
+   * recordar un buzón no deja abierto otro que no lo pidió.
    */
   function recordada() {
     var registro = null;
@@ -1681,7 +1686,7 @@
     }
     var cuentas = registro && registro.state && registro.state.accounts;
     if (Array.isArray(cuentas) && cuentas.length > 0) {
-      return cuentas.some(function (c) {
+      return cuentas.every(function (c) {
         return !c || c.rememberMe !== false;
       });
     }
@@ -1774,7 +1779,9 @@
           var url = urlDe(entrada);
           if (url && /\/api\/auth\/verify$/i.test(new URL(url, location.href).pathname)) {
             promesa.then(function (r) {
-              if (r && r.headers && r.headers.get('X-Mailway-Acceso') === 'otro-cliente') mostrarAvisoAcceso();
+              var motivo = r && r.headers && r.headers.get('X-Mailway-Acceso');
+              if (motivo === 'otro-cliente') mostrarAvisoAcceso();
+              if (motivo === 'tope') mostrarAviso('Ya tienes 5 cuentas en este navegador', 'Quita una para añadir otra.');
             }, function () {});
           }
         }
@@ -2276,6 +2283,14 @@
         // tras 30 minutos sin actividad (ver «Sesión con el servidor de correo»).
         guardar('sessionStorage', RECORDAR, casilla && !casilla.checked ? '0' : '1');
         guardar('localStorage', ACTIVIDAD, String(Date.now()));
+        // La vuelta va directa a la bandeja: las cuentas que recordase Bulwark
+        // en este navegador se olvidan aquí, y otra vez al salir, por si las
+        // vuelve a escribir. Con el acceso ya hecho en esta pestaña (la llave se
+        // abrió en otra), no: serían las de la sesión nueva.
+        olvidarCuentas();
+        window.addEventListener('pagehide', function () {
+          if (enAcceso()) olvidarCuentas();
+        }, { once: true });
         cerrarAviso();
       },
     });

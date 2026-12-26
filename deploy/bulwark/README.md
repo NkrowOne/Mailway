@@ -320,7 +320,10 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
   las demás cuentas; solo `/login?mode=add-account` las conserva. En la
   dirección general, esa pantalla se abre con una sesión ya iniciada; sin ella,
   va al acceso único. Salir de una cuenta no toca las otras y solo retira la
-  contraseña temporal de llave si era la suya.
+  contraseña temporal de llave si era la suya. La llave de acceso cuenta como
+  acceso normal en todos los webmail: borra las cookies de las demás cuentas y
+  el script, lo que Bulwark recuerda de ellas. Con cinco cuentas, `verify`
+  rechaza la sexta con `X-Mailway-Acceso: tope` y el script lo explica.
 
 Los rangos de Cloudflare se cambian en `cloudflare/rangos.txt` y se regeneran
 con `bash deploy/bulwark/cloudflare/generar.sh`; las pruebas fallan si
@@ -394,7 +397,7 @@ hay bienvenida: Bulwark nunca depende del panel.
 - **Sesión como en Roundcube.** El script cierra la sesión al fallar la
   contraseña (cambiada o buzón suspendido) y tras 30 minutos sin actividad
   en ninguna pestaña si no se pidió «Recordarme» (el `session_lifetime` de
-  Roundcube), y lo avisa en el acceso con los textos de `mailway_sesion`.
+  Roundcube; con varias cuentas, basta una sin «Recordarme», y se cierran todas), y lo avisa en el acceso con los textos de `mailway_sesion`.
   Cerrar bloquea las peticiones con credenciales que queden, borra las
   cookies de «Recordarme» de todas las cuentas
   (`DELETE /api/auth/session?all=true`) y lo que Bulwark guarda en el

@@ -781,6 +781,14 @@ echo "OTRO-CLIENTE $(abre https://webmail.otro.test 1 eva@cliente.test "$CLAVE_E
 cp /tmp/g /tmp/una
 c -o /dev/null -X DELETE -H "Origin: $W" -b /tmp/una -c /tmp/una "$W/api/auth/session?slot=1"
 echo "SALIR-DE-UNA $(nombres /tmp/una)"
+# Con las cinco ranuras ocupadas, «añadir» se rechaza ya en verify; el acceso normal, no.
+LLENO='jmap_session=x; jmap_session_1=x; jmap_session_2=x; jmap_stalwart_ctx_3=x; jmap_session_4=x'
+verifica() { # <cookies> <página>
+  c -D - -H "Cookie: $1" -H "Origin: $W" -H "Referer: $W$2" -H 'content-type: application/json' "$W/api/auth/verify" \
+    -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"eva@cliente.test\",\"password\":\"$CLAVE_EVA\"}" | tr -d '\r' |
+    sed -n 's/^x-mailway-acceso: //Ip; s/.*"result":"\([a-z]*\)".*/\1/p' | tr '\n' ' '
+}
+echo "LLENO $(verifica "$LLENO" '/es/login?mode=add-account')/ $(verifica "${LLENO%;*}" '/es/login?mode=add-account')/ $(verifica "$LLENO" /es/login)"
 # Un acceso normal en el mismo navegador empieza de cero.
 abre $W 0 eva@cliente.test "$CLAVE_EVA" /es/login -b /tmp/g -c /tmp/g -o /dev/null
 echo "ACCESO-NORMAL $(nombres /tmp/g)"
@@ -803,6 +811,8 @@ comprobar 'la ranura del cuerpo tiene que ser la de la consulta' 'CUERPO 403' "$
 comprobar 'desde otra web, sin Origin o sin JSON no se añade ni se cierra ninguna' '7' "$(grep -c '^AJENO 403$' <<<"$SALIDA")"
 comprobar 'el buzón de otro cliente tampoco entra como segunda cuenta' 'OTRO-CLIENTE 403' "$(grep '^OTRO-CLIENTE' <<<"$SALIDA" | sed 's/ *$//')"
 comprobar 'salir de una deja la otra' 'SALIR-DE-UNA jmap_session' "$(grep '^SALIR-DE-UNA' <<<"$SALIDA" | sed 's/ *$//')"
+comprobar 'con cinco cuentas, la contraseña de la sexta ni se comprueba (con cuatro o en un acceso normal, sí)' 'LLENO tope unauthorized/ ok/ ok' \
+  "$(grep '^LLENO' <<<"$SALIDA" | sed 's/ *$//')"
 comprobar 'un acceso normal borra las demás cuentas' 'ACCESO-NORMAL jmap_session' "$(grep '^ACCESO-NORMAL' <<<"$SALIDA" | sed 's/ *$//')"
 comprobar 'la copia de la lista de cuentas: 404 de la pasarela (también %XX, mayúsculas, // y ..)' '' \
   "$(grep -E '^COPIA(-| )' <<<"$SALIDA" | grep -v ' {"error":"Not found"} 404$')"
@@ -1050,7 +1060,7 @@ seccion 'Llave de acceso (/_mailway/llave y doble del panel)'
 curl -fsS -o /dev/null "http://127.0.0.1:$PUERTO_PANEL/_ensayo/reiniciar"
 CODIGO_LLAVE=$(curl -fsS -X POST -H 'content-type: application/json' "http://127.0.0.1:$PUERTO_PANEL/_ensayo/llave" \
   -d "{\"usuario\":\"eva@cliente.test\",\"contrasena\":\"$CLAVE_EVA\",\"host\":\"webmail.cliente.test\"}" | jq -r .codigo)
-SALIDA=$(cliente mwb-calle "$C.93" -e "CODIGO=$CODIGO_LLAVE" <<'EOF'
+SALIDA=$(cliente mwb-calle "$C.93" -e "CODIGO=$CODIGO_LLAVE" -e "CLAVE_EVA=$CLAVE_EVA" <<'EOF'
 L=https://webmail.cliente.test/_mailway/llave
 cabecera() { tr -d '\r' <"$1" | sed -n "s/^$2: //Ip" | head -1; }
 estado() { head -1 "$1" | tr -d '\r' | cut -d' ' -f2; }
@@ -1070,9 +1080,12 @@ echo "ESTADO-AJENO $(estado /tmp/mala.cab) $(cabecera /tmp/mala.cab location)"
 curl -sS -D /tmp/sin.cab -o /dev/null --cacert /ca.pem "$L?codigo=$CODIGO&estado=$ESTADO"
 echo "SIN-GALLETA $(estado /tmp/sin.cab) $(cabecera /tmp/sin.cab location)"
 # Vuelta buena: sesión de Bulwark abierta y a la bandeja.
+# En el navegador hay cuentas de otra persona, que no se tienen que quedar.
+printf '#HttpOnly_webmail.cliente.test\tFALSE\t/\tTRUE\t0\t%s\tx\n' jmap_session_1 jmap_stalwart_ctx_2 >>/tmp/llave.galletas
 curl -sS -D /tmp/vuelta.cab -o /dev/null -b /tmp/llave.galletas -c /tmp/sesion.galletas --cacert /ca.pem "$L?codigo=$CODIGO&estado=$ESTADO"
 echo "VUELTA $(estado /tmp/vuelta.cab) $(cabecera /tmp/vuelta.cab location)"
 echo "VUELTA-GALLETAS $(tr -d '\r' </tmp/vuelta.cab | sed -n 's/^set-cookie: \([^=]*\)=.*/\1/Ip' | sort | tr '\n' ' ')"
+echo "VUELTA-OTRAS $(tr -d '\r' </tmp/vuelta.cab | grep -ciE '^set-cookie: jmap_(session_1|stalwart_ctx_2)=;.*max-age=0') $(grep -cE 'jmap_[a-z_]+_[0-9]' /tmp/sesion.galletas)"
 echo "VUELTA-ESTADO $(tr -d '\r' </tmp/vuelta.cab | grep -i '^set-cookie: __Host-mw_llave=;' | grep -ci 'max-age=0')"
 echo "VUELTA-RECORDAR $(tr -d '\r' </tmp/vuelta.cab | grep -i '^set-cookie: jmap_session=' | grep -ci 'max-age=\|expires=')"
 echo "VUELTA-LLAVE $(tr -d '\r' </tmp/vuelta.cab | grep -i '^set-cookie: mw_llave_sesion=' | sed 's/^[^=]*=[^;]*//')"
@@ -1083,6 +1096,11 @@ echo "REPETIDO $(estado /tmp/otra.cab) $(cabecera /tmp/otra.cab location)"
 # Quitar otra cuenta del navegador no retira la contraseña temporal de esta.
 echo "QUITAR-OTRA $(c1() { curl -sS -D - -o /dev/null -X DELETE -b /tmp/sesion.galletas -H 'Origin: https://webmail.cliente.test' --cacert /ca.pem "$@"; }
 c1 'https://webmail.cliente.test/api/auth/session?slot=1' | grep -ci '^set-cookie: mw_llave_sesion=')"
+# Un acceso normal encima, también en otra ranura, la retira.
+echo "ENCIMA $(curl -sS -D - -o /dev/null -b /tmp/sesion.galletas -H 'Origin: https://webmail.cliente.test' -H 'Referer: https://webmail.cliente.test/es/login' \
+  -H 'content-type: application/json' --cacert /ca.pem 'https://webmail.cliente.test/api/auth/session?slot=1' \
+  -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"eva@cliente.test\",\"password\":\"$CLAVE_EVA\",\"slot\":1}" |
+  tr -d '\r' | grep -ci '^set-cookie: mw_llave_sesion=;.*max-age=0')"
 # Cerrar la sesión retira la contraseña temporal.
 curl -sS -D /tmp/salir.cab -o /dev/null -X DELETE -b /tmp/sesion.galletas -H 'Origin: https://webmail.cliente.test' \
   --cacert /ca.pem https://webmail.cliente.test/api/auth/session
@@ -1103,7 +1121,9 @@ comprobar 'un estado que no es el de este navegador: al acceso con un aviso' \
 comprobar 'sin la cookie del estado (otro navegador), tampoco' 'SIN-GALLETA 302 /login?mwllave=error' "$(grep '^SIN-GALLETA' <<<"$SALIDA")"
 comprobar 'la vuelta buena abre la sesión de Bulwark y lleva a la bandeja' 'VUELTA 302 /' "$(grep '^VUELTA ' <<<"$SALIDA")"
 comprobar 'con las cookies de Bulwark, la de la bienvenida y la de la contraseña temporal' \
-  'VUELTA-GALLETAS __Host-mw_llave jmap_session jmap_stalwart_ctx mw_bienvenida mw_llave_sesion ' "$(grep '^VUELTA-GALLETAS' <<<"$SALIDA")"
+  'VUELTA-GALLETAS __Host-mw_llave jmap_session jmap_session_1 jmap_stalwart_ctx jmap_stalwart_ctx_2 mw_bienvenida mw_llave_sesion ' "$(grep '^VUELTA-GALLETAS' <<<"$SALIDA")"
+comprobar 'las cuentas que hubiera en ese navegador se borran, también en el webmail de un cliente' 'VUELTA-OTRAS 2 0' "$(grep '^VUELTA-OTRAS' <<<"$SALIDA")"
+comprobar 'un acceso normal encima retira la contraseña temporal' 'ENCIMA 1' "$(grep '^ENCIMA' <<<"$SALIDA")"
 comprobar 'y la del estado, borrada' 'VUELTA-ESTADO 1' "$(grep '^VUELTA-ESTADO' <<<"$SALIDA")"
 comprobar 'con «Recordarme», la sesión de Bulwark se recuerda' 'VUELTA-RECORDAR 1' "$(grep '^VUELTA-RECORDAR' <<<"$SALIDA")"
 contiene 'la cookie de la contraseña temporal, solo para /api/auth/ y Strict' "$(grep '^VUELTA-LLAVE' <<<"$SALIDA")" \
@@ -1115,7 +1135,7 @@ ESTADO_PANEL=$(curl -sS "http://127.0.0.1:$PUERTO_PANEL/_ensayo/estado")
 comprobar 'el panel recibe el código ligado al webmail y con «Recordarme» (el estado ajeno ni llega)' \
   '2 [{"host":"webmail.cliente.test","recordar":true}]' \
   "$(jq -c '[.llamadas[] | select(.ruta == "/api/webmail/llave") | {host, recordar}] | "\(length) \(unique | tojson)"' -r <<<"$ESTADO_PANEL")"
-comprobar 'y retira la contraseña temporal al cerrar la sesión' '1 wml_' \
+comprobar 'y retira la contraseña temporal con el acceso normal y al cerrar la sesión' '2 wml_' \
   "$(jq -r '"\(.retiradas | length) \(.retiradas[0][0:4])"' <<<"$ESTADO_PANEL")"
 
 # ------------------------------------------------------ Deshacer envío --

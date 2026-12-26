@@ -1198,6 +1198,34 @@ comprobar(
     'quitar de la lista la cuenta de la llave también la retira',
     cuentas($q) . ' ' . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
 );
+$q = navegador();
+accederConLlave($q, 'ana@a.test', 'Temporal-ana-1', 'ses-ana-3');
+cuenta($q, 'anadir', 'a1@a.test', 'Clave-de-a1');
+// El panel ya no admite la contraseña temporal de ana: la cuenta sale de la lista.
+file_put_contents(TMP . '/imap.json', json_encode(['ana@a.test' => ['Clave-de-ana-1']] + $buzones));
+$antes = count(peticionesPanel());
+$r = cuenta($q, 'cambiar', 'ana@a.test');
+comprobar(
+    str_contains($r[1], '_mwcuenta=clave') && cuentas($q) === 'a1@a.test|'
+        && array_column(peticionesDesde($antes, '/api/webmail/llave/salir'), 'cuerpo') === [['sesion' => 'ses-ana-3']],
+    'una cuenta de llave que ya no se abre sale de la lista y se retira',
+    "{$r[1]} " . cuentas($q) . ' ' . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+file_put_contents(TMP . '/imap.json', json_encode($buzones));
+$q = navegador();
+accederConLlave($q, 'ana@a.test', 'Temporal-ana-1', 'ses-ana-4');
+$token = tokenDePagina($q);
+// Ni la nueva ni la de antes.
+file_put_contents(TMP . '/imap.json', json_encode(['ana@a.test' => ['Clave-de-ana-1']] + $buzones));
+$antes = count(peticionesPanel());
+$r = cuenta($q, 'anadir', 'a1@a.test', 'no-es-la-clave', $token);
+comprobar(
+    str_contains($r[1], '_task=login') && empty(sesion($q)['user_id'])
+        && array_column(peticionesDesde($antes, '/api/webmail/llave/salir'), 'cuerpo') === [['sesion' => 'ses-ana-4']],
+    'si no se puede reabrir ninguna, se cierra la sesión y se retira la contraseña temporal',
+    "{$r[1]} " . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+file_put_contents(TMP . '/imap.json', json_encode($buzones));
 comprobar(
     !preg_match('/Clave-de-|Temporal-/', registroDeErrores()),
     'ninguna contraseña en los registros'

@@ -857,7 +857,7 @@ test('pasarela: varias cuentas (tope, ranuras, origen y acceso normal) sin la co
   assert.ok(!rutaCopia.test('/api/account-archives'));
 
   const mailway = leer('deploy/bulwark/nginx/mailway.js');
-  const nombres = ['json', 'decodificarConsulta', 'pideAgregarCuenta', 'agregarCuenta', 'ranuraDe', 'accesoNormal', 'esDeAqui', 'hostDe'];
+  const nombres = ['json', 'decodificarConsulta', 'pideAgregarCuenta', 'agregarCuenta', 'ranuraDe', 'accesoNormal', 'esDeAqui', 'hostDe', 'cuentasAbiertas'];
   const fuente = nombres.map((nombre) => {
     const cuerpo = new RegExp(`function ${nombre}\\([\\s\\S]*?\\n\\}\\n`).exec(mailway)?.[0];
     assert.ok(cuerpo, nombre);
@@ -868,12 +868,21 @@ test('pasarela: varias cuentas (tope, ranuras, origen y acceso normal) sin la co
   // El mismo tope que en Roundcube.
   assert.match(leer('deploy/roundcube/mailway_multicuenta/mailway_multicuenta.php'), /public const TOPE = 5;/);
   type Peticion = { variables: { args?: string; host?: string }; headersIn: Record<string, string> };
-  const f = new Function(`${tope}\n${fuente}\nreturn { agregarCuenta, ranuraDe, accesoNormal, esDeAqui };`)() as {
+  const f = new Function(`${tope}\n${fuente}\nreturn { agregarCuenta, ranuraDe, accesoNormal, esDeAqui, cuentasAbiertas };`)() as {
     agregarCuenta: (r: Peticion) => string;
     ranuraDe: (r: Peticion, cuerpo: string) => number | null;
     accesoNormal: (r: Peticion) => boolean;
     esDeAqui: (r: Peticion, cuerpo: string) => boolean;
+    cuentasAbiertas: (r: Peticion) => number;
   };
+
+  // Las ranuras ocupadas: las dos cookies de una cuenta cuentan una vez.
+  const abiertas = (Cookie?: string) => f.cuentasAbiertas({ variables: {}, headersIn: Cookie === undefined ? {} : { Cookie } });
+  assert.deepEqual([abiertas(), abiertas('jmap_session=; otra=1'), abiertas('jmap_session=a; jmap_stalwart_ctx=b'),
+    abiertas('jmap_session=a; jmap_session_1=a; jmap_stalwart_ctx_1=b; jmap_stalwart_ctx_4=c')], [0, 0, 1, 3]);
+
+  // La llave es un acceso normal en todos los webmail, no solo en el general.
+  assert.match(mailway, /\n  cookies = cookies\.concat\(otrasCuentasBorradas\(r\)\);\n  if \(esGeneral\(r\)\)/);
 
   // La consulta se lee como Bulwark (URLSearchParams): nombre y valor decodificados.
   const pide = (args?: string, Cookie = 'jmap_session=abc') => f.agregarCuenta({ variables: { args }, headersIn: { Cookie } });

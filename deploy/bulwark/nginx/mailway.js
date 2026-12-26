@@ -240,6 +240,14 @@ async function acceso(r) {
     return;
   }
 
+  // Con el navegador lleno, «añadir otra cuenta» se rechaza ya al comprobar la
+  // contraseña: verify no dice ranura, y Bulwark enseñaría la sexta cuenta
+  // hasta recargar aunque su sesión no llegue a guardarse.
+  if (ruta === RUTA_VERIFY && metodo === 'POST' && !accesoNormal(r) && cuentasAbiertas(r) >= TOPE_CUENTAS) {
+    responderJson(r, 200, { result: 'unauthorized' }, { 'X-Mailway-Acceso': 'tope' });
+    return;
+  }
+
   const opciones = { method: metodo };
   if (r.variables.args) opciones.args = r.variables.args;
   if (cuerpo !== '') opciones.body = cuerpo;
@@ -298,6 +306,7 @@ async function acceso(r) {
   // este navegador no se quedan. Solo «añadir otra cuenta» las conserva.
   if (aceptada && metodo === 'POST' && ruta !== RUTA_VERIFY && accesoNormal(r)) {
     otrasCuentasBorradas(r, ranura).forEach((cookie) => propias.push(cookie));
+    await retirarSesionLlave(r, propias);
   }
   if (ruta === RUTA_SESION && metodo === 'DELETE') {
     propias.push(COOKIE_BORRADA);
@@ -305,9 +314,7 @@ async function acceso(r) {
   // Con la llave se entra siempre en la primera ranura: su contraseña
   // temporal deja de valer al salir de esa cuenta o de todas, no de otra.
   if (ruta === RUTA_SESION && metodo === 'DELETE' && ranura <= 0) {
-    const sesionLlave = sesionLlaveDeCookie(r);
-    if (sesionLlave) await preguntarPanel('/api/webmail/llave/salir', { sesion: sesionLlave });
-    if (galleta(r, COOKIE_SESION_LLAVE) !== null) propias.push(SESION_LLAVE_BORRADA);
+    await retirarSesionLlave(r, propias);
   }
   copiar(r, respuesta, propias);
 }
@@ -324,6 +331,16 @@ async function acceso(r) {
 
 /** Buzones a la vez en un navegador. */
 const TOPE_CUENTAS = 5;
+
+/** Las ranuras ocupadas de este navegador, según sus cookies. */
+function cuentasAbiertas(r) {
+  const ranuras = {};
+  const cookies = String(r.headersIn.Cookie || '').match(/\bjmap_(?:session|stalwart_ctx)(?:_\d+)?=[^;\s]/g) || [];
+  cookies.forEach((cookie) => {
+    ranuras[(cookie.match(/_(\d+)=/) || ['', '0'])[1]] = true;
+  });
+  return Object.keys(ranuras).length;
+}
 
 /** Una petición que cambia algo: solo desde el propio webmail y, con cuerpo, en JSON. */
 function esDeAqui(r, cuerpo) {
@@ -513,6 +530,13 @@ function cookieSesionLlave(r, sesion, caduca) {
   return `${COOKIE_SESION_LLAVE}=${valor}; Path=/api/auth/; Max-Age=${vida}; Secure; HttpOnly; SameSite=Strict`;
 }
 
+/** Retira la contraseña temporal de la llave de este navegador, si la hay, y su cookie. */
+async function retirarSesionLlave(r, propias) {
+  const sesion = sesionLlaveDeCookie(r);
+  if (sesion) await preguntarPanel('/api/webmail/llave/salir', { sesion });
+  if (galleta(r, COOKIE_SESION_LLAVE) !== null) propias.push(SESION_LLAVE_BORRADA);
+}
+
 function sesionLlaveDeCookie(r) {
   const valor = galleta(r, COOKIE_SESION_LLAVE);
   const m = valor && valor.match(/^([A-Za-z0-9_-]{1,80})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/);
@@ -623,8 +647,10 @@ async function llave(r) {
   }
 
   let cookies = cookiesDe(respuesta).concat([LLAVE_BORRADA]);
-  // Acceso único: ni Roundcube ni otras cuentas de quien usó antes este navegador.
-  if (esGeneral(r)) cookies = cookies.concat([DISENO_BORRADO], ROUNDCUBE_BORRADAS, otrasCuentasBorradas(r));
+  // La llave es siempre un acceso normal: las cuentas de quien usó antes este
+  // navegador no se quedan, en ningún webmail. En el acceso único, tampoco Roundcube.
+  cookies = cookies.concat(otrasCuentasBorradas(r));
+  if (esGeneral(r)) cookies = cookies.concat([DISENO_BORRADO], ROUNDCUBE_BORRADAS);
   if (TOKEN) cookies.push(cookieIdentidad(r, usuario));
   const expira = Math.floor(Number(canje.expira) / 1000);
   if (sesion && TOKEN && expira > Date.now() / 1000) cookies.push(cookieSesionLlave(r, sesion, expira));

@@ -308,8 +308,8 @@ async function abrirAcercaDe(pagina) {
 
 async function acceder(pagina, webmail, opciones = {}) {
   await pagina.goto(`${webmail}/`, { waitUntil: 'networkidle' });
-  await pagina.fill('#username', process.env.MWB_BUZON);
-  await pagina.fill('#password', claveActual);
+  await pagina.fill('#username', opciones.buzon || process.env.MWB_BUZON);
+  await pagina.fill('#password', opciones.clave || claveActual);
   if (opciones.recordar) await pagina.locator('label', { hasText: 'Recordarme' }).click();
   await pagina.click('button[type="submit"]');
 }
@@ -1154,9 +1154,27 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
     Boolean(avisoLlave && avisoLlave.includes('No se ha podido acceder con tu llave')) && ACCESO_RE.test(conLlave.url()),
     `${avisoLlave} / ${conLlave.url()}`);
   await captura(conLlave, 'bulwark-llave-error');
+  // Otra persona dejó su cuenta en este navegador: su lista (la de un acceso
+  // de verdad) y las cookies de una segunda ranura.
+  const deOtra = await nuevoContexto();
+  const suPagina = await deOtra.newPage();
+  await acceder(suPagina, WEBMAIL, { buzon: process.env.MWB_BUZON_ROUNDCUBE, clave: process.env.MWB_CLAVE_ROUNDCUBE });
+  await suPagina.waitForURL(/\/mail/, { timeout: 30000 }).catch(() => {});
+  await suPagina.waitForTimeout(1500);
+  const suLista = await suPagina.evaluate(() => localStorage.getItem('account-registry'));
+  await deOtra.close();
+  await contextoLlave.addCookies(['jmap_session_1', 'jmap_stalwart_ctx_1'].map((name) => ({ name, value: 'x', url: WEBMAIL, httpOnly: true, secure: true })));
+  await conLlave.evaluate((lista) => localStorage.setItem('account-registry', lista), suLista || '');
   const vuelta = await aMiBuzon();
   await conLlave.goto(`${WEBMAIL}/_mailway/llave?codigo=${codigoLlave}&estado=${vuelta.searchParams.get('estado')}`).catch(() => {});
   comprobar('con la llave, a la bandeja', await bandejaVisible(conLlave), conLlave.url());
+  await conLlave.waitForTimeout(1500);
+  const enLaLista = await conLlave.evaluate(() => localStorage.getItem('account-registry') || '');
+  const susCookies = (await contextoLlave.cookies()).filter((c) => /^jmap_.*_1$/.test(c.name)).map((c) => c.name);
+  comprobar('y sin las cuentas de quien usó antes el navegador: ni en la lista de Bulwark ni en las cookies',
+    Boolean(suLista && suLista.includes(process.env.MWB_BUZON_ROUNDCUBE)) && enLaLista.includes(process.env.MWB_BUZON) &&
+      !enLaLista.includes(process.env.MWB_BUZON_ROUNDCUBE) && susCookies.length === 0,
+    `antes=${(suLista || '').length} ahora=${enLaLista.slice(0, 400)} ${susCookies.join()}`);
   const sesionLlave = (await contextoLlave.cookies()).find((c) => c.name === 'jmap_session');
   comprobar('con «Recordarme», Bulwark recuerda la sesión (y la política la corta a los 7 días)',
     Boolean(sesionLlave && sesionLlave.expires > Date.now() / 1000 + 6 * 86400), JSON.stringify(sesionLlave && sesionLlave.expires));
@@ -1226,6 +1244,18 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   await conRecordarme.waitForTimeout(2000);
   comprobar('inactividad: con «Recordarme», la sesión no caduca', /\/mail/.test(conRecordarme.url()) && (await avisoEnAcceso(conRecordarme, 500)) === null,
     conRecordarme.url());
+  // Una segunda cuenta que no lo pidió: la inactividad las cierra.
+  const conOtra = await conRecordarme.evaluate(() => {
+    const lista = JSON.parse(localStorage.getItem('account-registry') || 'null');
+    if (!lista || !lista.state || !lista.state.accounts.length) return false;
+    lista.state.accounts.push({ ...lista.state.accounts[0], id: 'otra', rememberMe: false });
+    localStorage.setItem('account-registry', JSON.stringify(lista));
+    return true;
+  });
+  await recordado.clock.fastForward('45:00');
+  const avisoMixta = await avisoEnAcceso(conRecordarme, 20000);
+  comprobar('inactividad: con una cuenta sin «Recordarme» entre varias, sí caduca',
+    conOtra && avisoMixta === `Acceso al correo Se ha cerrado la sesión ${AVISO_INACTIVIDAD}`, `${avisoMixta} / ${conRecordarme.url()}`);
   await recordado.close();
 
   // ------------------------------------------------------- Varias cuentas
@@ -1241,13 +1271,22 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   // La consola no dice qué recurso falló: se guardan las respuestas 4xx/5xx
   // (sin la cadena de consulta) para que el fallo lo diga.
   const respuestasFallidas = [];
+  // Al abrir el correo, Bulwark hace siete o más peticiones JMAP a la vez y el
+  // motor admite cuatro por buzón: a veces responde 400 a una (también antes de
+  // las varias cuentas), y la bandeja se abre igual. Solo se descuentan esas, contadas
+  // por el motivo que da el motor; cualquier otro 400 falla.
+  let porElLimite = 0;
   const vigilarConsola = (contexto) => contexto.on('page', (p) => {
     p.on('console', (m) => {
       if (m.type() === 'error' && !RUIDO.test(m.text())) erroresCuentas.push(`${m.text().slice(0, 160)} (en ${p.url()})`);
     });
     p.on('response', (r) => {
       if (r.status() >= 400 && r.status() !== 401 && r.status() !== 404) {
-        respuestasFallidas.push(`${r.status()} ${r.request().method()} ${r.url().split('?')[0]}`);
+        const n = respuestasFallidas.push(`${r.status()} ${r.request().method()} ${r.url().split('?')[0]}`) - 1;
+        r.text().then((t) => {
+          respuestasFallidas[n] += ` ${t.slice(0, 200)}`;
+          if (r.status() === 400 && /maxConcurrentRequests|maximum number of concurrent requests/.test(t)) porElLimite++;
+        }, () => {});
       }
     });
   });
@@ -1461,8 +1500,32 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
   await dosCuentas.close();
 
   comprobar('sin errores de React (#418) en estas páginas', hidratacion.length === marca418, hidratacion.slice(marca418).join(' | '));
+  const UN_400 = /^Failed to load resource: the server responded with a status of 400 /;
+  for (let i = erroresCuentas.length - 1; i >= 0 && porElLimite > 0; i--) {
+    if (!UN_400.test(erroresCuentas[i])) continue;
+    erroresCuentas.splice(i, 1);
+    porElLimite--;
+  }
   comprobar('ni otros en la consola', erroresCuentas.length === 0,
     erroresCuentas.concat(respuestasFallidas.length ? [`respuestas: ${respuestasFallidas.join(', ')}`] : []).join(' | '));
+
+  // Con las cinco ranuras ocupadas, un aviso en vez de una sexta que no se
+  // guarda. En su propio contexto: Bulwark anota el rechazo en la consola.
+  const conCinco = await nuevoContexto();
+  const llena = await conCinco.newPage();
+  await acceder(llena, WEBMAIL, { recordar: true });
+  await bandejaVisible(llena);
+  await conCinco.addCookies([1, 2, 3, 4].map((n) => ({ name: `jmap_session_${n}`, value: 'x', url: WEBMAIL, httpOnly: true, secure: true })));
+  await llena.goto(`${WEBMAIL}/es/login?mode=add-account`, { waitUntil: 'networkidle' });
+  await llena.fill('#username', otroBuzon);
+  await llena.fill('#password', process.env.MWB_CLAVE_ROUNDCUBE);
+  await llena.click('button[type="submit"]');
+  const avisoTope = await avisoEnAcceso(llena, 15000);
+  comprobar('con cinco cuentas, la sexta no se añade y un aviso dice por qué',
+    Boolean(avisoTope && avisoTope.includes('Ya tienes 5 cuentas en este navegador') && avisoTope.includes('Quita una para añadir otra.')) &&
+      EN_ACCESO_RE.test(llena.url()), `${avisoTope} / ${llena.url()}`);
+  await captura(llena, 'cuentas-tope');
+  await conCinco.close();
 
   // ------------------------------------- Contraseña cambiada con pestañas abiertas
   // Bulwark 1.17 reintentaba sin fin con la contraseña vieja (cientos de 401
