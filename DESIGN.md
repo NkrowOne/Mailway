@@ -142,7 +142,7 @@ el siguiente paso. La referencia es el software sobrio hecho por equipos de
 diseño —un panel de facturación, un cliente de correo de pago—, no un
 instrumento de medida ni una página de producto.
 
-- **Menú verde claro** (`#dbf0e4`, con la letra en tinta) e icono cuadrado con «m_»: distinguen el panel del de
+- **Menú verde intenso** (`#0b5f3c`, con la letra en blanco) e icono cuadrado con «m_»: distinguen el panel del de
   Nubimio (noche) y de Skyway (azul). Decisión de Eduardo, 26-12-2026.
 - **Dos aspectos**, claro y oscuro (ver «Oscuro»). Lo que sigue describe el claro.
 - **Papel frío** (`mesa`, `#f4f4f7`) y **tarjetas blancas** (`Hoja`) con
@@ -189,9 +189,9 @@ en `docs/marca/MARCA-NUBIMIO.md`.
   nombre del elemento activo del menú, «Buzones_», y bajo la pestaña activa). Nunca es color de texto
   ni la única señal de un estado sobre claro: el fondo y el peso ya lo dicen.
   Pocos a la vista, y nunca en un degradado.
-- **Verde de Mailway** (`[data-tema='mailway']`). Es el de la ficha «Activo»: `#0a6e44` en
-  el icono y en la sección abierta, y su fondo, un punto más hondo (`#dbf0e4`), en el
-  menú; en oscuro, `#1b3630` y `#8be0ab`. Eduardo descartó un verde botella y uno oliva
+- **Verde de Mailway** (`[data-tema='mailway']`). Es el de la ficha «Activo», `#0a6e44`, en
+  el icono, y un punto más hondo en el menú (`#0b5f3c`, y `#1c7b53` en la sección abierta); en
+  oscuro, `#1b3630` y `#8be0ab`. Eduardo descartó un verde botella, uno oliva y uno pastel
   (26-12-2026). Va en el menú lateral, la barra superior del móvil y el icono de la pestaña. Dentro cambian
   los tokens (`tinta`, `tinta-2`, `tinta-3`, `regla`), y las piezas son las de
   siempre. Nunca en botones, enlaces ni estados. No lo llevan «Mi buzón», los

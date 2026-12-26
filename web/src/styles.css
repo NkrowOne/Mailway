@@ -107,27 +107,26 @@
 }
 
 /*
-  El verde de Mailway es el que ya tenía el panel en «Activo» y «Correcto»: el
-  verde #0a6e44 en el icono y en la sección abierta, y su fondo suave, un punto más
-  hondo, en el menú y en la barra superior del móvil. En el aspecto oscuro, los tonos
-  de esa misma ficha de noche (Eduardo, 26-12-2026). Distingue el panel de un
-  vistazo de Skyway (azul) y del de Nubimio (noche). Nunca en botones ni enlaces;
-  un estado va siempre con su icono y su palabra.
+  El verde de Mailway es el que ya tenía el panel en «Activo» y «Correcto» (#0a6e44):
+  tal cual en el icono y, un punto más hondo, en el menú y en la barra superior del móvil,
+  con la letra en blanco. De noche, el mismo menú con menos luz (Eduardo, 26-12-2026).
+  Distingue el panel de un vistazo de Skyway (azul) y del de Nubimio (noche). Nunca en
+  botones ni enlaces; un estado va siempre con su icono y su palabra.
 */
 [data-tema='mailway'] {
-  --mesa: 201 230 214; /* #c9e6d6: al pasar por encima */
-  --hoja: 219 240 228; /* #dbf0e4: el fondo del menú */
-  --hoja-2: 233 246 239; /* #e9f6ef */
-  --hoja-3: 201 230 214; /* #c9e6d6 */
-  --tinta: 19 25 40; /* #131928 */
-  --tinta-2: 44 79 63; /* #2c4f3f */
-  --tinta-3: 66 100 84; /* #426454 */
-  --marca: 10 110 68; /* #0a6e44 */
-  --marca-claro: 255 255 255; /* #ffffff: la sección en la que estás */
-  --regla: #bcdccb;
-  --regla-fuerte: #7fae96;
-  --icono: #0a6e44;
-  --icono-letra: #ffffff;
+  --mesa: 19 107 70; /* #136b46: al pasar por encima */
+  --hoja: 11 95 60; /* #0b5f3c: el fondo del menú */
+  --hoja-2: 19 107 70; /* #136b46 */
+  --hoja-3: 19 107 70; /* #136b46 */
+  --tinta: 255 255 255; /* #ffffff */
+  --tinta-2: 214 236 223; /* #d6ecdf */
+  --tinta-3: 195 227 210; /* #c3e3d2 */
+  --marca: 255 255 255; /* #ffffff */
+  --marca-claro: 28 123 83; /* #1c7b53: la sección en la que estás */
+  --regla: #1f7450;
+  --regla-fuerte: #5fa584;
+  --icono: #ffffff;
+  --icono-letra: #0a6e44;
   color: rgb(var(--tinta));
 }
 [data-tema='noche'] [data-tema='mailway'] {

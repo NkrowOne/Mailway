@@ -53,7 +53,7 @@ const ICONO_BARRA =
 const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
 /** Color de la barra del navegador móvil: el verde de la barra superior en cada aspecto (styles.css). */
-const COLOR_BARRA: Record<Tema, string> = { claro: '#dbf0e4', noche: '#1b3630' };
+const COLOR_BARRA: Record<Tema, string> = { claro: '#0b5f3c', noche: '#1b3630' };
 
 /**
  * Cabecera del índice: logotipo y nombre de la instancia. En el cajón móvil
