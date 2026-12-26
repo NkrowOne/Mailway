@@ -39,7 +39,7 @@ test('plantilla: estructura, móvil y modo oscuro como la referencia de Diseño'
   assert.ok(c.html.includes('.btn td{background:#ffffff!important} .btn a{color:#131928!important}'));
   // Preencabezado oculto y cabecera en tinta con el tipo de correo a la derecha.
   assert.ok(c.html.includes('<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Tu buzón ana@acme.test ya está disponible.</div>'));
-  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;padding:0;"><table '));
+  assert.ok(c.html.includes('<td bgcolor="#131928" style="background:#131928;background-image:linear-gradient(#131928,#131928);padding:0;"><table '));
   assert.ok(c.html.includes('alt="Configuración"'));
   assert.ok(c.html.includes('<h1 style="margin:0 0 18px;font-size:26px;'));
   assert.ok(c.html.includes('Tu buzón <strong>ana@acme.test</strong> ya está disponible.'));
