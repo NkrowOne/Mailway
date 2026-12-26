@@ -861,10 +861,15 @@ controles táctiles de 44 px y un paso a la vez.
 - **Correos propios con la plantilla de marca** (`modules/plantillacorreo.ts`,
   la misma estructura que los de Skyway): configuración, restablecer la
   contraseña del panel y aviso de contraseñas de aplicación invalidadas.
-  Cabecera en tinta con el logotipo del servicio para fondo oscuro (PNG o
-  JPEG), el de Nubimio si la instancia no tiene otro nombre o el nombre en
-  texto en marca blanca, siempre incrustado por `cid`; resumen con los datos,
-  botón, modo oscuro y texto plano. `npm run capturas-correos -w server --
+  Cabecera en una sola imagen con el logotipo del servicio para fondo oscuro,
+  el tipo de correo y su dibujo; con el logotipo en JPEG va suelto, y en marca
+  blanca sin logotipo, el nombre en texto. Siempre incrustada por `cid`.
+  Después, el título, la frase que explica el correo, un solo botón
+  (`#007e9c`, el mismo en claro y en oscuro) y los datos; el pie, fuera de la
+  tarjeta. `core/bandacorreo.ts`, `letrascorreo.ts` y `dibujoscorreo.ts` son
+  idénticos a los de Skyway, que tiene sus generadores: se cambian a la vez.
+  El porqué está en `docs/AREA-CLIENTES.md` de Skyway, «Correos de marca».
+  `npm run capturas-correos -w server --
   <carpeta>` los pinta con datos de ejemplo para revisarlos sin enviar nada.
   Desde la 1.13 tratan de tú a quien los recibe y nunca llevan el nombre
   de una persona: firma el cliente o la marca del servicio.

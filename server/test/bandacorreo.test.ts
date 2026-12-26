@@ -1,12 +1,12 @@
 /**
- * Cabecera de los correos en imágenes opacas y logotipo del pie: Gmail en modo oscuro invierte
+ * Cabecera de los correos en una imagen opaca y logotipo del pie: Gmail en modo oscuro invierte
  * los fondos pero no las imágenes, y un logotipo blanco transparente dejaba de
  * leerse. La cabecera no puede depender del color que ponga el programa.
  */
 import zlib from 'node:zlib';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALTO_CABECERA, CID_FONDO, CID_LOGO, CID_LOGO_PIE, CID_TIPO, piezasCorreo } from '../src/core/bandacorreo';
+import { ALTO_CABECERA, ANCHO_CABECERA, CID_CABECERA, CID_LOGO_PIE, dibujoDeTipo, piezasCorreo } from '../src/core/bandacorreo';
 import { componerCorreoMarca, logoPorDefecto, resolverMarcaCorreo } from '../src/modules/plantillacorreo';
 
 const LOGO = logoPorDefecto()!.datos;
@@ -47,52 +47,62 @@ function leer(imagen: Buffer): { ancho: number; alto: number; color: number; pix
   };
 }
 
-const piezas = (logo: Buffer, ancho = 132, tipo = 'Factura') => piezasCorreo(logo, ancho, 'Nubimio', tipo);
-const imagen = (logo: Buffer, cid: string, ancho?: number, tipo?: string) => leer(piezas(logo, ancho, tipo)!.imagenes.find((i) => i.cid === cid)!.content);
-/** El logotipo en la cabecera, pintado a un píxel por punto. */
-const cabecera = (logo: Buffer) => imagen(logo, CID_LOGO, logo.readUInt32BE(16));
+const piezas = (logo: Buffer, tipo = 'Factura', nombre = 'Nubimio') => piezasCorreo(logo, nombre, tipo);
+const imagen = (logo: Buffer, cid: string, tipo?: string, nombre?: string) => leer(piezas(logo, tipo, nombre)!.imagenes.find((i) => i.cid === cid)!.content);
+const cabecera = (logo: Buffer, tipo?: string, nombre?: string) => imagen(logo, CID_CABECERA, tipo, nombre);
+/** Dónde empieza el logotipo en la cabecera, en píxeles de la imagen. */
+const BORDE = 80;
+/** Cuántos píxeles de una zona cumplen algo. */
+function contar(im: ReturnType<typeof leer>, [x0, y0, x1, y1]: [number, number, number, number], si: (p: number[]) => boolean): number {
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (si(im.pixel(x, y))) n++;
+  return n;
+}
+const esCian = (p: number[]) => p[0]! < 40 && p[1]! > 150 && p[2]! > 180;
 
-test('correo de marca: cabecera: imágenes sin canal alfa, con la tinta dentro y el logotipo en blanco', () => {
-  const b = imagen(LOGO, CID_LOGO);
-  assert.deepEqual([b.ancho, b.alto, b.color], [264, 2 * ALTO_CABECERA, 2]);
-  for (const [x, y] of [[0, 0], [263, 159]] as const) assert.deepEqual(b.pixel(x, y), TINTA);
-  let blancos = 0;
-  let cian = 0;
-  for (let y = 0; y < b.alto; y++) {
-    for (let x = 0; x < b.ancho; x++) {
-      const p = b.pixel(x, y);
-      if (p.every((v) => v > 250)) blancos++;
-      if (p[0]! < 40 && p[1]! > 150 && p[2]! > 180) cian++;
-    }
-  }
-  assert.ok(blancos > 1000);
-  assert.ok(cian > 50);
-  const f = imagen(LOGO, CID_FONDO);
-  assert.deepEqual([f.color, f.pixel(0, 0), f.pixel(1, 1)], [2, TINTA, TINTA]);
-  // Bulwark impone `height:auto`: un relleno cuadrado daba un bloque de 600 px de alto.
-  assert.deepEqual([f.ancho, f.alto], [1200, ALTO_CABECERA]);
-  // Y `max-width:100%`: sin un máximo en px, la celda del logotipo se encogía a cero.
-  assert.ok(piezas(LOGO)!.cabecera.includes('width:132px;max-width:132px;'));
-  assert.ok(piezas(LOGO)!.cabecera.includes('background-image:linear-gradient(#131928,#131928);'));
+test('cabecera de los correos: una imagen sin canal alfa, con la tinta dentro, el logotipo en blanco y el dibujo con un solo cursor', () => {
+  const b = cabecera(LOGO);
+  assert.deepEqual([b.ancho, b.alto, b.color], [2 * ANCHO_CABECERA, 2 * ALTO_CABECERA, 2]);
+  for (const [x, y] of [[0, 0], [0, b.alto - 1]] as const) assert.deepEqual(b.pixel(x, y), TINTA);
+  const izquierda: [number, number, number, number] = [0, 0, 480, b.alto];
+  const derecha: [number, number, number, number] = [480, 0, b.ancho, b.alto];
+  assert.ok(contar(b, izquierda, (p) => p.every((v) => v > 250)) > 1000);
+  assert.ok(contar(b, izquierda, esCian) > 50);
+  assert.ok(contar(b, derecha, esCian) > 50);
+  // Bulwark impone `height:auto`: con sus medidas de verdad, la imagen se encoge entera y no se deforma.
+  const { cabecera: html } = piezas(LOGO)!;
+  assert.ok(html.includes(`width="${ANCHO_CABECERA}" height="${ALTO_CABECERA}" alt="Nubimio · Factura"`));
+  assert.ok(html.includes('width:100%;max-width:600px;height:auto;'));
+  assert.ok(html.includes('background-image:linear-gradient(#131928,#131928);'));
 });
 
-test('correo de marca: el tipo de comunicación va pintado y como texto alternativo; si no cabe o no hay letra, fuera de la imagen', () => {
-  const t = imagen(LOGO, CID_TIPO);
-  assert.deepEqual([t.color, t.alto], [2, 3 * ALTO_CABECERA]);
-  let claros = 0;
-  for (let y = 0; y < t.alto; y++) for (let x = 0; x < t.ancho; x++) if (t.pixel(x, y)[0]! > 150) claros++;
-  assert.ok(claros > 500);
-  assert.ok(piezas(LOGO)!.cabecera.includes('alt="Factura"'));
+test('cabecera de los correos: el tipo de comunicación va pintado y como texto alternativo; si no cabe o no hay letra, solo en el texto', () => {
+  const zona: [number, number, number, number] = [BORDE, 200, 480, 2 * ALTO_CABECERA];
+  const clara = (p: number[]) => p[0]! > 120;
+  assert.ok(contar(cabecera(LOGO), zona, clara) > 200);
   for (const tipo of ['Un tipo de comunicación demasiado largo', 'Счёт']) {
-    const p = piezas(LOGO, 132, tipo)!;
-    assert.equal(p.tipoEnCabecera, false);
-    assert.ok(!p.cabecera.includes(CID_TIPO));
-    assert.ok(!p.imagenes.map((i) => i.cid).includes(CID_TIPO));
+    assert.equal(contar(cabecera(LOGO, tipo), zona, clara), 0);
+    assert.ok(piezas(LOGO, tipo)!.cabecera.includes(`alt="Nubimio · ${tipo}"`));
   }
-  assert.ok(piezasCorreo(LOGO, 132, '"><b>', 'Factura')!.cabecera.includes('alt="&quot;&gt;&lt;b&gt;"'));
+  assert.ok(piezas(LOGO, 'Factura', '"><b>')!.cabecera.includes('alt="&quot;&gt;&lt;b&gt; · Factura"'));
 });
 
-test('correo de marca: logotipo del pie: transparente y en un tono que se lee sobre blanco y sobre el fondo oscuro de Gmail', () => {
+test('cabecera de los correos: cada tipo tiene su dibujo; uno desconocido, la carta', () => {
+  assert.deepEqual(['Factura', ' pago ', 'Renovación', 'Acceso al panel', 'Dominio', 'Aviso interno', 'Otro'].map(dibujoDeTipo), ['pago', 'pago', 'calendario', 'acceso', 'dominio', 'panel', 'correo']);
+  const de = (tipo: string) => piezas(LOGO, tipo)!.imagenes[0]!.content;
+  assert.equal(de('Factura').equals(de('Renovación')), false);
+  // Componerla tarda: la segunda vez sale la misma.
+  assert.equal(de('Factura'), de('Factura'));
+});
+
+test('cabecera de los correos: con otra marca, el dibujo va sin el cian de Nubimio', () => {
+  const blanco = png(2, 1, 8, 6, [[0, 255, 255, 255, 255, 255, 255, 255, 0]]);
+  for (const tipo of ['Factura', 'Dominio', 'Aviso interno']) {
+    assert.equal(contar(cabecera(blanco, tipo, 'Acme'), [0, 0, 2 * ANCHO_CABECERA, 2 * ALTO_CABECERA], esCian), 0);
+  }
+});
+
+test('cabecera de los correos: logotipo del pie: transparente y en un tono que se lee sobre blanco y sobre el fondo oscuro de Gmail', () => {
   const p = imagen(LOGO, CID_LOGO_PIE);
   assert.equal(p.color, 6);
   const luz = (c: number[]) => {
@@ -112,38 +122,49 @@ test('correo de marca: logotipo del pie: transparente y en un tono que se lee so
   assert.ok(1.05 / (luz(letra) + 0.05) > 3.5);
   assert.ok((luz(letra) + 0.05) / (luz([0x20, 0x21, 0x24]) + 0.05) > 3.5);
   // Un logotipo con su propio fondo no se puede separar: el pie lleva el nombre en texto.
-  assert.equal(piezas(png(1, 1, 8, 0, [[0, 255]]))!.logoPie, null);
+  assert.equal(piezas(png(2, 1, 8, 0, [[0, 255, 255]]))!.logoPie, null);
 });
 
-test('correo de marca: mezcla la transparencia con la tinta y entiende los filtros', () => {
-  const b = cabecera(png(2, 2, 8, 6, [[1, 255, 255, 255, 255, 0, 0, 0, 1], [2, 0, 0, 0, 0, 0, 0, 0, 0]]));
-  assert.deepEqual(b.pixel(0, 39), [255, 255, 255]);
-  // Segundo píxel: 255 + 1 da alfa 0, así que es tinta. La segunda fila repite la primera.
-  assert.deepEqual(b.pixel(1, 39), TINTA);
-  assert.deepEqual(b.pixel(0, 40), [255, 255, 255]);
-  assert.deepEqual(b.pixel(0, 38), TINTA);
+/** Un logotipo de dos zonas, ampliado: su primer píxel a la izquierda y el último a la derecha. */
+const extremos = (logo: Buffer) => {
+  const c = cabecera(logo);
+  return [c.pixel(BORDE, BORDE), c.pixel(BORDE + 299, BORDE)];
+};
+
+test('cabecera de los correos: mezcla la transparencia con la tinta y entiende los filtros', () => {
+  const logo = png(8, 2, 8, 6, [
+    [1, 255, 255, 255, 255, ...Array<number>(24).fill(0), 0, 0, 0, 1],
+    [2, ...Array<number>(32).fill(0)],
+  ]);
+  // Último píxel: 255 + 1 da alfa 0, así que no está. La segunda fila repite la primera.
+  const c = cabecera(logo);
+  assert.deepEqual(c.pixel(BORDE, BORDE), [255, 255, 255]);
+  assert.deepEqual(c.pixel(BORDE, BORDE + 80), [255, 255, 255]);
+  assert.deepEqual(c.pixel(BORDE, BORDE - 1), TINTA);
+  assert.deepEqual(c.pixel(BORDE - 1, BORDE), TINTA);
 });
 
-test('correo de marca: paleta con transparencia, gris de 1 bit y 16 bits por canal', () => {
-  const paleta = [trozo('PLTE', Buffer.from([255, 0, 0, 0, 255, 0])), trozo('tRNS', Buffer.from([255, 0]))];
-  const p = cabecera(png(2, 1, 8, 3, [[0, 0, 1]], paleta));
-  assert.deepEqual(p.pixel(0, 40), [255, 0, 0]);
-  assert.deepEqual(p.pixel(1, 40), TINTA);
-  const g = cabecera(png(2, 1, 1, 0, [[0, 0b10000000]]));
-  assert.deepEqual(g.pixel(0, 40), [255, 255, 255]);
-  assert.deepEqual(g.pixel(1, 40), [0, 0, 0]);
-  assert.deepEqual(cabecera(png(1, 1, 16, 2, [[0, 255, 255, 0, 0, 255, 255]])).pixel(0, 40), [255, 0, 255]);
+test('cabecera de los correos: paleta con transparencia, gris de 1 bit y 16 bits por canal', () => {
+  const paleta = [trozo('PLTE', Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255])), trozo('tRNS', Buffer.from([255, 0, 255]))];
+  const indices = [0, ...Array<number>(6).fill(1), 2];
+  assert.deepEqual(extremos(png(8, 1, 8, 3, [[0, ...indices]], paleta)), [[255, 0, 0], [0, 0, 255]]);
+  assert.deepEqual(cabecera(png(8, 1, 8, 3, [[0, ...indices]], paleta)).pixel(BORDE + 150, BORDE), TINTA);
+  assert.deepEqual(extremos(png(8, 1, 1, 0, [[0, 0b11110000]])), [[255, 255, 255], [0, 0, 0]]);
+  const morado = Array.from({ length: 8 }, () => [255, 255, 0, 0, 255, 255]).flat();
+  assert.deepEqual(extremos(png(8, 1, 16, 2, [[0, ...morado]])), [[255, 0, 255], [255, 0, 255]]);
 });
 
-test('correo de marca: un logotipo grande se reduce a tres píxeles por punto', () => {
-  const b = imagen(png(1000, 100, 8, 0, Array.from({ length: 100 }, () => [0, ...Array<number>(1000).fill(255)])), CID_LOGO, 100);
-  assert.deepEqual([b.ancho, b.alto], [300, 240]);
-  assert.deepEqual(b.pixel(299, 105), [255, 255, 255]);
-  assert.deepEqual(b.pixel(0, 134), [255, 255, 255]);
-  assert.deepEqual(b.pixel(0, 104), TINTA);
+test('cabecera de los correos: el logotipo se encaja en su hueco: 150 px de ancho y 44 de alto como mucho, sin sus bordes transparentes', () => {
+  const lleno = (ancho: number, alto: number) => cabecera(png(ancho, alto, 8, 0, Array.from({ length: alto }, () => [0, ...Array<number>(ancho).fill(255)])));
+  const ancho = lleno(1000, 100);
+  assert.deepEqual([ancho.pixel(BORDE + 299, BORDE + 29), ancho.pixel(BORDE + 300, BORDE), ancho.pixel(BORDE, BORDE + 30)], [[255, 255, 255], TINTA, TINTA]);
+  const cuadrado = lleno(400, 400);
+  assert.deepEqual([cuadrado.pixel(BORDE + 87, BORDE + 87), cuadrado.pixel(BORDE + 88, BORDE), cuadrado.pixel(BORDE, BORDE + 88)], [[255, 255, 255], TINTA, TINTA]);
+  const conMargen = Array.from({ length: 40 }, () => [0, ...Array.from({ length: 400 }, (_, x) => (x < 100 ? [0, 0, 0, 0] : [255, 255, 255, 255])).flat()]);
+  assert.deepEqual(cabecera(png(400, 40, 8, 6, conMargen)).pixel(BORDE, BORDE), [255, 255, 255]);
 });
 
-test('correo de marca: dañado, entrelazado o enorme: null, sin lanzar', () => {
+test('cabecera de los correos: dañado, entrelazado o enorme: null, sin lanzar', () => {
   assert.equal(piezas(Buffer.from('GIF89a')), null);
   assert.equal(piezas(LOGO.subarray(0, 200)), null);
   assert.equal(piezas(png(1, 1, 8, 0, [[0, 255]], [], 1)), null);
@@ -156,13 +177,13 @@ test('correo de marca: la cabecera no lleva texto y cada imagen que se usa va ad
   const { html, attachments } = componerCorreoMarca(contenido, resolverMarcaCorreo('', null));
   const fila = html.slice(html.indexOf('<tr><td bgcolor'), html.indexOf('<h1'));
   assert.equal(fila.replace(/<[^>]+>/g, '').trim(), '');
-  assert.equal(attachments.length, 4);
+  assert.equal(attachments.length, 2);
   assert.deepEqual(usadas(html), attachments.map((a) => a.cid).sort());
   // Solo firma con logotipo la marca del servicio; el cliente, con su nombre.
   assert.match(html, /Enviado por Acme\.<br>Ofrecido por <img src="cid:logo-pie@correo"[^>]* alt="Nubimio"/);
   const sinPie = componerCorreoMarca({ ...contenido, pie: ['Enviado por Acme.'] }, resolverMarcaCorreo('', null));
   assert.deepEqual(usadas(sinPie.html), sinPie.attachments.map((a) => a.cid).sort());
-  assert.equal(sinPie.attachments.length, 3);
+  assert.equal(sinPie.attachments.length, 1);
   // Un JPEG ya es opaco: va suelto, con el tipo de comunicación en texto.
   const jpeg = componerCorreoMarca(contenido, { nombre: 'Acme', logo: { datos: Buffer.from('x'), tipo: 'image/jpeg', ancho: 264, alto: 56 } });
   assert.ok(jpeg.html.includes('width="132" height="28" alt="Acme"'));
