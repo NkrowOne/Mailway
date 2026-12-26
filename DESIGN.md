@@ -226,9 +226,10 @@ lleva color de estado.
   destacar y no es la acción principal ni un estado, se resuelve con peso,
   tamaño o posición.
 - **Nada de degradados.** Ni en fondos, ni en cabeceras, ni en botones, ni en el logotipo.
-  Una sola excepción: el cielo del acceso al webmail hasta tableta (ver
-  «Webmail»), que baja de la noche al papel sin salir de los tonos de la
-  noche y sin el cian.
+  Una sola excepción, en el acceso al webmail (ver «Webmail»): hasta tableta,
+  el cielo que baja de la noche al papel; en el ordenador, la luz tenue detrás
+  del correo dibujado del acceso único. Siempre en los tonos de la noche y sin
+  el cian.
 
 ## Typography
 
@@ -564,14 +565,19 @@ principal claro y la tinta encima, y el editor HTML también en oscuro. Letra
 del sistema; nada se carga de fuera. En el webmail general no aparece
 «Ofrecido por», que sí llevan los webmails de marca de los clientes.
 
-El acceso es la misma pantalla en Roundcube y en Bulwark
+La dirección general tiene su propia pantalla (`deploy/bulwark/nginx/acceso/`):
+las mismas dos columnas, con un correo dibujado más completo (ventana, teléfono
+y aviso de mensaje nuevo, sin nada legible), Figtree y el cursor cian en el
+campo en el que se escribe. Hasta tableta no lleva dibujo.
+
+En los webmail de marca, el acceso es la misma pantalla en Roundcube y en Bulwark
 (`deploy/bulwark/nginx/bienvenida/tema.css`, «Pantalla de acceso»). En
 escritorio, dos columnas: un panel con la noche plana, el logotipo «nubimio_»
 y una bandeja de entrada dibujada, y la tarjeta del formulario sobre el papel.
 Hasta tableta, una columna: la marca arriba y la tarjeta, sin filo, con 24 px
 de radio y una sombra larga, sobre un cielo que baja de la noche al papel (a
-la mesa de la noche en modo oscuro). Ese cielo es el único degradado de la
-marca: sustituye a la franja oscura cortada en recto, usa solo los tonos de la
+la mesa de la noche en modo oscuro). Ese cielo
+sustituye a la franja oscura cortada en recto, usa solo los tonos de la
 noche y nunca el cian. Con «más contraste» o colores forzados desaparece y
 queda la superficie lisa.
 

@@ -1,8 +1,22 @@
 /*
- * Acceso único al correo web. El dibujo, el cielo y la tarjeta son los de
- * tema.css (la pantalla de acceso de Bulwark); aquí solo va lo que allí pone
- * el propio Bulwark: la letra, la disposición y los campos.
+ * Acceso único al correo web (index.html). El diseño parte del acceso de
+ * Roundcube (roundcube/mailway_theme): en el ordenador, la noche de Nubimio con
+ * un correo dibujado, sin nada legible, y la tarjeta sobre el papel; hasta
+ * tableta, la palabra «nubimio_» y la tarjeta sobre el cielo, sin dibujo.
+ *
+ * No usa tema.css: esa hoja es la del acceso de Bulwark en los webmail de
+ * marca, que llevan el logotipo de cada cliente. Los colores son los de
+ * Nubimio, en claro y en oscuro (html.dark, que pone acceso.js). El cian es
+ * solo el cursor: señala el campo en el que se escribe y avanza al acceder.
  */
+
+@font-face {
+  font-family: "Figtree Mailway";
+  font-style: normal;
+  src: url("/branding/mailway/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
 
 *,
 *::before,
@@ -11,89 +25,96 @@
 }
 
 html {
-  --color-card: #fff;
-  --color-boton: #131928;
-  --color-boton-texto: #fff;
-  --color-aviso: #fdf0ee;
-  --color-aviso-filo: #e9b8b1;
+  --papel: #f4f4f7;
+  --hoja: #fff;
+  --tinta: #131928;
+  --tinta2: #4b5264;
+  --tinta3: #5f6676;
+  --campo: #fff;
+  --borde: #7a8193;
+  --pozo: #e9eaf0;
+  --boton: #131928;
+  --boton-encima: #2a3349;
+  --boton-texto: #fff;
+  --foco: #131928;
+  --error: #b42318;
+  --error-fondo: #fdf0ee;
+  --cursor: #0bb5d8;
   color-scheme: light;
   -webkit-text-size-adjust: 100%;
 }
 
 html.dark {
-  --color-boton: #f4f4f7;
-  --color-boton-texto: #131928;
-  --color-aviso: #3a2430;
-  --color-aviso-filo: #7a4450;
+  --papel: #131928;
+  --hoja: #1b2234;
+  --tinta: #f4f4f7;
+  --tinta2: #c6cbd6;
+  --tinta3: #a7aebe;
+  --campo: #131928;
+  --borde: #6b7489;
+  --pozo: #242c41;
+  --boton: #f4f4f7;
+  --boton-encima: #fff;
+  --boton-texto: #131928;
+  --foco: #0bb5d8;
+  --error: #ff7a6e;
+  --error-fondo: #3a2430;
   color-scheme: dark;
 }
 
 body {
   margin: 0;
-  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--papel);
+  color: var(--tinta);
+  font: 400 15px/1.5 "Figtree Mailway", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--tinta);
+  color: var(--papel);
 }
 
 [hidden] {
   display: none !important;
 }
 
-.login-frame {
-  position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
-  color: var(--color-foreground);
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 18px;
+  height: 18px;
 }
 
-.login-backdrop {
-  position: fixed;
-  inset: 0;
+.marca {
+  stroke: none;
 }
 
-.login-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
-  padding: 2rem 1rem;
+.marca .cursor {
+  fill: var(--cursor);
 }
 
-.login-panel {
-  width: 100%;
-}
-
-.login-card {
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
-}
-
-.cabecera {
-  padding: 40px 32px 24px;
-  text-align: center;
-}
-
-.cabecera img {
-  display: block;
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 20px;
+.buzon {
+  padding: 12px 0;
+  color: var(--tinta2);
+  font-weight: 500;
+  text-decoration: none;
 }
 
 h1 {
-  margin: 0;
-  /* La letra de la marca (la declara tema.css); mientras llega, la del sistema. */
-  font-family: "Figtree Mailway", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
+  margin: 0 0 26px;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 
-.cuerpo {
-  padding: 0 32px 32px;
+h1 b {
+  font-weight: 700;
 }
 
 .campo {
@@ -101,30 +122,59 @@ h1 {
 }
 
 .campo label {
-  display: block;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
   margin-bottom: 6px;
   font-weight: 500;
+}
+
+/* El cursor de la marca señala el campo en el que se escribe. */
+.campo label::after {
+  content: "";
+  width: 0.55em;
+  height: 0.15em;
+  background: var(--cursor);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.campo:focus-within label::after {
+  opacity: 1;
 }
 
 .campo input {
   display: block;
   width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--color-input);
-  background: var(--color-background, #fff);
+  height: 50px;
+  padding: 0 16px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--campo);
   color: inherit;
-  font-family: inherit;
+  font: inherit;
+  font-size: 16px;
+  caret-color: var(--cursor);
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .campo input::placeholder {
-  color: var(--color-muted-foreground);
+  color: var(--tinta3);
   opacity: 1;
 }
 
 .campo input:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 0;
-  border-color: var(--color-ring);
+  outline: 0;
+  border-color: var(--foco);
+  box-shadow: 0 0 0 1px var(--foco);
+}
+
+.campo input[aria-invalid] {
+  border-color: var(--error);
+}
+
+.campo input[aria-invalid]:focus-visible {
+  box-shadow: 0 0 0 1px var(--error);
 }
 
 .con-boton {
@@ -132,32 +182,21 @@ h1 {
 }
 
 .con-boton input {
-  padding-inline-end: 48px;
+  padding-inline-end: 52px;
 }
 
 .ver {
   position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
+  inset: 3px 3px 3px auto;
+  width: 44px;
   display: grid;
   place-items: center;
-  width: 44px;
   padding: 0;
   border: 0;
   border-radius: 10px;
   background: none;
-  color: var(--color-muted-foreground);
+  color: var(--tinta3);
   cursor: pointer;
-}
-
-svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .ver .tachado {
@@ -172,89 +211,506 @@ svg {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 24px;
-  margin: 4px 0 20px;
-  color: var(--color-muted-foreground);
+  min-height: 28px;
+  margin: 2px 0 18px;
+  color: var(--tinta2);
   cursor: pointer;
 }
 
-.recordar input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--color-boton);
+.boton {
+  position: relative;
+  width: 100%;
+  height: 50px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--boton);
+  color: var(--boton-texto);
+  font: 600 16px "Figtree Mailway", system-ui, sans-serif;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 0.15s, transform 0.15s;
 }
 
-form > button[type="submit"],
+.boton:active {
+  transform: scale(0.985);
+}
+
+.boton:disabled {
+  cursor: progress;
+}
+
+/* Cargando: el cursor recorre el botón. */
+.boton:disabled::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  background: var(--cursor);
+  animation: corre 1.1s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+}
+
+@keyframes corre {
+  from {
+    transform: translateX(-32px);
+  }
+
+  to {
+    transform: translateX(32px);
+  }
+}
+
 .llave {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-form > button[type="submit"] {
-  border: 0;
-  background: var(--color-boton);
-  color: var(--color-boton-texto);
-}
-
-form > button[type="submit"]:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.llave {
   min-height: 44px;
-  margin-top: 8px;
-  border-radius: 10px;
+  margin-top: 6px;
+  border-radius: 12px;
   color: inherit;
   font-weight: 500;
   text-decoration: none;
 }
 
+.buzon:focus-visible,
 .llave:focus-visible,
 .ver:focus-visible,
 .recordar input:focus-visible,
-.login-footer a:focus-visible,
-form > button[type="submit"]:focus-visible {
-  outline: 2px solid var(--color-ring);
+.boton:focus-visible {
+  outline: 2px solid var(--foco);
   outline-offset: 2px;
 }
 
 @media (hover: hover) {
   .llave:hover,
   .ver:hover {
-    background: var(--color-muted);
+    background: var(--pozo);
   }
 
-  .login-footer a:hover {
+  .buzon:hover {
+    color: var(--tinta);
     text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .boton:not(:disabled):hover {
+    background: var(--boton-encima);
   }
 }
 
 .aviso {
-  margin: 0 0 20px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-aviso-filo);
-  border-radius: 10px;
-  background: var(--color-aviso);
-  outline: none;
+  display: flex;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--error-fondo);
+  color: var(--error);
+  font-weight: 500;
+  line-height: 1.4;
+  outline: 0;
 }
 
-.login-footer {
-  margin: 20px 0 0;
-  text-align: center;
+.aviso::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  background: currentColor;
+  -webkit-mask: var(--icono) center / contain;
+  mask: var(--icono) center / contain;
+  --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5M12 16.2v.1'/%3E%3C/svg%3E");
 }
 
-.login-footer a {
-  display: inline-block;
-  padding: 10px 12px;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  text-decoration: none;
-  text-underline-offset: 2px;
+.aviso[data-motivo="sinred"] {
+  background: var(--pozo);
+  color: var(--tinta);
+}
+
+.aviso[data-motivo="sinred"]::before {
+  --icono: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 9.5a14 14 0 0 1 5-2.8M21 9.5A14 14 0 0 0 11.5 6M6.5 13.2a9 9 0 0 1 4-2.1M17.5 13.2l-1.2-.9M12 18.5v.1M4 4l16 16'/%3E%3C/svg%3E");
+}
+
+.recordar input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--boton);
+  appearance: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--borde);
+  border-radius: 5px;
+  background: var(--campo);
+  cursor: pointer;
+}
+
+.recordar input:checked {
+  border-color: var(--boton);
+  background: var(--boton);
+}
+
+.recordar input:checked::before {
+  content: "";
+  width: 10px;
+  height: 5px;
+  margin-top: -3px;
+  border: solid var(--boton-texto);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+
+@media (forced-colors: active) {
+  .recordar input {
+    appearance: auto;
+  }
+}
+
+/* El correo dibujado. */
+html {
+  --d-hoja: #fff;
+  --d-mesa: #eef0f5;
+  --d-pozo: #f1f2f6;
+  --d-t1: #131928;
+  --d-t2: #5f6676;
+  --d-t3: #b3bac8;
+  --d-t4: #dcdfe6;
+  --d-accion: #131928;
+  --d-sobre: #f4f4f7;
+  --d-primera: #f1f3f8;
+  --d-elegida: #fff;
+  --d-regla: #eceef3;
+  --noche: #131928;
+}
+
+html.dark {
+  --noche: #1b2234;
+  --d-hoja: #28314a;
+  --d-mesa: #20283b;
+  --d-pozo: #343f5a;
+  --d-t1: #f4f4f7;
+  --d-t2: #a7aebe;
+  --d-t3: #6b7489;
+  --d-t4: #465170;
+  --d-accion: #f4f4f7;
+  --d-sobre: #4b5264;
+  --d-primera: #343f5a;
+  --d-elegida: #343f5a;
+  --d-regla: #323c55;
+}
+
+.acceso {
+  display: grid;
+  grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(28px, 5vh, 52px);
+  overflow: hidden;
+  padding: 40px clamp(28px, 3.4vw, 64px);
+  background: radial-gradient(70% 60% at 50% 62%, rgb(74 96 180 / 0.42), rgb(74 96 180 / 0.14) 55%, transparent), var(--noche);
+}
+
+.panel .marca {
+  width: 200px;
+  height: auto;
+  fill: #fff;
+}
+
+.dibujo {
+  width: min(100%, 600px, 78vh);
+  height: auto;
+  overflow: visible;
+  stroke: none;
+}
+
+.hoja {
+  fill: var(--d-hoja);
+}
+
+.mesa {
+  fill: var(--d-mesa);
+}
+
+.pozo {
+  fill: var(--d-pozo);
+}
+
+.punto,
+.t4 {
+  fill: var(--d-t4);
+}
+
+.t1 {
+  fill: var(--d-t1);
+}
+
+.t2 {
+  fill: var(--d-t2);
+}
+
+.t3 {
+  fill: var(--d-t3);
+}
+
+.accion {
+  fill: var(--d-accion);
+}
+
+.sobreaccion {
+  fill: var(--d-sobre);
+}
+
+.cur {
+  fill: #0bb5d8;
+}
+
+.elegida {
+  fill: var(--d-elegida);
+}
+
+.primera {
+  fill: var(--d-primera);
+}
+
+.regla {
+  stroke: var(--d-regla);
+  stroke-width: 1;
+}
+
+.av1 {
+  fill: #33416b;
+}
+
+.av2 {
+  fill: #6877a6;
+}
+
+.av3 {
+  fill: #aab4d1;
+}
+
+.av4 {
+  fill: #cfd5e6;
+}
+
+.lupa {
+  fill: none;
+  stroke: var(--d-t3);
+}
+
+.trazo {
+  fill: none;
+  stroke: var(--d-t1);
+  stroke-width: 2.2;
+}
+
+.trazo2 {
+  fill: none;
+  stroke: var(--d-sobre);
+  stroke-width: 2;
+}
+
+.trazo2 rect {
+  stroke: inherit;
+}
+
+.marco {
+  fill: #0a0e18;
+}
+
+.cielo {
+  fill: #dfe5f4;
+}
+
+.sol {
+  fill: #fff;
+}
+
+.monte1 {
+  fill: #8f9dc6;
+}
+
+.monte2 {
+  fill: #5566a0;
+}
+
+.ventana {
+  filter: drop-shadow(0 22px 34px rgb(4 7 16 / 0.45));
+}
+
+.telefono {
+  filter: drop-shadow(0 18px 26px rgb(4 7 16 / 0.5));
+}
+
+.llegada {
+  filter: drop-shadow(0 14px 22px rgb(4 7 16 / 0.38));
+}
+
+/* Una sola vez, al abrir la página: la ventana, el teléfono y el mensaje nuevo. */
+.ventana,
+.telefono,
+.llegada {
+  animation: sube 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.telefono {
+  animation-delay: 0.12s;
+}
+
+.llegada {
+  animation-name: llega;
+  animation-delay: 0.55s;
+  animation-duration: 0.6s;
+}
+
+@keyframes sube {
+  from {
+    transform: translateY(34px);
+    opacity: 0;
+  }
+}
+
+@keyframes llega {
+  from {
+    transform: translateX(-26px);
+    opacity: 0;
+  }
+}
+
+.lado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+}
+
+.tarjeta {
+  width: min(420px, 100%);
+  padding: 36px;
+  border-radius: 20px;
+  background: var(--hoja);
+  box-shadow: 0 1px 2px rgb(19 25 40 / 0.05), 0 20px 44px -12px rgb(19 25 40 / 0.14);
+}
+
+html.dark .tarjeta {
+  --hoja: #1f273a;
+  box-shadow: 0 20px 44px -12px rgb(0 0 0 / 0.5);
+}
+
+.pie {
+  margin: 14px 0 0;
+}
+
+/* Hasta tableta: el cielo de Roundcube y la tarjeta, sin el dibujo (en el
+   teléfono, asomando tras la tarjeta, confundía). */
+@media (max-width: 960px) {
+  .acceso {
+    display: block;
+    position: relative;
+    background: linear-gradient(#131928 0, #131928 150px, #1c2540 230px, #33416b 310px, #6877a6 390px, #aab4d1 460px, #dfe3ee 520px, #f4f4f7 580px);
+  }
+
+  html.dark .acceso {
+    background: linear-gradient(#242c41, #1b2234 340px, #131928 600px);
+  }
+
+  .panel {
+    padding: clamp(28px, 6.5svh, 64px) 24px clamp(24px, 4svh, 36px);
+    background: none;
+    overflow: visible;
+  }
+
+  .panel .marca {
+    width: 152px;
+  }
+
+  .dibujo {
+    display: none;
+  }
+
+  .lado {
+    position: relative;
+    padding: 0 16px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .tarjeta {
+    padding: 28px 22px 18px;
+    border-radius: 24px;
+    box-shadow: 0 24px 48px -16px rgb(19 25 40 / 0.42);
+  }
+
+  h1 {
+    margin-bottom: 22px;
+    font-size: clamp(26px, 7.7vw, 30px);
+  }
+}
+
+@media (max-width: 960px) and (max-height: 700px) {
+  .panel {
+    padding: 20px 24px;
+  }
+
+  .panel .marca {
+    width: 124px;
+  }
+}
+
+html.dark .av1 {
+  fill: #6877a6;
+}
+
+html.dark .av2 {
+  fill: #8f9dc6;
+}
+
+html.dark .av4 {
+  fill: #6b7489;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Más contraste o colores forzados: sin cielo ni dibujo, y la tarjeta con su filo. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .acceso {
+    background: var(--papel);
+  }
+
+  .panel {
+    background: #131928;
+  }
+
+  .dibujo {
+    display: none;
+  }
+
+  .tarjeta {
+    border: 1px solid var(--borde);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-contrast: more) and (max-width: 960px), (forced-colors: active) and (max-width: 960px) {
+  .lado {
+    padding-top: 20px;
+  }
 }
