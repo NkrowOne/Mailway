@@ -164,7 +164,7 @@ export default function Avisos() {
                           <p className="mt-1.5 text-base text-tinta [overflow-wrap:anywhere]">{alert.remedy}</p>
                         )}
                         {destino && (
-                          <Link to={destino.to} className={estiloBoton('perfil', 'mt-2.5 !h-8')}>
+                          <Link to={destino.to} className={estiloBoton('perfil', 'mt-2.5 !h-mini')}>
                             {destino.texto}
                           </Link>
                         )}

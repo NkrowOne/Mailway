@@ -63,7 +63,7 @@ export function Pestanas<T extends string>({
             onClick={() => onCambio(o.id)}
             // Como la navegación activa: fondo de tinta tenue y texto de tinta.
             className={`rounded-lg border px-3 py-1.5 text-base transition-colors duration-100 ${
-              tactil ? 'min-h-11 sm:min-h-0' : ''
+              tactil ? 'min-h-campo' : ''
             } ${
               seleccionado
                 ? 'border-[rgb(var(--marca)/0.3)] bg-marca-claro font-semibold text-marca'

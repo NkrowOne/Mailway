@@ -46,12 +46,26 @@ export default {
         micro: ['12px', { lineHeight: '16px' }],
         sm: ['13px', { lineHeight: '19px' }],
         base: ['15px', { lineHeight: '23px' }],
+        campo: ['var(--letra-campo)', { lineHeight: '1.4' }],
         md: ['16px', { lineHeight: '24px' }],
         lg: ['18px', { lineHeight: '26px' }],
         xl: ['21px', { lineHeight: '28px' }],
         '2xl': ['24px', { lineHeight: '31px' }],
         '3xl': ['28px', { lineHeight: '35px' }],
         '4xl': ['34px', { lineHeight: '41px' }],
+      },
+      height: {
+        // Lo que se rellena y se pulsa: src/medidas.css, la misma escala que la web y Skyway.
+        campo: 'var(--alto-campo)',
+        mini: 'var(--alto-mini)',
+      },
+      minHeight: {
+        campo: 'var(--alto-campo)',
+        mini: 'var(--alto-mini)',
+        fila: 'var(--alto-fila)',
+      },
+      borderRadius: {
+        lg: 'var(--radio-campo)',
       },
       boxShadow: {
         suave: 'var(--sombra-suave)',

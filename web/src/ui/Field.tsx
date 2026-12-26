@@ -48,7 +48,7 @@ export function FieldWrap({ label, ocultarEtiqueta, help, error, children }: Fie
 // Control de formulario: borde visible, esquinas suaves y anillo petróleo al
 // enfocarlo.
 const controlBase =
-  'h-10 w-full min-w-0 rounded-lg border border-campo bg-hoja px-3 text-base text-tinta shadow-boton ' +
+  'h-campo w-full min-w-0 rounded-lg border border-campo bg-hoja px-[--relleno-campo] text-campo text-tinta shadow-boton ' +
   'placeholder:text-tinta-3 transition duration-150 ' +
   'hover:border-tinta-2 focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15 ' +
   'disabled:bg-hoja-2 disabled:opacity-60 ' +
@@ -180,7 +180,7 @@ export function InputColor({ label, help, error, value, onChange, placeholder, d
       {(id, describedBy) => (
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className={`relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-regla-fuerte shadow-boton
+            className={`relative h-campo w-10 shrink-0 overflow-hidden rounded-lg border border-regla-fuerte shadow-boton
               focus-within:border-[rgb(var(--marca))] focus-within:ring-[3px] focus-within:ring-marca/15
               ${color ? '' : 'bg-hoja-2'} ${disabled ? 'opacity-60' : ''}`}
             style={color ? { backgroundColor: color } : undefined}

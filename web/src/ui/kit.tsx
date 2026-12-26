@@ -837,7 +837,7 @@ export function AvisoError({
           variant="perfil"
           busy={retrying}
           onClick={onRetry}
-          className="!h-7 shrink-0 bg-hoja"
+          className="!h-mini shrink-0 bg-hoja"
         >
           Reintentar
         </Button>

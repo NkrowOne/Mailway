@@ -129,7 +129,7 @@ export function PanelTools({
             value={term}
             onChange={(e) => setTerm(e.target.value)}
             placeholder={esAdmin ? 'Página, cliente, dominio o buzón' : 'Página, dominio o buzón'}
-            className="h-11 w-full rounded-lg border border-regla-fuerte bg-hoja px-3 text-base text-tinta placeholder:text-tinta-3
+            className="h-campo w-full rounded-lg border border-regla-fuerte bg-hoja px-[--relleno-campo] text-campo text-tinta placeholder:text-tinta-3
               focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15"
           />
           <div className="mt-3" aria-live="polite">

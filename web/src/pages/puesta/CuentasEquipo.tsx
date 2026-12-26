@@ -442,7 +442,7 @@ export function EnviarConfiguracion({
       title="Enviar la configuración por correo"
       ancho="amplio"
       pie={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>*]:min-h-11 [&>*]:w-full sm:[&>*]:min-h-0 sm:[&>*]:w-auto">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>*]:min-h-campo [&>*]:w-full sm:[&>*]:w-auto">
           <Button variant={terminado ? 'principal' : 'plano'} onClick={onClose} disabled={enviando}>
             {terminado ? 'Cerrar' : 'Cancelar'}
           </Button>

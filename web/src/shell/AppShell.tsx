@@ -442,7 +442,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setHerramienta('buscar')}
-              className="flex h-9 w-full items-center gap-3 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
+              className="flex h-campo w-full items-center gap-3 rounded-lg border border-regla-fuerte bg-hoja px-3 text-base
                 text-tinta-3 transition-colors duration-150 hover:border-[rgb(var(--tinta)/0.32)] hover:text-tinta"
             >
               <Search className="h-4 w-4" aria-hidden />
