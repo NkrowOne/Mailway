@@ -111,6 +111,17 @@ def mensajes(cuenta):
     return jmap([['Email/query', {'accountId': cuenta, 'calculateTotal': True, 'limit': 1}, 'q']])[0][1]['total']
 
 
+def legibles(cuenta, marcas):
+    """Cuántas marcas devuelve el motor al leer los mensajes del buzón. Para lo
+    que se conserva no vale buscarlas en los ficheros: el almacén comprime sus
+    bloques y, por azar, una marca puede quedar escrita a trozos."""
+    r = jmap([['Email/query', {'accountId': cuenta}, 'q'],
+              ['Email/get', {'accountId': cuenta, '#ids': {'resultOf': 'q', 'name': 'Email/query', 'path': '/ids'}, 'properties': ['subject', 'bodyValues', 'textBody'],
+                             'fetchTextBodyValues': True, 'maxBodyValueBytes': 64}, 'g']])
+    leido = {v for m in r[1][1]['list'] for v in [m['subject'], *(b['value'][:32] for b in m['bodyValues'].values())]}
+    return len(leido & set(marcas))
+
+
 def borrar_y_limpiar(cuenta):
     jmap([['x:Account/set', {'destroy': [cuenta]}, 'd']])
     for tipo in ('purgeData', 'purgeBlob'):
@@ -274,7 +285,7 @@ try:
     comprobar('terminar termina bien', r.returncode == 0, r.stderr)
     n = en_ficheros(borrado)
     comprobar('de lo borrado no queda nada, tampoco el nombre', n == 0, f'{n} de {len(borrado)}')
-    n = en_ficheros(conservado)
+    n = legibles(c_conservado, conservado)
     comprobar('lo conservado está entero', n == len(conservado), f'{n} de {len(conservado)}')
     comprobar('y se lee', mensajes(c_conservado) == total)
     comprobar('en el volumen solo queda el almacén nuevo', raiz_del_volumen() == [primera.rstrip('/').rsplit('/', 1)[1]], str(raiz_del_volumen()))
@@ -296,7 +307,7 @@ try:
     comprobar('un corte antes de terminar lo cierra la copia siguiente', almacen('preparar').returncode == 0 and not os.path.exists(MARCA))
     docker('exec', 'mailway-panel', 'rm', '/tmp/no-toca')
     comprobar('de lo borrado no queda nada', en_ficheros(segundo) == 0)
-    comprobar('lo conservado se lee', mensajes(c_conservado) == total and en_ficheros(conservado) == len(conservado))
+    comprobar('lo conservado se lee', mensajes(c_conservado) == total and legibles(c_conservado, conservado) == len(conservado))
     segunda = ruta()
     comprobar('solo queda el último almacén', segunda != primera and raiz_del_volumen() == [segunda.rstrip('/').rsplit('/', 1)[1]], str(raiz_del_volumen()))
 
