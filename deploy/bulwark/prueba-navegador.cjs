@@ -1497,6 +1497,10 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
       sinRed === 'No hay conexión a internet. Compruébala y vuelve a intentarlo.'
         && (await p.inputValue('#password')) === 'da-igual' && !(await p.locator('#acceder').isDisabled()), sinRed);
     await c.setOffline(false);
+    // El corte es a propósito y el navegador lo anota en la consola: solo ese aviso no es un fallo.
+    for (let i = errores.length - 1; i >= 0; i -= 1) {
+      if (errores[i].includes('net::ERR_INTERNET_DISCONNECTED')) errores.splice(i, 1);
+    }
 
     await accederUnico(p, process.env.MWB_BUZON, 'no-es-esta');
     const aviso = p.locator('#aviso[data-motivo="error"]');
