@@ -575,6 +575,13 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
       de phishing en español sin DMARC válido (2). El ejemplo sube a 11,1 en
       las dos series, y el correo legítimo de prueba (también el de un banco
       desde su dominio y el de una persona apellidada Santander) no cambia.
+    - Venta no pedida y estafas. Con todo lo anterior, ninguno de 22
+      mensajes de ejemplo llegaba a Spam (Stalwart 1.3.1, remitente bien
+      autenticado). Tres reglas más, por lo que dice el texto: con ellas se
+      apartan 39 de 49, y ninguno de los 64 buenos. De los 12 escritos sin
+      volver a tocar las reglas, 5: una lista de frases no generaliza, y el
+      resto depende del clasificador, que aprende de cada buzón. Se
+      prefirió eso a bajar el umbral, que apartaría correo bueno.
     - Listas de bloqueo. No responden a los resolutores públicos: el motor
       pregunta a `mailway-dns` (unbound recursivo en la red interna) y, si no
       responde, a dos de respaldo, así que su caída no deja al motor sin DNS.

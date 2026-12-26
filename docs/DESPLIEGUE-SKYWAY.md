@@ -2319,6 +2319,21 @@ arrancar el panel) y deja lo que falle en **Avisos**.
   ha sido bloqueada», «en un plazo de 24 horas»…) sin DMARC válido (2
   puntos, que se suman a lo demás). El phishing de ejemplo «CaixaBank
   <lauren@web.sendat.com>» pasa de 4,1 a 11,1 puntos.
+- **Venta no pedida y estafas** (en español y en inglés, desde #315). Las
+  reglas de Stalwart no puntúan lo que dice un mensaje: una oferta de
+  posicionamiento enviada desde Gmail llegaba con 0 puntos. Se apartan las
+  ofertas de SEO, enlaces, webs, aplicaciones, seguidores o reseñas de quien
+  escribe en frío (6,5 puntos), la venta de listas de correos (6,5) y las
+  estafas conocidas: préstamos, herencias, loterías, chantajes, dinero fácil,
+  la contraseña que caduca y se puede conservar, y el registro de dominios
+  chino (7). Cada estafa exige algo que no dice quien escribe de verdad: la
+  herencia que lleva un despacho, la financiación de un proveedor o el aviso
+  de la informática de una empresa no puntúan. Una oferta sin
+  más señales solo suma 2 y sigue llegando. Nunca cuentan en una respuesta a
+  un correo propio, en un reenvío ni si habla quien compra o cuenta lo que ha
+  recibido (`HABLA_QUIEN_COMPRA`): «quiero salir en Google» no puntúa. Los mensajes de prueba están en
+  `server/test/fixtures/spam/muestras.ts`; antes de cambiar una frase, añade
+  el caso allí. Ningún mensaje bueno puede apartarse.
 - **Listas de bloqueo.** Spamhaus, URIBL y SURBL no responden a los
   resolutores públicos (Google, Cloudflare, Quad9): el motor les pregunta
   a través de su propio resolutor, `mailway-dns` (abajo). Las listas que

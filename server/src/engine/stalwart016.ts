@@ -134,6 +134,8 @@ import {
 const TAM_PAGINA = 500;
 /** Objetos por petición al escribir muchos de golpe (aplicarConjunto). */
 const TAM_LOTE_CONJUNTO = 200;
+/** Etiquetas del filtro que se leen por petición: dos llamadas cada una, de las 16 que admite el motor. */
+const ETIQUETAS_POR_PETICION = 8;
 /** Mensajes de la cola cuya fecha de alta se mira para la antigüedad. */
 const MUESTRA_COLA = 500;
 /**
@@ -1931,10 +1933,6 @@ export class Stalwart016Engine implements MailEngine {
     const res = await this.peticion([
       ['x:SpamSettings/get', { ids: ['singleton'], properties: ['enable', 'scoreSpam'] }, 's'],
       ['x:SpamDnsblServer/get', { ids: null }, 'd'],
-      ...etiquetas.flatMap((tag, i): LlamadaJmap[] => [
-        ['x:SpamTag/query', { filter: { tag } }, `tq${i}`],
-        ['x:SpamTag/get', { '#ids': { resultOf: `tq${i}`, name: 'x:SpamTag/query', path: '/ids' } }, `tg${i}`],
-      ]),
       ['x:SieveSystemScript/query', { filter: { name: GUION_REMITENTE_ID } }, 'gq'],
       [
         'x:SieveSystemScript/get',
@@ -1950,6 +1948,19 @@ export class Stalwart016Engine implements MailEngine {
         'rs',
       ],
     ]);
+    // Dos llamadas por etiqueta, en sus propias peticiones: el motor admite 16
+    // por petición (`maxCallsInRequest`) y rechaza entera la que se pasa.
+    const leidas: EtiquetaSpam[] = [];
+    for (let i = 0; i < etiquetas.length; i += ETIQUETAS_POR_PETICION) {
+      const lote = etiquetas.slice(i, i + ETIQUETAS_POR_PETICION);
+      const r = await this.peticion(
+        lote.flatMap((tag, n): LlamadaJmap[] => [
+          ['x:SpamTag/query', { filter: { tag } }, `tq${n}`],
+          ['x:SpamTag/get', { '#ids': { resultOf: `tq${n}`, name: 'x:SpamTag/query', path: '/ids' } }, `tg${n}`],
+        ]),
+      );
+      lote.forEach((_t, n) => leidas.push(...(r.de<ConLista<EtiquetaSpam>>(`tg${n}`).list ?? [])));
+    }
     const nombres = await this.listarTodos<ObjetoSpam>('SpamRule', ['name']);
     const propias = nombres.filter((r) => r.name?.startsWith(PREFIJO_MAILWAY)).map((r) => r.id);
     const ajustes = res.de<ConLista<{ enable?: boolean; scoreSpam?: number }>>('s').list?.[0] ?? {};
@@ -1959,7 +1970,7 @@ export class Stalwart016Engine implements MailEngine {
       reglasDeSerie: nombres.length - propias.length,
       reglasMailway: propias.length > 0 ? await this.lista<ObjetoSpam>('SpamRule', { ids: propias }) : [],
       listas: res.de<ConLista<ObjetoSpam>>('d').list ?? [],
-      etiquetas: etiquetas.flatMap((_t, i) => res.de<ConLista<EtiquetaSpam>>(`tg${i}`).list ?? []),
+      etiquetas: leidas,
       guionRemitente: res.de<ConLista<ObjetoSpam>>('gg').list?.find((g) => g.name === GUION_REMITENTE_ID) ?? null,
       selectorDatos: res.de<ConLista<{ script?: unknown }>>('md').list?.[0]?.script ?? null,
       mismoRemitente: res.de<ConLista<{ mustMatchSender?: unknown }>>('ma').list?.[0]?.mustMatchSender ?? null,
