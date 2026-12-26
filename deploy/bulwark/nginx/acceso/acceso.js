@@ -113,10 +113,14 @@
 
     /* ---------------------------------- Abrir --------------------------------- */
 
-    function abrirBulwark() {
+    function olvidarSesionAnterior() {
       ALMACEN_DE_SESION.forEach(function (clave) {
         guardar('localStorage', clave, null);
       });
+    }
+
+    function abrirBulwark() {
+      olvidarSesionAnterior();
       // Sin «Recordarme», bienvenida.js cierra la sesión a los 30 minutos sin actividad.
       guardar('sessionStorage', RECORDAR, recordar.checked ? '1' : '0');
       guardar('localStorage', ACTIVIDAD, String(Date.now()));
@@ -225,6 +229,8 @@
       if (recordar.checked) consulta.set('recordar', '1');
       consulta.set('zona', zonaHoraria());
       llave.setAttribute('href', '/_mailway/llave?' + consulta.toString());
+      // La vuelta de la llave va directa a la bandeja, sin pasar por aquí.
+      olvidarSesionAnterior();
       guardar('sessionStorage', RECORDAR, recordar.checked ? '1' : '0');
       guardar('localStorage', ACTIVIDAD, String(Date.now()));
     });

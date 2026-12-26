@@ -550,12 +550,13 @@ no está, tampoco el router, y esa dirección es la de Roundcube, como antes.
   panel el destino (`POST /api/webmail/destino`), comprueba la contraseña con
   `/api/auth/verify` de Bulwark y, **solo si es buena**, responde
   `{ correoWeb }`. Con una mala, la respuesta es la misma (401, un segundo)
-  use lo que use el buzón y aunque no exista. Tiene el mismo límite que los
-  demás accesos.
+  use lo que use el buzón y aunque no exista. Su límite por IP es
+  el de los demás accesos; el total, 180 por minuto, es propio.
 - Con Bulwark, la pasarela abre ya su sesión. Con Roundcube, la pantalla envía
   el formulario de Roundcube con su token, por `POST`: la contraseña no pasa
   nunca por una dirección ni por el panel.
-- Si el panel no responde, Roundcube, que sirve para cualquier buzón.
+- Si el panel no responde o Bulwark ha agotado sus comprobaciones (ver «Riesgos
+  conocidos», 3), Roundcube, que sirve para cualquier buzón.
 - La llave de acceso sale de la misma pantalla y el panel devuelve el correo
   web del buzón (`correo=roundcube` en la vuelta; sin él, Bulwark).
 - No hay «Usar Roundcube» ni «Usar Bulwark»: lo decide el cliente en el panel.
@@ -812,7 +813,8 @@ Comprobados en el ensayo salvo que se diga otra cosa:
    pasarela sigue siendo el límite general.
 3. **Presupuesto global de comprobaciones**: con 30 contraseñas erróneas cada
    15 minutos, cualquiera deja `/api/auth/verify` en «inconclusive» para todos;
-   el acceso sigue funcionando (el navegador comprueba por su cuenta).
+   el acceso sigue funcionando (el navegador comprueba por su cuenta). En la
+   dirección general, mientras dura, todos acceden a Roundcube.
 4. **IP del visitante hasta el motor**: la cabecera `Forwarded` (la retira
    Traefik) y un `X-Forwarded-For` que Traefik conserve (si confía en
    Cloudflare): los neutraliza la pasarela del motor (ver «Lo que necesita del

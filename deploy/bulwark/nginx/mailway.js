@@ -515,7 +515,8 @@ async function llave(r) {
   // código lo canjea su complemento mailway_llave, que vuelve a comprobar el
   // estado con la misma cookie.
   if (esGeneral(r) && args.correo === 'roundcube') {
-    r.headersOut['Set-Cookie'] = [DISENO_ROUNDCUBE].concat(ROUNDCUBE_BORRADAS);
+    // Lo que quedase en el navegador de otra persona, fuera, como con la contraseña.
+    r.headersOut['Set-Cookie'] = [DISENO_ROUNDCUBE].concat(ROUNDCUBE_BORRADAS, sesionesBulwarkBorradas(r));
     r.headersOut['Cache-Control'] = 'no-store';
     r.headersOut['Referrer-Policy'] = 'no-referrer';
     r.return(302, `/roundcube/?_task=login&_action=plugin.mailway_llave&_codigo=${codigo}&_estado=${estado}`);
@@ -541,8 +542,9 @@ async function llave(r) {
     return;
   }
 
-  const cookies = cookiesDe(respuesta).concat([LLAVE_BORRADA]);
-  if (esGeneral(r)) cookies.push(DISENO_BORRADO);
+  let cookies = cookiesDe(respuesta).concat([LLAVE_BORRADA]);
+  // Acceso único: ni Roundcube ni otras cuentas de quien usó antes este navegador.
+  if (esGeneral(r)) cookies = cookies.concat([DISENO_BORRADO], ROUNDCUBE_BORRADAS, otrasCuentasBorradas(r));
   if (TOKEN) cookies.push(cookieIdentidad(r, usuario));
   const expira = Math.floor(Number(canje.expira) / 1000);
   if (sesion && TOKEN && expira > Date.now() / 1000) cookies.push(cookieSesionLlave(r, sesion, expira));
@@ -607,6 +609,12 @@ async function comprobarContrasena(r, servidor, usuario, contrasena) {
 function otrasCuentasBorradas(r) {
   const nombres = String(r.headersIn.Cookie || '').match(/\bjmap_(?:session|stalwart_ctx)_\d+(?==)/g) || [];
   return nombres.map((nombre) => `${nombre}=; Path=/; Max-Age=0; Secure; HttpOnly`);
+}
+
+/** Todas las de Bulwark, también la principal: el titular que accede ahora usa Roundcube. */
+function sesionesBulwarkBorradas(r) {
+  return ['jmap_session', 'jmap_stalwart_ctx'].map((nombre) => `${nombre}=; Path=/; Max-Age=0; Secure; HttpOnly`)
+    .concat(otrasCuentasBorradas(r), [COOKIE_BORRADA, SESION_LLAVE_BORRADA]);
 }
 
 async function entrar(r) {

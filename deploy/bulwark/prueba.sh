@@ -1512,14 +1512,22 @@ ida() { # deja el estado en ESTADO y la cookie en el tarro
   destino=$(c -o /dev/null -w '%{redirect_url}' -c "$1" "$W/_mailway/llave?recordar=1&zona=Europe%2FMadrid")
   ESTADO=$(sed -n 's/.*[?&]estado=\([^&]*\).*/\1/p' <<<"$destino")
 }
+restos() { # cookies de quien usó antes este navegador
+  printf 'webmail.mwb.test\tFALSE\t/\tTRUE\t4102444800\t%s\tajena\n' "${@:2}" >>"$1"
+}
+quedan() { grep -c 'ajena$' "$1"; }
 echo "DISPONIBLE $(c "$W/_mailway/llave?disponible=1")"
 ida /tmp/b
+restos /tmp/b jmap_session_3 jmap_stalwart_ctx_3 roundcube_sessauth
 echo "BULWARK $(ir -c /tmp/b -b /tmp/b "$W/_mailway/llave?codigo=$CODIGO_B&estado=$ESTADO")"
 echo "BULWARK-RAIZ $(ir -b /tmp/b $W/)"
+echo "BULWARK-RESTOS $(quedan /tmp/b)"
 ida /tmp/r
+restos /tmp/r jmap_session jmap_stalwart_ctx jmap_session_3
 echo "AJENA $(ir "$W/_mailway/llave?codigo=$CODIGO_R&estado=$ESTADO&correo=roundcube")"
 VUELTA=$(ir -c /tmp/r -b /tmp/r "$W/_mailway/llave?codigo=$CODIGO_R&estado=$ESTADO&correo=roundcube")
 echo "ROUNDCUBE ${VUELTA%%&_codigo*}"
+echo "ROUNDCUBE-RESTOS $(quedan /tmp/r)"
 # Sin la cookie de este navegador, Roundcube tampoco canjea el código.
 echo "ROUNDCUBE-AJENA $(ir "${VUELTA#* }")"
 echo "ROUNDCUBE-ENTRA $(ir -c /tmp/r -b /tmp/r "${VUELTA#* }" | sed 's/&.*//')"
@@ -1529,6 +1537,8 @@ EOF
 )
 comprobar 'la llave de acceso se ofrece y, con Bulwark, abre su sesión' "DISPONIBLE {\"disponible\":true} BULWARK 302 $G/ BULWARK-RAIZ 200 " \
   "$(linea DISPONIBLE) $(linea BULWARK) $(linea BULWARK-RAIZ)"
+comprobar 'la llave no deja nada de quien usó antes este navegador, ni de Bulwark ni de Roundcube' \
+  'BULWARK-RESTOS 0 ROUNDCUBE-RESTOS 0' "$(linea BULWARK-RESTOS) $(linea ROUNDCUBE-RESTOS)"
 comprobar 'sin el estado de este navegador, de vuelta con un aviso' "AJENA 302 $G/acceso?aviso=llave ROUNDCUBE-AJENA 302 $G/roundcube/?_task=login&_mwllave=enlace" \
   "$(linea AJENA) $(linea ROUNDCUBE-AJENA)"
 comprobar 'con Roundcube, lo canjea su complemento y abre la bandeja' \
