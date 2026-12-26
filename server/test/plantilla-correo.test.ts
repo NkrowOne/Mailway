@@ -204,6 +204,15 @@ test('plantilla: el pie y el resumen solo enseñan lo que existe', () => {
   assert.ok(!componerCorreoMarca({ ...base, pie: ['', ' '] }, nubimio).html.includes('class="pad sub"'));
 });
 
+test('plantilla: un buzón largo se parte en el título, los párrafos y la nota, y no ensancha la tarjeta en un móvil', () => {
+  const { html } = componerCorreoMarca({ ...base, notas: ['Nota.'] }, nubimio);
+  for (const etiqueta of ['<h1 ', '<p class="txt" style="margin:0 0 16px', '<p class="sub" style="margin:18px']) {
+    const i = html.indexOf(etiqueta);
+    assert.ok(i > -1);
+    assert.ok(html.slice(i, html.indexOf('>', i)).includes('word-break:break-word;'));
+  }
+});
+
 test('plantilla: despedida del equipo de Nubimio, una vez y nunca en una marca blanca', () => {
   const c = componerCorreoMarca(base, nubimio);
   assert.equal(c.html.split('Un saludo,<br>El equipo de Nubimio').length, 2);

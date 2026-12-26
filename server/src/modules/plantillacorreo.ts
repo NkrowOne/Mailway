@@ -271,7 +271,7 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
   while (corte < contenido.parrafos.length && /:$/.test(textoPlano(contenido.parrafos[corte]!).trim())) corte++;
   const conBoton = Boolean(url && contenido.boton);
   const pintar = (lista: Parrafo[]): string =>
-    lista.map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;">${trozos(p)}</p>`).join('');
+    lista.map((p) => `<p class="txt" style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#131928;word-break:break-word;">${trozos(p)}</p>`).join('');
   const entrada = pintar(conBoton ? contenido.parrafos.slice(0, corte + 1) : contenido.parrafos);
   const despues = conBoton ? pintar(contenido.parrafos.slice(corte + 1)) : '';
 
@@ -298,7 +298,7 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
       ? `<p class="sub linea" style="margin:28px 0 0;padding-top:18px;border-top:1px solid #dcdfe6;font-size:13px;line-height:1.55;color:#4b5264;">Si el botón no funciona, copia esta dirección en el navegador:<br><a href="${e(url)}" class="sub" style="color:#4b5264;word-break:break-all;">${e(url)}</a></p>`
       : '';
   const notas = notasLlenas
-    .map((n) => `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;">${e(n)}</p>`)
+    .map((n) => `<p class="sub" style="margin:18px 0 0;font-size:14px;line-height:1.55;color:#4b5264;word-break:break-word;">${e(n)}</p>`)
     .join('');
 
   // «Ofrecido por Nubimio.»: la marca del servicio firma con su logotipo; un cliente, con su nombre.
@@ -310,7 +310,7 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
     .map((linea, i) => conLogotipo(linea) ?? (i === 0 && pieDestacado ? `<strong class="val" style="color:#131928;">${e(linea)}</strong>` : e(linea)))
     .join('<br>');
   const pieHtml = pie
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;"><tr><td class="pad sub" style="padding:24px 40px 8px;font-size:13px;line-height:1.7;color:#4b5264;">${pie}</td></tr></table>`
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;"><tr><td class="pad sub" style="word-break:break-word;padding:24px 40px 8px;font-size:13px;line-height:1.7;color:#4b5264;">${pie}</td></tr></table>`
     : '';
 
   const filaCabecera =
@@ -330,7 +330,7 @@ ${ESTILOS}
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="caja" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;">
 ${filaCabecera}
 <tr><td class="pad" style="padding:38px 40px 40px;">
-<h1 style="margin:0 0 16px;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#131928;">${e(contenido.titulo)}</h1>
+<h1 style="margin:0 0 16px;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#131928;word-break:break-word;">${e(contenido.titulo)}</h1>
 ${entrada}
 ${boton}
 ${despues}
