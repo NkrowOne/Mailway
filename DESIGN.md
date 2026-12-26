@@ -581,7 +581,8 @@ La dirección general tiene su propia pantalla (`deploy/bulwark/nginx/acceso/`):
 dos columnas, con un correo dibujado más completo (ventana, teléfono y aviso de
 mensaje nuevo, sin nada legible), Figtree y el cursor cian en el campo en el que
 se escribe. Manda el formulario: el dibujo ocupa un tercio, pequeño y tenue, y
-la tarjeta queda cerca del centro de la pantalla. Hasta tableta no lleva dibujo.
+la tarjeta (440 px, relleno de 40) va en el centro exacto de la zona clara, con
+«Mi buzón» en su mismo eje. Hasta tableta no lleva dibujo.
 
 En los webmail de marca, el acceso es la misma pantalla en Roundcube y en Bulwark
 (`deploy/bulwark/nginx/bienvenida/tema.css`, «Pantalla de acceso»). En

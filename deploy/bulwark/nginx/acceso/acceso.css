@@ -608,9 +608,7 @@ html.dark {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  /* El margen derecho acerca la tarjeta al centro de la pantalla: el dibujo
-     acompaña, y lo primero que se ve es el formulario. */
-  padding: 32px 17vw 32px 24px;
+  padding: 32px 24px;
 }
 
 .tarjeta {
@@ -641,6 +639,44 @@ html.dark .tarjeta {
   flex: 1;
   height: 1px;
   background: var(--linea);
+}
+
+/* En el ordenador, la tarjeta en el centro de la zona clara, con medidas de 4
+   en 4. Debajo de la llave hay menos relleno: su altura táctil ya trae aire. */
+@media (min-width: 961px) {
+  .tarjeta {
+    width: min(440px, 100%);
+    padding: 40px 40px 28px;
+  }
+
+  .tarjeta:has(.llave[hidden]) {
+    padding-bottom: 40px;
+  }
+
+  h1 {
+    margin-bottom: 28px;
+  }
+
+  .campo {
+    margin-bottom: 20px;
+  }
+
+  .campo label {
+    margin-bottom: 8px;
+  }
+
+  .recordar {
+    margin: 0 0 20px;
+  }
+
+  .llave {
+    margin-top: 8px;
+  }
+
+  .pie {
+    width: min(440px, 100%);
+    margin-top: 20px;
+  }
 }
 
 /* Hasta tableta: el cielo de Roundcube y la tarjeta, sin el dibujo (en el
