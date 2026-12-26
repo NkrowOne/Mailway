@@ -89,7 +89,7 @@ export const DOMINIOS_DE_LAS_MARCAS = String.raw`(?i)(^|\.)(caixabank\.(com|es|n
 export const GANCHOS_PHISHING = String.raw`(?i)\b(confirm(a|ar|e|en)|verifi(ca|car|que|quen)|actuali(za|zar|ce|cen)|valid(a|ar|e|en))\s+(sus|tus|mis|los|las|su|tu)\s+(datos|identidad|cuenta|credenciales|informaci[oó]n)\b|\b(su|tu)\s+(cuenta|tarjeta|acceso|banca\s+(online|digital|electr[oó]nica))\s+(ha\s+sido|ser[aá]|est[aá]|queda|quedar[aá])\s+(temporalmente\s+)?(bloquead|suspendid|limitad|desactivad|restringid|cancelad)|\bacceso\s+no\s+autorizado\b|\b(actividad|movimientos?|operaci[oó]n|inicio\s+de\s+sesi[oó]n)\s+(inusual|sospechos)|\b(desbloquear|reactivar|restablecer)\s+(su|tu)\s+(cuenta|tarjeta|acceso)\b|\ben\s+(un\s+plazo\s+(m[aá]ximo\s+)?de|las\s+pr[oó]ximas)\s+(24|48|72)\s+horas\b`;
 
 /*
- * Venta no solicitada y estafas (desde #314). Las reglas de serie puntúan la forma del mensaje
+ * Venta no solicitada y estafas (desde #315). Las reglas de serie puntúan la forma del mensaje
  * y la fama del servidor, no lo que dice: la oferta de posicionamiento, la
  * venta de listas de correos o el falso préstamo que salen de una cuenta de
  * Gmail bien firmada se quedaban en 0 puntos (medido con Stalwart 1.3.1 y los

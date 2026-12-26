@@ -2319,7 +2319,7 @@ arrancar el panel) y deja lo que falle en **Avisos**.
   ha sido bloqueada», «en un plazo de 24 horas»…) sin DMARC válido (2
   puntos, que se suman a lo demás). El phishing de ejemplo «CaixaBank
   <lauren@web.sendat.com>» pasa de 4,1 a 11,1 puntos.
-- **Venta no pedida y estafas** (en español y en inglés, desde #314). Las
+- **Venta no pedida y estafas** (en español y en inglés, desde #315). Las
   reglas de Stalwart no puntúan lo que dice un mensaje: una oferta de
   posicionamiento enviada desde Gmail llegaba con 0 puntos. Se apartan las
   ofertas de SEO, enlaces, webs, aplicaciones, seguidores o reseñas de quien
