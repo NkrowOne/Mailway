@@ -841,21 +841,14 @@ test('script de la pasarela: Roundcube por su nombre y la guía sin promesas de 
   assert.deepEqual(conNombreViejo, []);
 });
 
-test('pasarela: una sesión, un buzón (sin el acceso para añadir otra cuenta ni la copia de la lista de cuentas)', () => {
+test('pasarela: varias cuentas (tope, ranuras, origen y acceso normal) sin la copia de la lista de cuentas', () => {
   const conf = leer('deploy/bulwark/nginx/nginx.conf');
-  // El acceso en modo «añadir otra cuenta»: la página, en cualquier idioma, con la consulta que lo pide.
   assert.match(conf, /js_set \$mw_agregar_cuenta_consulta mailway\.agregarCuenta;/);
-  const mapa = /map \$uri \$mw_agregar_cuenta \{\s*default 0;\s*"~\*([^"]+)" \$mw_agregar_cuenta_consulta;\s*\}/.exec(conf);
-  assert.ok(mapa, 'falta el mapa de $mw_agregar_cuenta');
-  const pagina = new RegExp(mapa[1]!, 'i');
-  for (const ruta of ['/login', '/es/login', '/es/login/', '/zh-TW/login', '/ES/LOGIN']) assert.ok(pagina.test(ruta), ruta);
-  for (const ruta of ['/es/mail', '/es/loginx', '/api/login', '/es/x/login', '/']) assert.ok(!pagina.test(ruta), ruta);
-  // Va a la raíz sin la consulta, antes de servir la página (y sin caché).
+  // En la dirección general, el acceso de Bulwark es el único de todos, salvo
+  // para añadir otra cuenta a una sesión ya abierta.
+  assert.match(conf, /map \$mw_agregar_cuenta_consulta \$mw_acceso_general_consulta \{\s*default 1;\s*1 +0;\s*\}/);
   const raiz = /\n {8}location \/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
-  // En la dirección general, el acceso de Bulwark es el único de todos.
-  const ACCESO_GENERAL = /if \(\$mw_acceso_general\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/acceso;\s*\}/;
-  assert.match(raiz, ACCESO_GENERAL);
-  assert.match(raiz.replace(ACCESO_GENERAL, ''), /^\s*(?:#[^\n]*\n\s*)*if \(\$mw_agregar_cuenta\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/;\s*\}/);
+  assert.match(raiz, /if \(\$mw_acceso_general\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/acceso;\s*\}/);
   // La copia de la lista de cuentas en el servidor de Bulwark: 404 sin preguntarle.
   const copia = /location ~\* (\^\/api\/account-archive\(\?:\/\|\$\)) \{\s*default_type application\/json;\s*return 404 '\{"error":"Not found"\}';\s*\}/.exec(conf);
   assert.ok(copia, 'falta el bloqueo de /api/account-archive');
@@ -863,38 +856,73 @@ test('pasarela: una sesión, un buzón (sin el acceso para añadir otra cuenta n
   for (const ruta of ['/api/account-archive', '/API/Account-Archive', '/api/account-archive/x']) assert.ok(rutaCopia.test(ruta), ruta);
   assert.ok(!rutaCopia.test('/api/account-archives'));
 
-  // La consulta se lee como Bulwark (URLSearchParams): nombre y valor decodificados.
   const mailway = leer('deploy/bulwark/nginx/mailway.js');
-  assert.match(mailway, /export default \{[^}]*agregarCuenta[^}]*\}/);
-  const fuente = ['decodificarConsulta', 'agregarCuenta'].map((nombre) => {
+  const nombres = ['json', 'decodificarConsulta', 'pideAgregarCuenta', 'agregarCuenta', 'ranuraDe', 'accesoNormal', 'esDeAqui', 'hostDe', 'cuentasAbiertas'];
+  const fuente = nombres.map((nombre) => {
     const cuerpo = new RegExp(`function ${nombre}\\([\\s\\S]*?\\n\\}\\n`).exec(mailway)?.[0];
     assert.ok(cuerpo, nombre);
     return cuerpo;
   }).join('\n');
-  const agregarCuenta = new Function(`${fuente}\nreturn agregarCuenta;`)() as (r: { variables: { args?: string } }) => string;
-  const pide = (args?: string) => agregarCuenta({ variables: { args } });
+  const tope = /const TOPE_CUENTAS = \d+;/.exec(mailway)?.[0];
+  assert.equal(tope, 'const TOPE_CUENTAS = 5;');
+  // El mismo tope que en Roundcube.
+  assert.match(leer('deploy/roundcube/mailway_multicuenta/mailway_multicuenta.php'), /public const TOPE = 5;/);
+  type Peticion = { variables: { args?: string; host?: string }; headersIn: Record<string, string> };
+  const f = new Function(`${tope}\n${fuente}\nreturn { agregarCuenta, ranuraDe, accesoNormal, esDeAqui, cuentasAbiertas };`)() as {
+    agregarCuenta: (r: Peticion) => string;
+    ranuraDe: (r: Peticion, cuerpo: string) => number | null;
+    accesoNormal: (r: Peticion) => boolean;
+    esDeAqui: (r: Peticion, cuerpo: string) => boolean;
+    cuentasAbiertas: (r: Peticion) => number;
+  };
+
+  // Las ranuras ocupadas: las dos cookies de una cuenta cuentan una vez.
+  const abiertas = (Cookie?: string) => f.cuentasAbiertas({ variables: {}, headersIn: Cookie === undefined ? {} : { Cookie } });
+  assert.deepEqual([abiertas(), abiertas('jmap_session=; otra=1'), abiertas('jmap_session=a; jmap_stalwart_ctx=b'),
+    abiertas('jmap_session=a; jmap_session_1=a; jmap_stalwart_ctx_1=b; jmap_stalwart_ctx_4=c')], [0, 0, 1, 3]);
+
+  // La llave es un acceso normal en todos los webmail, no solo en el general.
+  assert.match(mailway, /\n  cookies = cookies\.concat\(otrasCuentasBorradas\(r\)\);\n  if \(esGeneral\(r\)\)/);
+
+  // La consulta se lee como Bulwark (URLSearchParams): nombre y valor decodificados.
+  const pide = (args?: string, Cookie = 'jmap_session=abc') => f.agregarCuenta({ variables: { args }, headersIn: { Cookie } });
   for (const args of ['mode=add-account', 'username=ana%40cliente.test&mode=add-account', 'mode=add-account&_rsc=1a2b',
     'mode=add%2Daccount', 'mod%65=add-account', 'MODE=Add-Account', 'mode=+add-account+']) {
     assert.equal(pide(args), '1', args);
+    assert.equal(pide(args, 'otra=1; jmap_session='), '0', `sin sesión: ${args}`);
   }
   for (const args of [undefined, '', 'mode=otro', 'modes=add-account', 'username=add-account', 'mode', 'mode=add-accounts',
     'mobile_redirect_uri=bulwarkmobile%3A%2F%2Fauth%2Fcallback']) {
     assert.equal(pide(args), '0', String(args));
   }
+
+  // La ranura: de 0 a 4, la misma en la consulta y en el cuerpo; ante la duda, ninguna.
+  const ranura = (args: string, cuerpo = '') => f.ranuraDe({ variables: { args }, headersIn: {} }, cuerpo);
+  assert.deepEqual([ranura(''), ranura('slot=0'), ranura('slot=4'), ranura('slot=2', '{"slot":2}'), ranura('', '{"slot":3}'), ranura('all=true')],
+    [0, 0, 4, 2, 3, -1]);
+  for (const [args, cuerpo] of [['slot=5'], ['slot=10'], ['slot=-1'], ['slot='], ['slot=x'], ['slot=0&slot=1'], ['slo%74=7'],
+    ['slot=1', '{"slot":2}'], ['', '{"slot":"1 "}'], ['', '{"slot":null}']] as [string, string?][]) {
+    assert.equal(ranura(args, cuerpo), null, `${args} ${cuerpo ?? ''}`);
+  }
+
+  // Un acceso normal borra las demás cuentas; añadir otra o renovar la sesión, no.
+  const normal = (Referer?: string) => f.accesoNormal({ variables: {}, headersIn: Referer === undefined ? {} : { Referer } });
+  for (const de of [undefined, '', 'https://w.test/login', 'https://w.test/es/login?username=a', 'https://w.test/es/login?mode=otro']) {
+    assert.equal(normal(de), true, String(de));
+  }
+  for (const de of ['https://w.test/es/login?mode=add-account', 'https://w.test/es/mail', 'https://w.test/es/settings?x=/login']) {
+    assert.equal(normal(de), false, de);
+  }
 });
 
-test('script de la pasarela: una sesión, un buzón y el aviso de las notificaciones en una frase', () => {
+test('script de la pasarela: varias cuentas sin su copia en el servidor y el aviso de las notificaciones en una frase', () => {
   const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
   // Solo CSS con atributos estables de Bulwark (no sus textos), en una hoja adoptada.
-  for (const regla of [
-    '[data-testid="add-account"]{display:none!important}',
-    '[role="menu"] div:has(> [data-testid="add-account"]:only-child){display:none!important}',
-    'button.rounded-full.border-dashed:has(> svg.tabler-icon-plus){display:none!important}',
-    '[data-settings-section="browser"] button:has(> svg.tabler-icon-plus){display:none!important}',
-    '[data-settings-section="profile"] ~ [data-settings-section="backup"]{display:none!important}',
-  ]) {
-    assert.ok(script.includes(`'${regla}'`), regla);
-  }
+  assert.ok(script.includes(`'[data-settings-section="profile"] ~ [data-settings-section="backup"]{display:none!important}'`));
+  // Añadir otra cuenta sigue a la vista, y sin lo que abriría una sesión nueva.
+  assert.ok(!script.includes('[data-testid="add-account"]{display:none'));
+  assert.match(script, /CON_ROUNDCUBE && !anadiendoCuenta\(\)/);
+  assert.match(script, /llaveDisponible !== true \|\| anadiendoCuenta\(\)/);
   assert.ok(script.includes('document.adoptedStyleSheets = document.adoptedStyleSheets.concat([hojaCuentas]);'));
   // Sin hojas adoptadas, la <style> solo en un <head> que React ya ha recorrido.
   assert.ok(script.includes("if (document.getElementById('mailway-cuentas') || !hidratado(document.head)) return;"));

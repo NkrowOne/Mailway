@@ -21,8 +21,10 @@
  * abiertas se comprueban una vez (página normal, AJAX y marco) y otra vez si
  * cambia el nombre; la entrada con llave denegada retira su contraseña
  * temporal; Roundcube dentro de la pasarela de Bulwark («Usar Bulwark», rutas
- * y cookies bajo /roundcube/, y la contraseña solo por el formulario); y el
- * orden y el montaje en los dos compose.
+ * y cookies bajo /roundcube/, y la contraseña solo por el formulario); varias
+ * cuentas (mailway_multicuenta: añadir, cambiar, quitar, cinco como mucho, el
+ * buzón de otro cliente, las contraseñas temporales de llave y la lista vacía
+ * tras un acceso nuevo); y el orden y el montaje en los dos compose.
  *
  * Necesita la carpeta deploy entera (lee los compose):
  *
@@ -118,15 +120,19 @@ foreach ($compose as $fichero) {
     $lista = explode(',', $m[1] ?? '');
     $p = array_flip($lista);
     comprobar(
-        isset($p['mailway_llave'], $p['mailway_acceso'], $p['mailway_cuentas'], $p['mailway_perfil'], $p['mailway_sesion'])
-            && $p['mailway_acceso'] === $p['mailway_llave'] + 1 && $p['mailway_acceso'] < $p['mailway_cuentas']
+        isset($p['mailway_llave'], $p['mailway_multicuenta'], $p['mailway_acceso'], $p['mailway_cuentas'], $p['mailway_perfil'], $p['mailway_sesion'])
+            && $p['mailway_multicuenta'] === $p['mailway_llave'] + 1 && $p['mailway_acceso'] === $p['mailway_multicuenta'] + 1 && $p['mailway_acceso'] < $p['mailway_cuentas']
             && $p['mailway_acceso'] < $p['mailway_perfil'] && $p['mailway_acceso'] < $p['mailway_sesion'],
-        "{$fichero}: mailway_acceso va en ROUNDCUBEMAIL_PLUGINS justo detrás de mailway_llave y antes de mailway_cuentas, mailway_perfil y mailway_sesion",
+        "{$fichero}: mailway_acceso va en ROUNDCUBEMAIL_PLUGINS justo detrás de mailway_llave y mailway_multicuenta y antes de mailway_cuentas, mailway_perfil y mailway_sesion",
         $m[1] ?? 'sin ROUNDCUBEMAIL_PLUGINS'
     );
     comprobar(
         str_contains($texto, '- ./roundcube/mailway_acceso:/var/www/html/plugins/mailway_acceso:ro'),
         "{$fichero}: monta roundcube/mailway_acceso en plugins/mailway_acceso en solo lectura"
+    );
+    comprobar(
+        str_contains($texto, '- ./roundcube/mailway_multicuenta:/var/www/html/plugins/mailway_multicuenta:ro'),
+        "{$fichero}: monta roundcube/mailway_multicuenta en plugins/mailway_multicuenta en solo lectura"
     );
     if (!$ordenProduccion) {
         $ordenProduccion = array_values(array_filter($lista, static fn (string $c): bool => str_starts_with($c, 'mailway_')));
@@ -993,6 +999,237 @@ comprobar(
 $f = navegador();
 $r = acceder($f, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
 comprobar(dentro($r, $f), 'sin la cabecera de Bulwark, el acceso sigue como siempre', "{$r[0]} {$r[1]}");
+
+/* -------------------------- Varias cuentas (mailway_multicuenta) ------------- */
+
+const OTRAS = 'mailway_multicuenta';
+$buzones = ['ana@a.test' => ['Clave-de-ana-1', 'Temporal-ana-1'], 'olga@b.test' => ['Clave-de-olga-1']];
+foreach (range(1, 5) as $n) {
+    $buzones["a{$n}@a.test"] = ["Clave-de-a{$n}"];
+}
+file_put_contents(TMP . '/imap.json', json_encode($buzones));
+cambiarPanel(static function (array $e) use ($buzones): array {
+    $e['marcas']['webmail.a.test'] = array_values(array_diff(array_keys($buzones), ['olga@b.test']));
+
+    return $e;
+});
+
+/** El token de la sesión, que Roundcube crea al pintar la página (como en el navegador tras cada cambio). */
+function tokenDePagina(array $navegador): string
+{
+    pedir($navegador, '?_task=addressbook', 'webmail.a.test');
+
+    return (string) (sesion($navegador)['request_token'] ?? '');
+}
+
+/** Añadir, cambiar o quitar: [estado HTTP, Location]. Con el token de la sesión, salvo que se dé otro. */
+function cuenta(array $navegador, string $hacer, string $usuario, string $clave = '', ?string $token = null): array
+{
+    $respuesta = $navegador['con']->request('POST', '?_task=login&_action=plugin.mailway_multicuenta', [
+        'headers' => ['Host' => 'webmail.a.test'],
+        'form_params' => [
+            '_token' => $token ?? tokenDePagina($navegador),
+            '_hacer' => $hacer, '_cuenta' => $usuario, '_clave' => $clave,
+        ],
+    ]);
+
+    return [$respuesta->getStatusCode(), $respuesta->getHeaderLine('Location')];
+}
+
+/** El buzón abierto y los demás, en orden. */
+function cuentas(array $navegador): string
+{
+    $sesion = sesion($navegador);
+    $otras = array_keys((array) ($sesion[OTRAS] ?? []));
+    sort($otras);
+
+    return ($sesion['username'] ?? '-') . '|' . implode(',', $otras);
+}
+
+/** Accede con llave de acceso: usuario, contraseña temporal y sesión del panel. */
+function accederConLlave(array $navegador, string $usuario, string $clave, string $sesionLlave): void
+{
+    pedir($navegador, '?_task=login', 'webmail.a.test');
+    [, $destino] = pedir($navegador, '?_task=login&_action=plugin.mailway_llave_ir&_timezone=Europe%2FMadrid', 'webmail.a.test');
+    preg_match('#estado=([A-Za-z0-9_-]{32})$#', $destino, $m);
+    $codigo = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    cambiarPanel(static function (array $e) use ($codigo, $usuario, $clave, $sesionLlave): array {
+        $e['codigos'][$codigo] = [200, [
+            'usuario' => $usuario, 'contrasena' => $clave, 'sesion' => $sesionLlave,
+            'expira' => (int) floor(microtime(true) * 1000) + 3600_000,
+        ]];
+
+        return $e;
+    });
+    pedir($navegador, "?_task=login&_action=plugin.mailway_llave&_codigo={$codigo}&_estado=" . ($m[1] ?? ''), 'webmail.a.test');
+}
+
+$n = navegador();
+acceder($n, 'webmail.a.test', 'ana@a.test', 'Clave-de-ana-1');
+$imap = intentosImap();
+$sinToken = cuenta($n, 'anadir', 'a1@a.test', 'Clave-de-a1', 'no-es-el-token');
+[$httpGet] = pedir($n, '?_task=login&_action=plugin.mailway_multicuenta&_hacer=anadir&_cuenta=a1@a.test&_clave=Clave-de-a1', 'webmail.a.test');
+comprobar(
+    $sinToken[0] === 302 && $httpGet === 302 && cuentas($n) === 'ana@a.test|' && intentosImap() === $imap,
+    'varias cuentas: sin el token de la sesión o por GET no se añade nada ni se pregunta al IMAP',
+    cuentas($n) . " {$sinToken[0]} {$httpGet}"
+);
+$fuera = navegador();
+$r = cuenta($fuera, 'anadir', 'a1@a.test', 'Clave-de-a1');
+comprobar(
+    $r[0] === 302 && empty(sesion($fuera)['user_id']) && intentosImap() === $imap,
+    'sin sesión abierta tampoco',
+    "{$r[0]} {$r[1]}"
+);
+$r = cuenta($n, 'anadir', 'a1@a.test', 'no-es-la-clave');
+comprobar(
+    str_contains($r[1], '_mwcuenta=error') && cuentas($n) === 'ana@a.test|',
+    'con una contraseña incorrecta se sigue en el buzón de antes, con el aviso',
+    "{$r[1]} " . cuentas($n) . ' ' . registros()
+);
+$antes = count(peticionesPanel());
+$r = cuenta($n, 'anadir', 'olga@b.test', 'Clave-de-olga-1');
+comprobar(
+    str_contains($r[1], '_mwcuenta=otro') && cuentas($n) === 'ana@a.test|'
+        && in_array('olga@b.test', array_column(array_column(accesosDesde($antes), 'cuerpo'), 'user'), true),
+    'el buzón de otro cliente no se añade en un webmail de marca: lo decide el panel y se sigue en el de antes',
+    "{$r[1]} " . cuentas($n) . ' ' . registros()
+);
+[$http] = pedir($n, '?_task=addressbook', 'webmail.a.test');
+comprobar($http === 200 && !empty(sesion($n)['user_id']), 'y la sesión de antes sigue abierta', (string) $http);
+
+$idAntes = cookie($n, 'roundcube_sessid');
+$tokenAntes = tokenDePagina($n);
+$antes = count(peticionesPanel());
+$r = cuenta($n, 'anadir', 'A1@a.test', 'Clave-de-a1');
+$sesion = sesion($n);
+comprobar(
+    $r[0] === 302 && str_contains($r[1], '_task=mail') && !str_contains($r[1], '_mwcuenta') && cuentas($n) === 'a1@a.test|ana@a.test'
+        && count(accesosDesde($antes)) === 1 && cookie($n, 'roundcube_sessid') !== $idAntes && ($sesion['request_token'] ?? '') !== $tokenAntes,
+    'con la contraseña buena se abre la otra cuenta, por el acceso normal (pregunta al panel) y con sesión y token nuevos',
+    "{$r[1]} " . cuentas($n) . ' ' . registros()
+);
+comprobar(
+    !str_contains(serialize($sesion), 'Clave-de-') && ($sesion[OTRAS]['ana@a.test']['clave'] ?? '') !== '',
+    'las contraseñas guardadas en la sesión van cifradas'
+);
+$r = cuenta($n, 'anadir', 'ana@a.test', 'Clave-de-ana-1');
+comprobar(str_contains($r[1], '_mwcuenta=repetida') && cuentas($n) === 'a1@a.test|ana@a.test', 'una cuenta que ya está no se repite', $r[1]);
+foreach (['a2', 'a3', 'a4'] as $otro) {
+    cuenta($n, 'anadir', "{$otro}@a.test", "Clave-de-{$otro}");
+}
+$imap = intentosImap();
+$r = cuenta($n, 'anadir', 'a5@a.test', 'Clave-de-a5');
+comprobar(
+    str_contains($r[1], '_mwcuenta=tope') && cuentas($n) === 'a4@a.test|a1@a.test,a2@a.test,a3@a.test,ana@a.test' && intentosImap() === $imap,
+    'cinco como mucho: la sexta se rechaza en el servidor, sin preguntar al IMAP',
+    "{$r[1]} " . cuentas($n)
+);
+$r = cuenta($n, 'cambiar', 'ana@a.test');
+comprobar(
+    !str_contains($r[1], '_mwcuenta') && cuentas($n) === 'ana@a.test|a1@a.test,a2@a.test,a3@a.test,a4@a.test',
+    'se cambia a otra sin escribir la contraseña',
+    "{$r[1]} " . cuentas($n)
+);
+$r = cuenta($n, 'cambiar', 'olga@b.test');
+comprobar(str_contains($r[1], '_mwcuenta=error') && str_starts_with(cuentas($n), 'ana@a.test|'), 'pero solo a una de la lista', $r[1]);
+$r = cuenta($n, 'quitar', 'a1@a.test');
+comprobar(
+    str_contains($r[1], '_mwcuenta=quitada') && cuentas($n) === 'ana@a.test|a2@a.test,a3@a.test,a4@a.test',
+    'quitar una deja las demás',
+    "{$r[1]} " . cuentas($n)
+);
+// La contraseña de una guardada ha cambiado.
+file_put_contents(TMP . '/imap.json', json_encode(['a2@a.test' => ['Otra-clave']] + $buzones));
+$r = cuenta($n, 'cambiar', 'a2@a.test');
+comprobar(
+    str_contains($r[1], '_mwcuenta=clave') && str_starts_with(cuentas($n), 'ana@a.test|') && !str_contains(cuentas($n), 'a2@'),
+    'si la contraseña guardada ya no vale, se sigue en la de antes y esa cuenta sale de la lista',
+    "{$r[1]} " . cuentas($n)
+);
+// Otra persona accede en el mismo navegador: el formulario empieza de cero.
+[$http, $destino] = pedir($n, '?_task=logout&_token=' . tokenDePagina($n), 'webmail.a.test');
+comprobar(cuentas($n) === '-|', 'cerrar la sesión las cierra todas', "{$http} {$destino} " . cuentas($n));
+acceder($n, 'webmail.a.test', 'a3@a.test', 'Clave-de-a3');
+comprobar(cuentas($n) === 'a3@a.test|', 'y un acceso nuevo en el mismo navegador empieza con la lista vacía', cuentas($n));
+// Lo mismo sin cerrar antes: el formulario enviado con una sesión abierta.
+cuenta($n, 'anadir', 'a4@a.test', 'Clave-de-a4');
+$token = tokenDePagina($n);
+$n['con']->request('POST', '?_task=login', ['headers' => ['Host' => 'webmail.a.test'], 'form_params' => [
+    '_token' => $token, '_task' => 'login', '_action' => 'login', '_timezone' => 'Europe/Madrid', '_url' => '',
+    '_user' => 'ana@a.test', '_pass' => 'Clave-de-ana-1',
+]]);
+comprobar(
+    cuentas($n) === 'a4@a.test|a3@a.test',
+    'y con una sesión abierta, Roundcube no admite el formulario de acceso: nadie se suma a la lista por ahí',
+    cuentas($n)
+);
+
+// Una cuenta abierta con llave de acceso: su contraseña temporal se conserva
+// al cambiar y se retira al cerrar la sesión, aunque no sea la abierta.
+$q = navegador();
+accederConLlave($q, 'ana@a.test', 'Temporal-ana-1', 'ses-ana-1');
+$antes = count(peticionesPanel());
+$abierta = cuentas($q);
+cuenta($q, 'anadir', 'a1@a.test', 'no-es-la-clave');
+cuenta($q, 'anadir', 'a1@a.test', 'Clave-de-a1');
+$enLaOtra = cuentas($q);
+cuenta($q, 'cambiar', 'ana@a.test');
+cuenta($q, 'cambiar', 'a1@a.test');
+comprobar(
+    $abierta === 'ana@a.test|' && $enLaOtra === 'a1@a.test|ana@a.test' && cuentas($q) === 'a1@a.test|ana@a.test'
+        && !peticionesDesde($antes, '/api/webmail/llave/salir'),
+    'con llave de acceso, ir y volver conserva su contraseña temporal',
+    "{$abierta} {$enLaOtra} " . cuentas($q) . ' ' . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+pedir($q, '?_task=logout&_token=' . tokenDePagina($q), 'webmail.a.test');
+comprobar(
+    array_column(peticionesDesde($antes, '/api/webmail/llave/salir'), 'cuerpo') === [['sesion' => 'ses-ana-1']],
+    'y cerrar la sesión desde la otra cuenta la retira',
+    json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+$q = navegador();
+accederConLlave($q, 'ana@a.test', 'Temporal-ana-1', 'ses-ana-2');
+cuenta($q, 'anadir', 'a1@a.test', 'Clave-de-a1');
+$antes = count(peticionesPanel());
+cuenta($q, 'quitar', 'ana@a.test');
+comprobar(
+    cuentas($q) === 'a1@a.test|' && array_column(peticionesDesde($antes, '/api/webmail/llave/salir'), 'cuerpo') === [['sesion' => 'ses-ana-2']],
+    'quitar de la lista la cuenta de la llave también la retira',
+    cuentas($q) . ' ' . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+$q = navegador();
+accederConLlave($q, 'ana@a.test', 'Temporal-ana-1', 'ses-ana-3');
+cuenta($q, 'anadir', 'a1@a.test', 'Clave-de-a1');
+// El panel ya no admite la contraseña temporal de ana: la cuenta sale de la lista.
+file_put_contents(TMP . '/imap.json', json_encode(['ana@a.test' => ['Clave-de-ana-1']] + $buzones));
+$antes = count(peticionesPanel());
+$r = cuenta($q, 'cambiar', 'ana@a.test');
+comprobar(
+    str_contains($r[1], '_mwcuenta=clave') && cuentas($q) === 'a1@a.test|'
+        && array_column(peticionesDesde($antes, '/api/webmail/llave/salir'), 'cuerpo') === [['sesion' => 'ses-ana-3']],
+    'una cuenta de llave que ya no se abre sale de la lista y se retira',
+    "{$r[1]} " . cuentas($q) . ' ' . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+file_put_contents(TMP . '/imap.json', json_encode($buzones));
+$q = navegador();
+accederConLlave($q, 'ana@a.test', 'Temporal-ana-1', 'ses-ana-4');
+$token = tokenDePagina($q);
+// Ni la nueva ni la de antes.
+file_put_contents(TMP . '/imap.json', json_encode(['ana@a.test' => ['Clave-de-ana-1']] + $buzones));
+$antes = count(peticionesPanel());
+$r = cuenta($q, 'anadir', 'a1@a.test', 'no-es-la-clave', $token);
+comprobar(
+    str_contains($r[1], '_task=login') && empty(sesion($q)['user_id'])
+        && array_column(peticionesDesde($antes, '/api/webmail/llave/salir'), 'cuerpo') === [['sesion' => 'ses-ana-4']],
+    'si no se puede reabrir ninguna, se cierra la sesión y se retira la contraseña temporal',
+    "{$r[1]} " . json_encode(peticionesDesde($antes, '/api/webmail/llave/salir'))
+);
+file_put_contents(TMP . '/imap.json', json_encode($buzones));
+comprobar(
+    !preg_match('/Clave-de-|Temporal-/', registroDeErrores()),
+    'ninguna contraseña en los registros'
+);
 
 /* ---------------------------------- Registros -------------------------------- */
 

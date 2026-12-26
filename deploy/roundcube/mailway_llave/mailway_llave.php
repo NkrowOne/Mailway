@@ -1025,6 +1025,15 @@ class mailway_llave extends rcube_plugin
      * con «Recordarme»). Salir
      * nunca espera más de eso.
      */
+    /** Retira la contraseña temporal de otro buzón de la sesión (mailway_multicuenta). */
+    public static function retirar(string $sesion): void
+    {
+        $llave = rcube::get_instance()->plugins->get_plugin('mailway_llave');
+        if ($llave instanceof self && $llave->panel !== '') {
+            $llave->salir($sesion);
+        }
+    }
+
     private function salir(string $sesion): void
     {
         $respuesta = $this->pedir('POST', '/api/webmail/llave/salir', ['json' => ['sesion' => $sesion]], 3, 1);

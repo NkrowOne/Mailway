@@ -990,7 +990,8 @@ abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 def pedir(metodo, ruta, cuerpo=None):
     peticion = urllib.request.Request('http://mailway-bulwark-gw:8080' + ruta, method=metodo,
         data=None if cuerpo is None else json.dumps(cuerpo).encode(),
-        headers={'Host': 'webmail.mailway.test', 'X-Forwarded-Proto': 'https', 'Content-Type': 'application/json'})
+        headers={'Host': 'webmail.mailway.test', 'X-Forwarded-Proto': 'https', 'Content-Type': 'application/json',
+                 'Origin': 'https://webmail.mailway.test'})
     try:
         with abrir(peticion, timeout=30) as r:
             return r.status, r.read().decode()

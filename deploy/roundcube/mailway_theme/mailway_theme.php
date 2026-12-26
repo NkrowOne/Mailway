@@ -610,11 +610,55 @@ class mailway_theme extends rcube_plugin
             . $avatar('') . '<span class="mw-oculto">' . rcube::Q($titulo) . '</span></button>'
             . '<div class="mw-panel" id="mw-panel-cuenta" role="group" aria-label="' . rcube::Q($titulo) . '" hidden>'
             . '<div class="mw-ficha">' . $avatar(' mw-avatar-grande') . $ficha . '</div>'
+            . $this->otras_cuentas($rcmail)
             . '<div class="mw-panel-lista">'
             . '<button type="button" class="mw-panel-opcion mw-opcion-acerca">' . rcube::Q($rcmail->gettext('about')) . '</button>'
             . '<button type="button" class="mw-panel-opcion mw-opcion-salir">' . rcube::Q($rcmail->gettext('logout')) . '</button>'
             . '</div>'
             . '</div></div>';
+    }
+
+    /**
+     * Los demás buzones de este navegador (mailway_multicuenta): cambiar a
+     * uno, quitarlo de la lista y añadir otro. Formularios y <details>, sin
+     * JavaScript: cada acción es un POST con el token de la sesión. Va en el
+     * menú del avatar y, en el teléfono, en el cajón.
+     */
+    private function otras_cuentas(rcmail $rcmail): string
+    {
+        if (!class_exists('mailway_multicuenta', false)) {
+            return '';
+        }
+        $abrir = static fn (string $clase, string $hacer, string $cuenta = ''): string => '<form method="post" class="' . $clase . '" action="'
+            . rcube::Q($rcmail->url(['_task' => 'login', '_action' => mailway_multicuenta::ACCION])) . '">'
+            . '<input type="hidden" name="_token" value="' . rcube::Q($rcmail->get_request_token()) . '">'
+            . '<input type="hidden" name="_hacer" value="' . $hacer . '">'
+            . ($cuenta !== '' ? '<input type="hidden" name="_cuenta" value="' . rcube::Q($cuenta) . '">' : '');
+
+        $otras = mailway_multicuenta::otras();
+        $html = '';
+        foreach ($otras as $cuenta) {
+            $visible = (string) rcube_utils::idn_to_utf8($cuenta);
+            $html .= '<div class="mw-otra-cuenta">'
+                . $abrir('mw-otra-cambiar', 'cambiar', $cuenta)
+                . '<button type="submit" class="mw-otra-boton" title="' . rcube::Q('Cambiar a ' . $visible) . '">'
+                . '<span class="mw-otra-inicial" aria-hidden="true">' . rcube::Q($this->iniciales('', $visible)) . '</span>'
+                . '<span class="mw-otra-correo">' . rcube::Q($visible) . '</span></button></form>'
+                . $abrir('mw-otra-quitar', 'quitar', $cuenta)
+                . '<button type="submit" class="mw-otra-x" title="' . rcube::Q('Quitar ' . $visible) . '" aria-label="' . rcube::Q('Quitar ' . $visible) . '"></button></form>'
+                . '</div>';
+        }
+        if (count($otras) + 1 < mailway_multicuenta::TOPE) {
+            $html .= '<details class="mw-anadir-cuenta"><summary>' . rcube::Q('Añadir otra cuenta') . '</summary>'
+                . $abrir('mw-anadir-formulario', 'anadir')
+                . '<label><span>' . rcube::Q('Dirección de correo') . '</span>'
+                . '<input type="email" name="_cuenta" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="320" required></label>'
+                . '<label><span>' . rcube::Q('Contraseña') . '</span>'
+                . '<input type="password" name="_clave" autocomplete="off" maxlength="1024" required></label>'
+                . '<button type="submit" class="btn btn-primary">' . rcube::Q('Añadir cuenta') . '</button></form></details>';
+        }
+
+        return '<div class="mw-otras-cuentas">' . $html . '</div>';
     }
 
     /**
@@ -924,7 +968,9 @@ class mailway_theme extends rcube_plugin
         $bloque = '<span id="mailway-cuenta-menu"><span class="mw-cuenta-nombre">' . rcube::Q($nombre) . '</span>'
             . ($correo !== '' ? '<span class="mw-cuenta-correo">' . rcube::Q($correo) . '</span>' : '') . '</span>';
 
-        return $this->insertar_tras('/<div id="layout-menu"[^>]*>.*?<div class="popover-header">\s*<img\b[^>]*>/s', $html, $bloque);
+        $html = $this->insertar_tras('/<div id="layout-menu"[^>]*>.*?<div class="popover-header">\s*<img\b[^>]*>/s', $html, $bloque);
+
+        return $this->insertar_tras('/<div id="layout-menu"[^>]*>.*?<div class="popover-header">.*?<\/div>/s', $html, $this->otras_cuentas($rcmail));
     }
 
     /**

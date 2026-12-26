@@ -33,8 +33,8 @@
  * preguntar al panel. Ni el mensaje ni el tiempo de respuesta le dicen qué
  * direcciones son buzones de otro cliente.
  *
- * Orden en ROUNDCUBEMAIL_PLUGINS: justo detrás de mailway_llave y antes de
- * mailway_cuentas (los compose lo hacen así y la prueba lo comprueba).
+ * Orden en ROUNDCUBEMAIL_PLUGINS: justo detrás de mailway_llave y mailway_multicuenta
+ * y antes de mailway_cuentas (los compose lo hacen así y la prueba lo comprueba).
  * Roundcube ejecuta los ganchos en el orden de esa lista, y ninguno de los
  * complementos de la imagen que van delante registra login_after (password
  * solo lo hace con password_force_new_user, que mailway.php no activa):
@@ -300,6 +300,11 @@ class mailway_acceso extends rcube_plugin
         $dominio = $arroba === false ? '' : strtolower(substr($usuario, $arroba + 1));
         $dominio = preg_match('/^[a-z0-9.-]{1,253}$/D', $dominio) ? '@' . $dominio : 'sin dominio';
         self::registrar("un buzón de {$dominio} no puede acceder al webmail {$host}; se cierra la sesión");
+
+        // Se estaba añadiendo otra cuenta: vuelve a la de antes, no cierra todo.
+        if (class_exists('mailway_multicuenta', false)) {
+            mailway_multicuenta::rechazada();
+        }
 
         $this->add_texts('localization/');
         $aviso = $this->gettext('denegado');

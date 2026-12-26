@@ -176,7 +176,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   con un Stalwart 0.15 real), `.env.example`, configuración de
   Roundcube (`roundcube/mailway.php`) y sus complementos
   (`roundcube/mailway_*`: marca sobre Elastic, perfil, sesión,
-  `mailway_acceso`, que limita cada webmail de marca a su cliente, y
+  `mailway_acceso`, que limita cada webmail de marca a su cliente,
+  `mailway_multicuenta`, varios buzones en el mismo navegador, y
   `mailway_cuentas`, que traslada la fila del usuario anterior tras un
   cambio de dominio), plantilla
   del override de Traefik y punto de entrada de la imagen.
