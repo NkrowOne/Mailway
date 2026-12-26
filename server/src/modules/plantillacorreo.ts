@@ -216,10 +216,14 @@ const FUENTE = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,H
  */
 const BOTON = '#007e9c';
 
+/** Un buzón, un dominio o un valor más largo que una fecha («15 de diciembre de 2026») no cabe junto a su etiqueta en un móvil: la etiqueta va encima. El mismo criterio que en Skyway. */
+const valorLargo = (valor: string): boolean => /@|\.[a-z]{2}/.test(valor) || valor.length > 23;
+
 // `.fecha`: por debajo de 361 px no hay sitio para la fecha entera y la caja se saldría.
 const ESTILOS = `h1{text-wrap:balance}
 @media (min-width:361px){ .fecha{white-space:nowrap} }
 @media (max-width:620px){ .caja{border-radius:0!important} .exterior-td{padding:0 0 12px!important} .pad{padding-left:6.667%!important;padding-right:6.667%!important} .btn{width:100%!important} .btn a{display:block!important;text-align:center;padding-left:12px!important;padding-right:12px!important} h1{font-size:26px!important} }
+@media (max-width:480px){ .apila,.apila tbody,.apila tr,.apila td{display:block!important;width:auto!important} .apila .lbl{padding:11px 0 0!important} .apila .val{padding:1px 0 11px!important;border-top:0!important;text-align:left!important} }
 @media (prefers-color-scheme:dark){ body,.exterior{background:#0b0f19!important} .caja{background:#161b28!important} .txt,h1,.val,a.val,strong{color:#eef1f6!important} .lbl,.sub{color:#a7aebe!important} .linea{border-color:#2d364b!important} }`;
 
 function trozos(parrafo: Parrafo): string {
@@ -286,7 +290,7 @@ export function componerCorreoMarca(contenido: ContenidoCorreo, marca: MarcaCorr
     )
     .join('');
   const resumen = filas
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:24px 0 4px;border-collapse:collapse;">${filas}</table>`
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0"${resumenLleno.some((f) => valorLargo(f.valor)) ? ' class="apila"' : ''} style="margin:24px 0 4px;border-collapse:collapse;">${filas}</table>`
     : '';
 
   const boton =

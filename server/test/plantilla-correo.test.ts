@@ -213,6 +213,13 @@ test('plantilla: un buzón largo se parte en el título, los párrafos y la nota
   }
 });
 
+test('plantilla: en un móvil, la etiqueta va encima si algún dato no cabe a su lado', () => {
+  const tabla = (valor: string) => componerCorreoMarca({ ...base, resumen: [{ etiqueta: 'Dato', valor }] }, nubimio).html;
+  for (const largo of ['ana@acme.test', 'mail.acme.test', '28 de diciembre de 2026 a las 10:30']) assert.ok(tabla(largo).includes('class="apila"'), largo);
+  for (const corto of ['Talleres Ruiz S.L.', 'No incluida', '15 de diciembre de 2026']) assert.ok(!tabla(corto).includes('class="apila"'), corto);
+  assert.ok(tabla('No incluida').includes('@media (max-width:480px){ .apila,'));
+});
+
 test('plantilla: despedida del equipo de Nubimio, una vez y nunca en una marca blanca', () => {
   const c = componerCorreoMarca(base, nubimio);
   assert.equal(c.html.split('Un saludo,<br>El equipo de Nubimio').length, 2);
