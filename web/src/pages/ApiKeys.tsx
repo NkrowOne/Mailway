@@ -671,7 +671,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
               </AvisoError>
             ) : (
               <pre className="whitespace-pre-wrap font-sans text-base text-tinta [overflow-wrap:anywhere]">
-                {texto.data.text ?? 'La copia del texto ya se ha borrado: se guarda 30 días.'}
+                {texto.data.text ?? 'La copia del texto ya se ha eliminado: se conserva 30 días.'}
               </pre>
             )}
           </div>
