@@ -2325,10 +2325,13 @@ arrancar el panel) y deja lo que falle en **Avisos**.
   ofertas de SEO, enlaces, webs, aplicaciones, seguidores o reseñas de quien
   escribe en frío (6,5 puntos), la venta de listas de correos (6,5) y las
   estafas conocidas: préstamos, herencias, loterías, chantajes, dinero fácil,
-  «tu buzón está lleno» y el registro de dominios chino (7). Una oferta sin
+  la contraseña que caduca y se puede conservar, y el registro de dominios
+  chino (7). Cada estafa exige algo que no dice quien escribe de verdad: la
+  herencia que lleva un despacho, la financiación de un proveedor o el aviso
+  de la informática de una empresa no puntúan. Una oferta sin
   más señales solo suma 2 y sigue llegando. Nunca cuentan en una respuesta a
-  un correo propio ni en un reenvío, y exigen la voz de quien vende: «quiero
-  salir en Google» no puntúa. Los mensajes de prueba están en
+  un correo propio, en un reenvío ni si habla quien compra o cuenta lo que ha
+  recibido (`HABLA_QUIEN_COMPRA`): «quiero salir en Google» no puntúa. Los mensajes de prueba están en
   `server/test/fixtures/spam/muestras.ts`; antes de cambiar una frase, añade
   el caso allí. Ningún mensaje bueno puede apartarse.
 - **Listas de bloqueo.** Spamhaus, URIBL y SURBL no responden a los

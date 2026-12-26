@@ -136,3 +136,22 @@ export const BUENOS_RESERVA: Muestra[] = [
   { id: 'r-b-prueba', de: 'Noelia <noelia@panaderia-n.example>', asunto: 'Seguidores', texto: 'Hola: he ganado muchos seguidores en Instagram y quiero poner el enlace en la web. También me gustaría publicar un artículo cada mes.' },
   { id: 'r-b-inversor', de: 'Alberto <alberto@gestion-ab.example>', asunto: 'Mi inversión', texto: 'Hola: he invertido 5.000 euros en bitcoin y no sé cómo declararlo. ¿Tu asesor lleva estos temas?' },
 ];
+
+/** Lo que reciben los clientes en su trabajo y se parece a una estafa o a una venta (revisión de Ciberseguridad, 26-12-2026). */
+export const BUENOS_DE_CLIENTES: Muestra[] = [
+  { id: 'c-despacho-herencia', de: 'Amalia Ríos <amalia.rios@gmail.com>', asunto: 'Consulta', texto: 'Buenas tardes:\n\nMi difunto marido dejó una nave valorada en 1,5 millones de euros y mis hijos no se ponen de acuerdo. ¿Pueden darme cita?' },
+  { id: 'c-despacho-sin-herederos', de: 'Notaría <oficial@notaria-real.example>', asunto: 'Expediente', texto: 'El causante murió sin herederos y el caudal es de 2,3 millones de euros. Le remito la nota para transferir los fondos al juzgado.' },
+  { id: 'c-proveedor-financia', de: 'Maquinaria Vega <ventas@maquinaria-vega.example>', asunto: 'Horno nuevo', texto: 'Buenos días:\n\nLe adjunto la oferta del horno. Ofrecemos financiación a 12 meses al 0 % y sin aval. El transporte está incluido.' },
+  { id: 'c-banco-credito', de: 'Oficina <oficina@banco-real.example>', asunto: 'Circulante', texto: 'Como hablamos, le ofrecemos un crédito de 30.000 euros al 4 % sin avales. Si le encaja, firmamos el jueves.' },
+  { id: 'c-informatica-contrasena', de: 'Informática <sistemas@grupo-real.example>', asunto: 'Su contraseña caduca', texto: 'Su contraseña caduca en 5 días. Haga clic en el portal interno para verificar su identidad y cambiarla. Informática, extensión 204.' },
+  { id: 'c-it-en', de: 'IT Desk <it@group-real.example>', asunto: 'Mailbox', texto: 'Your mailbox is almost full. Click the portal link to increase your storage or archive old messages. IT Desk, ext. 204.' },
+  { id: 'c-comprador-web', de: 'Clínica Norte <gerencia@clinica-norte.example>', asunto: 'Nueva web', texto: 'Hola: he visto vuestra web. Somos una empresa de fisioterapia y queremos mejorar el posicionamiento en Google. ¿Nos enviáis un presupuesto sin compromiso?' },
+  { id: 'c-comprador-seguidores', de: 'Bodega <info@bodega-real.example>', asunto: 'Redes', texto: 'Hemos visto vuestro trabajo. Somos una empresa familiar, tenemos pocos seguidores y nos gustaría contratar a una agencia. ¿Cuánto cobráis?' },
+  { id: 'c-comprador-en', de: 'Lars <lars@nordic-real.example>', asunto: 'Web project', texto: 'Hi, I came across your website. We are a small company and we need web design and SEO. Can you send us your price list? A quick call works too.' },
+  { id: 'c-lista-contactos', de: 'Congreso <secretaria@congreso-real.example>', asunto: 'Attendees', texto: 'Hello, could you share the updated contact list for the meeting? Our list of 120 guests has names, emails and phone numbers.' },
+  { id: 'c-lista-ofrecida', de: 'Asociación <info@asociacion-real.example>', asunto: 'Socios', texto: 'Disponemos de un listado con los correos de los socios. Se lo enviamos el lunes para la convocatoria.' },
+  { id: 'c-sorteo-tienda', de: 'Tienda <hola@tienda-real.example>', asunto: 'Has ganado', texto: 'Congratulations, you have won our Christmas raffle. Claim your prize at the shop before January 10.' },
+  { id: 'c-poliza', de: 'Correduría <info@correduria-real.example>', asunto: 'Su póliza', texto: 'Su seguro de ahorro tiene beneficios garantizados del 1,8 % anual. Le envío el certificado para la declaración.' },
+  { id: 'c-marca-china', de: 'Marcas <marcas@despacho-real.example>', asunto: 'Registro en China', texto: 'Your brand name is free in class 25. The shop uses tienda-real.cn and the certificate will arrive in March.' },
+  { id: 'c-estafa-contada', de: 'Rosa <rosa@taller-real.example>', asunto: '¿Es verdad?', texto: 'Me ha llegado esto: «Ofrecemos préstamos entre particulares al 2 %, sin aval y sin papeleo». ¿Es una estafa?' },
+];

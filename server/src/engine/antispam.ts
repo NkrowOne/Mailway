@@ -113,37 +113,55 @@ export const VOZ_DE_VENTA = String.raw`(?i)\b(ofrecemos|ofrezco|vendemos|vendo|(
 export const GANCHO_COMERCIAL = String.raw`(?i)\b(he|hemos)\s+(estado\s+)?(visto|visitado|visitando|revisado|revisando|analizado|analizando|echado\s+un\s+vistazo\s+a)\s+(que\s+)?(su|tu|la\s+suya|vuestra|vuestro)\b|\b(informe|auditor[ií]a|an[aá]lisis|diagn[oó]stico)\s+(seo\s+|web\s+)?(grat(is|uit[oa]))\b|\bsin\s+compromiso\b|\b(precio|cobr[aá]is|cobran?)\s+por\s+publicar\b|\bllamada\s+(r[aá]pida|breve|de\s+\d+\s+minutos)\b|\b(paquetes?|packs?|empresas|negocios)\s+desde\s+\d+\s*(€|euros)|\b(estimados?|apreciados?)\s+(se[ñn]or(es)?|propietarios?|empresarios?)\b|\b(dear|hello|hi)\s+(sir|madam|(web)?site\s+owner|website\s+owner|business\s+owner|webmaster|friend)\b|\b(through|across|visited|visiting|checking|reviewing|reviewed)\s+your\s+(web)?(site|page|blog)\b|\byour\s+(web)?site\s+(has|is\s+not|isn.t|does\s+not|doesn.t|needs|could)\b|\bon\s+your\s+(web)?(site|blog)\s+with\b|\b(can|may|shall|could|should)\s+(i|we)\s+(send|share)\b[^.!?]{0,40}\b(quote|proposal|portfolio|pric(e|es|ing)|packages?|audit|report|details|samples?)|\b(i\s+will|we\s+will|we\s+can|let\s+me)\s+(send|share)\b[^.!?]{0,30}\b(pric(e|es|ing)|packages?|portfolio|proposal|audit|quote|details)|\bfree\s+(seo\s+|website\s+)?(audit|report|analysis|proposal|quote|consultation)\b|\b(schedule|book|have|arrange|hop\s+on)\s+a\s+(quick|short|brief|free)\s+(call|chat|meeting)\b|\bbest\s+time\s+to\s+call\b|\b(affordable|competitive|reasonable|low)\s+(cost|prices?|rates?)\b|\b(share|send)\s+(us\s+|me\s+)?your\s+(requirements?|target\s+keywords)\b|\b(do\s+you|how\s+much\s+do\s+you|your\s+price)\s+(accept|charge\s+for|for)\b[^.!?]{0,40}\b(posts?|articles?|links?|insertions?|backlinks?)|\bdevelopers\s+(at|on|from)\s+(an?\s+)?(\$?\d+|hourly|monthly)|\bfor\s+only\s+(\$|€|£)\s*\d`;
 
 /** Venta de listas de direcciones y bases de datos de empresas. */
-export const VENTA_DE_LISTAS = String.raw`(?i)\b(ofrecemos|ofrezco|vendemos|vendo|adquiera|compre|disponemos\s+de)\b[^.!?]{0,50}\b(bases?\s+de\s+datos|listados?|listas?)\s+(actualizad[oa]s?\s+)?(de|con)\s+(las\s+)?(empresas|emails?|e-mails?|correos|contactos|aut[oó]nomos|pymes)\b|\b(interested\s+in|acquir(e|ing)|purchas(e|ing)|provide|offer|share)\b[^.!?]{0,70}\b(e-?mail|contact|contacts|attendees?|b2b|leads?|mailing|users?)\s+(data\s*)?(list|lists|database|databases)\b|\b(we\s+have|get|buy|our)\b[^.!?]{0,40}\b(database|list)\s+of\s+[\d.,]+\s*k?\b[^!?]{0,120}\b(e-?mails?|phone|contacts?)\b`;
+export const VENTA_DE_LISTAS = String.raw`(?i)\b(ofrecemos|vendemos|vendo|adquiera|compre)\b[^.!?]{0,50}\b(bases?\s+de\s+datos|listados?|listas?)\s+(actualizad[oa]s?\s+)?(de|con)\s+(las\s+)?(empresas|emails?|e-mails?|correos|aut[oó]nomos|pymes)\b|\b(interested\s+in\s+(acquiring|purchasing|buying)|like\s+to\s+(acquire|purchase|buy))\b[^.!?]{0,70}\b(e-?mail|contacts?|attendees?|b2b|leads?|mailing|users?)\s+(data\s*)?(list|lists|database|databases)\b|\b(we\s+have|get|buy|our)\b[^.!?]{0,40}\b(database|list)\s+of\s+(\d+[.,]?\d{3}|\d+\s*k)\b[^!?]{0,120}\b(e-?mails?|phone|contacts?)\b`;
+
+/**
+ * Habla quien compra o quien cuenta lo que ha recibido: pide un presupuesto, dice lo que necesita o pregunta si un
+ * mensaje es falso. Aunque nombre el posicionamiento y diga «he visto vuestra web», ese correo entra siempre.
+ */
+export const HABLA_QUIEN_COMPRA = String.raw`(?i)\b(quiero|queremos|quer[ií]a|quer[ií]amos|quisiera|quisi[eé]ramos|necesito|necesitamos|busco|buscamos|estoy\s+buscando|estamos\s+buscando|(me|nos)\s+(gustar[ií]a\s+(que|pedir|contratar|tener|saber|mejorar|hacer|renovar|redise[ñn]ar)|interesa|interesar[ií]a|har[ií]a\s+falta))\s+(?:que\s+)?(?:(?:nos|me)\s+)?[^.!?\n]{0,60}\b(presupuesto|web|p[aá]gina|tienda|app|aplicaci[oó]n|precios?|tarifas?|salir|aparecer|contratar(os|le|te)?|ayud[a-z]+|posicionamiento|seo|agencia|empresa\s+que|servicios?|informaci[oó]n)\b|\b(pedir(os|le|te)?|solicitar(os|le)?)\s+(un\s+)?presupuesto\b|\b(podr[ií]ais|pod[eé]is|podr[ií]an|podr[ií]as)\s+(ayudar|hacer|mirar|revisar|enviar|pasar|dar|decir|llamar|preparar)(nos|me)?\b|\bcu[aá]nto\s+(cuesta|costar[ií]a|vale|cobr[aá]is|nos\s+costar[ií]a)\b|\bhac[eé]is\b|\b(we|i)\s+(need|want|are\s+looking\s+for|am\s+looking\s+for|would\s+like\s+(you|a\s+quote|to\s+(hire|order|book|buy\s+from)))\b|\bcan\s+you\s+(help|send|give|build|make|tell)\s+(us|me)\b|\bhow\s+much\s+(would|does|do\s+you\s+charge\s+for\s+(a|the)\s+(web|site|shop|app))|\b((me|nos)\s+(ha|han)\s+(llegado|enviado|mandado|escrito|ofrecido)|(he|hemos)\s+recibido\s+(este|el\s+siguiente|un\s+(correo|mensaje|email))|(i|we)\s+(got|received)\s+(this|the\s+following)\s+(e-?mail|message))\b`;
 
 const CHANTAJE = String.raw`(?i)\b((te|le|os)\s+(he|hemos)\s+grabado|(he|hemos)\s+(instalado|infectado)\b[^.!?]{0,60}\b(su|tu)\s+(dispositivo|ordenador|equipo|m[oó]vil)|i\s+(have\s+)?(recorded|filmed|infected|hacked)\s+(you|your)|infected\s+with\s+my|(turned\s+on|activated)\s+your\s+(web)?cam(era)?|(made|have)\s+a\s+video\s+of\s+you|(i|we)\s+(have|got|gained)\s+(full\s+)?(access|control)\s+(to|of|over)\s+your\s+(device|devices|computer|camera|accounts?))\b`;
 const PAGO_CHANTAJE = String.raw`(?i)\b(transfiera|transfiere|env[ií]e|env[ií]a|pague|paga|send|transfer|pay)\b[^!?]{0,60}\b(bitcoins?|btc|litecoin|usdt|monero)\b`;
 const FONDOS = String.raw`(?i)\b(cliente\s+(ya\s+)?fallecido|difunto\s+(marido|esposo|cliente)|late\s+(husband|client|father)|deceased\s+client|next\s+of\s+kin|sin\s+herederos)\b`;
 const MILLONES = String.raw`(?i)\d\s*([.,]\d+\s*)?(millones|million)\b[^!?]{0,30}(d[oó]lares|euros|usd|dollars|eur|libras|pounds)|(\$|€|usd|us\$)\s*\d+([.,]\d+)*\s*million`;
+/** Lo que solo dice la estafa: el difunto y los millones también salen en los correos de un despacho. */
+const TRATO_SECRETO = String.raw`(?i)\b(sin\s+riesgo|risk[- ]?free|comparte\s+su\s+apellido|same\s+(last\s+name|surname)|(donate|donar)\b[^!?]{0,120}\b(to\s+you|a\s+usted)|present\s+you\s+as\s+the\s+(beneficiary|next\s+of\s+kin)|(benefit|beneficiar[aá]?)\s+(both\s+of\s+us|a\s+ambos))\b`;
+/** Lo que no dice un banco ni un proveedor que financia sus ventas. */
+const PRESTAMO_DUDOSO = String.raw`(?i)\b(entre\s+particulares|sin\s+papeleo|rechazad[oa]\s+por\s+(el|su)\s+banco|urgent\s+loan|no\s+collateral|without\s+collateral)\b`;
 const PRESTAMO = String.raw`(?i)\b(ofrecemos|ofrezco|otorgamos|concedemos)\b[^.!?]{0,30}\b(pr[eé]stamos?|cr[eé]ditos?|financiaci[oó]n)\b[^!?]{0,120}\b(entre\s+particulares|sin\s+(aval|avales|papeleo|n[oó]mina)|\d+\s*%)|\bpr[eé]stamos?\s+entre\s+particulares\b[^!?]{0,120}\b(\d+\s*%|sin\s+(aval|papeleo))|\bwe\s+(offer|provide|give)\b[^.!?]{0,40}\bloans?\b[^!?]{0,120}(no\s+collateral|without\s+collateral|\d+\s*%)`;
 const LOTERIA = String.raw`(?i)\b(has|have)\s+won\b[^!?]{0,200}\b(lottery|claims?\s+agent|claim\s+your|your\s+prize)\b|\bha\s+(ganado|resultado\s+ganador)\b[^!?]{0,120}\b(loter[ií]a|sorteo\s+internacional)\b[^!?]{0,200}\b(agente|reclam(ar|e)|datos)\b`;
 const RENTABILIDAD = String.raw`(?i)\b(rentabilidad|beneficios?|ganancias?|returns?|profits?)\b[^.!?]{0,40}\b(garantizad[oa]s?|guaranteed)\b|\bguaranteed\s+(daily\s+|monthly\s+)?(returns?|profits?)\b`;
 const DINERO_FACIL = String.raw`(?i)\b(gane|gana|ganan|ganar|earn|earning|make)\s+(hasta\s+|up\s+to\s+)?(\$|€)?\s*\d[\d.,]*\s*(€|\$|euros|d[oó]lares|dollars|usd|eur)?\s*(al\s+d[ií]a|diarios|a\s+la\s+semana|cada\s+d[ií]a|per\s+day|a\s+day|daily|a\s+week|per\s+week)\b`;
-const INVERSION = String.raw`(?i)\b(bitcoins?|cripto\w*|crypto\w*|trading|forex|plataforma\s+de\s+inversi[oó]n|investment\s+platform|beneficios\s+garantizados|guaranteed\s+(profits?|returns?))\b`;
+const INVERSION = String.raw`(?i)\b(bitcoins?|cripto\w*|crypto\w*|trading|forex|plataforma\s+de\s+inversi[oó]n|investment\s+platform)\b`;
 const BUZON_CADUCA = String.raw`(?i)\b(buz[oó]n|correo|mailbox|webmail|e-?mail|contrase[ñn]a|password)\b[^!?]{0,90}\b(ha\s+superado|est[aá]\s+llen[oa]|caduca|caducar[aá]|expira|expirar[aá]|expires?|expired|expiring|is\s+(almost\s+)?full|exceeded|will\s+be\s+(deactivated|suspended|closed))\b`;
-const BUZON_VALIDAR = String.raw`(?i)\b(haga\s+clic|haz\s+clic|pulse|click)\b[^.!?]{0,60}\b(valid(ar|e)\s+(su|tu)|verific(ar|ue)\s+(su|tu)|(keep|retain)\s+(the\s+|your\s+|using\s+)*(same|current)\s+password|validate\s+your|re-?validate|(upgrade|increase)\s+(your\s+)?(mailbox|storage|quota))`;
+/** Ningún administrador ofrece conservar la contraseña que caduca. */
+const MISMA_CONTRASENA = String.raw`(?i)\b(keep|retain|continue\s+using)\s+(the\s+|your\s+|using\s+)*(same|current)\s+password\b|\b(mantener|conservar)\s+(la\s+misma|su|la)\s+contrase[ñn]a\b`;
+/** Un sorteo de una tienda también dice «has ganado»: la estafa habla de lotería y de un agente. */
+const RECLAMAR_PREMIO = String.raw`(?i)\b(lottery|loter[ií]a|claims?\s+agent|sorteo\s+internacional)\b`;
+const SOLICITUD_DE_REGISTRO = String.raw`(?i)\b(received\s+an\s+application|appl(y|ied|ying)\s+(to\s+register|for))\b`;
 const REGISTRO_CHINO = String.raw`(?i)\b(internet\s+(keyword|brand|trademark)|brand\s+name)\b[^!?]{0,150}(\.cn\b|\.asia\b|\.com\.cn\b)|\bdomain\s+(name\s+)?regist(ration|rar|ry)\b[^!?]{0,60}\b(shanghai|china|hong\s*kong|beijing)\b[^!?]{0,200}\bregister\b`;
 
-/** Cada estafa, con las expresiones que tienen que cumplirse a la vez en el texto. */
+/**
+ * Cada estafa, con las expresiones que tienen que cumplirse a la vez en el texto. Una de ellas es siempre algo que
+ * no dice quien escribe de verdad: la herencia de un despacho, la financiación de un proveedor y el aviso de
+ * contraseña de la informática de una empresa no puntúan nada, aunque así entre también alguna estafa.
+ */
 export const ESTAFAS: Record<string, string[]> = {
   chantaje: [CHANTAJE, PAGO_CHANTAJE],
-  herencia: [FONDOS, MILLONES],
-  prestamo: [PRESTAMO],
-  loteria: [LOTERIA],
+  herencia: [FONDOS, MILLONES, TRATO_SECRETO],
+  prestamo: [PRESTAMO, PRESTAMO_DUDOSO],
+  loteria: [LOTERIA, RECLAMAR_PREMIO],
   dineroFacil: [DINERO_FACIL, INVERSION],
   rentabilidad: [RENTABILIDAD, INVERSION],
-  buzon: [BUZON_CADUCA, BUZON_VALIDAR],
-  registroChino: [REGISTRO_CHINO],
+  buzon: [BUZON_CADUCA, MISMA_CONTRASENA],
+  registroChino: [REGISTRO_CHINO, SOLICITUD_DE_REGISTRO],
 };
 
 /** Un reenvío: quien lo envía suele preguntar por él, no firmarlo. */
 export const REENVIO = String.raw`(?i)^\s*(re\s*:\s*)*(fwd?|rv|reenv|tr)\s*:`;
 
-const NO_ES_CONVERSACION = `!$TRUSTED_REPLY && !matches('${REENVIO}', subject)`;
+const NO_ES_CONVERSACION = `!$TRUSTED_REPLY && !matches('${REENVIO}', subject) && !matches('${HABLA_QUIEN_COMPRA}', body.text)`;
 const enElTexto = (patron: string) => `matches('${patron}', body.text)`;
 const enAsuntoOTexto = (patron: string) => `(matches('${patron}', subject) || matches('${patron}', body.text))`;
 

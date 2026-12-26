@@ -578,7 +578,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     - Venta no pedida y estafas. Con todo lo anterior, ninguno de 22
       mensajes de ejemplo llegaba a Spam (Stalwart 1.3.1, remitente bien
       autenticado). Tres reglas más, por lo que dice el texto: con ellas se
-      apartan 41 de 49, y ninguno de los 49 buenos. De los 12 escritos sin
+      apartan 39 de 49, y ninguno de los 64 buenos. De los 12 escritos sin
       volver a tocar las reglas, 5: una lista de frases no generaliza, y el
       resto depende del clasificador, que aprende de cada buzón. Se
       prefirió eso a bajar el umbral, que apartaría correo bueno.
