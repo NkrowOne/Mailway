@@ -200,8 +200,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
   const clients = useQuery({
     queryKey: ['clients'],
     queryFn: () => api.get<{ clients: Client[] }>('/api/clients'),
-    // En la ficha de un cliente se lee si se guarda el texto de sus envíos.
-    enabled: isAdmin,
+    enabled: elegible,
   });
   // El administrador ve los buzones de todos los clientes: en el diálogo solo
   // se ofrecen los del cliente elegido (el servidor rechaza los demás). Con
@@ -223,12 +222,6 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
     queryKey: ['message-text', abierto?.id],
     queryFn: () => api.get<{ text: string | null }>(`/api/messages/${abierto!.id}`),
     enabled: abierto !== null,
-  });
-  const ficha = clients.data?.clients.find((c) => c.id === clienteFijo);
-  const guardar = useMutation({
-    mutationFn: (activo: boolean) => api.put(`/api/clients/${clienteFijo}/guardar-envios`, { activo }),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ['clients'] }), queryClient.invalidateQueries({ queryKey: ['messages'] })]),
-    onError: (e) => toast('error', e instanceof Error ? e.message : 'No se ha podido guardar.'),
   });
 
   const create = useMutation({
@@ -589,14 +582,6 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
         <Hoja
           title="Últimos envíos"
           meta={messages.isFetching && !messages.isPending ? 'Actualizando…' : 'Se actualiza cada 30 s'}
-          actions={
-            isAdmin && clienteFijo && ficha ? (
-              <label className="flex items-center gap-2 text-sm text-tinta-2">
-                <input type="checkbox" checked={ficha.guardarEnvios === true} disabled={guardar.isPending} onChange={(e) => guardar.mutate(e.target.checked)} />
-                Guardar el texto (solo cuentas propias)
-              </label>
-            ) : undefined
-          }
           flush
         >
           {messages.isPending ? (

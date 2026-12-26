@@ -376,15 +376,6 @@ export function requireAdmin(req: FastifyRequest): AuthedUser {
   return user;
 }
 
-/** Una persona administradora en el panel, también si entró con su cuenta Nubimio; nunca un token. */
-export function requirePanelAdmin(req: FastifyRequest): AuthedUser {
-  const user = requireAdmin(req);
-  if (req.authVia?.kind !== 'session') {
-    throw forbidden('Esta operación solo está disponible al acceder al panel con tu usuario, no con un token de gestión.', 'session_required');
-  }
-  return user;
-}
-
 /**
  * Exige acceso a un cliente concreto: o se es administrador, o un usuario
  * de ese mismo cliente.

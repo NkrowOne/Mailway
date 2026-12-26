@@ -22,8 +22,8 @@ import type { EngineSettings } from '../engine/types';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import { fireAlert, resolveAlert } from './alerts';
 import { audit } from './audit';
-import { requireAuth, requireClientAccess, requirePanelAdmin } from './auth';
-import { copiaDeCorreo } from '../core/copiacorreo';
+import { requireAuth, requireAdmin, requireClientAccess } from './auth';
+import { copiaDeCorreo, esCuentaPropia } from '../core/copiacorreo';
 import { assertClientActive, getClient, getPlan } from './clients';
 import { esDeOtroMotor } from './credenciales';
 import { loginParaMotor } from './direcciones';
@@ -813,17 +813,22 @@ export function registerApiKeyRoutes(app: FastifyInstance): void {
         messageId: r.smtp_message_id,
         sizeBytes: r.size_bytes,
         createdAt: r.created_at,
-        hasText: (r as { body?: string | null }).body != null,
+        hasText: (r as { body?: string | null }).body != null && esCuentaPropia(r.client_id),
       })),
     };
   });
 
   /* El texto de un envío de una cuenta propia (solo una persona administradora). */
-  app.get('/api/messages/:id', async (req) => {
-    requirePanelAdmin(req);
+  app.get('/api/messages/:id', async (req, reply) => {
+    requireAdmin(req);
+    // Vale la sesión delegada de la cuenta Nubimio (solo se leen cuentas propias); un token, no.
+    if (req.authVia?.kind !== 'session') {
+      throw forbidden('El texto de un envío solo se ve al acceder al panel con tu usuario.', 'session_required');
+    }
     const { id } = req.params as { id: string };
-    const row = db.prepare('SELECT body FROM messages WHERE id = ? AND client_id IS NOT NULL').get(id) as { body: string | null } | undefined;
-    if (!row) throw notFound('No se ha encontrado el envío.');
+    const row = db.prepare('SELECT client_id, body FROM messages WHERE id = ? AND client_id IS NOT NULL').get(id) as { client_id: string; body: string | null } | undefined;
+    if (!row || !esCuentaPropia(row.client_id)) throw notFound('No se ha encontrado el envío.');
+    reply.header('cache-control', 'no-store');
     return { id, text: row.body };
   });
 }
@@ -1600,7 +1605,7 @@ async function enviar(
   ).run(
     messageId, keyRow.client_id, keyRow.id, mailbox.email, JSON.stringify(body.to),
     body.subject, status, error, smtpMessageId, sizeBytes, destinatarios, now(),
-    getClient(keyRow.client_id).guardarEnvios ? copiaDeCorreo(body.text, body.html) : null,
+    esCuentaPropia(keyRow.client_id) ? copiaDeCorreo(body.text, body.html) : null,
   );
   // El cupo ya se reservó antes de llamar aquí; no se vuelve a incrementar.
   // Un envío fallido conserva la reserva y su fila cuenta para el cupo del

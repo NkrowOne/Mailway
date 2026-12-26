@@ -2764,6 +2764,7 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `MAILWAY_DNS_RESOLVERS` | `1.1.1.1,8.8.8.8` | Resolutores para verificar el DNS de los dominios. |
 | `MAILWAY_SESSION_TTL_HOURS` | `168` | Duración de las sesiones del panel. |
 | `MAILWAY_WATCHDOG_INTERVAL`, `MAILWAY_WATCHDOG_DISABLED` | `60`, — | Intervalo del vigilante en segundos (mínimo 30); `1` lo desactiva. |
+| `MAILWAY_CLIENTES_PROPIOS` | — | Id de las cuentas de quien da el servicio, separados por comas. De sus envíos por la API se guarda el texto 30 días (docs/SEGURIDAD.md). Sin la variable, de ninguna. |
 | `MAILWAY_DEMO` | — | `1` activa el motor de demostración (sin servidor de correo real). |
 | `LOG_LEVEL` | `info` | Nivel de registro. |
 | `SKYWAY_PROJECT`, `SKYWAY_SERVICE`, `PUBLIC_URL` | los inyecta Skyway | Nombre del contenedor y URL pública del panel. |

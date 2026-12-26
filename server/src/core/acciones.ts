@@ -58,7 +58,6 @@ const ACCIONES = {
   'plan.deleted': 'Plan eliminado',
   'client.created': 'Cliente creado',
   'client.updated': 'Cliente actualizado',
-  'client.guardar_envios': 'Guardado del texto de los envíos cambiado',
   'client.contracted_mailboxes': 'Buzones contratados actualizados',
   'client.suspended': 'Cliente suspendido',
   'client.resumed': 'Cliente reactivado',

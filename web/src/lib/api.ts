@@ -157,8 +157,6 @@ export interface ClientUsage {
 }
 
 export interface Client {
-  /** Se guarda el texto de sus envíos por la API (solo cuentas propias). */
-  guardarEnvios?: boolean;
   id: string;
   name: string;
   slug: string;

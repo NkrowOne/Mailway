@@ -1252,10 +1252,7 @@ const migrations: Migracion[] = [
   {
     // Copia del texto de lo enviado por la API, solo en las cuentas propias del servicio.
     id: '042-texto-de-envios',
-    sql: `
-      ALTER TABLE clients ADD COLUMN guardar_envios INTEGER NOT NULL DEFAULT 0;
-      ALTER TABLE messages ADD COLUMN body TEXT;
-    `,
+    sql: 'ALTER TABLE messages ADD COLUMN body TEXT;',
   },
 ];
 
