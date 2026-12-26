@@ -8,6 +8,7 @@ import { useToast } from '../ui/toast';
 import { AnclaLlavesAcceso, HojaLlavesAcceso } from '../components/LlavesAcceso';
 import { Casilla } from '../components/gestion/comun';
 import { claveLlaves } from '../lib/llaves';
+import { AjusteAspecto } from '../components/AjusteAspecto';
 
 const LONGITUD_MINIMA = 10;
 
@@ -214,6 +215,7 @@ export default function Cuenta() {
             <HojaLlavesAcceso base="/api/auth" />
           </AnclaLlavesAcceso>
         )}
+        <AjusteAspecto />
       </div>
     </>
   );

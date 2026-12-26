@@ -1,7 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 
 /*
-  Jerarquía de acciones: una principal en petróleo por zona, secundarias con
+  Jerarquía de acciones: una principal en tinta por zona, secundarias con
   borde y terciarias solo con texto. El color de identidad marca la acción
   que la vista espera; el resto no compite con ella.
 */
@@ -20,9 +20,9 @@ const base =
   'transition duration-150 select-none';
 
 const styles: Record<VarianteBoton, string> = {
-  // Acción principal: relleno petróleo, la única con color de la zona.
+  // Acción principal: relleno de tinta, la única con color de la zona.
   principal:
-    'bg-marca text-white shadow-boton hover:bg-marca-hondo active:translate-y-px ' +
+    'bg-marca text-sobre-marca shadow-boton hover:bg-marca-hondo active:translate-y-px ' +
     'disabled:opacity-40 disabled:hover:bg-marca',
   // Acción secundaria: fondo blanco con borde, como un control.
   perfil:

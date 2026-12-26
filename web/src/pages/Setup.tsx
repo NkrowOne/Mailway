@@ -19,7 +19,7 @@ import { BandaAviso } from '../components/gestion/comun';
 import type { CuentaCloudflare } from '../lib/cloudflare';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
-import { AvisoEspera, Cargando, Hoja, Logotipo, Marca, Membrete, Muestra } from '../ui/kit';
+import { AvisoEspera, Cargando, Hoja, MarcaMailway, Marca, Membrete, Muestra } from '../ui/kit';
 import { useToast } from '../ui/toast';
 
 /**
@@ -267,7 +267,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
       <div className="mx-auto w-full max-w-2xl">
         <Membrete
           title={
-            <Logotipo tamano="grande" />
+            <MarcaMailway grande />
           }
           meta="Primera puesta en marcha. Completa cada paso para pasar al siguiente."
         />
@@ -287,7 +287,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                   >
                     <span
                       className={`valor flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-full text-sm font-semibold ${
-                        actual ? 'bg-marca text-white' : hecho ? 'bg-marca-claro text-marca' : 'bg-hoja-3 text-tinta-3'
+                        actual ? 'bg-marca text-sobre-marca' : hecho ? 'bg-marca-claro text-marca' : 'bg-hoja-3 text-tinta-3'
                       }`}
                     >
                       {i + 1}

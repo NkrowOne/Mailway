@@ -547,7 +547,7 @@ export function FilaImagenMarca({
     <li className="regla-fila flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 last:border-b-0">
       <div
         className={`flex h-12 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-regla ${
-          info.fondoOscuro ? 'bg-tinta' : 'bg-hoja-2'
+          info.fondoOscuro ? 'bg-noche' : 'bg-[#f9f9fb]'
         }`}
       >
         {imagen ? (
