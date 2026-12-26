@@ -133,7 +133,7 @@ function ListaRegistros({ registros, copiable = true }: { registros: RegistroDns
           key={`${r.type}:${r.name}:${r.content}`}
           className="regla-fila flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2.5 last:border-b-0"
         >
-          <span className={`rotulo w-14 shrink-0 ${copiable ? 'pt-[5px]' : 'pt-0.5'}`}>{r.type}</span>
+          <span className={`rotulo w-14 shrink-0 ${copiable ? 'pt-[0.3125rem]' : 'pt-0.5'}`}>{r.type}</span>
           <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5">
             <Linea texto={sinPunto(r.name)} sobre="el nombre" copiable={copiable} className="text-tinta" />
             <Linea texto={r.content} sobre="el valor" copiable={copiable} className="text-tinta-2" />

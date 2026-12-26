@@ -30,7 +30,7 @@ export function InsigniaGooglePlay({ href }: { href: string }) {
         alt="Disponible en Google Play"
         width={646}
         height={250}
-        className="h-[72px] w-auto"
+        className="h-[4.5rem] w-auto"
       />
     </a>
   );

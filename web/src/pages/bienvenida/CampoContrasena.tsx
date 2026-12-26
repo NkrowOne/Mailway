@@ -1,20 +1,14 @@
 import { forwardRef, type InputHTMLAttributes } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { FieldWrap } from '../../ui/Field';
-import { TACTIL } from '../portal/comun';
+import { claseControl, FieldWrap } from '../../ui/Field';
 
 /*
   Campo de contraseña con el botón de mostrarla dentro del propio control.
   El `Input` del kit no admite nada dentro del campo, así que se monta sobre
-  `FieldWrap` (misma etiqueta, ayuda y error) con las mismas clases del
+  `FieldWrap` (misma etiqueta, ayuda y error) con la misma clase de
   control. Mostrarla evita la mayoría de los «no coinciden» al escribir en el
   móvil, que es donde suele abrirse el enlace.
 */
-const CONTROL =
-  'h-campo w-full min-w-0 rounded-lg border border-regla-fuerte bg-hoja pl-[--relleno-campo] pr-12 text-campo text-tinta shadow-boton ' +
-  'placeholder:text-tinta-3 transition duration-150 ' +
-  'hover:border-[rgb(var(--tinta)/0.32)] focus:border-[rgb(var(--marca))] focus:outline-none focus:ring-[3px] focus:ring-marca/15 ' +
-  'aria-[invalid=true]:border-[rgb(var(--fuera)/0.6)]';
 
 interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label: string;
@@ -41,7 +35,7 @@ export const CampoContrasena = forwardRef<HTMLInputElement, Props>(function Camp
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            className={`${CONTROL} ${TACTIL}`}
+            className={`${claseControl} !pr-12`}
             {...rest}
           />
           {/* Rótulo fijo y estado en aria-pressed: un botón que cambia de
@@ -56,9 +50,9 @@ export const CampoContrasena = forwardRef<HTMLInputElement, Props>(function Camp
               transition-colors duration-100 hover:text-tinta"
           >
             {visible ? (
-              <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
+              <EyeOff className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
             ) : (
-              <Eye className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
+              <Eye className="h-[1.125rem] w-[1.125rem]" strokeWidth={1.75} aria-hidden />
             )}
           </button>
         </div>

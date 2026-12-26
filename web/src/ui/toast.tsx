@@ -60,7 +60,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(360px,calc(100vw-32px))] flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(22.5rem,calc(100vw-2rem))] flex-col gap-2"
       >
         {/* Aviso flotante con el glifo del estado. La región anuncia las
             confirmaciones sin interrumpir; un error se anuncia de inmediato

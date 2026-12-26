@@ -480,7 +480,7 @@ export function AppShell({
                               y el peso ya lo dicen: el cian no es la única señal. */}
                           <span className="flex min-w-0 items-end gap-0.5">
                             {item.label}
-                            {isActive && <span aria-hidden className="mb-[5px] h-[3px] w-[9px] shrink-0 bg-cursor" />}
+                            {isActive && <span aria-hidden className="mb-[0.3125rem] h-[0.1875rem] w-[0.5625rem] shrink-0 bg-cursor" />}
                           </span>
                           {item.badge === 'alerts' && avisosAbiertos > 0 && (
                             <>
