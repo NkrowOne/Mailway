@@ -13,6 +13,8 @@ import {
   esClaveAntispam015,
   esClaveRemitente015,
   expresion016,
+  ESTAFAS,
+  GANCHO_COMERCIAL,
   GANCHOS_PHISHING,
   GUION_REMITENTE,
   RECHAZO_REMITENTE,
@@ -22,10 +24,16 @@ import {
   listas016,
   listasDesactivadas016,
   MARCAS_SUPLANTADAS,
+  PUNTUACIONES_MAILWAY,
+  REENVIO,
   reglas016,
+  TEMA_COMERCIAL,
   URL_REGLAS_015,
+  VENTA_DE_LISTAS,
   VERSION_REGLAS_015,
+  VOZ_DE_VENTA,
 } from '../src/engine/antispam';
+import { BUENOS, BUENOS_NUEVO, BUENOS_RESERVA, type Muestra, SPAM, SPAM_NUEVO, SPAM_RESERVA } from './fixtures/spam/muestras';
 import { Stalwart015Engine } from '../src/engine/stalwart';
 import { Stalwart016Engine } from '../src/engine/stalwart016';
 
@@ -109,6 +117,41 @@ describe('reglas de Mailway', () => {
     for (const texto of ['Reunión del jueves', 'Te envío las fotos de la cena', 'Factura de diciembre', 'Confirmo la reserva']) {
       assert.ok(!ganchos.test(texto), `«${texto}» no es un gancho`);
     }
+  });
+
+  /** Como `regex`, con el «\\b» de Rust, que cuenta las letras con tilde (el de JS, no). */
+  function rust(fuente: string): RegExp {
+    const limite = '(?:(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_])|(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_]))';
+    return new RegExp(fuente.slice(4).replaceAll('\\b', limite).replaceAll('\\w', '[\\p{L}\\p{N}_]'), 'iu');
+  }
+
+  /** Etiqueta que las reglas de venta y de estafas pondrían a un mensaje (misma lógica que sus condiciones). */
+  function etiquetaDe(m: Muestra): string | null {
+    const texto = (p: string) => rust(p).test(m.texto);
+    const asuntoOTexto = (p: string) => rust(p).test(m.asunto) || texto(p);
+    if (rust(REENVIO).test(m.asunto)) return null;
+    if (Object.values(ESTAFAS).some((patrones) => patrones.every(texto))) return 'MAILWAY_ESTAFA';
+    if (texto(VENTA_DE_LISTAS)) return 'MAILWAY_VENTA_LISTAS';
+    if (!asuntoOTexto(TEMA_COMERCIAL) || !texto(VOZ_DE_VENTA)) return null;
+    return texto(GANCHO_COMERCIAL) ? 'MAILWAY_VENTA_NO_PEDIDA' : 'MAILWAY_OFERTA_COMERCIAL';
+  }
+  // Un remitente bien firmado resta cerca de un punto: la que basta tiene que llegar a 6.
+  const aparta = (m: Muestra) => (PUNTUACIONES_MAILWAY[etiquetaDe(m) ?? ''] ?? 0) >= 6;
+
+  test('venta no pedida y estafas: ningún mensaje bueno se aparta', () => {
+    for (const m of [...BUENOS, ...BUENOS_NUEVO, ...BUENOS_RESERVA]) assert.ok(!aparta(m), `«${m.id}» no es spam (${etiquetaDe(m)})`);
+  });
+
+  test('venta no pedida y estafas: los ejemplos se apartan', () => {
+    for (const m of SPAM) assert.ok(aparta(m), `«${m.id}» es spam`);
+    // Un fabricante que se presenta puede ser un proveedor de verdad: ese no se aparta.
+    assert.deepEqual(SPAM_NUEVO.filter((m) => !aparta(m)).map((m) => m.id), ['n-traduccion']);
+    // Con palabras que las reglas no han visto: casi la mitad. Lo demás lo aprende el clasificador.
+    assert.ok(SPAM_RESERVA.filter(aparta).length >= 5);
+  });
+
+  test('las expresiones no llevan apóstrofos: cerrarían la cadena en el motor', () => {
+    for (const p of [TEMA_COMERCIAL, VOZ_DE_VENTA, GANCHO_COMERCIAL, VENTA_DE_LISTAS, REENVIO, ...Object.values(ESTAFAS).flat()]) assert.ok(!p.includes("'"));
   });
 
   test('las listas de bloqueo estrictas solo cuentan el código de listado', () => {
@@ -582,6 +625,8 @@ describe('driver JMAP (0.16 y 1.x)', () => {
         if (ruta === '/jmap/session') return res.end(JSON.stringify(SESION));
         const peticion = JSON.parse(crudo) as { methodCalls: [string, Record<string, any>, string][] };
         const respuestas: [string, unknown, string][] = [];
+        // Como el motor real (`maxCallsInRequest`): la petición que se pasa se rechaza entera.
+        assert.ok(peticion.methodCalls.length <= 16, 'más de 16 llamadas en una petición');
         for (const [metodo, argumentos, id] of peticion.methodCalls) {
           metodos.push(metodo);
           const resueltos: Record<string, any> = {};
