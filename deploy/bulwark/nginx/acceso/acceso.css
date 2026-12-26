@@ -33,6 +33,7 @@ html {
   --campo: #fff;
   --borde: #7a8193;
   --pozo: #e9eaf0;
+  --linea: #c9cdd8;
   --boton: #131928;
   --boton-encima: #2a3349;
   --boton-texto: #fff;
@@ -53,6 +54,7 @@ html.dark {
   --campo: #131928;
   --borde: #6b7489;
   --pozo: #242c41;
+  --linea: #3a4460;
   --boton: #f4f4f7;
   --boton-encima: #fff;
   --boton-texto: #131928;
@@ -98,9 +100,13 @@ svg {
 }
 
 .buzon {
-  padding: 12px 0;
-  color: var(--tinta2);
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 12px 12px 16px;
+  border-radius: 12px;
+  color: var(--tinta);
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -266,13 +272,25 @@ h1 b {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   min-height: 44px;
   margin-top: 6px;
   border-radius: 12px;
   color: inherit;
   font-weight: 500;
   text-decoration: none;
+}
+
+.buzon svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+
+.llave svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.7;
 }
 
 .buzon:focus-visible,
@@ -285,15 +303,10 @@ h1 b {
 }
 
 @media (hover: hover) {
+  .buzon:hover,
   .llave:hover,
   .ver:hover {
     background: var(--pozo);
-  }
-
-  .buzon:hover {
-    color: var(--tinta);
-    text-decoration: underline;
-    text-underline-offset: 4px;
   }
 
   .boton:not(:disabled):hover {
@@ -610,8 +623,21 @@ html.dark .tarjeta {
   box-shadow: 0 20px 44px -12px rgb(0 0 0 / 0.5);
 }
 
+/* «Mi buzón» entre dos líneas, del ancho de la tarjeta. */
 .pie {
-  margin: 14px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(420px, 100%);
+  margin: 18px 0 0;
+}
+
+.pie::before,
+.pie::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--linea);
 }
 
 /* Hasta tableta: el cielo de Roundcube y la tarjeta, sin el dibujo (en el
@@ -706,6 +732,10 @@ html.dark .av4 {
   .tarjeta {
     border: 1px solid var(--borde);
     box-shadow: none;
+  }
+
+  .pie {
+    --linea: var(--borde);
   }
 }
 
