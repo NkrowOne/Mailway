@@ -5271,6 +5271,7 @@ html.mailway .mw-anadir-cuenta summary {
   font-size: 14px;
   text-align: left;
   cursor: pointer;
+  box-shadow: none;
 }
 
 html.mailway .mw-anadir-cuenta summary {
@@ -5325,6 +5326,7 @@ html.mailway .mw-otra-x {
   background: none;
   color: var(--mw-tinta-3);
   cursor: pointer;
+  box-shadow: none;
 }
 
 html.mailway .mw-otra-x::before {
