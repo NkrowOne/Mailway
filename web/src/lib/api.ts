@@ -157,6 +157,8 @@ export interface ClientUsage {
 }
 
 export interface Client {
+  /** Se guarda el texto de sus envíos por la API (solo cuentas propias). */
+  guardarEnvios?: boolean;
   id: string;
   name: string;
   slug: string;
@@ -348,6 +350,8 @@ export interface FormInfo {
 }
 
 export interface Message {
+  /** Hay copia del texto (`GET /api/messages/:id`). */
+  hasText?: boolean;
   id: string;
   clientId: string;
   apiKeyId: string | null;

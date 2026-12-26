@@ -200,7 +200,8 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
   const clients = useQuery({
     queryKey: ['clients'],
     queryFn: () => api.get<{ clients: Client[] }>('/api/clients'),
-    enabled: elegible,
+    // En la ficha de un cliente se lee si se guarda el texto de sus envíos.
+    enabled: isAdmin,
   });
   // El administrador ve los buzones de todos los clientes: en el diálogo solo
   // se ofrecen los del cliente elegido (el servidor rechaza los demás). Con
@@ -215,6 +216,19 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
     queryKey: clienteFijo ? ['messages', 'cliente', clienteFijo] : ['messages'],
     queryFn: () => api.get<{ messages: Message[] }>(`/api/messages?limit=50${sufijo ? `&${sufijo}` : ''}`),
     refetchInterval: 30_000,
+  });
+
+  const [abierto, setAbierto] = useState<Message | null>(null);
+  const texto = useQuery({
+    queryKey: ['message-text', abierto?.id],
+    queryFn: () => api.get<{ text: string | null }>(`/api/messages/${abierto!.id}`),
+    enabled: abierto !== null,
+  });
+  const ficha = clients.data?.clients.find((c) => c.id === clienteFijo);
+  const guardar = useMutation({
+    mutationFn: (activo: boolean) => api.put(`/api/clients/${clienteFijo}/guardar-envios`, { activo }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ['clients'] }), queryClient.invalidateQueries({ queryKey: ['messages'] })]),
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'No se ha podido guardar.'),
   });
 
   const create = useMutation({
@@ -575,6 +589,14 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
         <Hoja
           title="Últimos envíos"
           meta={messages.isFetching && !messages.isPending ? 'Actualizando…' : 'Se actualiza cada 30 s'}
+          actions={
+            isAdmin && clienteFijo && ficha ? (
+              <label className="flex items-center gap-2 text-sm text-tinta-2">
+                <input type="checkbox" checked={ficha.guardarEnvios === true} disabled={guardar.isPending} onChange={(e) => guardar.mutate(e.target.checked)} />
+                Guardar el texto (solo cuentas propias)
+              </label>
+            ) : undefined
+          }
           flush
         >
           {messages.isPending ? (
@@ -611,7 +633,13 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
                         {message.to.join(', ')}
                       </span>
                       <span className="min-w-0 basis-full text-sm text-tinta-2 [overflow-wrap:anywhere] sm:basis-0 sm:grow">
-                        {message.subject}
+                        {message.hasText && isAdmin ? (
+                          <button type="button" className="text-left text-marca underline underline-offset-2 hover:text-tinta" onClick={() => setAbierto(message)}>
+                            {message.subject || 'Ver el texto'}
+                          </button>
+                        ) : (
+                          message.subject
+                        )}
                         {/* Los formularios de la web tienen su propio cupo diario, aparte del de la API. */}
                         {(message.source === 'form' || message.formId) && (
                           <span className="text-tinta-3"> · formulario web</span>
@@ -642,6 +670,28 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
           )}
         </Hoja>
       </div>
+
+      {/* El texto de un envío */}
+      <Dialogo open={abierto !== null} onClose={() => setAbierto(null)} title={abierto?.subject || 'Texto del envío'} ancho="amplio">
+        {abierto && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-tinta-3 [overflow-wrap:anywhere]">
+              Para {abierto.to.join(', ')} · {formatDate(abierto.createdAt)}
+            </p>
+            {texto.isPending ? (
+              <Cargando label="Cargando el texto…" />
+            ) : texto.isError ? (
+              <AvisoError onRetry={() => void texto.refetch()} retrying={texto.isFetching}>
+                No se ha podido cargar el texto.
+              </AvisoError>
+            ) : (
+              <pre className="whitespace-pre-wrap font-sans text-base text-tinta [overflow-wrap:anywhere]">
+                {texto.data.text ?? 'La copia del texto ya se ha borrado: se guarda 30 días.'}
+              </pre>
+            )}
+          </div>
+        )}
+      </Dialogo>
 
       {/* Crear clave */}
       <Dialogo open={open} onClose={() => setOpen(false)} title="Crear clave de API">

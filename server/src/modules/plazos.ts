@@ -85,7 +85,7 @@ export function purgarPlazos(ahora = now()): Record<string, number> {
     borradas[p.id] = db.prepare(`DELETE FROM ${p.tabla} WHERE ${p.columna} < ?`).run(valor).changes;
   }
   borradas.asunto_api = db
-    .prepare("UPDATE messages SET subject = '' WHERE created_at < ? AND subject <> ''")
+    .prepare("UPDATE messages SET subject = '', body = NULL WHERE created_at < ? AND (subject <> '' OR body IS NOT NULL)")
     .run(ahora - DIAS_ASUNTO * DIA_MS).changes;
   return borradas;
 }

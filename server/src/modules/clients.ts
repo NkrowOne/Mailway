@@ -7,7 +7,7 @@ import { buzonLockKey, clientLockKey, mailboxStateLockKey, withLock } from '../c
 import { engineConfigured, getEngine } from '../engine';
 import { audit } from './audit';
 import { exigirSinMantenimiento, mantenimientoActivo } from './mantenimiento';
-import { createUser, requireAdmin, requireClientAccess } from './auth';
+import { createUser, requireAdmin, requireClientAccess, requirePanelAdmin } from './auth';
 import { clienteExigeCuentaNubimio, nombreCuentaNubimio, sinAccesoLocal } from './cuentaobligatoria';
 import { borrarLlave, listarLlaves, retirarLlaves } from './llaves';
 import { dominiosExentos, loginParaMotor } from './direcciones';
@@ -104,6 +104,8 @@ export interface Client {
   suspensionPending: boolean;
   /** Desde cuándo sus buzones rechazan el correo que llega (recepcioncerrada.ts); null, lo reciben. */
   receptionClosedAt: number | null;
+  /** Se guarda el texto de sus envíos por la API (solo cuentas propias del servicio). */
+  guardarEnvios: boolean;
   notes: string;
   createdAt: number;
   /** Referencia en un sistema externo (p. ej. "skyway:project:<id>"), o null. */
@@ -130,6 +132,7 @@ interface ClientRow {
   suspended: number;
   suspension_pending: string | null;
   recepcion_cerrada_at: number | null;
+  guardar_envios: number;
   notes: string;
   created_at: number;
   external_ref: string | null;
@@ -147,6 +150,7 @@ function toClient(row: ClientRow): Client {
     suspended: row.suspended === 1,
     suspensionPending: row.suspension_pending != null,
     receptionClosedAt: row.recepcion_cerrada_at,
+    guardarEnvios: row.guardar_envios === 1,
     notes: row.notes,
     createdAt: row.created_at,
     externalRef: row.external_ref ?? null,
@@ -740,6 +744,24 @@ export function registerClientRoutes(app: FastifyInstance): void {
       usage,
       users,
     };
+  });
+
+  /**
+   * Guardar el texto de los envíos es para las cuentas propias de quien da el
+   * servicio: en la de un tercero sería leer su correo. Lo cambia una persona
+   * desde el panel, nunca un token. Al desactivarlo se borra lo guardado.
+   */
+  app.put('/api/clients/:id/guardar-envios', async (req) => {
+    requirePanelAdmin(req);
+    const { id } = req.params as { id: string };
+    getClient(id);
+    const { activo } = z.object({ activo: z.boolean() }).strict().parse(req.body ?? {});
+    db.transaction(() => {
+      db.prepare('UPDATE clients SET guardar_envios = ? WHERE id = ?').run(activo ? 1 : 0, id);
+      if (!activo) db.prepare('UPDATE messages SET body = NULL WHERE client_id = ?').run(id);
+    })();
+    audit(req, 'client.guardar_envios', { activo }, id);
+    return { ok: true, activo };
   });
 
   app.patch('/api/clients/:id', async (req) => {

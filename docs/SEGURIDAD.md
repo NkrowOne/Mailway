@@ -1809,3 +1809,14 @@ seguridad.
   cifrado todo lo de Mailway, y guarda su contraseña fuera del servidor; sin
   Skyway, guarda cifradas las copias de `/data`, de los volúmenes del motor y
   de `deploy/.env` (sección 13.4 de DESPLIEGUE-SKYWAY.md).
+
+## Texto de los envíos propios
+
+Por defecto, de un envío por la API solo quedan sus datos (destinatario, asunto, estado y fecha). En las cuentas
+propias de quien da el servicio se puede activar, en la pestaña «API de envío» de la ficha, «Guardar el texto»:
+
+- Lo cambia solo una persona administradora desde el panel; un token de gestión, no. No se activa en cuentas de
+  terceros: sería leer su correo.
+- Se guarda solo texto (sin HTML ni adjuntos), sin claves, códigos, contraseñas ni la parte secreta de los enlaces
+  (`server/src/core/copiacorreo.ts`), y solo de la API, no de los formularios de una web.
+- Lo ve solo una persona administradora (`GET /api/messages/:id`). Se borra a los 30 días, o al desactivarlo.
