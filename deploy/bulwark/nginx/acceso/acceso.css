@@ -418,7 +418,7 @@ html.dark {
 
 .acceso {
   display: grid;
-  grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  grid-template-columns: minmax(0, 33fr) minmax(0, 67fr);
   min-height: 100vh;
   min-height: 100dvh;
 }
@@ -432,18 +432,19 @@ html.dark {
   gap: clamp(28px, 5vh, 52px);
   overflow: hidden;
   padding: 40px clamp(28px, 3.4vw, 64px);
-  background: radial-gradient(70% 60% at 50% 62%, rgb(74 96 180 / 0.42), rgb(74 96 180 / 0.14) 55%, transparent), var(--noche);
+  background: radial-gradient(70% 60% at 50% 62%, rgb(74 96 180 / 0.24), rgb(74 96 180 / 0.08) 55%, transparent), var(--noche);
 }
 
 .panel .marca {
-  width: 200px;
+  width: 168px;
   height: auto;
   fill: #fff;
 }
 
 .dibujo {
-  width: min(100%, 600px, 78vh);
+  width: min(100%, 460px, 60vh);
   height: auto;
+  opacity: 0.6;
   overflow: visible;
   stroke: none;
 }
@@ -607,7 +608,9 @@ html.dark {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 32px 24px;
+  /* El margen derecho acerca la tarjeta al centro de la pantalla: el dibujo
+     acompaña, y lo primero que se ve es el formulario. */
+  padding: 32px 17vw 32px 24px;
 }
 
 .tarjeta {

@@ -578,9 +578,10 @@ del sistema; nada se carga de fuera. En el webmail general no aparece
 «Ofrecido por», que sí llevan los webmails de marca de los clientes.
 
 La dirección general tiene su propia pantalla (`deploy/bulwark/nginx/acceso/`):
-las mismas dos columnas, con un correo dibujado más completo (ventana, teléfono
-y aviso de mensaje nuevo, sin nada legible), Figtree y el cursor cian en el
-campo en el que se escribe. Hasta tableta no lleva dibujo.
+dos columnas, con un correo dibujado más completo (ventana, teléfono y aviso de
+mensaje nuevo, sin nada legible), Figtree y el cursor cian en el campo en el que
+se escribe. Manda el formulario: el dibujo ocupa un tercio, pequeño y tenue, y
+la tarjeta queda cerca del centro de la pantalla. Hasta tableta no lleva dibujo.
 
 En los webmail de marca, el acceso es la misma pantalla en Roundcube y en Bulwark
 (`deploy/bulwark/nginx/bienvenida/tema.css`, «Pantalla de acceso»). En
