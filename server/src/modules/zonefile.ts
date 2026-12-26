@@ -283,7 +283,7 @@ export function avisoMxInterno(hosts: string[]): string {
   const lista = hosts.map((h) => `«${h}»`).join(', ');
   return (
     `El servidor de correo anuncia ${lista} como destino MX: es un nombre interno que no existe en Internet, ` +
-    'así que ningún servidor podría entregar correo a este dominio aunque el DNS lo publique. ' +
+    'por lo que ningún servidor podría entregar correo a este dominio aunque el DNS lo publique. ' +
     'Es necesario corregir el nombre del servidor de correo (Ajustes → Servidor de correo, «Aplicar ajustes recomendados») ' +
     'y volver a medir antes de publicar estos registros.'
   );
@@ -486,7 +486,7 @@ export function generarZona(opts: OpcionesZona): string {
       ';  REGISTROS DE LA WEB EXCLUIDOS',
       ';    El servidor de correo propuso estos registros para el dominio raíz o',
       ';    para www. El correo no los necesita e importarlos sustituiría la web',
-      ';    del dominio, así que no se incluyen en este fichero:',
+      ';    del dominio, por lo que no se incluyen en este fichero:',
       ...web.map((r) => `;      ${r.name} ${r.type} ${r.content}`),
       ';',
     );

@@ -58,9 +58,9 @@ export function PrepararCambio({
         void queryClient.invalidateQueries({ queryKey: ['domains'] });
       }
       if (antes?.estado !== 'listo' && nueva.estado === 'listo') {
-        toast('ok', `${nueva.hacia.domain} está listo para el cambio.`);
+        toast('ok', `${nueva.hacia.domain} está preparado para el cambio.`);
       } else if (manual) {
-        toast('ok', nueva.estado === 'listo' ? `${nueva.hacia.domain} está listo para el cambio.` : 'Comprobación completada.');
+        toast('ok', nueva.estado === 'listo' ? `${nueva.hacia.domain} está preparado para el cambio.` : 'Comprobación completada.');
       }
     },
     onError: (err, manual) => {

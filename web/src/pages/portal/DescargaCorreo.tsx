@@ -114,7 +114,7 @@ export function HojaDescarga() {
               }}
             />
             <Nota>
-              El archivo contiene tus mensajes sin cifrar: guárdalo en un lugar seguro. Lleva al final un fichero
+              El archivo contiene tus mensajes sin cifrar: guárdalo en un lugar seguro. Al final incluye un fichero
               LEEME.txt con el número de mensajes de cada carpeta; si no está, la copia no está completa. Descárgalo antes
               de dar de baja el buzón: después ya no se puede.
             </Nota>

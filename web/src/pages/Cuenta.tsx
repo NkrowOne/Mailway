@@ -131,7 +131,7 @@ export default function Cuenta() {
               </p>
               <p>
                 Los tokens de gestión y la conexión con el motor solo se cambian con un acceso de emergencia, que se
-                pide en el servidor.
+                solicita en el servidor.
               </p>
             </div>
           </Hoja>

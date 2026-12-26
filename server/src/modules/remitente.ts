@@ -93,7 +93,7 @@ export async function asegurarRemitenteConfiguracion(
     // suplantarlo. Se comprueba siempre, también si la cuenta ya existe.
     if (direccionOcupada(domain.id)) {
       throw conflict(
-        `${email} ya está en uso como buzón o alias, así que no se puede enviar la configuración desde ella. Copia el enlace y envíalo tú.`,
+        `${email} ya está en uso como buzón o alias, por lo que no se puede enviar la configuración desde ella. Copia el enlace y envíalo tú.`,
         'configuration_sender_taken',
       );
     }

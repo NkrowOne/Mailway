@@ -511,7 +511,7 @@ function Equipo({
               </div>
             )}
             <p className="max-w-[68ch] text-sm text-tinta-3">
-              Las contraseñas se generan automáticamente y van en el enlace de cada persona. Con su correo personal,
+              Las contraseñas se generan automáticamente y se incluyen en el enlace de cada persona. Con su correo personal,
               podrás enviarle la configuración por correo.
             </p>
             {errorGeneral && <AvisoError>{errorGeneral}</AvisoError>}
@@ -537,7 +537,7 @@ function Equipo({
         saltar={
           usadas.length > 0 || ctx.buzones.length === 0 ? (
             <Button variant="plano" onClick={() => ctx.irA('dispositivos')}>
-              Saltar por ahora
+              Omitir por ahora
             </Button>
           ) : undefined
         }

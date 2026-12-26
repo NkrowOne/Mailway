@@ -209,7 +209,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
         onAtras={() => ctx.irA('equipo')}
         saltar={
           <Button variant="plano" onClick={() => ctx.irA('listo')}>
-            Saltar por ahora
+            Omitir por ahora
           </Button>
         }
         principal={

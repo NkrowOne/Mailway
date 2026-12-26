@@ -39,7 +39,7 @@ export function TransicionCambio({
 
   // «Reintentar» repite la acción interrumpida; la baja ya se confirmó al empezarla.
   const volver = useAccionCambio(vista.id, (id) => cambioDominio.volver(id), {
-    aviso: (v) => `El correo vuelve a salir como @${v.desde.domain}.`,
+    aviso: (v) => `El correo vuelve a enviarse como @${v.desde.domain}.`,
   });
   const baja = useAccionCambio(vista.id, (id) => cambioDominio.darDeBaja(id, desde), {
     aviso: (v) => `${v.desde.domain} se ha dado de baja.`,

@@ -382,7 +382,7 @@ function Credenciales({
         </>
       ) : (
         <p className="text-base text-tinta-2">
-          El buzón <span className="valor [overflow-wrap:anywhere]">{mailbox.email}</span> está listo.
+          El buzón <span className="valor [overflow-wrap:anywhere]">{mailbox.email}</span> está disponible.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-regla pt-4">

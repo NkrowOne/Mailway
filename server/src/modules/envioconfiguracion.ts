@@ -347,7 +347,7 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
     assertDomainOwnership(titular.domainId);
     if (body.to === titular.email.toLowerCase()) {
       throw badRequest(
-        'El buzón aún no está configurado en ningún sitio: envía el enlace a otro correo de esa persona.',
+        'El buzón aún no está configurado en ningún dispositivo: envía el enlace a otro correo de esa persona.',
         'setup_email_same_mailbox',
       );
     }
@@ -355,7 +355,7 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
     if (!engineSettings) {
       throw new HttpError(
         503,
-        'El servidor de correo aún no está configurado, así que no se puede enviar la configuración. Copia el enlace y envíalo tú.',
+        'El servidor de correo aún no está configurado, por lo que no se puede enviar la configuración. Copia el enlace y envíalo tú.',
         'engine_not_configured',
       );
     }

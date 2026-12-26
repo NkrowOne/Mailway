@@ -18,7 +18,7 @@ import {
 } from './traslado';
 
 /**
- * «Traer el correo anterior», en «Mi buzón». Solo con la sesión del titular:
+ * «Importar el correo anterior», en «Mi buzón». Solo con la sesión del titular:
  * ni la administración ni un token de gestión pueden pedirlo, cambiarlo ni ver
  * de qué servidor viene. Al panel solo salen el estado y las cifras.
  */

@@ -467,7 +467,7 @@ export function EnviarConfiguracion({
             className="rounded-lg border border-[rgb(var(--vigilar)/0.45)] bg-vigilar-fondo px-3 py-2.5 text-sm text-tinta"
           >
             El DNS de tu dominio aún no está completo: estos correos podrían llegar a la carpeta de correo no deseado. Si
-            alguien no lo recibe, copia su enlace y envíaselo por otra vía.
+            una persona no lo recibe, copia su enlace y envíaselo por otra vía.
           </div>
         )}
 

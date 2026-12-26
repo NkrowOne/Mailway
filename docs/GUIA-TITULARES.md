@@ -99,7 +99,7 @@ contraseña para:
 - **traer el correo** de tu proveedor anterior, si tu servicio lo ofrece;
 - **descargar una copia** de todo tu correo.
 
-### Traer el correo de tu proveedor anterior
+### Importar el correo de tu proveedor anterior
 
 1. En la cuenta de tu proveedor anterior, crea una **contraseña de aplicación**
    solo para el traslado.

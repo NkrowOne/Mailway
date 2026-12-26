@@ -320,7 +320,7 @@ function DnsDominio({
   const visible = nombreVisible(dominio);
 
   const titulo = todoBien
-    ? `${visible} está listo`
+    ? `${visible} está configurado`
     : pendientePropiedad
       ? `Conecta ${visible}`
       : `Completa el DNS de ${visible}`;

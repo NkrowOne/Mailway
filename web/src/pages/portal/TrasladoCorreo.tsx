@@ -10,7 +10,7 @@ import { CampoContrasena } from '../bienvenida/CampoContrasena';
 import { AvisoError, AvisoHecho, Nota, Paso, Pasos, TACTIL } from './comun';
 
 /**
- * «Traer el correo anterior»: el titular entrega el acceso a su buzón del
+ * «Importar el correo anterior»: el titular entrega el acceso a su buzón del
  * proveedor anterior y el servidor copia los mensajes. La contraseña solo
  * viaja al enviar el formulario: el servidor no la devuelve nunca.
  */
@@ -55,7 +55,7 @@ export function HojaTraslado() {
   const traslado = consulta.data?.traslado ?? null;
   return (
     <HojaPlegable
-      title="Traer el correo anterior"
+      title="Importar el correo anterior"
       meta={abierto(traslado) ? ESTADOS[traslado.status].texto : undefined}
       ancla="traer-correo"
     >

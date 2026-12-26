@@ -58,7 +58,7 @@ export function evaluarIpPublica(detectada: string, registroA: string[] | null):
     type: ALERTA_IP,
     dedupeKey: clave,
     title: 'La IP pública del servidor ha cambiado',
-    message: `El servidor sale a Internet con la IP ${detectada}${
+    message: `El servidor se conecta a Internet con la IP ${detectada}${
       mailHostname && registroA && registroA.length > 0 ? ` y ${mailHostname} apunta a ${registroA.join(', ')}` : ''
     }, pero en Ajustes figura ${guardada}. Mientras no se corrija, Entregabilidad y «DNS de la plataforma» usan la anterior.`,
     remedy: 'En Ajustes → Identidad del servidor, pulsa «Usar esta IP» y guarda los cambios.',

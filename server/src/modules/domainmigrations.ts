@@ -1364,7 +1364,7 @@ async function avanzarSinCerrojo(id: string, errorMedida: string | null, log?: R
       type: 'cambio_dominio',
       clientId: actual.client_id,
       dedupeKey: alertaListo(id),
-      title: `${hacia} está listo para el cambio`,
+      title: `${hacia} está preparado para el cambio`,
       message: `Las comprobaciones para pasar de ${visible(actual.from_domain)} a ${hacia} están correctas.`,
       remedy:
         actual.origen === 'skyway'

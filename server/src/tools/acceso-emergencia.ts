@@ -38,7 +38,7 @@ function main(): number {
   try {
     const { url, email } = enlaceDeEmergencia(correo);
     process.stdout.write(
-      `Acceso de emergencia para ${email}:\n\n  ${url}\n\nVale una sola vez y caduca en ${EMERGENCIA_VIDA_MS / 60_000} minutos. No lo compartas.\n`,
+      `Acceso de emergencia para ${email}:\n\n  ${url}\n\nSolo sirve una vez y caduca en ${EMERGENCIA_VIDA_MS / 60_000} minutos. No lo compartas.\n`,
     );
     return 0;
   } catch (err) {
