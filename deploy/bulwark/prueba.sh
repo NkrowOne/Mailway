@@ -32,9 +32,9 @@
 #     servido y añadido a las páginas, y la CSP que lo admite;
 #   - el español cuando el navegador no pide un idioma de Bulwark, y el
 #     cierre de la sesión de todas las cuentas que usa bienvenida.js;
-#   - una sesión, un buzón: el acceso de Bulwark en modo «añadir otra
-#     cuenta» lleva a la raíz (también con %XX, mayúsculas, // y ..) y la
-#     copia de la lista de cuentas (/api/account-archive) da 404;
+#   - varias cuentas: cada ranura con su comprobación, cinco como mucho, solo
+#     desde el propio webmail; un acceso normal borra las demás y salir de una
+#     no toca las otras; la copia de la lista (/api/account-archive) da 404;
 #   - Roundcube: el real (la imagen y los ficheros de deploy/roundcube de los
 #     compose, con IMAP y SMTP del motor) en /roundcube/ de cada webmail: la
 #     cookie que lo elige y la que lo deja, la raíz con ella, las direcciones
@@ -568,7 +568,7 @@ MONTAJES_RC=(-v mwb-roundcube-db:/var/roundcube/db -v "$RC/mailway.php:/var/roun
   -v "$RC/diagnostico:/opt/mailway:ro" -v "$RC/traspaso:/opt/mailway-traspaso:ro"
   -v "$RC/traspaso/apache.conf:/etc/apache2/conf-enabled/mailway-traspaso.conf:ro"
   -v "$RC/cabeceras.conf:/etc/apache2/conf-enabled/mailway-cabeceras.conf:ro")
-for complemento in mailway_theme mailway_perfil mailway_sesion mailway_cuentas mailway_llave mailway_acceso mailway_adjuntos mailway_remitente mailway_spam; do
+for complemento in mailway_theme mailway_perfil mailway_sesion mailway_cuentas mailway_llave mailway_multicuenta mailway_acceso mailway_adjuntos mailway_remitente mailway_spam; do
   MONTAJES_RC+=(-v "$RC/$complemento:/var/www/html/plugins/$complemento:ro")
 done
 docker volume create --label "$ETIQUETA" mwb-roundcube-db >/dev/null
@@ -743,27 +743,47 @@ comprobar 'por la red interna: la API de administración pide sesión' '401' "$(
 comprobar 'por la red interna: administración activa solo con contraseña' 'true false' \
   "$(curl -sS "http://127.0.0.1:$PUERTO_BULWARK/api/admin/auth" | jq -r '"\(.enabled) \(.stalwartAutoLogin)"')"
 
-# ------------------------------------------------- Una sesión, un buzón --
+# -------------------------------------------------------- Varias cuentas --
 
-seccion 'Una sesión, un buzón'
-SALIDA=$(cliente mwb-calle "$C.51" <<'EOF'
+seccion 'Varias cuentas'
+SALIDA=$(cliente mwb-calle "$C.51" -e "CLAVE_ANA=$CLAVE_ANA" -e "CLAVE_EVA=$CLAVE_EVA" <<'EOF'
 W=https://webmail.cliente.test
 c() { curl -sS --path-as-is --cacert /ca.pem "$@"; }
-# El acceso en modo «añadir otra cuenta», como lo pide Bulwark (también la
-# navegación de la propia aplicación, con _rsc) y escrito de otras formas que
-# Bulwark lee igual.
-for ruta in '/es/login?mode=add-account' '/login?mode=add-account' '/en/login?mode=add-account' '/zh-TW/login?mode=add-account' \
-  '/es/login?username=ana%40cliente.test&mode=add-account' '/es/login?mode=add-account&_rsc=1a2b3' '/es/login?mode=add%2Daccount' \
-  '/es/login?mod%65=add-account' '/ES/LOGIN?mode=add-account' '//es//login?mode=add-account' '/es/log%69n?mode=add-account' \
-  '/es/login/?mode=add-account' '/es/./login?mode=add-account' '/es/x/../login?mode=add-account'; do
-  echo "AGREGAR $ruta $(c -o /dev/null -w '%{http_code} %{redirect_url}' "$W$ruta")"
+# abre <webmail> <ranura> <buzón> <clave> <página de la que viene> [opciones de curl]
+abre() {
+  local web=$1 ranura=$2 buzon=$3 clave=$4 pagina=$5
+  shift 5
+  c -H "Origin: $web" -H "Referer: $web$pagina" -H 'content-type: application/json' "$@" "$web/api/auth/session?slot=$ranura" \
+    -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"$buzon\",\"password\":\"$clave\",\"slot\":$ranura}"
+}
+nombres() { awk '$6 ~ /^jmap_session/ {print $6}' "$1" | sort | tr '\n' ' '; }
+echo "PANTALLA $(c -o /dev/null -w '%{http_code}' "$W/es/login?mode=add-account")"
+abre $W 0 ana@cliente.test "$CLAVE_ANA" /es/login -c /tmp/g -o /dev/null
+abre $W 1 eva@cliente.test "$CLAVE_EVA" '/es/login?mode=add-account' -b /tmp/g -c /tmp/g -o /dev/null
+echo "DOS $(nombres /tmp/g)"
+echo "DE-QUIEN $(c -b /tmp/g "$W/api/auth/session?slot=0" | grep -o '"username":"[^"]*"') $(c -b /tmp/g "$W/api/auth/session?slot=1" | grep -o '"username":"[^"]*"')"
+# El tope y las ranuras que no valen, también repetidas o distintas en el cuerpo.
+for consulta in 'slot=5' 'slot=49' 'slot=-1' 'slot=x' 'slot=0&slot=1' 'slo%74=7'; do
+  echo "RANURA $consulta $(c -o /dev/null -w '%{http_code}' -b /tmp/g "$W/api/auth/session?$consulta")"
 done
-c -D /tmp/a.cab -o /dev/null "$W/es/login?mode=add-account"
-echo "AGREGAR-CABECERAS $(tr -d '\r' </tmp/a.cab | sed -n 's/^cache-control: //Ip') | $(tr -d '\r' </tmp/a.cab | sed -n 's/^strict-transport-security: //Ip')"
-# Lo que no lo pide sigue llegando a Bulwark.
-for ruta in /es/login '/es/login?mode=otro' '/es/login?modes=add-account' '/es/login?username=add-account' '/es/mail?mode=add-account'; do
-  echo "SIGUE $ruta $(c -o /dev/null -w '%{http_code}' "$W$ruta")"
+echo "CUERPO $(c -o /dev/null -w '%{http_code}' -H "Origin: $W" -H 'content-type: application/json' "$W/api/auth/session?slot=1" -d '{"slot":2}')"
+# Desde otra web, sin Origin o sin JSON: ni se añade ni se cierra nada.
+for origen in 'Origin: https://atacante.test' 'Origin;'; do
+  for ruta in '/api/auth/session?all=true' '/api/auth/token?all=true'; do
+    echo "AJENO $(c -o /dev/null -w '%{http_code}' -b /tmp/g -X DELETE -H "$origen" "$W$ruta")"
+  done
+  echo "AJENO $(c -o /dev/null -w '%{http_code}' -b /tmp/g -X PUT -H "$origen" "$W/api/auth/session?slot=0")"
 done
+echo "AJENO $(c -o /dev/null -w '%{http_code}' -H "Origin: $W" -H 'content-type: text/plain' "$W/api/auth/session?slot=0" -d '{"slot":0}')"
+# Otro cliente: la segunda ranura se comprueba igual que la primera.
+echo "OTRO-CLIENTE $(abre https://webmail.otro.test 1 eva@cliente.test "$CLAVE_EVA" '/es/login?mode=add-account' -o /dev/null -c /tmp/otro -w '%{http_code}') $(nombres /tmp/otro)"
+# Salir de una no toca la otra.
+cp /tmp/g /tmp/una
+c -o /dev/null -X DELETE -H "Origin: $W" -b /tmp/una -c /tmp/una "$W/api/auth/session?slot=1"
+echo "SALIR-DE-UNA $(nombres /tmp/una)"
+# Un acceso normal en el mismo navegador empieza de cero.
+abre $W 0 eva@cliente.test "$CLAVE_EVA" /es/login -b /tmp/g -c /tmp/g -o /dev/null
+echo "ACCESO-NORMAL $(nombres /tmp/g)"
 # La copia de la lista de cuentas en el servidor de Bulwark.
 for ruta in /api/account-archive /API/Account-Archive /api/%61ccount-archive //api//account-archive/ \
   /api/account-archive/../account-archive '/api/account-archive?account=x'; do
@@ -775,18 +795,18 @@ for metodo in PUT DELETE; do
 done
 EOF
 )
-comprobar 'el acceso en modo «añadir otra cuenta» lleva a la raíz (con _rsc, %XX, mayúsculas, //, .. y cualquier idioma)' '' \
-  "$(grep '^AGREGAR /' <<<"$SALIDA" | awk '$3 != "302" || $4 != "https://webmail.cliente.test/" {print $2, $3, $4}')"
-comprobar 'las 14 variantes del acceso en ese modo se han probado' '14' "$(grep -c '^AGREGAR /' <<<"$SALIDA")"
-comprobar 'sin caché y con HSTS' 'AGREGAR-CABECERAS no-store | max-age=31536000' "$(grep '^AGREGAR-CABECERAS' <<<"$SALIDA")"
-comprobar 'el acceso de siempre y lo que no pide ese modo siguen llegando a Bulwark' '' \
-  "$(grep '^SIGUE ' <<<"$SALIDA" | awk '$3 != "200" {print $2, $3}')"
+comprobar 'la pantalla para añadir otra cuenta se abre' 'PANTALLA 200' "$(grep '^PANTALLA' <<<"$SALIDA")"
+comprobar 'dos cuentas, cada una con sus cookies' 'DOS jmap_session jmap_session_1 ' "$(grep '^DOS' <<<"$SALIDA")"
+comprobar 'y cada ranura es de su buzón' 'DE-QUIEN "username":"ana@cliente.test" "username":"eva@cliente.test"' "$(grep '^DE-QUIEN' <<<"$SALIDA")"
+comprobar 'cinco como mucho: las demás ranuras, 403' '6' "$(grep -c '^RANURA .* 403$' <<<"$SALIDA")"
+comprobar 'la ranura del cuerpo tiene que ser la de la consulta' 'CUERPO 403' "$(grep '^CUERPO' <<<"$SALIDA")"
+comprobar 'desde otra web, sin Origin o sin JSON no se añade ni se cierra ninguna' '7' "$(grep -c '^AJENO 403$' <<<"$SALIDA")"
+comprobar 'el buzón de otro cliente tampoco entra como segunda cuenta' 'OTRO-CLIENTE 403' "$(grep '^OTRO-CLIENTE' <<<"$SALIDA" | sed 's/ *$//')"
+comprobar 'salir de una deja la otra' 'SALIR-DE-UNA jmap_session' "$(grep '^SALIR-DE-UNA' <<<"$SALIDA" | sed 's/ *$//')"
+comprobar 'un acceso normal borra las demás cuentas' 'ACCESO-NORMAL jmap_session' "$(grep '^ACCESO-NORMAL' <<<"$SALIDA" | sed 's/ *$//')"
 comprobar 'la copia de la lista de cuentas: 404 de la pasarela (también %XX, mayúsculas, // y ..)' '' \
   "$(grep -E '^COPIA(-| )' <<<"$SALIDA" | grep -v ' {"error":"Not found"} 404$')"
 comprobar 'las 8 peticiones a la copia se han probado' '8' "$(grep -cE '^COPIA(-| )' <<<"$SALIDA")"
-# Por dentro, Bulwark sí abre ese modo: lo cierra la pasarela.
-comprobar 'por la red interna: Bulwark sí sirve el acceso en ese modo' '200' \
-  "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: webmail.cliente.test' "http://127.0.0.1:$PUERTO_BULWARK/es/login?mode=add-account")"
 
 # ------------------------------------------------------------------ Marca --
 
@@ -1060,12 +1080,16 @@ echo "SESION $(curl -sS --cacert /ca.pem -b /tmp/sesion.galletas https://webmail
 # El código ya se ha usado.
 curl -sS -D /tmp/otra.cab -o /dev/null -b /tmp/llave.galletas --cacert /ca.pem "$L?codigo=$CODIGO&estado=$ESTADO"
 echo "REPETIDO $(estado /tmp/otra.cab) $(cabecera /tmp/otra.cab location)"
+# Quitar otra cuenta del navegador no retira la contraseña temporal de esta.
+echo "QUITAR-OTRA $(c1() { curl -sS -D - -o /dev/null -X DELETE -b /tmp/sesion.galletas -H 'Origin: https://webmail.cliente.test' --cacert /ca.pem "$@"; }
+c1 'https://webmail.cliente.test/api/auth/session?slot=1' | grep -ci '^set-cookie: mw_llave_sesion=')"
 # Cerrar la sesión retira la contraseña temporal.
 curl -sS -D /tmp/salir.cab -o /dev/null -X DELETE -b /tmp/sesion.galletas -H 'Origin: https://webmail.cliente.test' \
   --cacert /ca.pem https://webmail.cliente.test/api/auth/session
 echo "SALIR $(estado /tmp/salir.cab) $(tr -d '\r' </tmp/salir.cab | grep -ci '^set-cookie: mw_llave_sesion=;.*max-age=0')"
 EOF
 )
+comprobar 'quitar otra cuenta conserva la de la llave' 'QUITAR-OTRA 0' "$(grep '^QUITAR-OTRA' <<<"$SALIDA")"
 comprobar 'el acceso ofrece la llave en el webmail Bulwark de un cliente' 'DISPONIBLE {"disponible":true}' "$(grep '^DISPONIBLE ' <<<"$SALIDA")"
 comprobar 'y no donde el panel no la admite' 'DISPONIBLE-OTRO {"disponible":false}' "$(grep '^DISPONIBLE-OTRO' <<<"$SALIDA")"
 comprobar 'la ida lleva al «Mi buzón» de su cliente, con el nombre del webmail, Bulwark y un estado' \
@@ -1180,7 +1204,7 @@ verifica_mala() { # verifica_mala <red> <ip> [cabeceras…]
   shift 2
   [ "$#" -gt 0 ] && printf -v cabeceras '%q ' "$@"
   cliente "$red" "$ip" <<EOF
-curl -sS --cacert /ca.pem $cabeceras -H 'content-type: application/json' https://webmail.cliente.test/api/auth/verify -d '{"serverUrl":"https://mail.mwb.test","username":"ana@cliente.test","password":"mala"}' | sed -n 's/.*"result":"\([a-z]*\)".*/\1/p'
+curl -sS --cacert /ca.pem $cabeceras -H 'Origin: https://webmail.cliente.test' -H 'content-type: application/json' https://webmail.cliente.test/api/auth/verify -d '{"serverUrl":"https://mail.mwb.test","username":"ana@cliente.test","password":"mala"}' | sed -n 's/.*"result":"\([a-z]*\)".*/\1/p'
 EOF
 }
 RESULTADOS=""
@@ -1441,6 +1465,7 @@ entrar BULWARK /tmp/eva "EVA@cliente.test" "$CLAVE_EVA" -b 'roundcube_sessid=vie
 echo "BULWARK-GALLETAS $(tr -d '\r' </tmp/BULWARK.cab | sed -n 's/^set-cookie: \([^=]*\)=\(.\{0,1\}\).*/\1\2/Ip' | sed 's/;$/(borrada)/; s/=.*//' | sed -E 's/^(jmap_session|jmap_stalwart_ctx|mw_bienvenida)[^_(].*/\1/' | sort -u | tr '\n' ' ')"
 echo "BULWARK-RAIZ $(ir -b /tmp/eva $W/)"
 echo "BULWARK-SESION $(c -b /tmp/eva $W/api/auth/session | grep -o '"username":"[^"]*"')"
+echo "AGREGAR $(c -o /dev/null -w '%{http_code}' -b /tmp/eva "$W/es/login?mode=add-account") $(ir "$W/es/login?mode=add-account")"
 echo "BULWARK-SIN-ENLACE $(c -b /tmp/eva --compressed -H 'Sec-Fetch-Dest: document' $W/ | grep -o 'data-diseno-anterior="[^"]*"')"
 # Buzón de un cliente con Roundcube: su formulario, con su token.
 entrar ROUNDCUBE /tmp/rita rita@cliente.test "$CLAVE_RITA"
@@ -1470,6 +1495,7 @@ comprobar 'la raíz y el acceso de Bulwark llevan a la pantalla única' "RAIZ 30
 comprobar 'un marcador de cuando era solo Roundcube sigue llevando a él' "MARCADOR 302 $G/roundcube/?_task=mail&_mbox=INBOX" "$(linea MARCADOR)"
 comprobar 'quien usa Roundcube vuelve a él desde la raíz, también con una sesión de antes' \
   "RAIZ-ROUNDCUBE 302 $G/roundcube/ RAIZ-ANTIGUA 302 $G/roundcube/" "$(linea RAIZ-ROUNDCUBE) $(linea RAIZ-ANTIGUA)"
+comprobar 'añadir otra cuenta: su pantalla con una sesión abierta; sin ella, la única' "AGREGAR 200 302 $G/acceso" "$(linea AGREGAR)"
 comprobar 'no se elige a mano: lo decide el panel' "ELEGIR 302 $G/" "$(linea ELEGIR)"
 comprobar '«Mi buzón» lleva al del servicio' 'MI-BUZON 302 https://panel.mwb.test/mi-buzon' "$(linea MI-BUZON)"
 comprobar 'el webmail de cada cliente no tiene esta pantalla ni esta comprobación' 'SOLO-GENERAL 302 https://webmail.cliente.test/ 404' "$(linea SOLO-GENERAL)"
@@ -1580,7 +1606,7 @@ contiene 'control: una IP sin exención queda bloqueada al pasar el umbral' "$CO
 RESULTADOS=$(cliente mwb-cf "$IP_CF_1" <<'EOF'
 for v in 31 32 33 34 35 36 37 38; do
   for i in 1 2 3 4 5; do
-    curl -sS -w '\n' --cacert /ca.pem -H "CF-Connecting-IP: 203.0.113.$v" -H 'content-type: application/json' \
+    curl -sS -w '\n' --cacert /ca.pem -H "CF-Connecting-IP: 203.0.113.$v" -H 'Origin: https://webmail.cliente.test' -H 'content-type: application/json' \
       https://webmail.cliente.test/api/auth/verify \
       -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"ana@cliente.test\",\"password\":\"mala-$v-$i\"}" |
       sed -n 's/.*"result":"\([a-z]*\)".*/\1/p'
@@ -1601,10 +1627,10 @@ BLOQUEADAS=$(bloqueadas)
 contiene 'el motor bloqueó la IP de control' "$BLOQUEADAS" "$B.60"
 no_contiene 'el motor no bloquea a Bulwark (red exenta)' "$BLOQUEADAS" "$IP_BULWARK"
 SALIDA=$(cliente mwb-calle "$C.53" -e "CLAVE=$CLAVE_ANA" <<'EOF'
-echo "VERIFICA $(curl -sS --cacert /ca.pem -H 'content-type: application/json' https://webmail.cliente.test/api/auth/verify \
+echo "VERIFICA $(curl -sS --cacert /ca.pem -H 'Origin: https://webmail.cliente.test' -H 'content-type: application/json' https://webmail.cliente.test/api/auth/verify \
   -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"ana@cliente.test\",\"password\":\"$CLAVE\"}")"
 AUTH="Basic $(printf 'ana@cliente.test:%s' "$CLAVE" | base64 -w0)"
-echo "CONTEXTO $(curl -sS --cacert /ca.pem -H 'content-type: application/json' https://webmail.cliente.test/api/auth/stalwart-context \
+echo "CONTEXTO $(curl -sS --cacert /ca.pem -H 'Origin: https://webmail.cliente.test' -H 'content-type: application/json' https://webmail.cliente.test/api/auth/stalwart-context \
   -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"ana@cliente.test\",\"authHeader\":\"$AUTH\"}")"
 EOF
 )
@@ -1631,7 +1657,7 @@ comprobar 'como mucho 5 de 40 contraseñas erróneas reciben respuesta (401)' 's
 no_contiene 'y el motor tampoco bloquea a Bulwark por ello' "$(bloqueadas)" "$IP_BULWARK"
 ORACULO=$(cliente mwb-calle "$C.54" <<'EOF'
 for i in $(seq 1 60); do
-  curl -sS -o /dev/null -w '%{http_code}\n' --cacert /ca.pem -H 'content-type: application/json' https://webmail.cliente.test/api/auth/stalwart-context \
+  curl -sS -o /dev/null -w '%{http_code}\n' --cacert /ca.pem -H 'Origin: https://webmail.cliente.test' -H 'content-type: application/json' https://webmail.cliente.test/api/auth/stalwart-context \
     -d "{\"serverUrl\":\"https://mail.mwb.test\",\"username\":\"ana@cliente.test\",\"authHeader\":\"Basic $(printf 'ana@cliente.test:oraculo%s' "$i" | base64 -w0)\"}"
 done | sort | uniq -c | awk '{print $2 "x" $1}' | tr '\n' ' '
 EOF
@@ -1712,7 +1738,7 @@ if (cd "$RAIZ" && node -e "require.resolve(process.argv[1])" "$PLAYWRIGHT") >/de
   PROPIOS=webmail.cliente.test,webmail.otro.test,mail.mwb.test,correo.retirado.test,webmail.mwb.test
   (cd "$RAIZ" && no_proxy="${no_proxy:-}${no_proxy:+,}$PROPIOS" NO_PROXY="${NO_PROXY:-}${NO_PROXY:+,}$PROPIOS" \
     MWB_PLAYWRIGHT="$PLAYWRIGHT" MWB_PUERTO_TRAEFIK="$PUERTO_TRAEFIK" MWB_PUERTO_MOTOR="$PUERTO_MOTOR" \
-    MWB_PUERTO_PANEL="$PUERTO_PANEL" MWB_PUERTO_BULWARK="$PUERTO_BULWARK" \
+    MWB_PUERTO_PANEL="$PUERTO_PANEL" \
     MWB_ADMIN_MOTOR="$CLAVE_MOTOR" MWB_BUZON=eva@cliente.test MWB_CLAVE="$CLAVE_EVA" MWB_CUENTA_ID="$CUENTA_EVA" \
     MWB_ASUNTO="$ASUNTO_EVA" MWB_PESTANA_SEGUNDOS="${MWB_PESTANA_SEGUNDOS:-0}" \
     MWB_BUZON_ROUNDCUBE=rita@cliente.test MWB_CLAVE_ROUNDCUBE="$CLAVE_RITA" MWB_ASUNTO_ROUNDCUBE="$ASUNTO_RITA" \

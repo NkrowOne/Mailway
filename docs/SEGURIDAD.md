@@ -1077,10 +1077,21 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   «Recordarme») bloquea las peticiones con credenciales que queden, borra las
   cookies de sesión de todas las cuentas y lo que Bulwark guarda en el
   navegador.
-- **Una sesión, un buzón**: la pasarela cierra el acceso en modo «añadir otra
-  cuenta» (302 a `/`, sin caché) y la API de la copia de la lista de cuentas
-  (404). El script solo añade CSS (hojas adoptadas) y cambia un texto exacto
-  ya hidratado; no lee ni envía nada de la sesión.
+- **Varias cuentas en el mismo navegador** (cinco como mucho, en Bulwark y en
+  Roundcube; el tope se aplica en el servidor):
+  - Bulwark: cada buzón en su ranura, con cookies cifradas `HttpOnly`,
+    `Secure` y `SameSite`. La pasarela comprueba el cliente en cada una y falla
+    cerrada si la sesión no dice de quién es; las rutas que la cambian exigen
+    `Origin` propio. Un acceso normal borra las demás. La API de la copia de la
+    lista de cuentas sigue cerrada (404).
+  - Roundcube (`mailway_multicuenta`): la contraseña de los demás buzones se
+    guarda solo en la sesión del servidor, cifrada como la del buzón abierto.
+    Añadir y cambiar pasan por el acceso normal (mismo límite por IP y
+    `mailway_acceso`), por `POST` con el token de la sesión, y estrenan
+    identificador y token. Cerrar la sesión las cierra todas y retira las
+    contraseñas temporales de llave de cada una.
+  - El script de Bulwark solo añade CSS (hojas adoptadas) y cambia un texto
+    exacto ya hidratado; no lee ni envía nada de la sesión.
 - **Nombre del remitente y ajustes tras un cambio de usuario**: el panel pone
   al día el nombre de la identidad JMAP con JMAP de administración (nunca con
   la contraseña del titular) y solo si el titular no lo ha editado. Para

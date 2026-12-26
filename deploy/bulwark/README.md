@@ -312,10 +312,15 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
 - `127.0.0.1:8081/salud`, solo dentro del contenedor, para el healthcheck.
 - La API de la copia de la lista de cuentas (`/api/account-archive` y lo que
   cuelga de ella) responde 404, con cualquier método.
-- El acceso en modo «añadir otra cuenta» (`/login?mode=add-account`, con o
-  sin idioma y con cualquier codificación, también en las navegaciones del
-  cliente con `_rsc`) se redirige a `/` sin caché: con sesión vuelve a la
-  bandeja y sin ella muestra el acceso normal.
+- **Varias cuentas** (`mailway.js`): Bulwark guarda cada buzón del navegador en
+  una ranura (`?slot=N`), con sus cookies. La pasarela admite cinco (0 a 4),
+  comprueba el cliente de cada una como la primera y rechaza la sesión sin un
+  usuario reconocible. `POST`, `PUT` y `DELETE` de `/api/auth/*` exigen
+  `Origin` del propio webmail (y JSON si llevan cuerpo). Un acceso normal borra
+  las demás cuentas; solo `/login?mode=add-account` las conserva. En la
+  dirección general, esa pantalla se abre con una sesión ya iniciada; sin ella,
+  va al acceso único. Salir de una cuenta no toca las otras y solo retira la
+  contraseña temporal de llave si era la suya.
 
 Los rangos de Cloudflare se cambian en `cloudflare/rangos.txt` y se regeneran
 con `bash deploy/bulwark/cloudflare/generar.sh`; las pruebas fallan si
@@ -456,12 +461,12 @@ hay bienvenida: Bulwark nunca depende del panel.
   elige PNG, JPEG, GIF o WebP y los inserta en el cuerpo del mensaje, por el
   mismo camino que pegar una imagen en Bulwark (como las mejoras estilo Gmail
   de Roundcube).
-- **Una sesión, un buzón.** El script oculta con CSS (hojas adoptadas, sin
-  nodos nuevos) «Agregar cuenta» del selector, el «+» de la barra lateral,
-  «Añadir cuenta» de «Cuentas conectadas» y la «Copia de la lista de cuentas»
-  de los ajustes avanzados. Quien ya tenía otras cuentas puede cambiar entre
-  ellas, elegir la predeterminada y cerrar sesión de una o de todas, pero no
-  añadir más.
+- **Varias cuentas.** Las de Bulwark: «Agregar cuenta» en el selector, cambiar
+  de una a otra, elegir la predeterminada y cerrar sesión de una o de todas. El
+  script oculta con CSS (hojas adoptadas, sin nodos nuevos) la «Copia de la
+  lista de cuentas» de los ajustes avanzados y, en la pantalla para añadir
+  otra, no pone «Usar llave de acceso» ni «Usar Roundcube», que abren una
+  sesión nueva en lugar de sumarla.
 - **Aviso de las notificaciones en una frase**: «Recibe un aviso cuando
   llegue correo nuevo, aunque tengas el correo cerrado.» Se cambia el nodo de
   texto exacto y solo cuando React ya lo ha hidratado.
@@ -889,8 +894,9 @@ cabecera `Forwarded`; los accesos por tokens, inicio de sesión único y
 vincular un móvil cerrados; la política con candado y «deshacer envío»
 (retener y cancelar en el motor); el idioma según el navegador; el cierre de
 sesión que borra las cookies de sesión y la de la bienvenida; límites y
-registros sin secretos; una sección «Una sesión, un buzón» con curl
-(variantes de `mode=add-account` → 302 a `/`, negativas → 200 y la API de la
+registros sin secretos; una sección «Varias cuentas» con curl
+(dos buzones, cada uno en su ranura; el tope; el de otro cliente; peticiones
+desde otra web; salir de una; un acceso normal borra las demás y la API de la
 copia → 404). Un doble del panel
 (`node` en la imagen de Bulwark) responde a `mailway.js`: cada webmail solo
 para su cliente (la contraseña buena de otro cliente se rechaza; sin el
@@ -909,8 +915,8 @@ con tres pestañas abiertas (aviso, como mucho dos 401 por navegador, sin
 restos ni cookies, la contraseña nueva entra), sin pestaña Seguridad, sin
 violaciones de la CSP ni peticiones a terceros; el aviso de las
 notificaciones, el selector y los ajustes con una y con dos cuentas (cambiar
-de cuenta, sin «Agregar cuenta»), el «+» de la barra oculto y la entrada
-directa en modo añadir que vuelve a la bandeja). `MWB_PESTANA_SEGUNDOS` (20
+de cuenta, cerrarlas todas), sin contraseñas guardadas en el navegador, y la
+pantalla para añadir otra sin la llave ni Roundcube). `MWB_PESTANA_SEGUNDOS` (20
 por defecto) es cuánto se sigue mirando tras ese cierre.
 
 Roundcube dentro de Bulwark se ensaya con un Roundcube real en `/roundcube/`

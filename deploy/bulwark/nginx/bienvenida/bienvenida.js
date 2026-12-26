@@ -3,7 +3,7 @@
  * lugar del aviso y del recorrido de Bulwark), el aviso de acceso desde el webmail de
  * otra empresa, el cierre de la sesión cuando la contraseña deja de valer o
  * por inactividad, Nubimio con «Cambiar contraseña» en Configuración, el
- * paso a Roundcube, una sesión por buzón (sin añadir otra cuenta), alinear
+ * paso a Roundcube, varias cuentas en el mismo navegador, alinear
  * una imagen sin mover el texto y unos textos de Bulwark más cortos.
  *
  * La pasarela de Bulwark (deploy/bulwark/nginx) añade este script a cada
@@ -38,9 +38,9 @@
  *   lo dice la pasarela en la etiqueta de este script
  *   (data-diseno-anterior="1"): los enlaces salen con la página, sin esperar
  *   a otra petición, y sin esa marca no salen.
- * - Una sesión, un buzón: sin «Agregar cuenta» ni «Añadir otra cuenta» en el
- *   selector de cuentas, la barra y Configuración, ni la copia de la lista de
- *   cuentas (ver «Una sesión, un buzón»).
+ * - Varias cuentas: sin la copia de la lista de cuentas en el servidor de
+ *   Bulwark ni, al añadir otra, la llave de acceso o «Usar Roundcube», que
+ *   abren una sesión nueva en lugar de sumarla (ver «Varias cuentas»).
  * - Textos: el aviso para activar las notificaciones en segundo plano, en una
  *   frase, y «Recordarme durante 7 días» (ver «Textos de Bulwark, más
  *   cortos»).
@@ -950,6 +950,11 @@
     return Boolean(document.querySelector('input#password[type="password"]') && document.querySelector('input#username'));
   }
 
+  /** El acceso, pero para añadir otra cuenta a la sesión que ya está abierta. */
+  function anadiendoCuenta() {
+    return /(?:^|[?&])mode=add-account(?:&|$)/.test(location.search);
+  }
+
   /** La bandeja está a la vista (no la pantalla de acceso). */
   function bandejaLista() {
     return Boolean(document.querySelector('[data-tour="email-list"], [data-tour="sidebar"]')) && !pantallaDeAcceso();
@@ -1145,7 +1150,7 @@
     var enlace = el('a', { href: NUBIMIO_WEB, target: '_blank', rel: 'noopener noreferrer' }, ['Ofrecido por', logoNubimio()]);
     pie.appendChild(bloqueNubimio('mailway-nubimio-acceso', 'acceso', [
       enlace,
-      CON_ROUNDCUBE ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
+      CON_ROUNDCUBE && !anadiendoCuenta() ? el('a', { class: 'roundcube', href: USAR_ROUNDCUBE_URL, texto: 'Usar Roundcube' }) : null,
     ]));
   }
 
@@ -1251,28 +1256,18 @@
 
   setInterval(quizaBienvenida, 1000);
 
-  /* ------------------------- Una sesión, un buzón -------------------------- */
+  /* ------------------------------ Varias cuentas --------------------------- */
 
   /*
-   * Cada webmail de marca es de una empresa y cada sesión del navegador, de
-   * un buzón. Bulwark deja añadir otra cuenta desde su selector de cuentas
-   * (en la barra, en la cabecera del móvil y en Mountain View), desde la
-   * lista de cuentas de la barra y desde Configuración → Cuenta → «Cuentas
-   * conectadas», y guardar la lista de cuentas (con sus contraseñas, si se
-   * pide) en su servidor (Configuración → Cuenta, con los ajustes avanzados;
-   * la política ya la apaga). La pasarela cierra el acceso en modo «añadir
-   * otra cuenta» y la API de la copia; aquí se ocultan los botones.
-   *
-   * Quien ya tuviera varias cuentas en este navegador las sigue viendo: puede
-   * cambiar de una a otra, quitarlas y cerrar su sesión, pero no añadir más.
+   * Bulwark deja tener varios buzones en este navegador; quién puede entrar y
+   * cuántos lo decide la pasarela (mailway.js, «Varias cuentas»). Aquí solo se
+   * oculta la copia de la lista de cuentas en su servidor (con sus
+   * contraseñas, si se pide), que la política ya apaga y la pasarela cierra.
    *
    * Solo CSS, nunca quitando nodos de React: una hoja adoptada por el
    * documento, que no añade nada al DOM y no se cruza con la hidratación, o,
    * en un navegador sin ellas, una <style> en <head> cuando React ya lo ha
-   * recorrido (ver hidratado). Los selectores son atributos de Bulwark
-   * (data-testid, data-settings-section) y su icono «+» (Tabler), no sus
-   * textos, que cambian con el idioma. Si una versión los cambia, el botón
-   * vuelve a verse, pero la pasarela sigue sin dejar añadir la cuenta.
+   * recorrido (ver hidratado).
    */
   var CSS_CUENTAS = [
     // La copia de la lista de cuentas, en Configuración → Cuenta (después de
@@ -1283,7 +1278,7 @@
 
   var hojaCuentas = null;
 
-  /** La hoja de «Una sesión, un buzón» en el documento (otra vez, si alguien la quita). */
+  /** La hoja de «Varias cuentas» en el documento (otra vez, si alguien la quita). */
   function instalarHojaCuentas() {
     try {
       if (typeof CSSStyleSheet === 'function' && typeof CSSStyleSheet.prototype.replaceSync === 'function' &&
@@ -2265,7 +2260,7 @@
         .then(function (datos) { llaveDisponible = Boolean(datos && datos.disponible === true); })
         .catch(function () { llaveDisponible = false; });
     }
-    if (llaveDisponible !== true || document.getElementById('mailway-llave')) return;
+    if (llaveDisponible !== true || anadiendoCuenta() || document.getElementById('mailway-llave')) return;
     var campo = document.querySelector('input#password');
     var formulario = campo && campo.closest('form');
     var enviar = formulario && formulario.querySelector('button[type="submit"]');
