@@ -69,6 +69,10 @@ test('correo de marca: cabecera: imágenes sin canal alfa, con la tinta dentro y
   assert.ok(cian > 50);
   const f = imagen(LOGO, CID_FONDO);
   assert.deepEqual([f.color, f.pixel(0, 0), f.pixel(1, 1)], [2, TINTA, TINTA]);
+  // Bulwark impone `height:auto`: un relleno cuadrado daba un bloque de 600 px de alto.
+  assert.deepEqual([f.ancho, f.alto], [1200, ALTO_CABECERA]);
+  // Y `max-width:100%`: sin un máximo en px, la celda del logotipo se encogía a cero.
+  assert.ok(piezas(LOGO)!.cabecera.includes('width:132px;max-width:132px;'));
 });
 
 test('correo de marca: el tipo de comunicación va pintado y como texto alternativo; si no cabe o no hay letra, fuera de la imagen', () => {
