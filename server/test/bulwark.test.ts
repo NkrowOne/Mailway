@@ -976,8 +976,10 @@ test('pasarela: cierra los accesos de las aplicaciones y las peticiones a tercer
   assert.deepEqual(terceros[1]!.split('|').sort(), ['bimi', 'favicon', 'remote-content', 'translate']);
 });
 
-test('marca de la instancia: las copias para Bulwark son las del panel', () => {
-  assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('web/public/favicon.svg'));
+test('marca de la instancia: las copias para Bulwark son las del correo web, con la firma de Nubimio', () => {
+  // El icono verde de Mailway es solo del panel de gestión: el correo de cada
+  // persona conserva el de Nubimio, igual en Bulwark y en Roundcube.
+  assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('deploy/roundcube/mailway_theme/favicon.svg'));
   // Con su tamaño (64×64): la pantalla de acceso de Bulwark solo le pone un
   // máximo (LOGIN_LOGO_MAX_*) y un SVG sin tamaño propio se queda en 0×0.
   const logo = leer('deploy/bulwark/marca/mailway/logo.svg');

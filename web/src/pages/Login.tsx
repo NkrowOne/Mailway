@@ -18,7 +18,7 @@ import { EntrarConLlave } from '../components/LlavesAcceso';
 import { entrarConLlave } from '../lib/llaves';
 import { Button, estiloBoton } from '../ui/Button';
 import { Input } from '../ui/Field';
-import { AvisoError, Logotipo } from '../ui/kit';
+import { AvisoError, MarcaMailway } from '../ui/kit';
 
 
 /**
@@ -313,13 +313,13 @@ export default function Login({
   return (
     <div className="min-h-screen bg-hoja lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10 sm:py-8 lg:px-14 xl:px-20">
-        <Logotipo tamano="grande" />
+        <MarcaMailway grande />
 
         {/* En el móvil, el formulario arriba (sin un hueco vacío encima); en
             pantallas mayores, centrado en la columna. */}
         <div className="flex flex-1 items-start pb-10 pt-12 sm:items-center sm:py-14">
           <div className="w-full max-w-[24rem] animate-aparecer lg:mx-auto">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
+            <span className="inline-flex items-center gap-1.5 rounded-chip bg-marca-claro px-2 py-1 text-sm font-semibold text-marca">
               <LayoutDashboard className="h-4 w-4" aria-hidden />
               Panel de gestión
             </span>
@@ -422,7 +422,8 @@ export default function Login({
       {/* Solo en escritorio: el formulario manda en el móvil. */}
       <aside
         aria-hidden
-        className="relative hidden overflow-hidden bg-tinta lg:flex lg:items-center lg:justify-center"
+        data-tema="mailway"
+        className="relative hidden overflow-hidden bg-hoja lg:flex lg:items-center lg:justify-center"
       >
         <IlustracionPanel className="w-[min(82%,34rem)]" />
       </aside>

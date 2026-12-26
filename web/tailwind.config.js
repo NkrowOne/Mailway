@@ -20,6 +20,9 @@ export default {
         marca: 'rgb(var(--marca) / <alpha-value>)',
         'marca-hondo': 'rgb(var(--marca-hondo) / <alpha-value>)',
         'marca-claro': 'rgb(var(--marca-claro) / <alpha-value>)',
+        // Texto del botón principal y lo que va de noche en los dos aspectos.
+        'sobre-marca': 'rgb(var(--sobre-marca) / <alpha-value>)',
+        noche: 'rgb(var(--noche) / <alpha-value>)',
         cursor: 'rgb(var(--cursor) / <alpha-value>)',
         // Estados: el único color que califica un dato.
         normal: 'rgb(var(--normal) / <alpha-value>)',
@@ -30,6 +33,10 @@ export default {
         'vigilar-fondo': 'rgb(var(--vigilar-fondo) / <alpha-value>)',
         'fuera-fondo': 'rgb(var(--fuera-fondo) / <alpha-value>)',
         'curso-fondo': 'rgb(var(--curso-fondo) / <alpha-value>)',
+        'normal-vivo': 'rgb(var(--normal-vivo) / <alpha-value>)',
+        'vigilar-vivo': 'rgb(var(--vigilar-vivo) / <alpha-value>)',
+        'fuera-vivo': 'rgb(var(--fuera-vivo) / <alpha-value>)',
+        'curso-vivo': 'rgb(var(--curso-vivo) / <alpha-value>)',
       },
       borderColor: {
         DEFAULT: 'var(--regla)',
@@ -66,6 +73,8 @@ export default {
       },
       borderRadius: {
         lg: 'var(--radio-campo)',
+        // Estados, contadores y etiquetas.
+        chip: '0.375rem',
       },
       boxShadow: {
         suave: 'var(--sombra-suave)',

@@ -167,7 +167,7 @@ function Numero({ i, actual, hecho, atencion = false }: { i: number; actual: boo
       aria-hidden
       className={`valor flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors ${
         actual
-          ? 'bg-marca text-white'
+          ? 'bg-marca text-sobre-marca'
           : atencion
             ? 'bg-fuera-fondo text-fuera ring-1 ring-[rgb(var(--fuera)/0.45)]'
             : hecho
