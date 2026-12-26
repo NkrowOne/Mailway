@@ -37,7 +37,7 @@ export function Hoja({
 }) {
   return (
     <section
-      className={`hoja-panel min-w-0 overflow-hidden rounded-xl border border-regla bg-hoja ${className}`}
+      className={`hoja-panel min-w-0 overflow-hidden rounded-2xl border border-regla bg-hoja ${className}`}
     >
       {(title || actions) && (
         <header className="regla-cabecera flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5">
@@ -101,7 +101,7 @@ export function HojaPlegable({
     };
   }, [ancla]);
   return (
-    <details ref={ref} className="hoja-panel group min-w-0 overflow-hidden rounded-xl border border-regla bg-hoja">
+    <details ref={ref} className="hoja-panel group min-w-0 overflow-hidden rounded-2xl border border-regla bg-hoja">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 marker:hidden">
         <h2 className="flex min-w-0 grow flex-wrap items-baseline gap-x-3 text-md font-semibold text-tinta">
           {title}
@@ -724,7 +724,7 @@ export function Dialogo({
       // propio contenido (overflow: auto del navegador) y el pie fijo depende de
       // ello; con overflow-hidden un diálogo largo quedaría cortado en el móvil.
       className={`${ancho === 'amplio' ? 'w-[min(45rem,calc(100vw-2rem))]' : 'w-[min(32.5rem,calc(100vw-2rem))]'}
-        rounded-xl border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
+        rounded-[20px] border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
         ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-2rem)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
         backdrop:bg-[rgb(var(--tinta)/0.4)] open:animate-aparecer`}
     >
