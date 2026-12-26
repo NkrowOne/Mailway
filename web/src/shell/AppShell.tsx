@@ -61,7 +61,7 @@ const COLOR_BARRA: Record<Tema, string> = { claro: '#0b5f3c', noche: '#1b3630' }
  */
 function Marca({ accion }: { accion?: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 px-4 pb-4 pt-5">
+    <div className="flex items-center gap-3 pb-4 pl-6 pr-4 pt-5">
       <div className="min-w-0 flex-1">
         <MarcaMailway />
       </div>

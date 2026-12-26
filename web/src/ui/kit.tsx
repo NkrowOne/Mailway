@@ -917,26 +917,36 @@ export function Logotipo({
   );
 }
 
+/** La «m» y el guion, con las medidas del logotipo «n_» de Nubimio (Eduardo, 26-12-2026), en una caja de 512. */
+const LETRA_M =
+  'M61.4 312V162.7H97.3L98.9 182.3Q106 170.9 116.6 165Q127.2 159.1 140.7 159.1Q158.8 159.1 171.1 166.9Q183.5 174.8 189.1 191Q195.9 175.5 207.8 167.3Q219.8 159.1 235.6 159.1Q261.7 159.1 275.6 175.7Q289.4 192.2 289.3 226.6V312H251.1V235.5Q251.1 219.9 247.7 211.2Q244.4 202.5 238.5 198.8Q232.6 195.1 224.6 194.9Q210 194.6 202.2 204.6Q194.4 214.6 194.4 233.7V312H156.2V235.5Q156.2 219.9 152.9 211.2Q149.5 202.5 143.6 198.8Q137.8 195.1 129.8 194.9Q115.2 194.6 107.4 204.6Q99.6 214.6 99.6 233.7V312Z';
+
 /**
- * Marca del panel: el cuadrado verde con la «m» y el cursor de la casa y, al
- * lado, «Mailway / de Nubimio». Es de la misma familia que la de Skyway (azul,
- * con la «s»). Solo en el panel de gestión: las páginas de los titulares de un
- * buzón llevan la firma de Nubimio (`Logotipo`). Los colores del icono son los del
- * favicon; en el menú oscuro se invierten (`--icono`, en styles.css).
+ * Marca del panel: la «m» y el cursor de la casa y, al lado, «Mailway / de
+ * Nubimio». Es de la misma familia que la de Skyway (azul, con la «s»). Solo en
+ * el panel de gestión: las páginas de los titulares de un buzón llevan la firma
+ * de Nubimio (`Logotipo`). En el menú, que ya es verde, la letra va suelta; en el
+ * acceso (`grande`), dentro del cuadrado verde. El favicon es otro dibujo, más
+ * grueso, para que se lea a 16 px.
  */
 export function MarcaMailway({ grande = false }: { grande?: boolean }) {
-  const lado = grande ? 52 : 34;
   return (
     <span
       role="img"
       aria-label="Mailway, de Nubimio"
       translate="no"
-      className={`inline-flex shrink-0 items-center whitespace-nowrap leading-none ${grande ? 'gap-3.5' : 'gap-2.5'}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap leading-none ${grande ? 'gap-3.5' : 'gap-3'}`}
     >
-      <svg aria-hidden viewBox="0 0 512 512" width={lado} height={lado} className="shrink-0">
-        <rect width="512" height="512" rx="128" fill="var(--icono, #0a6e44)" />
-        <path fill="var(--icono-letra, #ffffff)" d="M58 344V168.5H109.7L111.8 190.7Q120.2 177.7 132.6 171Q145 164.3 160.2 164.3Q181.8 164.3 196 173.2Q210.2 182.1 216.9 200.5Q225.1 182.8 239.1 173.6Q253 164.3 270.8 164.3Q302.4 164.3 318.2 183.7Q334.1 203.1 334 243.6V344H279.2V254.2Q279.2 240.2 276.2 232Q273.1 223.8 267.6 219.9Q262.1 216 254.1 215.7Q239 215.1 231.2 224.1Q223.4 233.2 223.4 251.3V344H168.6V254.2Q168.6 240.2 165.6 232Q162.5 223.8 157 219.9Q151.4 216 143.5 215.7Q128.4 215.1 120.6 224.1Q112.8 233.2 112.8 251.3V344Z" />
-        <rect x="346" y="334" width="112" height="40" fill="#0bb5d8" />
+      <svg
+        aria-hidden
+        viewBox={grande ? '0 0 512 512' : '60 156 392 198'}
+        width={grande ? 56 : 48}
+        height={grande ? 56 : 24}
+        className="shrink-0"
+      >
+        {grande && <rect width="512" height="512" rx="128" fill="#0a6e44" />}
+        <path fill="#ffffff" d={LETRA_M} />
+        <rect x="313.8" y="316" width="136.8" height="36.9" fill="#0bb5d8" />
       </svg>
       <span aria-hidden className="flex flex-col">
         <span className={`font-bold tracking-tight text-tinta ${grande ? 'text-[1.75rem] leading-8' : 'text-[1.1875rem] leading-[1.375rem]'}`}>

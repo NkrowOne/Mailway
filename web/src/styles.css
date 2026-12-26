@@ -125,8 +125,6 @@
   --marca-claro: 28 123 83; /* #1c7b53: la sección en la que estás */
   --regla: #1f7450;
   --regla-fuerte: #5fa584;
-  --icono: #ffffff;
-  --icono-letra: #0a6e44;
   color: rgb(var(--tinta));
 }
 [data-tema='noche'] [data-tema='mailway'] {
@@ -141,8 +139,6 @@
   --marca-claro: 42 81 71; /* #2a5147: la sección en la que estás */
   --regla: #2a4a42;
   --regla-fuerte: #54786c;
-  --icono: #dbf0e4;
-  --icono-letra: #0a6e44;
 }
 
 /* Hasta que el panel elige el aspecto, el fondo del dispositivo: nunca un destello blanco de noche. */
