@@ -1275,13 +1275,6 @@
    * vuelve a verse, pero la pasarela sigue sin dejar añadir la cuenta.
    */
   var CSS_CUENTAS = [
-    // Selector de cuentas (todas sus variantes) y su separador, que quedaría vacío.
-    '[data-testid="add-account"]{display:none!important}',
-    '[role="menu"] div:has(> [data-testid="add-account"]:only-child){display:none!important}',
-    // Lista de cuentas de la barra (Configuración → Apariencia): su «+».
-    'button.rounded-full.border-dashed:has(> svg.tabler-icon-plus){display:none!important}',
-    // Configuración → Cuenta → «Cuentas conectadas»: «Añadir cuenta».
-    '[data-settings-section="browser"] button:has(> svg.tabler-icon-plus){display:none!important}',
     // La copia de la lista de cuentas, en Configuración → Cuenta (después de
     // su primera sección). La otra «backup», la copia de los ajustes en
     // «Copia de seguridad y restablecer», sigue a la vista.

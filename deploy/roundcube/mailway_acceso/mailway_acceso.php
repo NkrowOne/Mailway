@@ -301,6 +301,11 @@ class mailway_acceso extends rcube_plugin
         $dominio = preg_match('/^[a-z0-9.-]{1,253}$/D', $dominio) ? '@' . $dominio : 'sin dominio';
         self::registrar("un buzón de {$dominio} no puede acceder al webmail {$host}; se cierra la sesión");
 
+        // Se estaba añadiendo otra cuenta: vuelve a la de antes, no cierra todo.
+        if (class_exists('mailway_multicuenta', false)) {
+            mailway_multicuenta::rechazada();
+        }
+
         $this->add_texts('localization/');
         $aviso = $this->gettext('denegado');
 
