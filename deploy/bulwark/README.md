@@ -545,7 +545,9 @@ correo web que usa su cliente. Con Bulwark apagado o Stalwart 0.15, el perfil
 no está, tampoco el router, y esa dirección es la de Roundcube, como antes.
 
 - `/` lleva a la sesión que haya (Roundcube o Bulwark) o a `/acceso`, la
-  pantalla (`nginx/acceso/`), que usa la hoja `tema.css` de Bulwark.
+  pantalla (`nginx/acceso/`), con su propia hoja: el acceso de Roundcube con un
+  correo dibujado más completo en el ordenador y, hasta tableta, solo la marca
+  y la tarjeta. `tema.css` sigue siendo la del acceso de los webmail de marca.
 - `POST /_mailway/acceso` `{ usuario, contrasena, recordar }`: pregunta al
   panel el destino (`POST /api/webmail/destino`), comprueba la contraseña con
   `/api/auth/verify` de Bulwark y, **solo si es buena**, responde

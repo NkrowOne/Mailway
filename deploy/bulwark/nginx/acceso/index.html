@@ -11,52 +11,159 @@
 <!-- Sin «defer»: pone el modo oscuro antes de pintar nada. -->
 <script src="/_mailway/acceso.js"></script>
 <link rel="stylesheet" href="/_mailway/acceso.css">
-<link rel="stylesheet" href="/_mailway/tema.css">
 </head>
 <body>
 <!--
-  Acceso único al correo web (mailway.js, «Acceso único»). Mismos nombres de
-  clase que la pantalla de acceso de Bulwark: el diseño (panel, bandeja dibujada,
-  cielo y tarjeta) sale de la misma hoja, tema.css, y no hay que repetirlo.
+  Acceso único al correo web (mailway.js, «Acceso único»). El diseño, en
+  acceso.css. El dibujo del correo es solo decoración: no lleva texto y los
+  lectores de pantalla no lo anuncian.
 -->
-<div class="login-frame">
-  <div class="login-backdrop" aria-hidden="true"></div>
-  <main class="login-stage">
-    <div class="login-panel">
-      <div class="login-card">
-        <div class="cabecera">
-          <div><img src="/branding/mailway/logo.svg" width="64" height="64" alt=""></div>
-          <h1>Accede a tu correo</h1>
+<div class="acceso">
+  <header class="panel">
+    <svg class="marca" viewBox="0 0 4137 874" role="img" aria-label="Nubimio"><path d="M0 723.2V223.2H123.4L128.5 291.2Q153 252.2 191.2 231.7Q229.5 211.2 279.5 211.2Q339.7 211.2 382.5 235.2Q425.3 259.2 447.8 309.7Q470.2 360.2 470.2 440.2V723.2H339.7V467.2Q339.7 415.2 327.4 385.7Q315.2 356.2 292.7 344.2Q270.3 332.2 240.7 331.2Q187.7 330.2 159.1 363.7Q130.6 397.2 130.6 461.2V723.2Z M760.4 735.2Q700.2 735.2 657.4 711.2Q614.5 687.2 592.1 636.7Q569.6 586.2 569.6 506.2V223.2H700.2V479.2Q700.2 531.2 712.4 560.7Q724.7 590.2 747.1 602.2Q769.6 614.2 798.1 615.2Q851.2 616.2 880.2 582.7Q909.3 549.2 909.3 485.2V223.2H1039.9V723.2H916.4L911.3 655.2Q885.8 693.2 847.6 714.2Q809.3 735.2 760.4 735.2Z M1455.9 735.2Q1402.9 735.2 1362.8 713.2Q1322.8 691.2 1287.4 651.2L1283.3 723.2H1156.4V23.2H1289.5V292.2Q1324.9 253.2 1364.4 232.2Q1403.9 211.2 1455.9 211.2Q1527.7 211.2 1580.2 243.2Q1632.7 275.2 1661.8 334.2Q1691 393.2 1691 473.2Q1691 552.2 1661.8 611.7Q1632.7 671.2 1580.2 703.2Q1527.7 735.2 1455.9 735.2ZM1422.6 618.2Q1460.1 618.2 1489.7 599.2Q1519.4 580.2 1536.5 547.7Q1553.7 515.2 1553.7 473.2Q1553.7 431.2 1537 398.7Q1520.4 366.2 1490.8 347.7Q1461.1 329.2 1423.7 329.2Q1387.3 329.2 1358.7 347.7Q1330.1 366.2 1309.8 398.7Q1289.5 431.2 1289.5 473.2Q1289.5 515.2 1309.8 548.2Q1330.1 581.2 1358.2 599.7Q1386.2 618.2 1422.6 618.2Z M1784.2 723.2V223.2H1914.7V723.2ZM1849.4 161Q1816.1 161 1791.7 137.1Q1767.3 113.2 1767.3 80.5Q1767.3 47.9 1791.7 23.9Q1816.1 0 1849.4 0Q1883.8 0 1907.7 23.9Q1931.6 47.9 1931.6 80.5Q1931.6 113.2 1907.7 137.1Q1883.8 161 1849.4 161Z M2034 723.2V223.2H2151.4L2156.2 289.2Q2178.5 251.2 2213.5 231.2Q2248.4 211.2 2292 211.2Q2350.2 211.2 2390.5 237.2Q2430.7 263.2 2449.2 318.2Q2471.5 266.2 2510.3 238.7Q2549.1 211.2 2599.5 211.2Q2684.9 211.2 2730 266.7Q2775.1 322.2 2774.1 437.2V723.2H2650.9V467.2Q2650.9 415.2 2639.8 385.7Q2628.6 356.2 2609.7 344.2Q2590.8 332.2 2564.6 331.2Q2517.1 330.2 2491.9 363.7Q2466.6 397.2 2466.6 461.2V723.2H2342.5V467.2Q2342.5 415.2 2331.3 385.7Q2320.2 356.2 2301.3 344.2Q2282.3 332.2 2256.1 331.2Q2208.6 330.2 2183.4 363.7Q2158.2 397.2 2158.2 461.2V723.2Z M2885.2 723.2V223.2H3015.8V723.2ZM2950.5 161Q2917.2 161 2892.8 137.1Q2868.4 113.2 2868.4 80.5Q2868.4 47.9 2892.8 23.9Q2917.2 0 2950.5 0Q2984.9 0 3008.7 23.9Q3032.6 47.9 3032.6 80.5Q3032.6 113.2 3008.7 137.1Q2984.9 161 2950.5 161Z M3375.1 735.2Q3297.6 735.2 3237.4 701.7Q3177.2 668.2 3143.1 609.2Q3108.9 550.2 3108.9 473.2Q3108.9 396.2 3142.6 337.2Q3176.2 278.2 3236.4 244.7Q3296.6 211.2 3373.1 211.2Q3451.6 211.2 3511.3 244.7Q3571 278.2 3604.6 337.2Q3638.3 396.2 3638.3 473.2Q3638.3 550.2 3605.1 609.2Q3572 668.2 3512.3 701.7Q3452.6 735.2 3375.1 735.2ZM3375.1 617.2Q3413.9 617.2 3442.9 598.7Q3472 580.2 3488.8 547.7Q3505.7 515.2 3505.7 473.2Q3505.7 431.2 3488.8 398.7Q3472 366.2 3441.9 347.7Q3411.8 329.2 3373.1 329.2Q3335.3 329.2 3305.2 347.7Q3275.2 366.2 3258.8 398.2Q3242.5 430.2 3242.5 473.2Q3242.5 515.2 3259.3 547.7Q3276.2 580.2 3306.3 598.7Q3336.4 617.2 3375.1 617.2Z"/><rect class="cursor" x="3667" y="741" width="470" height="133"/></svg>
+    <svg class="dibujo" viewBox="-44 -14 564 438" aria-hidden="true">
+      <g class="ventana">
+        <rect class="hoja" x="0" y="0" width="470" height="350" rx="18"/>
+        <path class="mesa" d="M18 0H112V350H18Q0 350 0 332V18Q0 0 18 0Z"/>
+        <circle class="punto" cx="20" cy="22" r="4"/>
+        <circle class="punto" cx="33" cy="22" r="4"/>
+        <circle class="punto" cx="46" cy="22" r="4"/>
+        <rect class="accion" x="14" y="44" width="84" height="28" rx="14"/>
+        <rect class="cur" x="28" y="55" width="8" height="6" rx="0"/>
+        <rect class="sobreaccion" x="44" y="55" width="40" height="6" rx="3"/>
+        <rect class="elegida" x="8" y="88" width="96" height="28" rx="9"/>
+        <rect class="t1" x="18" y="96" width="12" height="12" rx="4"/>
+        <rect class="t1" x="38" y="99" width="44" height="6" rx="3"/>
+        <rect class="t3" x="18" y="128" width="12" height="12" rx="4"/>
+        <rect class="t3" x="38" y="131" width="34" height="6" rx="3"/>
+        <rect class="t3" x="18" y="160" width="12" height="12" rx="4"/>
+        <rect class="t3" x="38" y="163" width="50" height="6" rx="3"/>
+        <rect class="t3" x="18" y="192" width="12" height="12" rx="4"/>
+        <rect class="t3" x="38" y="195" width="30" height="6" rx="3"/>
+        <rect class="t3" x="18" y="224" width="12" height="12" rx="4"/>
+        <rect class="t3" x="38" y="227" width="40" height="6" rx="3"/>
+        <rect class="av2" x="18" y="306" width="24" height="24" rx="12"/>
+        <rect class="t3" x="50" y="311" width="38" height="5" rx="2.5"/>
+        <rect class="t4" x="50" y="321" width="28" height="5" rx="2.5"/>
+        <rect class="pozo" x="130" y="14" width="240" height="26" rx="13"/>
+        <g class="lupa" transform="translate(140 19)">
+          <circle cx="7" cy="7" r="4.5"/>
+          <path d="m10.5 10.5 3.5 3.5"/>
+        </g>
+        <rect class="t4" x="162" y="24" width="70" height="6" rx="3"/>
+        <rect class="av1" x="430" y="14" width="26" height="26" rx="13"/>
+        <g class="fila f0">
+          <rect class="primera" x="120" y="54" width="342" height="54" rx="12"/>
+          <circle class="av1" cx="150" cy="81" r="15"/>
+          <rect class="t1" x="178" y="64" width="86" height="7" rx="3.5"/>
+          <rect class="cur" x="269" y="67.5" width="9" height="3.5" rx="0"/>
+          <rect class="t2" x="178" y="78" width="150" height="6" rx="3"/>
+          <rect class="t4" x="178" y="91" width="210" height="6" rx="3"/>
+          <rect class="t2" x="430" y="64" width="22" height="6" rx="3"/>
+        </g>
+        <g class="fila f1">
+          <path class="regla" d="M130 110H456"/>
+          <circle class="av2" cx="150" cy="139" r="15"/>
+          <rect class="t1" x="178" y="122" width="70" height="7" rx="3.5"/>
+          <rect class="t2" x="178" y="136" width="176" height="6" rx="3"/>
+          <rect class="t4" x="178" y="149" width="190" height="6" rx="3"/>
+          <rect class="t2" x="430" y="122" width="22" height="6" rx="3"/>
+        </g>
+        <g class="fila f2">
+          <path class="regla" d="M130 168H456"/>
+          <circle class="av3" cx="150" cy="197" r="15"/>
+          <rect class="t2" x="178" y="180" width="98" height="7" rx="3.5"/>
+          <rect class="t3" x="178" y="194" width="128" height="6" rx="3"/>
+          <rect class="t4" x="178" y="207" width="226" height="6" rx="3"/>
+          <rect class="t4" x="430" y="180" width="22" height="6" rx="3"/>
+        </g>
+        <g class="fila f3">
+          <path class="regla" d="M130 226H456"/>
+          <circle class="av4" cx="150" cy="255" r="15"/>
+          <rect class="t2" x="178" y="238" width="62" height="7" rx="3.5"/>
+          <rect class="t3" x="178" y="252" width="160" height="6" rx="3"/>
+          <rect class="t4" x="178" y="265" width="180" height="6" rx="3"/>
+          <rect class="t4" x="430" y="238" width="22" height="6" rx="3"/>
+        </g>
+        <g class="fila f4">
+          <path class="regla" d="M130 284H456"/>
+          <circle class="av3" cx="150" cy="313" r="15"/>
+          <rect class="t2" x="178" y="296" width="90" height="7" rx="3.5"/>
+          <rect class="t3" x="178" y="310" width="140" height="6" rx="3"/>
+          <rect class="t4" x="178" y="323" width="206" height="6" rx="3"/>
+          <rect class="t4" x="430" y="296" width="22" height="6" rx="3"/>
+        </g>
+      </g>
+      <g class="telefono">
+        <g transform="translate(362 118)">
+          <rect class="marco" x="0" y="0" width="146" height="292" rx="30"/>
+          <rect class="hoja" x="6" y="6" width="134" height="280" rx="24"/>
+          <rect class="marco" x="52" y="13" width="42" height="10" rx="5"/>
+          <path class="trazo" d="m24 38-6 6 6 6"/>
+          <rect class="t1" x="18" y="62" width="88" height="9" rx="4.5"/>
+          <rect class="t1" x="18" y="77" width="54" height="9" rx="4.5"/>
+          <circle class="av1" cx="28" cy="108" r="10"/>
+          <rect class="t2" x="46" y="100" width="48" height="6" rx="3"/>
+          <rect class="t4" x="46" y="111" width="34" height="5" rx="2.5"/>
+          <clipPath id="foto">
+          <rect x="18" y="130" width="110" height="66" rx="10"/></clipPath>
+          <g clip-path="url(#foto)">
+            <rect class="cielo" x="18" y="130" width="110" height="66" rx="0"/>
+            <circle class="sol" cx="102" cy="149" r="8"/>
+            <path class="monte1" d="M10 196 52 152l30 32 16-15 34 30Z"/>
+            <path class="monte2" d="M10 200 34 178l24 20Z"/>
+          </g>
+          <rect class="t4" x="18" y="208" width="110" height="5" rx="2.5"/>
+          <rect class="t4" x="18" y="219" width="96" height="5" rx="2.5"/>
+          <rect class="t4" x="18" y="230" width="62" height="5" rx="2.5"/>
+          <rect class="accion" x="18" y="248" width="110" height="26" rx="13"/>
+          <rect class="sobreaccion" x="50" y="258" width="46" height="6" rx="3"/>
+        </g>
+      </g>
+      <g class="llegada">
+        <g transform="translate(-34 268)">
+          <rect class="hoja" x="0" y="0" width="196" height="62" rx="18"/>
+          <rect class="accion" x="12" y="11" width="40" height="40" rx="13"/>
+          <g class="trazo2" transform="translate(20 19)">
+            <rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/>
+            <path d="m4.5 7.5 6.3 4.7a2 2 0 0 0 2.4 0l6.3-4.7"/>
+          </g>
+          <rect class="t1" x="64" y="17" width="74" height="8" rx="4"/>
+          <rect class="cur" x="143" y="21" width="10" height="4" rx="0"/>
+          <rect class="t3" x="64" y="34" width="112" height="7" rx="3.5"/>
+        </g>
+      </g>
+    </svg>
+  </header>
+  <main class="lado">
+    <div class="tarjeta">
+      <h1><b>Accede</b> a tu correo</h1>
+      <div id="aviso" class="aviso" role="alert" tabindex="-1" hidden></div>
+      <noscript><p class="aviso">Activa JavaScript en el navegador para acceder a tu correo.</p></noscript>
+      <form id="formulario" method="post" action="/acceso" novalidate>
+        <div class="campo">
+          <label for="username">Dirección de correo</label>
+          <input id="username" name="usuario" type="email" inputmode="email" dir="ltr" placeholder="nombre@tudominio.es"
+            autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="320" aria-describedby="aviso" required>
         </div>
-        <div class="cuerpo">
-          <div id="aviso" class="aviso" role="alert" tabindex="-1" hidden></div>
-          <noscript><p class="aviso">Activa JavaScript en el navegador para acceder a tu correo.</p></noscript>
-          <form id="formulario" method="post" action="/acceso" novalidate>
-            <div class="campo">
-              <label for="username">Dirección de correo</label>
-              <input id="username" name="usuario" type="email" inputmode="email" dir="ltr" placeholder="nombre@tudominio.es"
-                autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="320" required>
-            </div>
-            <div class="campo">
-              <label for="password">Contraseña</label>
-              <div class="con-boton">
-                <input id="password" name="contrasena" type="password" dir="ltr" autocomplete="current-password" maxlength="1024" required>
-                <button id="ver" class="ver" type="button" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="password">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="tachado" d="m4 4 16 16"/></svg>
-                </button>
-              </div>
-            </div>
-            <label class="recordar" for="recordar"><input id="recordar" type="checkbox"> Recordarme durante 7 días</label>
-            <button id="acceder" type="submit">Acceder</button>
-            <a id="llave" class="llave" href="/_mailway/llave" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5"/><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3M13.5 10l2 2"/></svg>
-              Usar llave de acceso
-            </a>
-          </form>
+        <div class="campo">
+          <label for="password">Contraseña</label>
+          <div class="con-boton">
+            <input id="password" name="contrasena" type="password" dir="ltr" autocomplete="current-password" maxlength="1024" aria-describedby="aviso" required>
+            <button id="ver" class="ver" type="button" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="password">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="tachado" d="m4 4 16 16"/></svg>
+            </button>
+          </div>
         </div>
-      </div>
-      <p class="login-footer"><a href="/_mailway/mi-buzon">Mi buzón</a></p>
+        <label class="recordar" for="recordar"><input id="recordar" type="checkbox"> Recordarme durante 7 días</label>
+        <button id="acceder" class="boton" type="submit">Acceder</button>
+        <a id="llave" class="llave" href="/_mailway/llave" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4M14 13.12c0 2.38 0 6.38-1 8.88M17.29 21.02c.12-.6.43-2.3.5-3.02M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .131-5.354 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2M8.65 22c.21-.66.45-1.32.57-2M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+          Usar llave de acceso
+        </a>
+      </form>
     </div>
+    <p class="pie"><a class="buzon" href="/_mailway/mi-buzon">Mi buzón <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a></p>
   </main>
 </div>
 </body>

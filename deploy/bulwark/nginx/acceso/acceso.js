@@ -29,6 +29,7 @@
     error: 'La dirección o la contraseña no son correctas.',
     limite: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
     datos: 'Escribe tu dirección de correo y tu contraseña.',
+    sinred: 'No hay conexión a internet. Compruébala y vuelve a intentarlo.',
     red: 'No se ha podido conectar con el servidor. Vuelve a intentarlo.',
     llave: 'No se ha podido acceder con tu llave. Vuelve a intentarlo o accede con tu contraseña.',
     clave: 'Tu contraseña ya no es válida, posiblemente porque ha cambiado, y la sesión se ha cerrado. Vuelve a acceder.',
@@ -89,6 +90,11 @@
     function avisar(motivo) {
       aviso.textContent = Object.prototype.hasOwnProperty.call(TEXTOS, motivo) ? TEXTOS[motivo] : '';
       aviso.hidden = aviso.textContent === '';
+      aviso.dataset.motivo = aviso.hidden ? '' : motivo;
+      [usuario, contrasena].forEach(function (campo) {
+        if (motivo === 'error') campo.setAttribute('aria-invalid', 'true');
+        else campo.removeAttribute('aria-invalid');
+      });
     }
 
     function ocupado(si) {
@@ -201,7 +207,7 @@
         })
         .catch(function () {
           clearTimeout(plazo);
-          avisar('red');
+          avisar(navigator.onLine === false ? 'sinred' : 'red');
           ocupado(false);
         });
     });

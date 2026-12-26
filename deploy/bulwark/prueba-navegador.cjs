@@ -1486,9 +1486,24 @@ async function recorrerPasos(pagina, zonas, donde, textos = [], pasos = PASOS) {
     comprobar(`acceso único (${donde}): la raíz lleva a su pantalla, sin desplazamiento horizontal`,
       p.url() === `${WEBMAIL_UNICO}/acceso` && ancho <= 0, `${p.url()} ${ancho}`);
     await captura(p, `acceso-unico-${donde}`);
+    comprobar(`acceso único (${donde}): el correo dibujado, solo en el ordenador`,
+      (await p.locator('.dibujo').isVisible()) === (donde === 'escritorio'));
+
+    await c.setOffline(true);
+    await accederUnico(p, process.env.MWB_BUZON, 'da-igual');
+    await p.locator('#aviso').waitFor({ timeout: 15000 }).catch(() => {});
+    const sinRed = (await p.locator('#aviso').textContent()).trim();
+    comprobar(`acceso único (${donde}): sin conexión, lo dice y conserva lo escrito`,
+      sinRed === 'No hay conexión a internet. Compruébala y vuelve a intentarlo.'
+        && (await p.inputValue('#password')) === 'da-igual' && !(await p.locator('#acceder').isDisabled()), sinRed);
+    await c.setOffline(false);
+    // El corte es a propósito y el navegador lo anota en la consola: solo ese aviso no es un fallo.
+    for (let i = errores.length - 1; i >= 0; i -= 1) {
+      if (errores[i].includes('net::ERR_INTERNET_DISCONNECTED')) errores.splice(i, 1);
+    }
 
     await accederUnico(p, process.env.MWB_BUZON, 'no-es-esta');
-    const aviso = p.locator('#aviso');
+    const aviso = p.locator('#aviso[data-motivo="error"]');
     await aviso.waitFor({ timeout: 15000 }).catch(() => {});
     const texto = (await aviso.textContent()).trim();
     comprobar(`acceso único (${donde}): con una contraseña mala, el aviso y la contraseña vacía`,
