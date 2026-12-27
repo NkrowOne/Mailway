@@ -456,10 +456,12 @@ obligatorio y cada vista pasa el de lo que falta:
 
 ### Signature Component — `MarcaMailway`
 
-El icono cuadrado con «m_», «Mailway» en grande y «de Nubimio» debajo. Es la marca
-del panel de gestión: menú, barra del móvil, acceso y puesta en marcha. En el
-menú oscuro, el icono se invierte (`--icono`). Se lee «Mailway, de Nubimio» y lleva
-`translate="no"`. Tiene la misma forma que la de Skyway, con otra letra y otro color.
+La «m_», «Mailway» en grande y «de Nubimio» debajo. Es la marca del panel de gestión:
+menú, barra del móvil, acceso y puesta en marcha. La letra y el guion tienen las medidas
+del logotipo «n_» de Nubimio (Eduardo, 26-12-2026), como la «s_» de Skyway. En el menú y en
+la barra del móvil van sueltos, en blanco sobre el verde; en el acceso (`grande`), dentro del
+cuadrado verde. El icono de la pestaña es la misma «m_» más gruesa, para leerse a 16 px. Se lee
+«Mailway, de Nubimio» y lleva `translate="no"`.
 
 ### Signature Component — `Logotipo`
 
@@ -539,8 +541,8 @@ diálogos y avisos, cajón móvil en 220 ms y el giro del aro de carga. Con
 
 Favicon: el cuadrado verde con «m_». El del correo web es el avatar de Nubimio
 (`deploy/roundcube/mailway_theme/favicon.svg` y su copia de Bulwark).
-`web/public/favicon.svg` es la fuente; `favicon.ico`, `apple-touch-icon.png`
-e `icon-192.png` / `icon-512.png` salen de él. Título del
+`favicon.ico` sale de `web/public/favicon.svg`; `apple-touch-icon.png` e
+`icon-192.png` / `icon-512.png`, del logotipo (`MarcaMailway`). Título del
 documento: «Mailway · Nubimio».
 
 `theme-color` es el fondo de la página en la portada y el portal, y el verde del
