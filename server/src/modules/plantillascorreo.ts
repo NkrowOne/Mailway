@@ -25,6 +25,7 @@
 import { createHash } from 'node:crypto';
 import zlib from 'node:zlib';
 import { ANCHO_CABECERA, piezasCorreo } from '../core/bandacorreo';
+import { cabeceraLigera } from '../core/cabeceraligera';
 
 export interface PlantillaCorreo {
   id: string;
@@ -53,7 +54,7 @@ const RAYA = '#c9d3e3';
 /** Tope del cuerpo de una plantilla en Bulwark (64 KiB): lo que pasa, lo corta. Se deja sitio para el texto. */
 const MAX_IMAGEN = 56 * 1024;
 /** Sin ella, Outlook para Windows pone Times New Roman. Va en cada párrafo: es lo que conserva el redactor. */
-const LETRA = 'font-family: Arial, Helvetica, sans-serif';
+const LETRA = 'font-family: Arial, sans-serif';
 
 function escapar(texto: string): string {
   return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -91,7 +92,7 @@ function imagenCabecera(logo: Buffer, nombre: string, tipo: string): string | nu
   let src = cabeceras.get(clave);
   if (src === undefined) {
     const png = piezasCorreo(logo, nombre, tipo)?.imagenes[0]?.content;
-    src = png ? `data:image/png;base64,${alDoble(png).toString('base64')}` : '';
+    src = png ? `data:image/png;base64,${alDoble(cabeceraLigera(png) ?? png).toString('base64')}` : '';
     if (src.length > MAX_IMAGEN) src = '';
     if (cabeceras.size >= MAX_CABECERAS) cabeceras.clear();
     cabeceras.set(clave, src);
@@ -125,7 +126,7 @@ const titulo = (texto: string): string => `<h1 style="${LETRA}; font-size: 26px;
 const p = (texto: string): string => `<p style="${LETRA}">${texto}</p>`;
 
 function datos(filas: [string, string][]): string {
-  const celda = `border: 0; border-top: 1px solid ${RAYA}; padding: 11px 0; ${LETRA}`;
+  const celda = `border: 0; border-top: 1px solid ${RAYA}; padding: 11px 0`;
   const cuerpo = filas
     .map(([etiqueta, valor]) => `<tr><td style="${celda}; text-align: left">${p(etiqueta)}</td><td style="${celda}; text-align: right">${p(`<strong>${valor}</strong>`)}</td></tr>`)
     .join('');
