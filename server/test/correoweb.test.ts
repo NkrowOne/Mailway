@@ -569,7 +569,9 @@ describe('sincronización con Bulwark', () => {
     ).run(clientId, Date.now(), Date.now());
     const deNubimio = calcularEstadoDeseado().politica.scopes.find((a) => a.match.domains.includes('web.nubimio.com'))!;
     assert.deepEqual(deNubimio.match.domains, ['web.nubimio.com']);
-    assert.match(deNubimio.policy.organisation.templates.library[0]!.body, /nubimio<span/);
+    // La misma cabecera con imagen que los correos automáticos, y solo en sus dominios.
+    for (const t of deNubimio.policy.organisation.templates.library) assert.match(t.body, /^<p[^>]*><img src="data:image\/png;base64,/);
+    assert.doesNotMatch(ambito()!.policy.organisation.templates.library[0]!.body, /<img/);
     assert.match(ambito()!.policy.organisation.templates.library[0]!.body, /Panadería Ejemplo<\/strong>/);
     db.prepare(`DELETE FROM domains WHERE id = 'dom_nubimio'`).run();
   });

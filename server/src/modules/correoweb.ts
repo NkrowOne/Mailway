@@ -31,6 +31,7 @@ import {
 } from './bulwark';
 import { applyRecommendedEngineSettings, trustedEngineNetworks } from './engineops';
 import { programarIdentidadesBulwark } from './identidades';
+import { logoPorDefecto, marcaCorreoDelServicio } from './plantillacorreo';
 import { programarTraspasoRoundcube, reanudarTraspasosRoundcube } from './traspasoroundcube';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
@@ -410,6 +411,13 @@ function enviarImagen(reply: FastifyReply, clientId: string, hueco: HuecoImagen)
 /** El dominio de la empresa que da el servicio y sus subdominios. */
 const DOMINIO_NUBIMIO_RE = /(^|\.)nubimio\.com$/i;
 
+/** El logotipo que llevan los correos automáticos de Nubimio. */
+function logoNubimio(): Buffer | null {
+  const marca = marcaCorreoDelServicio();
+  const logo = marca.nombre === 'Nubimio' && marca.logo?.tipo === 'image/png' ? marca.logo : logoPorDefecto();
+  return logo?.datos ?? null;
+}
+
 /**
  * Los negocios cuyas plantillas de correo llevan su nombre: cada cliente que
  * usa Bulwark, en los dominios cuya propiedad ha demostrado. Los de Nubimio
@@ -427,11 +435,15 @@ function negociosConPlantillas(clientes: ReadonlySet<string>): NegocioBulwark[] 
   }
   return [...dominios].flatMap(([clientId, suyos]) => {
     const nombre = nombreDeCliente(leerMarca(clientId).empresa || filaCliente(clientId).name);
+    // La cabecera es de tinta: solo sirve su logotipo para fondo oscuro, y nunca el de otro.
+    const logo = db
+      .prepare("SELECT data FROM webmail_marca_imagenes WHERE client_id = ? AND hueco = 'logoOscuro' AND mime = 'image/png'")
+      .get(clientId) as { data: Buffer } | undefined;
     const deNubimio = suyos.filter((d) => DOMINIO_NUBIMIO_RE.test(d));
     const resto = suyos.filter((d) => !DOMINIO_NUBIMIO_RE.test(d));
     return [
-      { id: `${clientId}-nubimio`, nombre: 'nubimio', cursor: true, dominios: deNubimio },
-      { id: clientId, nombre, dominios: resto },
+      { id: `${clientId}-nubimio`, nombre: 'nubimio', cursor: true, logo: deNubimio.length ? logoNubimio() : null, dominios: deNubimio },
+      { id: clientId, nombre, logo: logo?.data, dominios: resto },
     ];
   });
 }

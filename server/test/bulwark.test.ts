@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { crc32 } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
+import { piezasCorreo } from '../src/core/bandacorreo';
 import { HttpError } from '../src/core/errors';
 import {
   analizarNombreRecursoBulwark,
@@ -1077,4 +1079,28 @@ test('plantillas de partida: cada negocio sustituye las de todos en sus dominios
     for (const [, campo] of t.subject.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(t.body.includes(`{{${campo}:`), `${t.id}: ${campo}`);
     assert.doesNotMatch(t.subject, /:\[/);
   }
+});
+
+test('plantillas de partida: la cabecera es la de los correos automáticos', () => {
+  const logo = fs.readFileSync(path.join(__dirname, '../assets/correo/logo-blanco.png'));
+  for (const t of plantillasDePartida({ nombre: 'nubimio', cursor: true, logo })) {
+    const [, base64, alt] = /<img src="data:image\/png;base64,([^"]+)" alt="([^"]*)" width="600"/.exec(t.body)!;
+    const enviada = Buffer.from(base64!, 'base64');
+    // Los mismos píxeles, con la nota de que va al doble (pHYs), justo tras la cabecera del PNG.
+    const original = piezasCorreo(logo, 'nubimio', alt!.replace('nubimio · ', ''))!.imagenes[0]!.content;
+    assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
+    assert.deepEqual(Buffer.concat([enviada.subarray(0, 33), enviada.subarray(54)]), original);
+    assert.equal(enviada.readUInt32BE(50), crc32(enviada.subarray(37, 50)));
+    // Bulwark corta el cuerpo en 64 KiB.
+    assert.ok(t.body.length < 64 * 1024, `${t.id}: ${t.body.length}`);
+  }
+  // La política no crece sin límite: 40 negocios con imagen, y el de Nubimio siempre.
+  const muchos = Array.from({ length: 45 }, (_, i) => ({ id: `c${i}`, nombre: `N${i}`, logo, dominios: [`n${i}.test`], cursor: i === 44 }));
+  const conImagen = politicaBulwark({ negocios: muchos }).scopes.filter((a) => a.policy.organisation.templates.library[0]!.body.includes('<img'));
+  assert.equal(conImagen.length, 40);
+  assert.ok(conImagen.some((a) => a.id === 'negocio-c44'));
+  // Un logotipo que no se puede leer: el nombre en texto.
+  const [rota] = plantillasDePartida({ nombre: 'Taller', logo: Buffer.from('no es un PNG') });
+  assert.match(rota!.body, /<strong>Taller<\/strong>/);
+  assert.doesNotMatch(rota!.body, /<img/);
 });

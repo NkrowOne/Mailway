@@ -428,3 +428,12 @@ html:not([data-login-bg], [data-login-layout="split"]):has(.login-card img[src^=
     display: inline-flex;
   }
 }
+
+/*
+ * Una imagen con ancho propio (la cabecera de las plantillas, 600 px) no se
+ * encoge en el redactor si este es más estrecho: se corta por la derecha. En
+ * el mensaje enviado sí se adapta; aquí se escribe igual que se va a ver.
+ */
+.ProseMirror [data-node-view-wrapper]:has(> span > img) {
+  max-width: 100%;
+}

@@ -644,7 +644,7 @@ interruptores explícitos:
 | `remoteContentProxyEnabled` | no | Imágenes remotas descargadas por el servidor de Bulwark (1.22): saldría a cualquier dirección en nombre de cada buzón. El contenido remoto se carga a petición desde el navegador; la pasarela también cierra `/api/remote-content`. |
 | `organisation.session` | `idleMinutes: 0`, `maxHours: 168`, `warnSeconds: 60` | «Recordarme» dura 7 días como mucho (como en Roundcube) y no hay cierre por inactividad en Bulwark (lo hace el script de la pasarela). `politicaCoincide()` compara solo estas claves. |
 | `organisation.templates.library` | 6 plantillas de correo | Presupuesto, seguimiento, respuesta a una consulta, bienvenida, factura y recordatorio de pago (`plantillascorreo.ts`). Son de solo lectura: el titular las usa o guarda las suyas. |
-| `scopes` | uno por cliente | Las mismas plantillas con el nombre del negocio en la cabecera, en sus dominios verificados (Bulwark admite 200; el resto se queda con las comunes). Cada buzón solo recibe el ámbito de su dominio. |
+| `scopes` | uno por cliente | Las mismas plantillas con la cabecera del negocio, en sus dominios verificados: la imagen de los correos automáticos con su logotipo para fondo oscuro (PNG; 40 negocios como mucho) o, sin él, su nombre en texto (Bulwark admite 200; el resto se queda con las comunes). Cada buzón solo recibe el ámbito de su dominio. |
 | resto | valor de Bulwark | Etiquetas, temas incluidos… |
 | `defaultSidebarApps` | «Mi buzón» | Enlace al panel en la barra lateral (en Mountain View, en el menú «Apps»), en otra pestaña. Es de toda la instancia (la política no es por nombre): el enlace de cada cliente es el del pie del acceso. |
 | `pushRelayUrl` | vacío (Ajustes) | Sin relé propio, quien active las notificaciones del navegador las recibe por el relé alojado de Bulwark (ve la suscripción y los identificadores de lo que cambia, no el contenido). Con `relePush` se fija uno propio. |
@@ -677,6 +677,8 @@ hubiera elegido o importado. De partida, solo a quien no lo ha cambiado.
 **Plantillas**: en el redactor, botón «Plantillas» («Insertar plantilla» y
 «Guardar como plantilla»). Los campos van como `{{campo:[Campo]}}`: lo que no
 se escribe queda entre corchetes y Bulwark avisa al pulsar «Enviar».
+La imagen de la cabecera va dentro de la plantilla y Bulwark la envía incrustada en
+el mensaje (`cid:`). `tema.css` la ajusta al ancho del redactor.
 
 **Complementos**: ninguno. Encender los complementos obliga a servir su
 marco con `'unsafe-eval'` y a abrir `/api/admin/plugins/*` en la pasarela;

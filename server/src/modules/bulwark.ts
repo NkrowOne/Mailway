@@ -452,9 +452,21 @@ export interface NegocioBulwark extends MembretePlantillas {
 
 /** Topes de Bulwark: ámbitos en una política y forma de su identificador. */
 const MAX_AMBITOS = 200;
+/**
+ * Negocios con su logotipo en las plantillas. Cada uno son unos 140 KB y la
+ * política se guarda y se envía entera; los demás llevan el nombre en texto.
+ */
+const MAX_CON_LOGOTIPO = 40;
 const ID_AMBITO_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function ambitosDePlantillas(negocios: readonly NegocioBulwark[]): AmbitoBulwark[] {
+  // Primero, la marca de quien da el servicio.
+  const conLogotipo = new Set(
+    negocios
+      .filter((n) => n.logo && n.dominios.length > 0)
+      .sort((a, b) => Number(b.cursor ?? false) - Number(a.cursor ?? false))
+      .slice(0, MAX_CON_LOGOTIPO),
+  );
   return negocios
     .filter((n) => n.dominios.length > 0 && n.nombre.trim())
     .map((n) => ({ negocio: n, id: `negocio-${n.id.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`.slice(0, 64) }))
@@ -465,7 +477,7 @@ function ambitosDePlantillas(negocios: readonly NegocioBulwark[]): AmbitoBulwark
       id,
       label: negocio.nombre.trim().slice(0, 80),
       match: { domains: [...negocio.dominios].sort() },
-      policy: { features: {}, restrictions: {}, defaults: {}, organisation: { templates: { library: plantillasDePartida(negocio) } } },
+      policy: { features: {}, restrictions: {}, defaults: {}, organisation: { templates: { library: plantillasDePartida(conLogotipo.has(negocio) ? negocio : { ...negocio, logo: null }) } } },
     }));
 }
 
