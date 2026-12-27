@@ -297,7 +297,7 @@ export default function Entregabilidad() {
             </Vacio>
           ) : acciones.length === 0 ? (
             <Vacio icono={CircleCheck} title="Sin acciones pendientes">
-              No hay nada que corregir en la identidad del servidor.
+              No se requieren correcciones en la identidad del servidor.
             </Vacio>
           ) : (
             <ol>

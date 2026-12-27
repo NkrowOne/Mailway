@@ -310,7 +310,7 @@ export function HojaTokens({ isAdmin }: { isAdmin: boolean }) {
         elementos={aEliminar}
         titulo={(n) => (n === 1 ? 'Eliminar token revocado' : 'Eliminar tokens revocados')}
         texto={(n) =>
-          `${n === 1 ? 'El token ya no funciona y desaparecerá de la lista.' : `Los ${n} tokens ya no funcionan y desaparecerán de la lista.`} Las acciones hechas con ${n === 1 ? 'él' : 'ellos'} siguen en la actividad.`
+          `${n === 1 ? 'El token ya no es válido y se eliminará de la lista.' : `Los ${n} tokens ya no son válidos y se eliminarán de la lista.`} Las acciones realizadas con ${n === 1 ? 'él' : 'ellos'} se conservan en el registro de actividad.`
         }
         ocupado={eliminar.isPending}
         onCancelar={() => setAEliminar(null)}

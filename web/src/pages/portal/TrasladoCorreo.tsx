@@ -190,8 +190,8 @@ function Solicitud({
         }}
       />
       <Nota>
-        La contraseña se guarda cifrada, solo para esta copia, y no se muestra a nadie, tampoco a quien administra tu correo. Se elimina al terminar o
-        cancelar el traslado y, como máximo, a los 30 días.
+        La contraseña se guarda cifrada solo para esta copia. Nadie puede verla, ni siquiera quien administra tu correo. Se elimina al finalizar o
+        cancelar el traslado, y como máximo a los 30 días.
       </Nota>
       {error && <AvisoError>{error}</AvisoError>}
       <Button type="submit" variant="perfil" busy={solicitar.isPending} className={CLASE_BOTON}>

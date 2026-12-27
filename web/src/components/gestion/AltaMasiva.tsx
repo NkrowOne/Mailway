@@ -280,7 +280,7 @@ export function AltaMasiva({
               setTexto(e.target.value);
             }}
             placeholder={'ana\nluis, Luis Martín\nsoporte, Atención al cliente'}
-            help={`Escribe el nombre del buzón o «nombre, Nombre visible». También se admite la dirección completa y el contenido pegado desde una hoja de cálculo. Máximo ${MAX_LOTE} por lote.`}
+            help={`Introduce el nombre del buzón, «nombre, Nombre visible» o la dirección completa. Puedes pegar datos de una hoja de cálculo. Máximo ${MAX_LOTE} por lote.`}
           />
           {lineas.length > 0 && (
             <p className="text-sm text-tinta-2">
@@ -308,7 +308,7 @@ export function AltaMasiva({
             checked={conEnlaces}
             onChange={setConEnlaces}
             label="Crear un enlace de configuración para cada buzón"
-            help={`Cada enlace incluye la contraseña de su buzón y caduca a los ${VALIDEZ_ENLACE_HORAS / 24} días: así cada titular configura su correo sin ayuda.`}
+            help={`Cada enlace incluye la contraseña del buzón y caduca a los ${VALIDEZ_ENLACE_HORAS / 24} días. El titular puede configurar su correo sin ayuda.`}
           />
           <p className="text-sm text-tinta-3">
             Las contraseñas se generan automáticamente y se muestran una sola vez al terminar, con opción de

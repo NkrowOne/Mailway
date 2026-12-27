@@ -329,7 +329,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                     autoComplete="off"
                     value={setupToken}
                     onChange={(e) => setSetupToken(e.target.value)}
-                    help="Lo muestra el instalador al terminar; también está en la variable MAILWAY_SETUP_TOKEN del panel. Impide que otra persona se adelante a crear el administrador."
+                    help="Consulta el token al final de la instalación o en la variable MAILWAY_SETUP_TOKEN del panel. Evita que otra persona cree la cuenta de administrador."
                   />
                 )}
                 <Input
