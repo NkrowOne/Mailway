@@ -657,8 +657,9 @@ export function AppShell({
         Ir al contenido
       </a>
 
-      {/* Índice de navegación: fijo en escritorio. */}
-      <aside className={`hidden shrink-0 lg:block ${menuPlegado ? 'w-16' : 'w-60'}`}>
+      {/* Índice de navegación: fijo en escritorio. Va por encima de la página porque el nombre de una
+          fila plegada sale a su derecha, sobre el contenido. */}
+      <aside className={`relative z-30 hidden shrink-0 lg:block ${menuPlegado ? 'w-16' : 'w-60'}`}>
         <div className="sticky top-0 h-screen">{indice(false)}</div>
       </aside>
 
