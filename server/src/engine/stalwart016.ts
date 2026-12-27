@@ -205,6 +205,16 @@ export const DIALECTOS: Record<SerieJmap, { tlsImplicito: 'tlsImplicit' | 'impli
  */
 const IP_REAL_1 = { clientIpSource: 'xForwardedFor', forwardedHops: 1 } as const;
 
+/**
+ * Los metadatos de carpetas, mensajes, calendarios y contactos (solo 1.x), sin
+ * lo que un buzón podría guardar por JMAP o en sus anotaciones privadas de
+ * IMAP. El motor no los cuenta en la cuota (comprobado con 1.3.1: 51 MB en un
+ * buzón de 3 MB) y Bulwark, si están abiertos, guarda ahí las plantillas del
+ * titular con un tope de 8 KB por plantilla. Cerrados, las guarda en sus
+ * propios ajustes: 2 MB entre todas por buzón, y ese tope lo pone su servidor.
+ */
+const METADATOS_CERRADOS = { vendorNamespaces: false, privateMetadata: false, dataTypes: {} } as const;
+
 /** Propiedades de `x:Http` que distinguen la serie (un /get omite la que no existe). */
 const PROPIEDADES_SERIE_HTTP = ['useXForwarded', 'clientIpSource'];
 
@@ -1393,6 +1403,17 @@ export class Stalwart016Engine implements MailEngine {
     };
   }
 
+  /** ¿Admite el motor metadatos propios de un programa? La 0.16 no los tiene. */
+  private async metadatosAbiertos(serie: SerieJmap): Promise<boolean> {
+    if (serie !== '1') return false;
+    const res = await this.uno<ConLista<{ vendorNamespaces?: boolean; privateMetadata?: boolean; dataTypes?: Record<string, boolean> }>>(
+      'x:Metadata/get',
+      { ids: ['singleton'], properties: Object.keys(METADATOS_CERRADOS) },
+    );
+    const m = res.list?.[0];
+    return !!m && (m.vendorNamespaces !== false || m.privateMetadata !== false || Object.values(m.dataTypes ?? {}).some(Boolean));
+  }
+
   /** ¿Hay una escucha SMTP en el 587 con STARTTLS? */
   private static tiene587(escuchas: Escucha[]): boolean {
     return escuchas.some(
@@ -1582,6 +1603,11 @@ export class Stalwart016Engine implements MailEngine {
       llamadas.push([['x:Security/set', { update: { singleton: seguridad } }, 'g'], 'los ajustes de seguridad']);
     }
 
+    //    Con Bulwark, los metadatos del motor, cerrados (METADATOS_CERRADOS).
+    if (input.permissiveCors && (await this.metadatosAbiertos(ajustes.serie))) {
+      llamadas.push([['x:Metadata/set', { update: { singleton: METADATOS_CERRADOS } }, 'm'], 'los metadatos de los buzones']);
+    }
+
     // 6. Redes exentas del bloqueo automático (solo las que falten: una red
     //    más amplia ya dada de alta también vale).
     const existentes = ajustes.redes.map(analizarRed).filter((r): r is Red => r !== null);
@@ -1733,6 +1759,7 @@ export class Stalwart016Engine implements MailEngine {
     const corsDeseado = input.permissiveCors ?? this.corsPedido ?? false;
     const corsAbierto = ajustes.http.usePermissiveCors === true;
     if (corsDeseado || corsAbierto) extra.permissiveCors = corsAbierto === corsDeseado;
+    if (corsDeseado && ajustes.serie === '1') extra.mailboxMetadata = !(await this.metadatosAbiertos(ajustes.serie));
 
     const permitidas = ajustes.redes.map(analizarRed).filter((r): r is Red => r !== null);
     const trustedNetworks = input.trustedNetworks.filter((red) => {

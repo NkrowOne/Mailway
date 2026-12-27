@@ -993,8 +993,13 @@ const CERROJO_CORS = 'correoweb:cors';
 
 /** ¿Tiene el motor el CORS abierto? Sin esa comprobación (0.15, demostración) no hay nada que abrir. */
 async function corsAbierto(motor: MailEngine): Promise<boolean> {
-  const estado = await motor.getSettingsStatus({ trustedNetworks: trustedEngineNetworks(), permissiveCors: true });
-  return estado.extra.permissiveCors !== false;
+  return (await ajustesParaBulwark(motor)).cors;
+}
+
+/** Lo que Bulwark necesita del motor: el CORS abierto y los metadatos cerrados (`METADATOS_CERRADOS`, en stalwart016.ts). */
+async function ajustesParaBulwark(motor: MailEngine): Promise<{ cors: boolean; metadatos: boolean }> {
+  const { extra } = await motor.getSettingsStatus({ trustedNetworks: trustedEngineNetworks(), permissiveCors: true });
+  return { cors: extra.permissiveCors !== false, metadatos: extra.mailboxMetadata !== false };
 }
 
 /**
@@ -1120,7 +1125,8 @@ let ultimaRevisionCors = 0;
  * recién activado por el instalador (con Bulwark para los clientes nuevos,
  * lo predeterminado), el motor recién migrado a la 0.16, uno reinstalado o
  * unos ajustes cambiados a mano. Solo abre: lo cierra quien deja de
- * necesitarlo (cerrarCorsSiSobra). Lo llama el vigilante; mira el motor en su
+ * necesitarlo (cerrarCorsSiSobra). También cierra los metadatos del motor en
+ * las instalaciones que ya usaban Bulwark. Lo llama el vigilante; mira el motor en su
  * primera vuelta y después cada 10 minutos (`forzar` se salta la espera).
  * Si no se puede abrir, avisa (bulwark:cors) y lo reintenta a los 10 minutos.
  * Devuelve si lo ha abierto.
@@ -1141,10 +1147,9 @@ export async function conciliarCorsDelMotor(opciones: { forzar?: boolean; ahora?
     if (!corsPermisivoNecesario()) return false;
     const motor = getEngine();
     // Con 0.15 (o la demostración) Bulwark no se sirve: no hay CORS que abrir.
-    if ((await motor.detectApi()) !== 'jmap016' || (await corsAbierto(motor))) {
-      resolveAlert(ALERTA_CORS);
-      return false;
-    }
+    const antes = (await motor.detectApi()) === 'jmap016' ? await ajustesParaBulwark(motor) : { cors: true, metadatos: true };
+    if (antes.cors) resolveAlert(ALERTA_CORS);
+    if (antes.cors && antes.metadatos) return false;
     const resultado = await applyRecommendedEngineSettings(host, motor, { permissiveCors: true });
     auditSystem('engine.recommended_applied', {
       hostname: host,
@@ -1152,6 +1157,8 @@ export async function conciliarCorsDelMotor(opciones: { forzar?: boolean; ahora?
       errors: resultado.errors.length,
       restartRequired: resultado.restartRequired.length,
     });
+    // Lo que quede de los metadatos lo enseña Ajustes → Servidor de correo.
+    if (antes.cors) return false;
     if (await corsAbierto(motor)) {
       resolveAlert(ALERTA_CORS, { notify: true, what: 'acceso de Bulwark al servidor de correo' });
       return true;

@@ -679,10 +679,10 @@ hubiera elegido o importado. De partida, solo a quien no lo ha cambiado.
 se escribe queda entre corchetes y Bulwark avisa al pulsar «Enviar».
 La imagen de la cabecera va dentro de la plantilla y Bulwark la envía incrustada en
 el mensaje (`cid:`). `tema.css` la ajusta al ancho del redactor. Con 16 colores
-como mucho (`core/cabeceraligera.ts`): con Stalwart 1.x, Bulwark guarda las
-plantillas del titular en los metadatos de su bandeja de entrada, 8 KB por
-plantilla; una mayor se queda solo en ese navegador. Un logotipo con degradado
-conserva sus colores y su copia no cabe.
+como mucho (`core/cabeceraligera.ts`), para que pese poco. Las plantillas del
+titular se guardan en sus ajustes de Bulwark (`/api/settings`): 2 MB por buzón
+entre plantillas y ajustes, tope de su servidor; por encima, Bulwark deja de
+guardarlos fuera de ese navegador y no lo avisa.
 
 **Complementos**: ninguno. Encender los complementos obliga a servir su
 marco con `'unsafe-eval'` y a abrir `/api/admin/plugins/*` en la pasarela;
@@ -708,6 +708,11 @@ pasarela del motor y la retirada de `Forwarded`:
   cliente usa Bulwark o los clientes nuevos nacen con él** (lo
   predeterminado), antes de dar de alta a uno con Bulwark, y el vigilante lo
   vuelve a abrir si hace falta; lo cierra cuando ya nadie lo necesita.
+- `Metadata` con `vendorNamespaces` y `privateMetadata` en `false` y `dataTypes`
+  vacío (solo 1.x), con el mismo criterio que el CORS. Con los metadatos abiertos,
+  Bulwark guarda ahí las plantillas del titular, 8 KB por plantilla, y el motor
+  no los cuenta en la cuota del buzón. Al cerrarlos, las que ya estuvieran ahí
+  no se borran, pero dejan de verse.
 - `Http.useXForwarded = true` y `AllowedIp` con la subred interna (ya los
   aplica Mailway para Roundcube).
 - El certificado de `MAIL_HOSTNAME` en el 443 del motor (`Certificate` y
