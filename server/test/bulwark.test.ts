@@ -27,6 +27,7 @@ import {
   TOKENS_PALETA_BULWARK,
   type WebmailConMarca,
 } from '../src/modules/bulwark';
+import { plantillasDePartida } from '../src/modules/plantillascorreo';
 import { analizarComoBulwark, bulwarkFalso, CONTRASENA } from './bulwark-falso';
 
 const RAIZ = path.resolve(__dirname, '../..');
@@ -294,7 +295,9 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.equal(politica.pushRelayUrl, '');
   // «Recordarme» de 7 días como mucho, como en Roundcube.
   assert.equal(HORAS_SESION_BULWARK, 168);
-  assert.deepEqual(politica.organisation, { session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60 } });
+  assert.deepEqual(politica.organisation.session, { idleMinutes: 0, maxHours: 168, warnSeconds: 60 });
+  assert.deepEqual(politica.organisation.templates.library, plantillasDePartida());
+  assert.deepEqual(politica.scopes, []);
   assert.equal(politica.pushRelayUrlLocked, false);
 
   const otra = politicaBulwark({ archivos: true, calendario: false, contactos: false, relePush: 'https://push.mailway.test/' });
@@ -341,6 +344,7 @@ test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway'
   const completa = {
     session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60, otraClave: 1 },
     devices: { noInstallPrompt: false },
+    templates: deseada.organisation.templates,
     otraSeccion: { x: true },
   };
   assert.equal(politicaCoincide({ ...guardada, organisation: completa }, deseada), true);
@@ -355,6 +359,7 @@ test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway'
   const { organisation: _o, ...sinOrganisation } = guardada;
   assert.equal(politicaCoincide(sinOrganisation, deseada), false);
   assert.equal(politicaCoincide({ ...guardada, organisation: {} }, deseada), false);
+  assert.equal(politicaCoincide({ ...guardada, organisation: { ...completa, templates: { library: [] } } }, deseada), false);
 });
 
 test('huellaBulwark: la sesión de organisation cambia la huella', () => {
@@ -1041,5 +1046,35 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
   // Docker toma el valor literal: sin comillas ni comentarios en la misma línea.
   for (const linea of entorno.split('\n').filter((l) => l && !l.startsWith('#'))) {
     assert.match(linea, /^[A-Z][A-Z0-9_]*=[^"'#\s]*$/, linea);
+  }
+});
+
+test('plantillas de partida: cada negocio sustituye las de todos en sus dominios', () => {
+  const todos = plantillasDePartida();
+  const { scopes } = politicaBulwark({
+    negocios: [
+      { id: 'cli_B', nombre: 'Gestoría <Sur> & {{x}}', dominios: ['sur.test'] },
+      { id: 'cli_A', nombre: 'nubimio', cursor: true, dominios: ['nubimio.test', 'nbm.test'] },
+      { id: 'cli_C', nombre: 'Sin dominios', dominios: [] },
+    ],
+  });
+  assert.deepEqual(scopes.map((a) => a.id), ['negocio-cli-a', 'negocio-cli-b']);
+  assert.deepEqual(scopes[0]!.match.domains, ['nbm.test', 'nubimio.test']);
+  const [propias, ajenas] = scopes.map((a) => a.policy.organisation.templates.library);
+  // Mismos identificadores: sustituyen, no se suman.
+  assert.deepEqual(propias!.map((t) => t.id), todos.map((t) => t.id));
+  assert.match(propias![0]!.body, /nubimio<span style="color: #007e9c">_<\/span>/);
+  assert.match(ajenas![0]!.body, /Gestoría &lt;Sur&gt; &amp; x<\/strong>/);
+  assert.doesNotMatch(todos[0]!.body, /border-bottom/);
+  // Los campos {{…}} son los que Bulwark pide al aplicar y avisa al enviar.
+  for (const t of todos) {
+    assert.match(t.body, /\{\{nombre:\[Nombre\]\}\}/);
+    // Todo campo que no rellena Bulwark lleva de partida algo que avisa al enviar.
+    for (const [, campo, partida] of t.body.matchAll(/\{\{(\w+)(?::([^{}]*))?\}\}/g)) {
+      if (campo !== 'sender_name') assert.match(partida ?? '', /^\[\p{Lu}\p{Ll}+\]$/u, `${t.id}: ${campo}`);
+    }
+    // El asunto va sin valores de partida y toma los del cuerpo.
+    for (const [, campo] of t.subject.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(t.body.includes(`{{${campo}:`), `${t.id}: ${campo}`);
+    assert.doesNotMatch(t.subject, /:\[/);
   }
 });

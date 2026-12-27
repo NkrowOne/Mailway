@@ -21,6 +21,7 @@ import {
   nombreRecursoBulwark,
   PALETA_MAILWAY,
   politicaBulwark,
+  type NegocioBulwark,
   recursoMarcaBulwark,
   sincronizarBulwark,
   type EntradaMarcaBulwark,
@@ -406,6 +407,27 @@ function enviarImagen(reply: FastifyReply, clientId: string, hueco: HuecoImagen)
 
 /* ------------------------- Estado deseado en Bulwark ------------------------ */
 
+/**
+ * Los negocios cuyas plantillas de correo llevan su nombre: cada cliente que
+ * usa Bulwark, en los dominios cuya propiedad ha demostrado. Nubimio firma
+ * como su logotipo, «nubimio_».
+ */
+function negociosConPlantillas(clientes: ReadonlySet<string>): NegocioBulwark[] {
+  const filas = db
+    .prepare('SELECT client_id, domain FROM domains WHERE verified_at IS NOT NULL ORDER BY domain')
+    .all() as { client_id: string; domain: string }[];
+  const dominios = new Map<string, string[]>();
+  for (const f of filas) {
+    if (!clientes.has(f.client_id)) continue;
+    dominios.set(f.client_id, [...(dominios.get(f.client_id) ?? []), f.domain]);
+  }
+  return [...dominios].map(([clientId, suyos]) => {
+    const nombre = nombreDeCliente(leerMarca(clientId).empresa || filaCliente(clientId).name);
+    const esNubimio = /^nubimio(\s|$)/i.test(nombre);
+    return { id: clientId, nombre: esNubimio ? 'nubimio' : nombre, cursor: esNubimio, dominios: suyos };
+  });
+}
+
 /** Enlace «Mi buzón» del cliente: su panel de marca blanca si lo tiene en servicio; si no, el de la instancia. */
 function miBuzonDelCliente(clientId: string, panelInstancia: string): string | undefined {
   const row = db
@@ -449,14 +471,15 @@ export interface EstadoDeseadoCorreoWeb {
 export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb {
   const panelInstancia = getInstanceSettings().panelUrl.replace(/\/+$/, '');
   const ajustes = ajustesCorreoWeb();
+  const clientes = clientesConBulwarkEnServicio();
   const politica = politicaBulwark({
+    negocios: negociosConPlantillas(clientes),
     miBuzonUrl: panelInstancia.startsWith('https://') ? `${panelInstancia}/mi-buzon` : undefined,
     calendario: ajustes.calendario,
     contactos: ajustes.contactos,
     archivos: ajustes.archivos,
     relePush: ajustes.relePush || undefined,
   });
-  const clientes = clientesConBulwarkEnServicio();
   const marca: EntradaMarcaBulwark[] = [];
   const imagenes = new Map<string, ImagenDeseada>();
   const descartados: string[] = [];

@@ -106,7 +106,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     Correo web (Roundcube y Bulwark): `webmailmotor` (si Bulwark está instalado y qué
     clientes lo usan; sin dependencias de otros módulos, lo importan Traefik
     y los ajustes del motor), `bulwark` (cliente de su API de
-    administración: marca por dominio, imágenes y política) y `correoweb`
+    administración: marca por dominio, imágenes y política) y `plantillascorreo` (las plantillas de
+    correo de partida que la política entrega a Bulwark), `correoweb`
     (elección por cliente, su marca y la sincronización con Bulwark, que
     nunca bloquea una ruta). `webmailacceso` (cada webmail de marca solo
     para los buzones de su cliente, y la bienvenida de Bulwark

@@ -555,6 +555,16 @@ describe('sincronización con Bulwark', () => {
     return datos;
   }
 
+  test('las plantillas de correo llevan el nombre del cliente en sus dominios verificados', async () => {
+    const { clientId, domain, domainId } = await clienteConBulwark(['active']);
+    const ambito = () => calcularEstadoDeseado().politica.scopes.find((a) => a.match.domains.includes(domain));
+    db.prepare('UPDATE domains SET verified_at = NULL WHERE id = ?').run(domainId);
+    assert.equal(ambito(), undefined, 'un dominio sin propiedad demostrada no recibe el nombre de nadie');
+    db.prepare('UPDATE domains SET verified_at = ? WHERE id = ?').run(Date.now(), domainId);
+    await comoAdmin('PATCH', `/api/clients/${clientId}/webmail/marca`, { empresa: 'Panadería Ejemplo' });
+    assert.match(ambito()!.policy.organisation.templates.library[0]!.body, /Panadería Ejemplo<\/strong>/);
+  });
+
   test('sin marca propia, Bulwark se llama Mailway; el nombre de quien da el correo no cuenta como marca', async () => {
     const { clientId, hosts } = await clienteConBulwark(['active']);
     const nombreCliente = (db.prepare('SELECT name FROM clients WHERE id = ?').get(clientId) as { name: string }).name;
