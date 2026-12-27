@@ -438,10 +438,7 @@ export async function reintentarSuspensionesClientes(): Promise<void> {
 function entero(nombre: string, min: number, max: number) {
   const Nombre = nombre.charAt(0).toUpperCase() + nombre.slice(1);
   return z
-    .number({
-      required_error: `Indica ${nombre}.`,
-      invalid_type_error: `${Nombre} debe ser un número.`,
-    })
+    .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? `Indica ${nombre}.` : `${Nombre} debe ser un número.`) : undefined })
     .int(`${Nombre} debe ser un número entero.`)
     .min(min, `${Nombre} debe ser como mínimo ${min}.`)
     .max(max, `${Nombre} no puede superar ${max}.`);
@@ -449,7 +446,7 @@ function entero(nombre: string, min: number, max: number) {
 
 const planFields = {
   name: z
-    .string({ required_error: 'Indica el nombre del plan.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del plan.' : undefined) : undefined })
     .trim()
     .min(2, 'El nombre del plan debe tener al menos 2 caracteres.')
     .max(60, 'El nombre del plan no puede superar los 60 caracteres.'),
@@ -472,7 +469,7 @@ const planCreateSchema = z.object({
 const planPatchSchema = z.object(planFields).partial();
 
 const emailSchema = (message: string) =>
-  z.string({ required_error: message }).trim().toLowerCase().max(254, message).email(message);
+  z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? message : undefined) : undefined }).trim().toLowerCase().max(254, message).email(message);
 
 const contactEmailSchema = z
   .string()
@@ -483,12 +480,12 @@ const contactEmailSchema = z
 
 const clientFields = {
   name: z
-    .string({ required_error: 'Indica el nombre del cliente.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del cliente.' : undefined) : undefined })
     .trim()
     .min(2, 'El nombre del cliente debe tener al menos 2 caracteres.')
     .max(80, 'El nombre del cliente no puede superar los 80 caracteres.'),
   contactEmail: contactEmailSchema,
-  planId: z.string({ required_error: 'Selecciona un plan.' }).min(1, 'Selecciona un plan.'),
+  planId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Selecciona un plan.' : undefined) : undefined }).min(1, 'Selecciona un plan.'),
   notes: z.string().max(1000, 'Las notas no pueden superar los 1000 caracteres.'),
 };
 
@@ -500,7 +497,7 @@ const passwordSchema = z
 const userFields = {
   email: emailSchema('El correo del usuario no es válido.'),
   name: z
-    .string({ required_error: 'Indica el nombre del usuario.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre del usuario.' : undefined) : undefined })
     .trim()
     .min(2, 'El nombre del usuario debe tener al menos 2 caracteres.')
     .max(80, 'El nombre del usuario no puede superar los 80 caracteres.'),
@@ -518,7 +515,7 @@ const clientCreateSchema = z.object({
 
 /** La capacidad contratada tiene la misma validación en el alta integrada y en sus cambios. */
 export const buzonesContratadosSchema = z
-  .number({ invalid_type_error: 'El número de buzones contratados no es válido.' })
+  .number({ error: (issue) => issue.code === 'invalid_type' && issue.input !== undefined ? 'El número de buzones contratados no es válido.' : undefined })
   .int('El número de buzones contratados debe ser entero.')
   .min(0, 'El número de buzones contratados no puede ser negativo.')
   .max(100000, 'El número de buzones contratados no puede superar 100000.')
@@ -527,9 +524,9 @@ export const buzonesContratadosSchema = z
 const clientPatchSchema = z
   .object({
     ...clientFields,
-    suspended: z.boolean({ invalid_type_error: 'Estado no válido.' }),
+    suspended: z.boolean({ error: (issue) => issue.code === 'invalid_type' && issue.input !== undefined ? 'Estado no válido.' : undefined }),
     buzonesContratados: buzonesContratadosSchema,
-    receptionClosed: z.boolean({ invalid_type_error: 'Estado no válido.' }),
+    receptionClosed: z.boolean({ error: (issue) => issue.code === 'invalid_type' && issue.input !== undefined ? 'Estado no válido.' : undefined }),
   })
   .partial();
 

@@ -221,7 +221,7 @@ export function crearLimitador(max: number, ventanaMs: number): (clave: string) 
 
 const crearSchema = z.object({
   email: z
-    .string({ required_error: 'Indica el correo de la persona de contacto.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el correo de la persona de contacto.' : undefined) : undefined })
     .trim()
     .toLowerCase()
     .email('El correo de la persona de contacto no es válido.')
@@ -237,13 +237,13 @@ const crearSchema = z.object({
 });
 
 const nombreSchema = z
-  .string({ required_error: 'Indica tu nombre.' })
+  .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica tu nombre.' : undefined) : undefined })
   .trim()
   .min(2, 'Tu nombre debe tener al menos 2 caracteres.')
   .max(80, 'Tu nombre no puede superar los 80 caracteres.');
 
 const contrasenaSchema = z
-  .string({ required_error: 'Elige una contraseña.' })
+  .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Elige una contraseña.' : undefined) : undefined })
   .min(MIN_CONTRASENA, `La contraseña debe tener al menos ${MIN_CONTRASENA} caracteres.`)
   .max(200, 'La contraseña no puede superar los 200 caracteres.');
 

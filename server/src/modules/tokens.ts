@@ -213,13 +213,13 @@ export function tokensConCaducidadCercana(
 
 const createSchema = z.object({
   name: z
-    .string({ required_error: 'Indica un nombre para el token.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica un nombre para el token.' : undefined) : undefined })
     .trim()
     .min(1, 'Indica un nombre para el token.')
     .max(60, 'El nombre no puede superar los 60 caracteres.'),
   /** Días de validez; null u omitido = sin caducidad. */
   expiresInDays: z
-    .number({ invalid_type_error: 'La caducidad debe indicarse en días.' })
+    .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'La caducidad debe indicarse en días.') : undefined })
     .int('La caducidad debe ser un número entero de días.')
     .min(1, 'La caducidad mínima es de 1 día.')
     .max(3650, 'La caducidad máxima es de 3650 días (10 años).')

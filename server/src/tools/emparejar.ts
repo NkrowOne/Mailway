@@ -63,7 +63,7 @@ const USO =
 
 const opcionesSchema = z.object({
   email: z
-    .string({ required_error: 'Indica el correo del administrador con --email.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el correo del administrador con --email.' : undefined) : undefined })
     .trim()
     .toLowerCase()
     .max(254, 'El correo del administrador no es válido.')

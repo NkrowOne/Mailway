@@ -221,6 +221,9 @@ test('las cabeceras de destinatarios, remitente, estructura o autenticación se 
     const res = await enviar(key, { headers });
     assert.equal(res.statusCode, 400, `${JSON.stringify(headers)} → ${res.body}`);
   }
+  for (const headers of [{ 'X-Etiqueta': 1 }, { 'X-Etiqueta': null }, { 'X-Etiqueta': ['uno'] }]) {
+    assert.equal((await enviar(key, { headers })).statusCode, 400, 'los valores solo pueden ser texto');
+  }
   const bcc = await enviar(key, { headers: { Bcc: 'oculto@fuera.example' } });
   assert.match((bcc.json() as { error: string }).error, /«Bcc»/);
 

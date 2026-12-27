@@ -58,9 +58,6 @@ updates:
     #   afectan a la compilación, que lee nuestro propio CSS.
     #
     # Saltos que piden una migración propia, no un PR de Dependabot:
-    # - zod 4 retira required_error, invalid_type_error y errorMap y cambia
-    #   sus textos por defecto, que llegan a las respuestas de la API (también
-    #   /v1/send). Se migrará por módulos con «zod/v4», que ya trae la 3.25.
     # - vite 8 compila con Rolldown y necesita @vitejs/plugin-react 6: se sube
     #   junto con el plugin, a mano. El plugin 6 solo funciona con vite 8.
     # - @types/node sigue a la versión de Node con la que corre el panel (22):
@@ -71,8 +68,6 @@ updates:
       # en un PR propio, solo por algo crítico. Las de abajo explican por qué
       # algunas concretas no se suben.
       - dependency-name: '*'
-        update-types: ['version-update:semver-major']
-      - dependency-name: zod
         update-types: ['version-update:semver-major']
       - dependency-name: vite
         versions: ['>=8.0.0']

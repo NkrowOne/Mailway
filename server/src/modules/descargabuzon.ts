@@ -194,7 +194,7 @@ function vigilar(req: FastifyRequest, d: Descarga, zip: Readable, avance: () => 
 }
 
 const pedirSchema = z.object({
-  password: z.string({ required_error: 'Introduce tu contraseña.' }).min(1, 'Introduce tu contraseña.').max(256),
+  password: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Introduce tu contraseña.' : undefined) : undefined }).min(1, 'Introduce tu contraseña.').max(256),
 });
 const ficheroSchema = z.object({ codigo: z.string().min(1).max(200) });
 

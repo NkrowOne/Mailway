@@ -190,13 +190,13 @@ export function listAudit(opts: {
 const auditQuerySchema = z.object({
   clientId: z.string().trim().min(1).max(64).optional(),
   limit: z.coerce
-    .number({ invalid_type_error: 'El límite debe ser un número.' })
+    .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El límite debe ser un número.') : undefined })
     .int('El límite debe ser un número entero.')
     .min(1, 'El límite mínimo es 1.')
     .max(AUDIT_MAX_LIMIT, `El límite máximo es ${AUDIT_MAX_LIMIT}.`)
     .optional(),
   before: z.coerce
-    .number({ invalid_type_error: 'El parámetro «before» debe ser un número.' })
+    .number({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El parámetro «before» debe ser un número.') : undefined })
     .int()
     .positive()
     .optional(),

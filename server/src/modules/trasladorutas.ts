@@ -28,19 +28,19 @@ const SIN_CONTROL = /^[^\u0000-\u001f\u007f]*$/;
 
 const trasladoSchema = z.object({
   servidor: z
-    .string({ required_error: 'Indica el servidor de tu correo anterior.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el servidor de tu correo anterior.' : undefined) : undefined })
     .trim()
     .min(1, 'Indica el servidor de tu correo anterior.')
     .max(253, 'El nombre del servidor no es válido.'),
   usuario: z
-    .string({ required_error: 'Indica el usuario de tu correo anterior.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el usuario de tu correo anterior.' : undefined) : undefined })
     .trim()
     .min(1, 'Indica el usuario de tu correo anterior.')
     .max(320, 'El usuario no puede superar los 320 caracteres.')
     .regex(SIN_CONTROL, 'El usuario contiene caracteres no válidos.'),
   // Sin recortar: un espacio puede formar parte de la contraseña.
   clave: z
-    .string({ required_error: 'Introduce la contraseña de aplicación de tu correo anterior.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Introduce la contraseña de aplicación de tu correo anterior.' : undefined) : undefined })
     .min(1, 'Introduce la contraseña de aplicación de tu correo anterior.')
     .max(256, 'La contraseña no puede superar los 256 caracteres.')
     .regex(SIN_CONTROL, 'La contraseña contiene caracteres no válidos.'),

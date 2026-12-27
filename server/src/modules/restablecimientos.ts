@@ -264,7 +264,7 @@ const envioSchema = z.object({
 
 const usarSchema = z.object({
   password: z
-    .string({ required_error: 'Elige una contraseña.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Elige una contraseña.' : undefined) : undefined })
     .min(MIN_CONTRASENA, `La contraseña debe tener al menos ${MIN_CONTRASENA} caracteres.`)
     .max(200, 'La contraseña no puede superar los 200 caracteres.'),
 });

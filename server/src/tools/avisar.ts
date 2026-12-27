@@ -86,16 +86,16 @@ export function limpiarTexto(texto: string, max: number, parrafos = false): stri
 
 const opcionesSchema = z.object({
   nivel: z.enum(['info', 'aviso', 'critico'], {
-    errorMap: () => ({ message: `El nivel (--nivel) debe ser info, aviso o critico. ${USO}` }),
+    error: () => ({ message: `El nivel (--nivel) debe ser info, aviso o critico. ${USO}` }),
   }),
   clave: z
-    .string({ required_error: `Indica la clave del aviso con --clave. ${USO}` })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? `Indica la clave del aviso con --clave. ${USO}` : undefined) : undefined })
     .regex(
       CLAVE_RE,
       'La clave solo admite minúsculas, cifras, «.», «_» y «-», en tramos separados por «:» (p. ej. actualizacion:revertida:3f2c1a9b).',
     ),
   titulo: z
-    .string({ required_error: `Indica el título del aviso con --titulo. ${USO}` })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? `Indica el título del aviso con --titulo. ${USO}` : undefined) : undefined })
     .transform((texto) => limpiarTexto(texto, 160))
     .pipe(z.string().min(1, 'El título del aviso no puede quedar vacío.')),
   mensaje: z

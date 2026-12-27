@@ -1736,12 +1736,12 @@ async function darDeAltaDestino(
 /* -------------------------------- Rutas: datos ------------------------------- */
 
 const crearSchema = z.object({
-  fromDomainId: z.string({ required_error: 'Indica el dominio actual.' }).min(1, 'Indica el dominio actual.'),
-  toDomain: z.string({ required_error: 'Introduce el dominio nuevo.' }).min(3, 'Introduce el dominio nuevo.').max(300),
-  autoDns: z.boolean({ invalid_type_error: 'El campo «autoDns» debe ser verdadero o falso.' }).optional(),
-  origen: z.enum(['panel', 'skyway'], { invalid_type_error: 'El origen debe ser «panel» o «skyway».' }).optional(),
+  fromDomainId: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el dominio actual.' : undefined) : undefined }).min(1, 'Indica el dominio actual.'),
+  toDomain: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Introduce el dominio nuevo.' : undefined) : undefined }).min(3, 'Introduce el dominio nuevo.').max(300),
+  autoDns: z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El campo «autoDns» debe ser verdadero o falso.') : undefined }).optional(),
+  origen: z.enum(['panel', 'skyway'], { error: (issue) => issue.input === undefined ? undefined : typeof issue.input !== 'string' ? 'El origen debe ser «panel» o «skyway».' : undefined }).optional(),
   referenciaExterna: z
-    .string({ invalid_type_error: 'La referencia externa debe ser un texto.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'La referencia externa debe ser un texto.') : undefined })
     .trim()
     .max(200, 'La referencia externa admite como máximo 200 caracteres.')
     .optional(),
@@ -1755,7 +1755,7 @@ const vacioSchema = z.object({}).passthrough();
 const HORAS_ENLACE = 7 * 24;
 
 const bajaSchema = z.object({
-  confirm: z.string({ required_error: 'Escribe el dominio para confirmar.' }).max(300),
+  confirm: z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Escribe el dominio para confirmar.' : undefined) : undefined }).max(300),
 });
 
 function cambioConAcceso(req: FastifyRequest): FilaCambio {

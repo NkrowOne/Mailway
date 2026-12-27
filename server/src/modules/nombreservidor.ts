@@ -40,7 +40,7 @@ export interface ImpactoCambioNombre {
 
 const consultaSchema = z.object({
   nombre: z
-    .string({ required_error: 'Indica el nombre nuevo del servidor de correo.' })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Indica el nombre nuevo del servidor de correo.' : undefined) : undefined })
     .trim()
     .max(253)
     .refine(isValidHostname, 'El nombre del servidor de correo no es válido (p. ej. mail.miempresa.com).'),

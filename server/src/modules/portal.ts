@@ -1007,7 +1007,7 @@ const reinicioClienteSchema = z.object({
    * integración que debe seguir enviando.
    */
   revokeAppPasswords: z
-    .boolean({ invalid_type_error: 'Indica si se retiran las contraseñas de aplicación (true o false).' })
+    .boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'Indica si se retiran las contraseñas de aplicación (true o false).') : undefined })
     .optional()
     .default(false),
 });

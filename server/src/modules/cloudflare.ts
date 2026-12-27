@@ -2065,7 +2065,7 @@ async function planDeInstancia(): Promise<{
 /* ------------------------------ Conectar cuenta --------------------------- */
 
 export const tokenSchema = z
-  .string({ required_error: 'Introduce el token de Cloudflare.' })
+  .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Introduce el token de Cloudflare.' : undefined) : undefined })
   .trim()
   .min(20, 'El token de Cloudflare no parece completo.')
   .max(400, 'El token de Cloudflare es demasiado largo.')
@@ -2197,16 +2197,14 @@ export async function aplicarDnsDominioPropio(
 /* ---------------------------------- Rutas --------------------------------- */
 
 const booleano = (campo: string) =>
-  z.boolean({ invalid_type_error: `El campo «${campo}» debe ser verdadero o falso.` }).optional();
+  z.boolean({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : `El campo «${campo}» debe ser verdadero o falso.`) : undefined }).optional();
 
 const aplicarSchema = z
   .object({
     replaceConflicts: booleano('replaceConflicts'),
     /** Conflictos que se reemplazan, uno a uno: «TIPO:nombre» (p. ej. «MX:ejemplo.es»). */
     replace: z
-      .array(z.string({ invalid_type_error: 'Cada elemento de «replace» debe ser «TIPO:nombre».' }).max(300), {
-        invalid_type_error: 'El campo «replace» debe ser una lista.',
-      })
+      .array(z.string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'Cada elemento de «replace» debe ser «TIPO:nombre».') : undefined }).max(300), { error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? undefined : 'El campo «replace» debe ser una lista.') : undefined })
       .max(100, 'Se pueden indicar como máximo 100 registros en «replace».')
       .optional(),
     includeRecommended: booleano('includeRecommended'),
