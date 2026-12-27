@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -71,9 +71,36 @@ const ICONO_MENU =
   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 transition-colors duration-150 hover:bg-mesa hover:text-tinta disabled:opacity-40';
 const TITULO_GRUPO = 'text-[0.75rem] font-medium leading-[1.0625rem] text-tinta-3';
 
+/**
+ * El nombre de un apartado con el menú plegado: para el lector de pantalla y, con el teclado, a la vista junto al icono.
+ * Fijo, para que el desplazamiento del menú no lo recorte; su altura la pone `colocarNombre`.
+ */
+const NOMBRE_PLEGADO =
+  'sr-only group-focus-visible:not-sr-only group-focus-visible:fixed group-focus-visible:left-[4.25rem] group-focus-visible:-translate-y-1/2 group-focus-visible:z-50 group-focus-visible:rounded-md group-focus-visible:bg-white group-focus-visible:px-2.5 group-focus-visible:py-1 group-focus-visible:text-[0.8125rem] group-focus-visible:font-medium group-focus-visible:text-[#131928] group-focus-visible:shadow-lg';
+
+/**
+ * Al llegar con el teclado, el menú puede desplazarse para enseñar la fila: el nombre se coloca después, a la altura
+ * en la que ha quedado.
+ */
+function colocarNombre(e: FocusEvent<HTMLAnchorElement>) {
+  const fila = e.currentTarget;
+  if (!fila.matches(':focus-visible')) return;
+  requestAnimationFrame(() => {
+    const nombre = fila.querySelector<HTMLElement>('[data-nombre]');
+    const r = fila.getBoundingClientRect();
+    if (nombre) nombre.style.top = `${r.top + r.height / 2}px`;
+  });
+}
+
+function soltarNombre(e: FocusEvent<HTMLAnchorElement>) {
+  e.currentTarget.querySelector<HTMLElement>('[data-nombre]')?.style.removeProperty('top');
+}
+
+const FOCO_PLEGADO = { onFocus: colocarNombre, onBlur: soltarNombre };
+
 /** Una fila del menú. Plegado, solo el icono; el nombre queda para el lector de pantalla y al pasar por encima. */
 function claseFila(plegado: boolean, activa = false): string {
-  return `relative flex min-h-10 items-center gap-2.5 rounded-lg text-[0.875rem] leading-5 transition-colors duration-150 lg:min-h-8 ${
+  return `group relative flex min-h-10 items-center gap-2.5 rounded-lg text-[0.875rem] leading-5 transition-colors duration-150 lg:min-h-8 ${
     plegado ? 'w-10 justify-center' : 'px-2.5'
   } ${activa ? 'bg-marca-claro font-semibold text-marca' : 'font-medium text-tinta-2 hover:bg-mesa hover:text-tinta'}`;
 }
@@ -506,6 +533,7 @@ export function AppShell({
                         title={plegado ? item.label : undefined}
                         onClick={() => setOpen(false)}
                         className={({ isActive }) => claseFila(plegado, isActive)}
+                        {...(plegado ? FOCO_PLEGADO : {})}
                       >
                         {({ isActive }) => (
                           <>
@@ -513,7 +541,7 @@ export function AppShell({
                               {item.icon}
                             </span>
                             {plegado ? (
-                              <span className="sr-only">{item.label}</span>
+                              <span data-nombre className={NOMBRE_PLEGADO}>{item.label}</span>
                             ) : (
                               // «Aquí estás»: el cursor de la marca tras el nombre, como en Skyway y en el panel de
                               // Nubimio. El fondo y el peso ya lo dicen: el cian no es la única señal.
@@ -570,9 +598,9 @@ export function AppShell({
         <div className={`shrink-0 border-t border-regla ${plegado ? 'flex flex-col items-center gap-1 py-2' : 'px-3 py-2'}`}>
           {esAdmin && cuenta && (
             // El otro panel de la misma cuenta: clientes, alojamiento y facturación.
-            <a href={cuenta.url} title={plegado ? `Panel de ${cuenta.nombre}` : undefined} className={claseFila(plegado)}>
+            <a href={cuenta.url} title={plegado ? `Panel de ${cuenta.nombre}` : undefined} className={claseFila(plegado)} {...(plegado ? FOCO_PLEGADO : {})}>
               <LayoutDashboard className="h-4 w-4 shrink-0 text-tinta-3" aria-hidden />
-              <span className={plegado ? 'sr-only' : 'min-w-0 flex-1 truncate'}>
+              <span data-nombre className={plegado ? NOMBRE_PLEGADO : 'min-w-0 flex-1 truncate'}>
                 Panel de <span translate="no">{cuenta.nombre}</span>
               </span>
               {!plegado && <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-tinta-3" aria-hidden />}
@@ -629,8 +657,9 @@ export function AppShell({
         Ir al contenido
       </a>
 
-      {/* Índice de navegación: fijo en escritorio. */}
-      <aside className={`hidden shrink-0 lg:block ${menuPlegado ? 'w-16' : 'w-60'}`}>
+      {/* Índice de navegación: fijo en escritorio. Va por encima de la página porque el nombre de una
+          fila plegada sale a su derecha, sobre el contenido. */}
+      <aside className={`relative z-30 hidden shrink-0 lg:block ${menuPlegado ? 'w-16' : 'w-60'}`}>
         <div className="sticky top-0 h-screen">{indice(false)}</div>
       </aside>
 
