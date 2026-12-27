@@ -125,7 +125,10 @@ function descripcionAplicados(input: RecommendedInput, api: EngineApi | null): s
     aplicados.push(
       `Bloqueos automáticos de direcciones IP con caducidad: ${Math.round(CADUCIDAD_BLOQUEO_MS / 60_000)} minutos como máximo`,
     );
-    if (input.permissiveCors) aplicados.push('CORS permisivo en la web del motor (lo necesita Bulwark)');
+    if (input.permissiveCors) {
+      aplicados.push('CORS permisivo en la web del motor (lo necesita Bulwark)');
+      aplicados.push('Plantillas de Bulwark en los ajustes de cada buzón (Stalwart 1.x)');
+    }
   }
   return aplicados;
 }
@@ -172,6 +175,7 @@ const ETIQUETAS_COMPROBACIONES: Record<string, string> = {
   logToStdout: 'Registro del motor en la salida estándar',
   authBanExpiry: 'Caducidad de los bloqueos automáticos de direcciones IP',
   permissiveCors: 'CORS del motor para Bulwark',
+  mailboxMetadata: 'Plantillas de Bulwark en los ajustes de cada buzón',
 };
 
 export function etiquetaComprobacion(clave: string): string {
