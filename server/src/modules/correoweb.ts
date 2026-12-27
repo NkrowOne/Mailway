@@ -407,10 +407,14 @@ function enviarImagen(reply: FastifyReply, clientId: string, hueco: HuecoImagen)
 
 /* ------------------------- Estado deseado en Bulwark ------------------------ */
 
+/** El dominio de la empresa que da el servicio y sus subdominios. */
+const DOMINIO_NUBIMIO_RE = /(^|\.)nubimio\.com$/i;
+
 /**
  * Los negocios cuyas plantillas de correo llevan su nombre: cada cliente que
- * usa Bulwark, en los dominios cuya propiedad ha demostrado. Nubimio firma
- * como su logotipo, «nubimio_».
+ * usa Bulwark, en los dominios cuya propiedad ha demostrado. Los de Nubimio
+ * firman como su logotipo, «nubimio_», se llame como se llame la ficha del
+ * cliente que los tiene, que puede llevar además otros dominios.
  */
 function negociosConPlantillas(clientes: ReadonlySet<string>): NegocioBulwark[] {
   const filas = db
@@ -421,10 +425,14 @@ function negociosConPlantillas(clientes: ReadonlySet<string>): NegocioBulwark[] 
     if (!clientes.has(f.client_id)) continue;
     dominios.set(f.client_id, [...(dominios.get(f.client_id) ?? []), f.domain]);
   }
-  return [...dominios].map(([clientId, suyos]) => {
+  return [...dominios].flatMap(([clientId, suyos]) => {
     const nombre = nombreDeCliente(leerMarca(clientId).empresa || filaCliente(clientId).name);
-    const esNubimio = /^nubimio(\s|$)/i.test(nombre);
-    return { id: clientId, nombre: esNubimio ? 'nubimio' : nombre, cursor: esNubimio, dominios: suyos };
+    const deNubimio = suyos.filter((d) => DOMINIO_NUBIMIO_RE.test(d));
+    const resto = suyos.filter((d) => !DOMINIO_NUBIMIO_RE.test(d));
+    return [
+      { id: `${clientId}-nubimio`, nombre: 'nubimio', cursor: true, dominios: deNubimio },
+      { id: clientId, nombre, dominios: resto },
+    ];
   });
 }
 

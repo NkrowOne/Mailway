@@ -39,6 +39,8 @@ export interface MembretePlantillas {
 const MAX_MEMBRETE = 80;
 const ACENTO = '#007e9c';
 const RAYA = '#c9d3e3';
+/** Sin ella, Outlook para Windows pone Times New Roman. Va en cada párrafo: es lo que conserva el redactor. */
+const LETRA = 'font-family: Arial, Helvetica, sans-serif';
 
 function escapar(texto: string): string {
   return texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -52,15 +54,15 @@ function cabecera(membrete: MembretePlantillas | undefined): string {
   const nombre = membrete?.nombre.replace(/[{}]/g, '').trim().slice(0, MAX_MEMBRETE);
   if (!nombre) return '';
   const cursor = membrete?.cursor ? `<span style="color: ${ACENTO}">_</span>` : '';
-  return `<p style="border-bottom: 2px solid ${ACENTO}; padding-bottom: 8px; margin-bottom: 20px; font-size: 20px"><strong>${escapar(nombre)}${cursor}</strong></p>`;
+  return `<p style="${LETRA}; border-bottom: 2px solid ${ACENTO}; padding-bottom: 8px; margin-bottom: 20px; font-size: 20px"><strong>${escapar(nombre)}${cursor}</strong></p>`;
 }
 
-const p = (texto: string): string => `<p>${texto}</p>`;
+const p = (texto: string): string => `<p style="${LETRA}">${texto}</p>`;
 
 function datos(filas: [string, string][]): string {
-  const celda = `border: 1px solid ${RAYA}; padding: 8px 12px; text-align: left`;
+  const celda = `border: 1px solid ${RAYA}; padding: 8px 12px; text-align: left; ${LETRA}`;
   const cuerpo = filas
-    .map(([etiqueta, valor]) => `<tr><td style="${celda}"><p>${etiqueta}</p></td><td style="${celda}"><p><strong>${valor}</strong></p></td></tr>`)
+    .map(([etiqueta, valor]) => `<tr><td style="${celda}">${p(etiqueta)}</td><td style="${celda}">${p(`<strong>${valor}</strong>`)}</td></tr>`)
     .join('');
   return `<table style="border-collapse: collapse"><tbody>${cuerpo}</tbody></table>`;
 }

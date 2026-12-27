@@ -563,6 +563,15 @@ describe('sincronización con Bulwark', () => {
     db.prepare('UPDATE domains SET verified_at = ? WHERE id = ?').run(Date.now(), domainId);
     await comoAdmin('PATCH', `/api/clients/${clientId}/webmail/marca`, { empresa: 'Panadería Ejemplo' });
     assert.match(ambito()!.policy.organisation.templates.library[0]!.body, /Panadería Ejemplo<\/strong>/);
+    // Un dominio de Nubimio en esa misma ficha firma como Nubimio; los demás, igual.
+    db.prepare(
+      `INSERT INTO domains (id, client_id, domain, verified_at, created_at) VALUES ('dom_nubimio', ?, 'web.nubimio.com', ?, ?)`,
+    ).run(clientId, Date.now(), Date.now());
+    const deNubimio = calcularEstadoDeseado().politica.scopes.find((a) => a.match.domains.includes('web.nubimio.com'))!;
+    assert.deepEqual(deNubimio.match.domains, ['web.nubimio.com']);
+    assert.match(deNubimio.policy.organisation.templates.library[0]!.body, /nubimio<span/);
+    assert.match(ambito()!.policy.organisation.templates.library[0]!.body, /Panadería Ejemplo<\/strong>/);
+    db.prepare(`DELETE FROM domains WHERE id = 'dom_nubimio'`).run();
   });
 
   test('sin marca propia, Bulwark se llama Mailway; el nombre de quien da el correo no cuenta como marca', async () => {
