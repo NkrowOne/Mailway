@@ -106,6 +106,7 @@ Panel ──http://mailway-bulwark:3000/api/admin──▶ marca por dominio y p
 |---|---|
 | `nginx/nginx.conf` | Configuración de la pasarela (ver «Pasarela»). |
 | `nginx/mailway.js` | Módulo njs de la pasarela: cada webmail de marca solo para su cliente y la cookie y la ruta de la bienvenida (ver «Acceso por cliente y bienvenida»). |
+| `nginx/acceso/` | Pantalla del acceso único de la dirección general, que lleva a cada buzón a su correo web (ver «Acceso único»). |
 | `nginx/bienvenida/tema.css` | Hoja de Mailway que la pasarela enlaza en el `<head>` de cada página: el modo oscuro en la noche de Nubimio (ver «Modo oscuro») y la pantalla de acceso con el diseño de la de Roundcube (ver «Pantalla de acceso»). |
 | `nginx/bienvenida/bienvenida.js` | Script de Mailway que la pasarela añade a cada página: la bienvenida tras el cambio (y la guía a petición), Nubimio en el acceso y en Configuración, la llave de acceso, el nombre en la barra superior, el botón «Correo», «Insertar imagen» y el aviso de acceso denegado. No es código de Bulwark. |
 | `nginx/cloudflare.conf` | Rangos de Cloudflare para la pasarela. **Generado**: no se edita. |
@@ -149,12 +150,13 @@ el instalador solo lo añade con Bulwark activo.
   `JMAP_SERVER_URL=https://${MAIL_HOSTNAME}`, `SESSION_SECRET` y
   `ADMIN_PASSWORD` (de `BULWARK_SESSION_SECRET` y `BULWARK_ADMIN_PASSWORD`,
   sin `:?`: Compose las exigiría también con el perfil apagado; el instalador
-  no activa Bulwark sin ellas), `APP_NAME` (`MAILWAY_BRAND`) y
+  no activa Bulwark sin ellas), `APP_NAME: Mailway` y
   `LOGIN_WEBSITE_URL` (`MAILWAY_PANEL_URL` + `/mi-buzon`).
 - **Entorno de la pasarela**: `MAILWAY_PANEL_INTERNAL_URL`,
   `MAILWAY_WEBMAIL_TOKEN` y `MAILWAY_DISENO_ANTERIOR`
   (`${MAILWAY_DISENO_ANTERIOR:-1}`; con `0`, Roundcube dentro de Bulwark
-  queda retirado: `sudo mailway bulwark roundcube off`).
+  queda retirado: `sudo mailway bulwark roundcube off`). Para el acceso único,
+  `MAILWAY_WEBMAIL_HOST` (`WEBMAIL_HOSTNAME`) y `MAILWAY_PANEL_URL`.
 - **`extra_hosts`**: `MAIL_HOSTNAME` → la IP interna del motor
   (`MAILWAY_MAIL_INTERNAL_IP`). Sus comprobaciones de acceso salen así por la
   subred exenta y llegan al 443 del motor, que sirve el certificado de
@@ -164,12 +166,13 @@ el instalador solo lo añade con Bulwark activo.
   arrancar: si cambian tras un `git pull`, Compose recrea el contenedor. Un
   cambio de `bulwark.env` lo detecta el propio Compose.
 
-Sin etiquetas de Traefik: los nombres `webmail.<dominio>` de los clientes que
+Las únicas etiquetas de Traefik son las de la dirección general
+(`mailway-webmail-unico`, ver «Acceso único»): los nombres `webmail.<dominio>` de los clientes que
 usan Bulwark los publica el panel en `/api/traefik/config`, con el servicio
 `mailway-bulwark` hacia `http://mailway-bulwark-gw:8080`. El puente de Skyway
 lo admite: su saneado (`server/src/mailwaytraefik.ts` de Skyway) acepta
 destinos `http://<contenedor>:<puerto>` cuyo nombre empieza por `mailway-`.
-Bulwark no tiene ruta pública propia.
+Bulwark no tiene ruta pública propia: siempre se llega por la pasarela.
 
 Bulwark también está en la red de Traefik para que el panel (que despliega
 Skyway) llegue a su API de administración. Cualquier otro contenedor de esa
@@ -309,10 +312,18 @@ Lo que hace `nginx/nginx.conf`, comprobado en el ensayo:
 - `127.0.0.1:8081/salud`, solo dentro del contenedor, para el healthcheck.
 - La API de la copia de la lista de cuentas (`/api/account-archive` y lo que
   cuelga de ella) responde 404, con cualquier método.
-- El acceso en modo «añadir otra cuenta» (`/login?mode=add-account`, con o
-  sin idioma y con cualquier codificación, también en las navegaciones del
-  cliente con `_rsc`) se redirige a `/` sin caché: con sesión vuelve a la
-  bandeja y sin ella muestra el acceso normal.
+- **Varias cuentas** (`mailway.js`): Bulwark guarda cada buzón del navegador en
+  una ranura (`?slot=N`), con sus cookies. La pasarela admite cinco (0 a 4),
+  comprueba el cliente de cada una como la primera y rechaza la sesión sin un
+  usuario reconocible. `POST`, `PUT` y `DELETE` de `/api/auth/*` exigen
+  `Origin` del propio webmail (y JSON si llevan cuerpo). Un acceso normal borra
+  las demás cuentas; solo `/login?mode=add-account` las conserva. En la
+  dirección general, esa pantalla se abre con una sesión ya iniciada; sin ella,
+  va al acceso único. Salir de una cuenta no toca las otras y solo retira la
+  contraseña temporal de llave si era la suya. La llave de acceso cuenta como
+  acceso normal en todos los webmail: borra las cookies de las demás cuentas y
+  el script, lo que Bulwark recuerda de ellas. Con cinco cuentas, `verify`
+  rechaza la sexta con `X-Mailway-Acceso: tope` y el script lo explica.
 
 Los rangos de Cloudflare se cambian en `cloudflare/rangos.txt` y se regeneran
 con `bash deploy/bulwark/cloudflare/generar.sh`; las pruebas fallan si
@@ -341,12 +352,26 @@ hay bienvenida: Bulwark nunca depende del panel.
   `GET /_mailway/bienvenida` pregunta al panel por ese buzón en ese webmail y
   `POST /_mailway/bienvenida` (solo con el `Origin` del propio webmail) la
   marca como vista. Con `sub_filter`, cada página carga
-  `/_mailway/bienvenida.js`, que la pinta abajo a la derecha en un Shadow DOM
-  con los colores de Bulwark y el logotipo del servicio (Ajustes → Correo web;
-  sin uno propio, el de Nubimio, en vector dentro del script): esconde mientras tanto el aviso de bienvenida propio de Bulwark y,
-  al terminar, lo cierra o lanza su recorrido guiado. Para que `sub_filter`
+  `/_mailway/bienvenida.js`, que la pinta en un Shadow DOM con los colores de
+  Bulwark y el logotipo del servicio (Ajustes → Correo web; sin uno propio,
+  «Mailway» con el símbolo de Nubimio): la portada en el centro y cada paso al
+  lado de lo que señala, con el resto de la página atenuado y las teclas
+  dibujadas como teclas. Para que `sub_filter`
   vea el HTML, la pasarela pide las páginas a Bulwark sin comprimir y las
   comprime ella; el resto sigue pidiendo compresión.
+- **La guía sustituye al aviso y al recorrido de Bulwark** («Bienvenido a tu
+  buzón», «Iniciar tour»), que `tema.css` oculta siempre. Si Bulwark iba a
+  mostrar su aviso (`[data-welcome]`) y no toca la bienvenida del cambio, sale
+  la guía con «Te damos la bienvenida a tu correo»; al cerrarla se pulsa la ×
+  del aviso, que Bulwark guarda en los ajustes del buzón. Si se pide su
+  recorrido (Configuración → General o la ventana de los atajos,
+  `[data-tour-layer]`), el script lo detiene con Esc y abre la guía.
+- **Alinear una imagen no mueve el texto.** En el editor de Bulwark una imagen
+  va dentro del párrafo y alinear mueve el párrafo entero. El script envuelve
+  la orden `setTextAlign` del editor: con una imagen seleccionada (o el cursor
+  justo detrás), la pasa a su propio párrafo y alinea solo ese, en un cambio
+  que se deshace de una vez. Si una versión del editor no lo permite, queda la
+  orden de Bulwark.
 - Nubimio, la empresa que da el servicio, firma también el correo web:
   - Acceso: «Ofrecido por» y su logotipo bajo el formulario, al
     final del pie de Bulwark (la empresa y los enlaces de cada cliente siguen
@@ -372,7 +397,7 @@ hay bienvenida: Bulwark nunca depende del panel.
 - **Sesión como en Roundcube.** El script cierra la sesión al fallar la
   contraseña (cambiada o buzón suspendido) y tras 30 minutos sin actividad
   en ninguna pestaña si no se pidió «Recordarme» (el `session_lifetime` de
-  Roundcube), y lo avisa en el acceso con los textos de `mailway_sesion`.
+  Roundcube; con varias cuentas, basta una sin «Recordarme», y se cierran todas), y lo avisa en el acceso con los textos de `mailway_sesion`.
   Cerrar bloquea las peticiones con credenciales que queden, borra las
   cookies de «Recordarme» de todas las cuentas
   (`DELETE /api/auth/session?all=true`) y lo que Bulwark guarda en el
@@ -439,12 +464,12 @@ hay bienvenida: Bulwark nunca depende del panel.
   elige PNG, JPEG, GIF o WebP y los inserta en el cuerpo del mensaje, por el
   mismo camino que pegar una imagen en Bulwark (como las mejoras estilo Gmail
   de Roundcube).
-- **Una sesión, un buzón.** El script oculta con CSS (hojas adoptadas, sin
-  nodos nuevos) «Agregar cuenta» del selector, el «+» de la barra lateral,
-  «Añadir cuenta» de «Cuentas conectadas» y la «Copia de la lista de cuentas»
-  de los ajustes avanzados. Quien ya tenía otras cuentas puede cambiar entre
-  ellas, elegir la predeterminada y cerrar sesión de una o de todas, pero no
-  añadir más.
+- **Varias cuentas.** Las de Bulwark: «Agregar cuenta» en el selector, cambiar
+  de una a otra, elegir la predeterminada y cerrar sesión de una o de todas. El
+  script oculta con CSS (hojas adoptadas, sin nodos nuevos) la «Copia de la
+  lista de cuentas» de los ajustes avanzados y, en la pantalla para añadir
+  otra, no pone «Usar llave de acceso» ni «Usar Roundcube», que abren una
+  sesión nueva en lugar de sumarla.
 - **Aviso de las notificaciones en una frase**: «Recibe un aviso cuando
   llegue correo nuevo, aunque tengas el correo cerrado.» Se cambia el nodo de
   texto exacto y solo cuando React ya lo ha hidratado.
@@ -519,11 +544,39 @@ a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
   `sudo mailway bulwark roundcube on` lo vuelve a ofrecer. Sin la variable, o
   con cualquier otro valor, se ofrece.
 
+### Acceso único (la dirección general)
+
+Con Bulwark activo, `https://WEBMAIL_HOSTNAME` la sirve esta pasarela (router
+`mailway-webmail-unico`, por delante del de Roundcube) con una sola pantalla
+para todos: el titular escribe su dirección y su contraseña una vez y llega al
+correo web que usa su cliente. Con Bulwark apagado o Stalwart 0.15, el perfil
+no está, tampoco el router, y esa dirección es la de Roundcube, como antes.
+
+- `/` lleva a la sesión que haya (Roundcube o Bulwark) o a `/acceso`, la
+  pantalla (`nginx/acceso/`), con su propia hoja: el acceso de Roundcube con un
+  correo dibujado más completo en el ordenador y, hasta tableta, solo la marca
+  y la tarjeta. `tema.css` sigue siendo la del acceso de los webmail de marca.
+- `POST /_mailway/acceso` `{ usuario, contrasena, recordar }`: pregunta al
+  panel el destino (`POST /api/webmail/destino`), comprueba la contraseña con
+  `/api/auth/verify` de Bulwark y, **solo si es buena**, responde
+  `{ correoWeb }`. Con una mala, la respuesta es la misma (401, un segundo)
+  use lo que use el buzón y aunque no exista. Su límite por IP es
+  el de los demás accesos; el total, 180 por minuto, es propio.
+- Con Bulwark, la pasarela abre ya su sesión. Con Roundcube, la pantalla envía
+  el formulario de Roundcube con su token, por `POST`: la contraseña no pasa
+  nunca por una dirección ni por el panel.
+- Si el panel no responde o Bulwark ha agotado sus comprobaciones (ver «Riesgos
+  conocidos», 3), Roundcube, que sirve para cualquier buzón.
+- La llave de acceso sale de la misma pantalla y el panel devuelve el correo
+  web del buzón (`correo=roundcube` en la vuelta; sin él, Bulwark).
+- No hay «Usar Roundcube» ni «Usar Bulwark»: lo decide el cliente en el panel.
+- Al cerrar la sesión, los dos vuelven a `/acceso`, con su aviso si lo hay.
+- Los webmail de marca (`webmail.<dominio>`) no cambian.
+
 ## Marca
 
 - **De la instancia** (cualquier nombre sin marca propia): `marca/mailway/`,
-  montada en `/app/public/branding/mailway`, y `APP_NAME` desde
-  `MAILWAY_BRAND`. Para usar otra, se monta otra carpeta o se cambian las
+  montada en `/app/public/branding/mailway`, y `APP_NAME`, «Mailway». Para usar otra, se monta otra carpeta o se cambian las
   `*_URL` en el compose.
 - **De cada cliente**: el panel calcula `domainBranding` con
   `marcaPorHostBulwark()` (nombre, empresa, logotipos claro y oscuro, favicon,
@@ -563,9 +616,14 @@ a Bulwark (ver [deploy/roundcube/README.md](../roundcube/README.md),
   foco y la selección en modo oscuro (azules fijos de Bulwark), los temas
   que el usuario elija (ganan a la paleta), el modo «más contraste» y los
   nombres sin marca propia (la paleta va por nombre; no la hay de la
-  instancia). La letra es la del sistema, como en Roundcube: Bulwark no deja
-  elegir otra (sus temas no pueden cargar ficheros y `appFont` solo ofrece
-  las suyas), así que Figtree no llega al correo web sin modificar Bulwark.
+  instancia). El correo lleva la letra de Bulwark (`appFont` solo ofrece las
+  suyas); Figtree, desde `marca/mailway/figtree.woff2` y con `tema.css`, solo
+  en el nombre del correo web (barra superior y acceso) y en la guía.
+
+  Un cliente sin nombre ni logotipo propios lleva «Mailway» con el símbolo de
+  Nubimio (`logo.svg` y, en oscuro, `logo-oscuro.svg`). Escribir «Nubimio» sin
+  subir un logotipo cuenta como no tener marca. Con logotipo y sin nombre, el
+  de su empresa; con el logotipo del servicio subido en Ajustes, su marca.
 
 ## Política
 
@@ -585,7 +643,9 @@ interruptores explícitos:
 | `structuredMailEnabled` | sí | Tarjetas de reservas, envíos y pedidos a partir del marcado schema.org del propio mensaje (1.19.1): se leen en el navegador, sin pedir nada fuera. |
 | `remoteContentProxyEnabled` | no | Imágenes remotas descargadas por el servidor de Bulwark (1.22): saldría a cualquier dirección en nombre de cada buzón. El contenido remoto se carga a petición desde el navegador; la pasarela también cierra `/api/remote-content`. |
 | `organisation.session` | `idleMinutes: 0`, `maxHours: 168`, `warnSeconds: 60` | «Recordarme» dura 7 días como mucho (como en Roundcube) y no hay cierre por inactividad en Bulwark (lo hace el script de la pasarela). `politicaCoincide()` compara solo estas claves. |
-| resto | valor de Bulwark | Plantillas, etiquetas, temas incluidos… |
+| `organisation.templates.library` | 7 plantillas de correo | General (texto libre), presupuesto, seguimiento, respuesta a una consulta, bienvenida, factura y recordatorio de pago (`plantillascorreo.ts`). Son de solo lectura: el titular las usa o guarda las suyas. |
+| `scopes` | uno por cliente | Las mismas plantillas con la cabecera del negocio, en sus dominios verificados: la imagen de los correos automáticos con su logotipo para fondo oscuro (PNG; 40 negocios como mucho) o, sin él, su nombre en texto (Bulwark admite 200; el resto se queda con las comunes). Cada buzón solo recibe el ámbito de su dominio. |
+| resto | valor de Bulwark | Etiquetas, temas incluidos… |
 | `defaultSidebarApps` | «Mi buzón» | Enlace al panel en la barra lateral (en Mountain View, en el menú «Apps»), en otra pestaña. Es de toda la instancia (la política no es por nombre): el enlace de cada cliente es el del pie del acceso. |
 | `pushRelayUrl` | vacío (Ajustes) | Sin relé propio, quien active las notificaciones del navegador las recibe por el relé alojado de Bulwark (ve la suscripción y los identificadores de lo que cambia, no el contenido). Con `relePush` se fija uno propio. |
 | `directorySameDomainOnly` | sí | Un Bulwark para todos los clientes: el directorio, las sugerencias de destinatarios, el uso compartido y la disponibilidad (1.21.2+) solo enseñan cuentas de los dominios del propio buzón. Solo cambia lo que muestra Bulwark, no lo que el motor responde por JMAP. |
@@ -614,6 +674,16 @@ Rosa, con sus mismos identificadores y colores;
 Con candado, Bulwark lo aplica en cada carga, también sobre lo que el usuario
 hubiera elegido o importado. De partida, solo a quien no lo ha cambiado.
 
+**Plantillas**: en el redactor, botón «Plantillas» («Insertar plantilla» y
+«Guardar como plantilla»). Los campos van como `{{campo:[Campo]}}`: lo que no
+se escribe queda entre corchetes y Bulwark avisa al pulsar «Enviar».
+La imagen de la cabecera va dentro de la plantilla y Bulwark la envía incrustada en
+el mensaje (`cid:`). `tema.css` la ajusta al ancho del redactor. Con 16 colores
+como mucho (`core/cabeceraligera.ts`), para que pese poco. Las plantillas del
+titular se guardan en sus ajustes de Bulwark (`/api/settings`): 2 MB por buzón
+entre plantillas y ajustes, tope de su servidor; por encima, Bulwark deja de
+guardarlos fuera de ese navegador y no lo avisa.
+
 **Complementos**: ninguno. Encender los complementos obliga a servir su
 marco con `'unsafe-eval'` y a abrir `/api/admin/plugins/*` en la pasarela;
 los privilegiados (S/MIME, PGP) tienen acceso total al origen del correo de
@@ -638,6 +708,11 @@ pasarela del motor y la retirada de `Forwarded`:
   cliente usa Bulwark o los clientes nuevos nacen con él** (lo
   predeterminado), antes de dar de alta a uno con Bulwark, y el vigilante lo
   vuelve a abrir si hace falta; lo cierra cuando ya nadie lo necesita.
+- `Metadata` con `vendorNamespaces` y `privateMetadata` en `false` y `dataTypes`
+  vacío (solo 1.x), con el mismo criterio que el CORS. Con los metadatos abiertos,
+  Bulwark guarda ahí las plantillas del titular, 8 KB por plantilla, y el motor
+  no los cuenta en la cuota del buzón. Al cerrarlos, las que ya estuvieran ahí
+  no se borran, pero dejan de verse.
 - `Http.useXForwarded = true` y `AllowedIp` con la subred interna (ya los
   aplica Mailway para Roundcube).
 - El certificado de `MAIL_HOSTNAME` en el 443 del motor (`Certificate` y
@@ -765,7 +840,8 @@ Comprobados en el ensayo salvo que se diga otra cosa:
    pasarela sigue siendo el límite general.
 3. **Presupuesto global de comprobaciones**: con 30 contraseñas erróneas cada
    15 minutos, cualquiera deja `/api/auth/verify` en «inconclusive» para todos;
-   el acceso sigue funcionando (el navegador comprueba por su cuenta).
+   el acceso sigue funcionando (el navegador comprueba por su cuenta). En la
+   dirección general, mientras dura, todos acceden a Roundcube.
 4. **IP del visitante hasta el motor**: la cabecera `Forwarded` (la retira
    Traefik) y un `X-Forwarded-For` que Traefik conserve (si confía en
    Cloudflare): los neutraliza la pasarela del motor (ver «Lo que necesita del
@@ -838,8 +914,9 @@ cabecera `Forwarded`; los accesos por tokens, inicio de sesión único y
 vincular un móvil cerrados; la política con candado y «deshacer envío»
 (retener y cancelar en el motor); el idioma según el navegador; el cierre de
 sesión que borra las cookies de sesión y la de la bienvenida; límites y
-registros sin secretos; una sección «Una sesión, un buzón» con curl
-(variantes de `mode=add-account` → 302 a `/`, negativas → 200 y la API de la
+registros sin secretos; una sección «Varias cuentas» con curl
+(dos buzones, cada uno en su ranura; el tope; el de otro cliente; peticiones
+desde otra web; salir de una; un acceso normal borra las demás y la API de la
 copia → 404). Un doble del panel
 (`node` en la imagen de Bulwark) responde a `mailway.js`: cada webmail solo
 para su cliente (la contraseña buena de otro cliente se rechaza; sin el
@@ -858,8 +935,8 @@ con tres pestañas abiertas (aviso, como mucho dos 401 por navegador, sin
 restos ni cookies, la contraseña nueva entra), sin pestaña Seguridad, sin
 violaciones de la CSP ni peticiones a terceros; el aviso de las
 notificaciones, el selector y los ajustes con una y con dos cuentas (cambiar
-de cuenta, sin «Agregar cuenta»), el «+» de la barra oculto y la entrada
-directa en modo añadir que vuelve a la bandeja). `MWB_PESTANA_SEGUNDOS` (20
+de cuenta, cerrarlas todas), sin contraseñas guardadas en el navegador, y la
+pantalla para añadir otra sin la llave ni Roundcube). `MWB_PESTANA_SEGUNDOS` (20
 por defecto) es cuánto se sigue mirando tras ese cierre.
 
 Roundcube dentro de Bulwark se ensaya con un Roundcube real en `/roundcube/`

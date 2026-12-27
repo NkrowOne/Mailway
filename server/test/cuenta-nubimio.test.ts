@@ -398,6 +398,14 @@ test('salida encadenada: al salir de Skyway se cierran las sesiones abiertas con
   assert.equal(acceso.statusCode, 200, acceso.body);
   const canje = await canjear(tokenDe(acceso.json().url));
   const delCliente = cookieFrom(canje);
+  const pendienteCliente = await ctx.app.inject({ method: 'POST', url: `/api/integrations/clients/${clientId}/sso`, headers: conToken(), payload: { email: 'ana@salida.test' } });
+  assert.equal(pendienteCliente.statusCode, 200);
+  const pendienteAdmin = await pedirAcceso(ADMIN);
+  assert.equal(pendienteAdmin.statusCode, 200);
+  const emergenciaPendiente = emitirAccesoDeEmergencia(ADMIN).token;
+  const { clientId: otroClienteId } = await createClient(ctx, { name: 'Otra Cuenta Salida' });
+  const otroPendiente = await ctx.app.inject({ method: 'POST', url: `/api/integrations/clients/${otroClienteId}/sso`, headers: conToken(), payload: { email: 'otro@salida.test' } });
+  assert.equal(otroPendiente.statusCode, 200);
   const meCliente = await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: delCliente } });
   // La del cliente lleva su origen, pero no es delegada: conserva todo lo suyo.
   assert.deepEqual(meCliente.json().via, { kind: 'session', origen: 'nubimio', delegada: false });
@@ -410,15 +418,24 @@ test('salida encadenada: al salir de Skyway se cierran las sesiones abiertas con
   assert.equal((await salir(ADMIN, { cookie: local })).statusCode, 403);
   let res = await salir('Ana@Salida.test');
   assert.deepEqual(res.json(), { ok: true, closed: 1 });
+  assert.equal((await canjear(tokenDe(pendienteCliente.json().url))).statusCode, 404);
   assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: delCliente } })).json().user, null);
   // La de la administración sigue hasta que sale ella.
   assert.ok((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: delegada } })).json().user);
   res = await salir(ADMIN);
   assert.equal(res.json().closed, 1);
+  assert.equal((await canjear(tokenDe(pendienteAdmin.json().url))).statusCode, 404);
+  // El acceso de emergencia pendiente conserva su propia autorización.
+  assert.equal((await canjear(emergenciaPendiente)).statusCode, 200);
+  assert.deepEqual((await salir(ADMIN)).json(), { ok: true, closed: 0 });
+  const nuevo = await pedirAcceso(ADMIN);
+  assert.equal(nuevo.statusCode, 200);
+  assert.equal((await canjear(tokenDe(nuevo.json().url))).statusCode, 200);
   assert.equal((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: delegada } })).json().user, null);
   assert.ok((await ctx.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: local } })).json().user);
   // Repetirlo, o un correo que no existe, no es un error.
   assert.deepEqual((await salir('nadie@mailway.test')).json(), { ok: true, closed: 0 });
+  assert.equal((await canjear(tokenDe(otroPendiente.json().url))).statusCode, 200);
 });
 
 test('desconectar: con la URL vacía desaparece el botón de la pantalla de acceso', async () => {

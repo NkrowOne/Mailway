@@ -27,7 +27,7 @@ import { getInstanceSettings } from './settings';
  * La administración lo envía a la persona de contacto de la empresa (no a un
  * buzón). Con él crea su propio acceso al panel —sin que nadie le dicte una
  * contraseña— y entra directamente en la puesta en marcha: dominio, buzones
- * del equipo, postmaster y abuse, y sus dispositivos. Un enlace sirve una
+ * del equipo y sus dispositivos. Un enlace sirve una
  * sola vez; después se entra con el correo y la contraseña de siempre.
  *
  * Si esa persona ya tiene usuario en el mismo cliente (por ejemplo, tras

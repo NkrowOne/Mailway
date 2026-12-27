@@ -32,6 +32,7 @@ import {
   useOrden,
 } from '../ui/listas';
 import { AltaMasiva } from '../components/gestion/AltaMasiva';
+import { CambiarEstadoMasivo } from '../components/gestion/CambiarEstadoMasivo';
 import {
   BandaAviso,
   BandaError,
@@ -116,6 +117,7 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
   const [ficha, setFicha] = useState<FichaAbierta | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [altaOpen, setAltaOpen] = useState(false);
+  const [estadoOpen, setEstadoOpen] = useState(false);
   const [altaResultado, setAltaResultado] = useState<{ dominio: string; respuesta: BulkResponse } | null>(null);
 
   function setFiltro(clave: 'cliente' | 'dominio', valor: string) {
@@ -238,6 +240,11 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
             {all.length > 0 && (
               <Button variant="perfil" className="max-sm:hidden" disabled={altaBloqueada} onClick={() => setAltaOpen(true)}>
                 Alta masiva
+              </Button>
+            )}
+            {clienteContexto && all.length > 1 && (
+              <Button variant="perfil" onClick={() => setEstadoOpen(true)}>
+                Cambiar estado de varios buzones
               </Button>
             )}
             <Button variant="principal" onClick={() => setCreateOpen(true)} disabled={altaBloqueada}>
@@ -460,6 +467,14 @@ export default function Buzones({ clienteFijo }: { clienteFijo?: string } = {}) 
         />
       )}
 
+      {estadoOpen && clienteContexto && (
+        <CambiarEstadoMasivo
+          buzones={all.filter((m) => m.clientId === clienteContexto.id)}
+          cuentaSuspendida={clienteContexto.suspended}
+          onClose={() => setEstadoOpen(false)}
+        />
+      )}
+
       <FichaBuzon
         key={ficha ? `${ficha.id}-${ficha.n}` : 'ninguna'}
         mailbox={fichaMailbox}
@@ -642,8 +657,10 @@ function FilaBuzon({
         >
           <div className={`h-full ${rellenoUso[veredicto]}`} style={{ width: `${Math.max(ratio * 100, ratio > 0 ? 2 : 0)}%` }} />
         </div>
-        {/* En pantalla estrecha solo se dice lo que se sale de lo normal. */}
-        {suspendido && <span className="text-sm font-medium text-fuera xl:hidden">{suspendido}</span>}
+        {/* En pantalla estrecha, el estado va debajo de la ocupación. */}
+        <span className="xl:hidden">
+          <MarcaFondo veredicto={suspendido ? 'fuera' : 'normal'}>{suspendido ?? 'Activo'}</MarcaFondo>
+        </span>
       </div>
 
       <div className="hidden w-32 shrink-0 xl:block">

@@ -12,7 +12,7 @@
  * Ninguna petición legítima se acerca: la mayor que admiten los esquemas es
  * el alta masiva de buzones (100 entradas de 2 campos, unos 300 elementos) y
  * `/v1/send` no pasa de unos 150 (50 + 20 + 20 destinatarios, 30 cabeceras y
- * 5 adjuntos). 20 000 deja un margen de dos órdenes de magnitud y sigue
+ * 8 adjuntos). 20 000 deja un margen de dos órdenes de magnitud y sigue
  * siendo barato de recorrer y de rechazar.
  */
 export const TOPE_ELEMENTOS_CUERPO = 20_000;

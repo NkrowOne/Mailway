@@ -57,7 +57,7 @@ export function CuentasEquipo({
   onEnviar: (ids: string[]) => void;
 }) {
   const cuentas = useMemo(() => ordenarCuentas(ctx.buzones), [ctx.buzones]);
-  // Los de otras personas: el propio se configura en el paso 4 (su fila lo dice).
+  // Los de otras personas: el propio se configura en el paso 3 (su fila lo dice).
   const sinConfigurar = cuentas.filter((b) => b.id !== ctx.mioId && lecturaCuenta(b).estado === 'sin-configurar');
   const configurados = cuentas.filter((b) => b.configuredAt).length;
   const enlaces = ctx.enlaces.filter((e) => e.email.endsWith(`@${dominio.domain}`));
@@ -217,7 +217,7 @@ function FilaCuenta({
         {buzon.status !== 'active'
           ? 'El buzón está suspendido y no se puede configurar.'
           : mio && lectura.estado !== 'configurado'
-            ? 'Es tu buzón: configúralo en tus dispositivos en el paso 4.'
+            ? 'Es tu buzón: configúralo en tus dispositivos en el paso 3.'
             : lectura.nota}
       </p>
 
@@ -442,7 +442,7 @@ export function EnviarConfiguracion({
       title="Enviar la configuración por correo"
       ancho="amplio"
       pie={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>*]:min-h-11 [&>*]:w-full sm:[&>*]:min-h-0 sm:[&>*]:w-auto">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>*]:min-h-campo [&>*]:w-full sm:[&>*]:w-auto">
           <Button variant={terminado ? 'principal' : 'plano'} onClick={onClose} disabled={enviando}>
             {terminado ? 'Cerrar' : 'Cancelar'}
           </Button>
@@ -467,7 +467,7 @@ export function EnviarConfiguracion({
             className="rounded-lg border border-[rgb(var(--vigilar)/0.45)] bg-vigilar-fondo px-3 py-2.5 text-sm text-tinta"
           >
             El DNS de tu dominio aún no está completo: estos correos podrían llegar a la carpeta de correo no deseado. Si
-            alguien no lo recibe, copia su enlace y envíaselo por otra vía.
+            una persona no lo recibe, copia su enlace y envíaselo por otra vía.
           </div>
         )}
 

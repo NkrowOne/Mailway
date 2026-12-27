@@ -13,7 +13,7 @@ import { olvidarEnAvisos, resolveAlert } from './alerts';
 import { anotarBuzonEnWebmail } from './borradowebmail';
 import { audit } from './audit';
 import { refreshAutoconfigForDomain } from './autoconfig';
-import { esIntegracionDeAdministracion, requireAuth, requireClientAccess, type AuthedUser } from './auth';
+import { esIntegracionDeAdministracion, requireAdmin, requireAuth, requireClientAccess, type AuthedUser } from './auth';
 import { assertWithinLimit } from './clients';
 import { aplicarDnsDominio, moverReservaDominio, permiteInstancia, pideSoloCliente, reservaDeDominio } from './cloudflare';
 import { checkDomainDns, type DomainDnsReport } from './deliverability';
@@ -73,6 +73,8 @@ export interface DomainRecord {
    * buzones ni alias. Una vez fijado no se borra.
    */
   ownershipVerifiedAt: number | null;
+  /** Buzón que recibe el correo de las direcciones que no existen (null: se rechaza). */
+  recogidaMailboxId: string | null;
   /** TXT que prueba la propiedad sin cambiar el MX. */
   ownershipRecord: OwnershipRecord;
   /**
@@ -119,6 +121,7 @@ interface DomainRow {
   dns_status_json: string;
   last_checked_at: number | null;
   verified_at: number | null;
+  recogida_mailbox_id: string | null;
   created_at: number;
   cloudflare_account_id: string | null;
   cloudflare_zone_id: string | null;
@@ -153,6 +156,7 @@ function toDomain(row: DomainRow): DomainRecord {
         : null,
     dnsAppliedAt: row.dns_applied_at ?? null,
     ownershipVerifiedAt: row.owner_verified_at ?? null,
+    recogidaMailboxId: row.recogida_mailbox_id ?? null,
     ownershipRecord: ownershipRecord(row.domain, row.propiedad_ref),
     recepcionExterna: row.recepcion_externa === 1,
     migracion: migracionDe(row.id),
@@ -686,6 +690,23 @@ function dominioDelAlta(texto: string, confirmWww: boolean): string {
   return domain;
 }
 
+/**
+ * Quita la recogida de todos los dominios que apunten a un buzón que se va a
+ * eliminar. No basta con mirar su dominio actual: tras un cambio de dominio
+ * puede apuntarle también el anterior, y el siguiente buzón con esa dirección
+ * heredaría todo ese correo.
+ */
+export async function quitarRecogidaDe(mailboxId: string): Promise<void> {
+  const filas = db.prepare('SELECT id, domain FROM domains WHERE recogida_mailbox_id = ?').all(mailboxId) as {
+    id: string;
+    domain: string;
+  }[];
+  for (const fila of filas) {
+    await getEngine().setCatchAll(fila.domain, null);
+    db.prepare('UPDATE domains SET recogida_mailbox_id = NULL WHERE id = ?').run(fila.id);
+  }
+}
+
 export function registerDomainRoutes(app: FastifyInstance): void {
   app.get('/api/domains', async (req) => {
     const user = requireAuth(req);
@@ -959,6 +980,32 @@ export function registerDomainRoutes(app: FastifyInstance): void {
     return { domain, ownershipCheck: propiedad ?? null };
   });
 
+  /**
+   * Recogida: el correo a direcciones que no existen en el dominio llega a un
+   * buzón suyo (`null`: se rechaza). Solo la administración: trae también el
+   * correo no deseado y el de quien escriba mal una dirección.
+   */
+  app.put('/api/domains/:id/recogida', async (req) => {
+    const { id } = req.params as { id: string };
+    requireAdmin(req);
+    const { domain } = requireDomainAccess(req, id);
+    const { mailboxId } = z.object({ mailboxId: z.string().min(1).max(64).nullable() }).parse(req.body);
+    assertDomainOwnership(id);
+    let direccion: string | null = null;
+    if (mailboxId) {
+      const fila = db
+        .prepare('SELECT local_part FROM mailboxes WHERE id = ? AND domain_id = ?')
+        .get(mailboxId, id) as { local_part: string } | undefined;
+      if (!fila) throw notFound('Ese buzón no es de este dominio.', 'mailbox_not_found');
+      direccion = `${fila.local_part}@${domain.domain}`;
+    }
+    exigirSinMantenimiento();
+    await getEngine().setCatchAll(domain.domain, direccion);
+    db.prepare('UPDATE domains SET recogida_mailbox_id = ? WHERE id = ?').run(mailboxId, id);
+    audit(req, 'domain.catch_all', { id, domain: domain.domain, address: direccion }, domain.clientId);
+    return { domain: getDomain(id) };
+  });
+
   /** Regenera las claves DKIM en el motor (si se borraron o rotan). */
   app.post('/api/domains/:id/dkim', async (req) => {
     const { id } = req.params as { id: string };
@@ -1077,7 +1124,11 @@ export function registerDomainRoutes(app: FastifyInstance): void {
         // Con su usuario del motor, que tras un cambio de dominio puede no ser
         // su dirección. Con un cambio de usuario a medias responde 409 y el
         // buzón queda para el reintento, cuando se sepa con qué nombre está.
-        await engine.deleteMailbox(loginParaMotor(mailbox.id));
+        const login = loginParaMotor(mailbox.id);
+        // Antes de eliminarlo: si el borrado queda a medias, el dominio sigue
+        // existiendo y su recogida no puede apuntar a un buzón eliminado.
+        await quitarRecogidaDe(mailbox.id);
+        await engine.deleteMailbox(login);
         anotarBuzonEnWebmail(mailbox.id);
         db.prepare('DELETE FROM mailboxes WHERE id = ?').run(mailbox.id);
       } catch (err) {

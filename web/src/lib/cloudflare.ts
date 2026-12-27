@@ -22,6 +22,7 @@ export type DominioCorreo = DomainRecord & {
   domainUnicode?: string;
   cloudflare?: { accountId: string; zoneId: string } | null;
   dnsAppliedAt?: number | null;
+  recogidaMailboxId?: string | null;
   /**
    * Cuándo quedó probado que el dominio es de su cliente (MX a este servidor
    * o TXT de verificación). null = pendiente: no se pueden crear buzones ni
@@ -65,7 +66,7 @@ export function lecturaDominio(d: DominioCorreo): { veredicto: Veredicto; etique
   if (!d.lastCheckedAt) return { veredicto: 'sin-dato', etiqueta: 'Sin comprobar' };
   if (medicionIlegible(d)) return { veredicto: 'sin-dato', etiqueta: 'Sin datos' };
   if (d.verifiedAt) return { veredicto: 'fuera', etiqueta: 'DNS incorrecto' };
-  return { veredicto: 'vigilar', etiqueta: 'DNS pendiente' };
+  return { veredicto: 'vigilar', etiqueta: 'Pendiente de DNS' };
 }
 
 /**
@@ -248,7 +249,7 @@ export const textoAccion: Record<AccionPlan, string> = {
  */
 export const veredictoAccion: Record<AccionPlan, Veredicto> = {
   keep: 'normal',
-  create: 'sin-dato',
+  create: 'curso',
   update: 'vigilar',
   conflict: 'fuera',
 };

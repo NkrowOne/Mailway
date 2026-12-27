@@ -116,6 +116,155 @@ test('PATCH limita la cuota a la del plan (también para el usuario del cliente)
   assert.equal(invalid.json().error, 'La cuota mínima es de 64 MB.');
 });
 
+test('estado masivo: autoriza toda la selección y no cambia nada si contiene un buzón ajeno', async () => {
+  const uno = await createClient(ctx, { withUser: true });
+  const otro = await createClient(ctx, { withUser: true });
+  const propio = await createDomain(ctx, uno.clientId);
+  const ajeno = await createDomain(ctx, otro.clientId);
+  const a = await createMailbox(ctx, propio.domainId, 'propio');
+  const b = await createMailbox(ctx, ajeno.domainId, 'ajeno');
+  const url = '/api/mailboxes/bulk-status';
+  const seleccion = { mailboxIds: [a.mailboxId, b.mailboxId], status: 'suspended' };
+
+  const anonima = await ctx.app.inject({ method: 'POST', url, payload: seleccion });
+  assert.equal(anonima.statusCode, 401);
+  const denegada = await asCookie(uno.userCookie!, 'POST', url, seleccion);
+  assert.equal(denegada.statusCode, 403, denegada.body);
+  const inexistente = await asCookie(uno.userCookie!, 'POST', url, { ...seleccion, mailboxIds: [a.mailboxId, 'no-existe'] });
+  assert.deepEqual(inexistente.json(), denegada.json());
+  assert.equal(inexistente.statusCode, 403);
+  const admin = await asAdmin('POST', url, seleccion);
+  assert.equal(admin.statusCode, 400, admin.body);
+  assert.equal(admin.json().code, 'mixed_clients');
+  assert.equal(await motorAcepta(a.email, a.password), true);
+  assert.equal(await motorAcepta(b.email, b.password), true);
+  const tokenRes = await asCookie(uno.userCookie!, 'POST', '/api/tokens', { name: 'Integración de prueba' });
+  assert.equal(tokenRes.statusCode, 200);
+  const porToken = await ctx.app.inject({
+    method: 'POST', url,
+    headers: { authorization: `Bearer ${tokenRes.json().token}` },
+    payload: seleccion,
+  });
+  assert.equal(porToken.statusCode, 403);
+  assert.equal(await motorAcepta(b.email, b.password), true);
+});
+
+test('estado masivo: el cliente gestiona su equipo, se comprueban límites y se mantiene la actividad', async () => {
+  const { clientId, userCookie } = await createClient(ctx, { withUser: true });
+  const { domainId } = await createDomain(ctx, clientId);
+  const a = await createMailbox(ctx, domainId, 'uno');
+  const b = await createMailbox(ctx, domainId, 'dos');
+  const url = '/api/mailboxes/bulk-status';
+  const ids = [a.mailboxId, b.mailboxId];
+  const hacer = (mailboxIds: unknown[], status: unknown) => asCookie(userCookie!, 'POST', url, { mailboxIds, status });
+  const info = await asAdmin('GET', '/api/integrations/info');
+  assert.equal(info.json().features.bulkMailboxStatus, true);
+  for (const [invalidos, estado] of [[[], 'suspended'], [[ids[0], ids[0]], 'suspended'], [Array.from({ length: 101 }, (_, i) => `id-${i}`), 'suspended'], [ids, 'eliminar']] as const) {
+    const inv = await hacer([...invalidos], estado);
+    assert.equal(inv.statusCode, 400, inv.body);
+  }
+  assert.equal(await motorAcepta(a.email, a.password), true);
+  assert.equal(await motorAcepta(b.email, b.password), true);
+
+  const res = await hacer(ids, 'suspended');
+  assert.equal(res.statusCode, 200, res.body);
+  assert.deepEqual(res.json(), {
+    results: ids.map((id) => ({ id, ok: true, status: 'suspended' })),
+    applied: 2, failed: 0,
+  });
+  assert.equal(await motorAcepta(a.email, a.password), false);
+  assert.equal(await motorAcepta(b.email, b.password), false);
+  const audit = db.prepare("SELECT detail FROM audit_log WHERE client_id = ? AND action = 'mailbox.updated'").all(clientId) as { detail: string }[];
+  assert.deepEqual(audit.map((r) => JSON.parse(r.detail).status), ['suspended', 'suspended']);
+  assert.equal((await hacer(ids, 'suspended')).json().applied, 2, 'repetir el estado sigue siendo válido');
+  const token = (await asCookie(userCookie!, 'POST', '/api/tokens', { name: 'Gestión propia' })).json().token;
+  const react = await ctx.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${token}` }, payload: { mailboxIds: ids, status: 'active' } });
+  assert.equal(react.statusCode, 200, react.body);
+  assert.equal(react.json().applied, 2);
+  assert.equal(await motorAcepta(a.email, a.password), true);
+  assert.equal(await motorAcepta(b.email, b.password), true);
+
+  await hacer(ids, 'suspended');
+  assert.equal((await asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: true })).statusCode, 200);
+  const suspendido = await hacer(ids, 'active');
+  assert.equal(suspendido.statusCode, 409, suspendido.body);
+  assert.equal(suspendido.json().code, 'client_suspended');
+  assert.equal(await motorAcepta(a.email, a.password), false);
+  assert.equal(await motorAcepta(b.email, b.password), false);
+});
+
+test('estado masivo: informa de un fallo parcial del motor y permite repetir los pendientes', async () => {
+  const { clientId, userCookie } = await createClient(ctx, { withUser: true });
+  const { domainId } = await createDomain(ctx, clientId);
+  const a = await createMailbox(ctx, domainId, 'hecho');
+  const b = await createMailbox(ctx, domainId, 'pendiente');
+  const engine = getEngine();
+  const original = engine.updateMailbox;
+  engine.updateMailbox = async (email, patch) => {
+    if (email === b.email) throw new Error('Detalle interno que no sale al cliente');
+    return original.call(engine, email, patch);
+  };
+  const hacer = (ids: string[]) => asCookie(userCookie!, 'POST', '/api/mailboxes/bulk-status', { mailboxIds: ids, status: 'suspended' });
+  try {
+    const parcial = await hacer([a.mailboxId, b.mailboxId]);
+    assert.equal(parcial.statusCode, 200, parcial.body);
+    assert.deepEqual(parcial.json(), {
+      results: [
+        { id: a.mailboxId, ok: true, status: 'suspended' },
+        { id: b.mailboxId, ok: false, code: 'engine_error', error: 'No se ha podido aplicar el cambio. Vuelve a intentarlo.' },
+      ],
+      applied: 1, failed: 1,
+    });
+    assert.equal(await motorAcepta(a.email, a.password), false);
+    assert.equal(await motorAcepta(b.email, b.password), true);
+    engine.updateMailbox = original;
+    const repetida = await hacer([b.mailboxId]);
+    assert.equal(repetida.json().failed, 0);
+    assert.equal(await motorAcepta(b.email, b.password), false);
+  } finally {
+    engine.updateMailbox = original;
+  }
+});
+
+test('estado masivo: dos peticiones del mismo cliente se aplican de forma ordenada', { timeout: 10000 }, async () => {
+  const { clientId, userCookie } = await createClient(ctx, { withUser: true });
+  const { domainId } = await createDomain(ctx, clientId);
+  const a = await createMailbox(ctx, domainId, 'primero');
+  const b = await createMailbox(ctx, domainId, 'segundo');
+  const engine = getEngine();
+  const original = engine.updateMailbox;
+  let avisar!: () => void;
+  let soltar!: () => void;
+  const inicio = new Promise<void>((r) => { avisar = r; });
+  const espera = new Promise<void>((r) => { soltar = r; });
+  engine.updateMailbox = async (email, patch) => {
+    if (email === a.email && patch.suspended === true) {
+      avisar();
+      await espera;
+    }
+    return original.call(engine, email, patch);
+  };
+  const hacer = (status: 'active' | 'suspended') =>
+    asCookie(userCookie!, 'POST', '/api/mailboxes/bulk-status', { mailboxIds: [a.mailboxId, b.mailboxId], status });
+  let primera: ReturnType<typeof hacer> | undefined;
+  let segunda: ReturnType<typeof hacer> | undefined;
+  try {
+    primera = hacer('suspended');
+    await inicio;
+    segunda = hacer('active');
+    soltar();
+    const [suspendida, activa] = await Promise.all([primera, segunda]);
+    assert.equal(suspendida.json().failed, 0);
+    assert.equal(activa.json().failed, 0);
+    assert.equal(await motorAcepta(a.email, a.password), true);
+    assert.equal(await motorAcepta(b.email, b.password), true);
+  } finally {
+    soltar();
+    await Promise.allSettled([primera, segunda]);
+    engine.updateMailbox = original;
+  }
+});
+
 test('restablecer la contraseña: generada o propia, con validación', async () => {
   const { clientId } = await createClient(ctx);
   const { domainId } = await createDomain(ctx, clientId);

@@ -10,7 +10,7 @@ import { engineConfigured, getEngine } from '../engine';
 import type { QueueSummary } from '../engine/types';
 import { alertaAbierta, fireAlert, resolveAlert, resolveAlertsOfType } from './alerts';
 import { limpiarBases } from './borradoreal';
-import { getClient } from './clients';
+import { getClient, reintentarSuspensionesClientes } from './clients';
 import { conciliarUsuariosEnCambio } from './direcciones';
 import { vigilarCambiosDeDominio } from './domainmigrations';
 import { refreshAutoconfigHosts } from './autoconfig';
@@ -38,6 +38,7 @@ import {
   type ClientDomain,
 } from './whitelabel';
 import { retirarSesionesWebmailPendientes } from './llaves';
+import { completarObligatorias } from './mailboxes';
 import { fechaCorreo } from './plantillacorreo';
 
 /**
@@ -390,7 +391,7 @@ async function checkBlacklists(): Promise<void> {
     type: 'dnsbl_listed',
     dedupeKey: 'dnsbl_listed',
     title: `La IP del servidor está en ${listed.length === 1 ? 'una lista negra' : `${listed.length} listas negras`}`,
-    message: `${listed.map((l) => l.label).join(', ')}. Mientras siga ahí, gran parte del correo enviado se clasificará como spam o se rechazará.`,
+    message: `${listed.map((l) => l.label).join(', ')}. Mientras figure en ella, gran parte del correo enviado se clasificará como spam o se rechazará.`,
     remedy: 'Comprueba que ningún buzón comprometido esté enviando spam y solicita la baja en la web de cada lista.',
   });
 }
@@ -743,6 +744,30 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
     if (!mantenimiento) {
       await paso('buzones suspendidos', async () => {
         await repararSuspensiones();
+      }, log);
+      await paso('direcciones obligatorias', async () => {
+        if (!engineConfigured()) return;
+        await completarObligatorias(log);
+      }, log);
+      await paso('conciliación de suspensión de clientes', async () => {
+        if (!due('suspension_clientes', 10 * MINUTE)) return;
+        markRun('suspension_clientes');
+        await reintentarSuspensionesClientes();
+        if (mantenimientoActivo()) return;
+        const { n } = db.prepare('SELECT COUNT(*) AS n FROM clients WHERE suspension_pending IS NOT NULL').get() as { n: number };
+        if (n === 0) {
+          resolveAlert('engine_suspension_pending');
+        } else {
+          fireAlert({
+            severity: 'warning',
+            type: 'engine_suspension',
+            dedupeKey: 'engine_suspension_pending',
+            title: 'Hay cambios de acceso al correo pendientes de aplicar',
+            message: n === 1 ? 'Queda 1 cliente pendiente de conciliar.' : `Quedan ${n} clientes pendientes de conciliar.`,
+            remedy: 'El sistema volverá a intentarlo cada 10 minutos. Si persiste, revisa el estado del servidor de correo.',
+            actualizar: true,
+          });
+        }
       }, log);
     }
     // Las lentas van después y ya se autolimitan por frecuencia.

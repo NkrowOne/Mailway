@@ -691,7 +691,7 @@ foreach ([false => 'sin', true => 'con'] as $recordar => $nombre) {
     [, , $html] = pedir($n, (string) $destino);
     comprobar(
         $http === 302 && preg_match('#^/?\?_task=login&_mwclave=1$#D', (string) $destino) && empty(sesion($n)['user_id'])
-            && in_array('Tu contraseña ya no es válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.', avisos($html), true),
+            && in_array('Tu contraseña ya no es válida, posiblemente porque ha cambiado, y la sesión se ha cerrado. Vuelve a acceder.', avisos($html), true),
         "{$nombre} «Recordarme», una contraseña cambiada cierra la sesión con su aviso",
         "{$http} {$destino}"
     );

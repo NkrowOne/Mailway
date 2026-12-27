@@ -40,12 +40,12 @@ export function BarraLista({ busqueda, puestos, children }: { busqueda: ReactNod
         aria-expanded={abierta}
         aria-controls={id}
         onClick={() => setAbierta((v) => !v)}
-        className={estiloBoton('perfil', '!h-10 shrink-0 xl:hidden')}
+        className={estiloBoton('perfil', 'shrink-0 xl:hidden')}
       >
         <SlidersHorizontal className="h-4 w-4" aria-hidden />
         Filtros
         {puestos > 0 && (
-          <span className="valor rounded bg-marca px-1.5 text-sm text-white">
+          <span className="valor rounded bg-marca px-1.5 text-sm text-sobre-marca">
             {puestos}
             <span className="sr-only"> en uso</span>
           </span>

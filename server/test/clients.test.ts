@@ -2,6 +2,11 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../src/core/db';
 import { getEngine } from '../src/engine';
+import { reintentarSuspensionesClientes } from '../src/modules/clients';
+import { activarMantenimiento, desactivarMantenimiento } from '../src/modules/mantenimiento';
+import { alertaAbierta } from '../src/modules/alerts';
+import { setSetting } from '../src/modules/settings';
+import { runWatchdogOnce } from '../src/modules/watchdog';
 import {
   adminContext,
   cookieFrom,
@@ -243,6 +248,153 @@ test('suspender un cliente suspende sus buzones en el motor y reactivarlo restau
   }[];
   assert.equal(states.find((m) => m.email === active.email)?.status, 'active');
   assert.equal(states.find((m) => m.email === own.email)?.status, 'suspended');
+});
+
+test('reintenta la suspensión y reactivación pendientes y las hace consultables', async () => {
+  const { clientId } = await createClient(ctx);
+  const { domainId } = await createDomain(ctx, clientId);
+  const a = await createMailbox(ctx, domainId, 'uno');
+  const b = await createMailbox(ctx, domainId, 'dos');
+  const engine = getEngine();
+  const original = engine.updateMailbox;
+  engine.updateMailbox = async (email, patch) => {
+    if (email === b.email) throw new Error('Fallo temporal de prueba');
+    return original.call(engine, email, patch);
+  };
+  const pendiente = async () => {
+    const summary = await asAdmin('GET', `/api/integrations/clients/${clientId}/summary`);
+    return summary.json().client.suspensionPending as boolean;
+  };
+  try {
+    const suspend = await asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: true });
+    assert.equal(suspend.statusCode, 200, suspend.body);
+    assert.equal(suspend.json().client.suspensionPending, true);
+    assert.equal(await pendiente(), true);
+    assert.equal(suspend.json().suspension.failed.length, 1);
+    assert.equal(await motorAcepta(a.email, a.password), false);
+
+    await runWatchdogOnce();
+    assert.equal(await pendiente(), true, 'la tarea sigue pendiente si el motor no la acepta');
+    assert.ok(alertaAbierta('engine_suspension_pending'));
+
+    engine.updateMailbox = original;
+    activarMantenimiento();
+    await reintentarSuspensionesClientes();
+    assert.equal(await pendiente(), true, 'en mantenimiento no se concilia');
+    desactivarMantenimiento();
+
+    setSetting('watchdog_last_suspension_clientes', '0');
+    await runWatchdogOnce();
+    assert.equal(await pendiente(), false);
+    assert.equal(alertaAbierta('engine_suspension_pending'), false);
+    assert.equal(await motorAcepta(b.email, b.password), false);
+
+    // Si la respuesta de reactivación fue parcial, se retoma la intención
+    // persistida, no se vuelve a suspender al cliente.
+    engine.updateMailbox = async (email, patch) => {
+      if (email === b.email) throw new Error('Fallo temporal de prueba');
+      return original.call(engine, email, patch);
+    };
+    const resume = await asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: false });
+    assert.equal(resume.statusCode, 200, resume.body);
+    assert.equal(resume.json().client.suspensionPending, true);
+    engine.updateMailbox = original;
+    await reintentarSuspensionesClientes();
+    assert.equal(await pendiente(), false);
+    assert.equal(await motorAcepta(a.email, a.password), true);
+    assert.equal(await motorAcepta(b.email, b.password), true);
+  } finally {
+    engine.updateMailbox = original;
+    desactivarMantenimiento();
+  }
+});
+
+test('la conciliación mantiene el estado de cada buzón si coinciden cambios', { timeout: 10000 }, async () => {
+  const { clientId } = await createClient(ctx);
+  const { domainId } = await createDomain(ctx, clientId);
+  const buzon = await createMailbox(ctx, domainId, 'buzon');
+  await asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: true });
+  const engine = getEngine();
+  const original = engine.updateMailbox;
+  let avisar!: () => void;
+  let liberar!: () => void;
+  const inicio = new Promise<void>((r) => { avisar = r; });
+  const espera = new Promise<void>((r) => { liberar = r; });
+  engine.updateMailbox = async (email, patch) => {
+    if (email === buzon.email && patch.suspended === true) {
+      avisar();
+      await espera;
+    }
+    return original.call(engine, email, patch);
+  };
+
+  let propia: ReturnType<typeof asAdmin> | undefined;
+  let cliente: ReturnType<typeof asAdmin> | undefined;
+  try {
+    propia = asAdmin('PATCH', `/api/mailboxes/${buzon.mailboxId}`, { status: 'suspended' });
+    await inicio;
+    cliente = asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: false });
+    for (let i = 0; i < 500; i++) {
+      const current = db.prepare('SELECT suspended FROM clients WHERE id = ?').get(clientId) as { suspended: number };
+      if (current.suspended === 0) break;
+      await new Promise((r) => setTimeout(r, 1));
+    }
+    assert.equal((db.prepare('SELECT suspended FROM clients WHERE id = ?').get(clientId) as { suspended: number }).suspended, 0);
+    liberar();
+    const [una, otra] = await Promise.all([propia, cliente]);
+    assert.equal(una.statusCode, 200, una.body);
+    assert.equal(otra.statusCode, 200, otra.body);
+    assert.equal(otra.json().client.suspensionPending, false);
+    assert.equal(await motorAcepta(buzon.email, buzon.password), false);
+    assert.equal((await asAdmin('GET', `/api/mailboxes?clientId=${clientId}`)).json().mailboxes[0].status, 'suspended');
+  } finally {
+    liberar();
+    await Promise.allSettled([propia, cliente]);
+    engine.updateMailbox = original;
+  }
+});
+
+test('dos cambios de suspensión que coinciden convergen en la última intención', { timeout: 10000 }, async () => {
+  const { clientId } = await createClient(ctx);
+  const { domainId } = await createDomain(ctx, clientId);
+  const buzon = await createMailbox(ctx, domainId, 'buzon');
+  const engine = getEngine();
+  const original = engine.updateMailbox;
+  let avisar!: () => void;
+  let liberar!: () => void;
+  const inicio = new Promise<void>((r) => { avisar = r; });
+  const espera = new Promise<void>((r) => { liberar = r; });
+  engine.updateMailbox = async (email, patch) => {
+    if (email === buzon.email && patch.suspended === true) {
+      avisar();
+      await espera;
+    }
+    return original.call(engine, email, patch);
+  };
+  let primera: ReturnType<typeof asAdmin> | undefined;
+  let segunda: ReturnType<typeof asAdmin> | undefined;
+  try {
+    primera = asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: true });
+    await inicio;
+    segunda = asAdmin('PATCH', `/api/clients/${clientId}`, { suspended: false });
+    for (let i = 0; i < 500; i++) {
+      if ((db.prepare('SELECT suspended FROM clients WHERE id = ?').get(clientId) as { suspended: number }).suspended === 0) break;
+      await new Promise((r) => setTimeout(r, 1));
+    }
+    const enCurso = db.prepare('SELECT suspended, suspension_pending FROM clients WHERE id = ?').get(clientId) as { suspended: number; suspension_pending: string | null };
+    assert.equal(enCurso.suspended, 0);
+    assert.ok(enCurso.suspension_pending);
+    liberar();
+    const [a, b] = await Promise.all([primera, segunda]);
+    assert.equal(a.statusCode, 200, a.body);
+    assert.equal(b.statusCode, 200, b.body);
+    assert.equal(b.json().client.suspensionPending, false);
+    assert.equal(await motorAcepta(buzon.email, buzon.password), true);
+  } finally {
+    liberar();
+    await Promise.allSettled([primera, segunda]);
+    engine.updateMailbox = original;
+  }
 });
 
 test('usuarios del cliente: restablecer con contraseña generada, deshabilitar y eliminar', async () => {

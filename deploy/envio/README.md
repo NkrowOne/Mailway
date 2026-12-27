@@ -28,12 +28,21 @@ actualizar, `sudo git -C /opt/mailway pull` y otra vez `instalar.sh`. Cuando el
 repositorio sea privado, se copia la carpeta `deploy/envio`: a esta máquina no se
 le da ninguna clave del repositorio.
 
+## Instalar sin entrar en el servidor
+
+`arranque.yaml` es el `user_data` de cloud-init para un Ubuntu 24.04 que se
+reinstala desde el panel o la API del proveedor. Deja el SSH en el puerto 49222,
+solo con clave, y ejecuta `instalar.sh` aunque el puerto 25 siga cerrado. Antes
+de usarlo se sustituyen `@CLAVE_PUBLICA@` y `@COMMIT@` (un commit revisado).
+`sudo bash deploy/envio/prueba-arranque.sh` lo prueba en un Ubuntu limpio.
+
 ## Cómo funciona
 
 `herramientas/maquetas` (Nubimio) → HTTPS → `envio.py` → Postfix → destino.
 
 La API acepta el mismo `POST /v1/send` que Mailway, así que la herramienta solo
-cambia `MAILWAY_API_URL` y `MAILWAY_API_KEY`. OpenDKIM firma como
+cambia `MAILWAY_API_URL` y `MAILWAY_API_KEY`. Un `from` distinto del
+remitente responde `403 sender_mismatch`, como en Mailway. OpenDKIM firma como
 `web.nubimio.com` con una clave propia (selector `envio1`). Las respuestas y los
 correos devueltos llegan a los buzones de `web.nubimio.com` del servidor
 principal, porque su MX no cambia. El 25 no se abre a Internet.
@@ -80,9 +89,19 @@ Quien la administra puede leer todo lo que hay en ella. Por eso:
 - El servicio que atiende a Internet no es root, y root no abre su carpeta como
   root (`como_servicio`): un enlace dejado allí no lleva a ningún fichero ajeno.
 
+## Calentamiento
+
+`sudo envio calentar activar DIR…` programa correos a cuentas propias y a
+personas que han aceptado, como mucho doce, del 26-12-2026 al 3-1-2027: a cada
+dirección, 2 al día (26 a 28 y 1-1) o 3 (el resto), en tandas a las 10:30, las
+14:30 y las 18:30. No cuentan en los límites de los negocios y no salen a nadie
+que no esté en la lista. Se para si un proveedor rechaza uno, si la IP entra en
+una lista de bloqueo o con `envio calentar parar`; con el envío en pausa,
+espera. `añadir`, `quitar` y `estado` completan la orden.
+
 ## Órdenes
 
-`sudo envio estado | dns | activar | pausar | prueba | limites | clave`
+`sudo envio estado | dns | activar | pausar | prueba | limites | calentar | clave`
 
 ## Probar
 

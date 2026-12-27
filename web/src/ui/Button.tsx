@@ -1,7 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 
 /*
-  Jerarquía de acciones: una principal en petróleo por zona, secundarias con
+  Jerarquía de acciones: una principal en tinta por zona, secundarias con
   borde y terciarias solo con texto. El color de identidad marca la acción
   que la vista espera; el resto no compite con ella.
 */
@@ -12,17 +12,17 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   busy?: boolean;
 }
 
-// Altura fija (h-9) y no mínima: las alturas táctiles del portal (TACTIL,
-// `min-h-11 sm:min-h-0`) y los botones compactos (`!h-7`) la sustituyen; con
-// un min-height de base, `sm:min-h-0` dejaría el botón a la altura del texto.
+// La altura sale de medidas.css, la misma que la de un campo: 40 px con el
+// ratón y 44 con el dedo. Es fija y no mínima para que los botones compactos
+// (`!h-mini`) la sustituyan.
 const base =
-  'inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-base font-medium ' +
+  'inline-flex h-campo items-center justify-center gap-2 rounded-lg px-3.5 text-base font-medium ' +
   'transition duration-150 select-none';
 
 const styles: Record<VarianteBoton, string> = {
-  // Acción principal: relleno petróleo, la única con color de la zona.
+  // Acción principal: relleno de tinta, la única con color de la zona.
   principal:
-    'bg-marca text-white shadow-boton hover:bg-marca-hondo active:translate-y-px ' +
+    'bg-marca text-sobre-marca shadow-boton hover:bg-marca-hondo active:translate-y-px ' +
     'disabled:opacity-40 disabled:hover:bg-marca',
   // Acción secundaria: fondo blanco con borde, como un control.
   perfil:

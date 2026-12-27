@@ -24,7 +24,7 @@ function esParaSkyway(nombre: string): boolean {
 }
 
 /** Fuera de rango primero: un token caducado rompe una integración y se lee antes. */
-const PESO: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+const PESO: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 /**
  * Tokens de gestión: credenciales para que Skyway, un script o la CI

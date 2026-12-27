@@ -391,7 +391,7 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     grupo solo cuando han terminado bien todas las comprobaciones de su
     commit, incluida la imagen del panel arrancada y, si cambian los compose,
     la pila con Stalwart y Roundcube reales; sin ejecutar nunca el código del
-    PR con permisos de escritura. Solo parches, y los de Stalwart, cada
+    PR con permisos de escritura. Solo parches (en seguridad, también menores), y los de Stalwart, cada
     serie por su lado (una carpeta por motor) y solo si pasan además las
     pruebas con los motores reales (el panel contra cada uno, la pila con
     cada uno y la migración): un parche no migra los datos del motor; un
@@ -464,8 +464,9 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
     propios.** Los clientes nuevos nacen con Roundcube (Ajustes → Correo web
     puede elegir Bulwark para ellos); los que ya existían conservan el suyo
     hasta que la administración los pasa, en su ficha o todos a la vez, y
-    nunca cambian solos: cambia lo que ven todos sus usuarios. Roundcube
-    sigue siendo la dirección general del webmail. Bulwark exige estar instalado (las tres variables
+    nunca cambian solos: cambia lo que ven todos sus usuarios. La
+    dirección general es una sola para todos: con Bulwark activo, lleva a cada
+    buzón a su correo web; sin él, es Roundcube. Bulwark exige estar instalado (las tres variables
     `MAILWAY_BULWARK_*`; el instalador lo activa por defecto con Stalwart
     0.16 y respeta `MAILWAY_BULWARK=0`) y Stalwart 0.16, porque el navegador
     habla JMAP directamente con el motor. Las rutas de Traefik eligen el destino
@@ -574,6 +575,13 @@ Detalle en [SEGURIDAD.md](SEGURIDAD.md).
       de phishing en español sin DMARC válido (2). El ejemplo sube a 11,1 en
       las dos series, y el correo legítimo de prueba (también el de un banco
       desde su dominio y el de una persona apellidada Santander) no cambia.
+    - Venta no pedida y estafas. Con todo lo anterior, ninguno de 22
+      mensajes de ejemplo llegaba a Spam (Stalwart 1.3.1, remitente bien
+      autenticado). Tres reglas más, por lo que dice el texto: con ellas se
+      apartan 39 de 49, y ninguno de los 64 buenos. De los 12 escritos sin
+      volver a tocar las reglas, 5: una lista de frases no generaliza, y el
+      resto depende del clasificador, que aprende de cada buzón. Se
+      prefirió eso a bajar el umbral, que apartaría correo bueno.
     - Listas de bloqueo. No responden a los resolutores públicos: el motor
       pregunta a `mailway-dns` (unbound recursivo en la red interna) y, si no
       responde, a dos de respaldo, así que su caída no deja al motor sin DNS.
@@ -676,7 +684,7 @@ no se lo lleva.
 | `019-llaves-de-acceso` | `user_passkeys` y `mailbox_passkeys` (llaves de acceso de los usuarios del panel y de los titulares: id de la credencial, nombre en el que funciona, clave pública, contador, AAGUID, sincronizada, nombre y fechas; se borran con su usuario o su buzón), `webauthn_challenges` (desafíos de un solo uso, 5 minutos) y `webmail_passkey_sessions` (sesiones de Roundcube abiertas con llave: hash del código de un solo uso, contraseña de aplicación temporal del motor, cifrada solo hasta que se canjea, caducidad y retirada). |
 | `020-colores-del-correo-web` | `webmail_marca.color_tema` y `webmail_marca.color_fondo`: colores de la aplicación instalada de Bulwark de cada cliente (vacío: los de Bulwark). |
 | `021-columnas-del-webmail-automatico` | Añade `clients.webmail_automatico` y `client_domains.automatico` solo si faltan: la primera versión publicada de `013-webmail-automatico` (en la rama del webmail automático) no las creaba, y una base que la ejecutó tenía 013 marcada sin ellas. En el resto de bases no cambia nada. |
-| `022-bienvenida-del-correo-web` | `clients.bulwark_desde` (cuándo pasó el cliente de Roundcube a Bulwark), `mailboxes.bienvenida_correo_web_at` (cuándo cerró el titular la bienvenida «Hemos cambiado tu bandeja de correo»: solo se muestra una vez y a los buzones que ya existían al cambiar) y `servicio_marca_imagenes` (logotipo del servicio que la firma). |
+| `022-bienvenida-del-correo-web` | `clients.bulwark_desde` (cuándo pasó el cliente de Roundcube a Bulwark), `mailboxes.bienvenida_correo_web_at` (cuándo cerró el titular la bienvenida «Hemos renovado tu correo web»: solo se muestra una vez y a los buzones que ya existían al cambiar) y `servicio_marca_imagenes` (logotipo del servicio que la firma). |
 | `023-correo-web-nuevo-principal` | Los ajustes de correo web guardados con `paraNuevos: roundcube` (que entonces se escribía al guardar cualquier ajuste) pasan una vez a `bulwark`. Los clientes que ya existen no cambian. El valor predeterminado actual, sin nada guardado, es `roundcube`; solo un `bulwark` guardado lo cambia. |
 | `028-accesos-de-un-solo-uso` | `sso_accesos`: accesos de un solo uso al panel de un cliente para el «Abrir mi correo» del Área de clientes (usuario, cliente, hash del token, quién lo pidió, creación, caducidad a 120 s y uso). Las filas duran una hora: cuentan para el tope de 30 por usuario y hora. |
 | `029-destinatarios-de-los-envios` | `messages.recipients`: destinatarios de cada envío (`to` + `cc` + `bcc`), que es lo que cuenta el cupo diario de `/v1/send`. Los envíos anteriores cuentan 1. |
@@ -828,8 +836,9 @@ controles táctiles de 44 px y un paso a la vez.
   aplicación, y un enlace de configuración nuevo para el titular.
 - **Enlace de bienvenida del cliente**: la persona de contacto crea su acceso
   y hace la **puesta en marcha** de toda la suite (dominio y DNS, buzones del
-  equipo de una vez con su enlace de configuración, postmaster y abuse, sus
-  dispositivos). postmaster@ y abuse@ no cuentan para el límite de alias.
+  equipo de una vez con su enlace de configuración y sus dispositivos).
+  postmaster@ y abuse@ las crea el vigilante hacia el primer buzón del dominio
+  y no cuentan para el límite de alias.
 - **Volver a enviar** un enlace de configuración activo (solo la
   administración) y **favicon** con el logotipo de Mailway en el panel, el
   portal y el webmail.
@@ -852,10 +861,15 @@ controles táctiles de 44 px y un paso a la vez.
 - **Correos propios con la plantilla de marca** (`modules/plantillacorreo.ts`,
   la misma estructura que los de Skyway): configuración, restablecer la
   contraseña del panel y aviso de contraseñas de aplicación invalidadas.
-  Cabecera en tinta con el logotipo del servicio para fondo oscuro (PNG o
-  JPEG), el de Nubimio si la instancia no tiene otro nombre o el nombre en
-  texto en marca blanca, siempre incrustado por `cid`; resumen con los datos,
-  botón, modo oscuro y texto plano. `npm run capturas-correos -w server --
+  Cabecera en una sola imagen con el logotipo del servicio para fondo oscuro,
+  el tipo de correo y su dibujo; con el logotipo en JPEG va suelto, y en marca
+  blanca sin logotipo, el nombre en texto. Siempre incrustada por `cid`.
+  Después, el título, la frase que explica el correo, un solo botón
+  (`#007e9c`, el mismo en claro y en oscuro) y los datos; el pie, fuera de la
+  tarjeta. `core/bandacorreo.ts`, `letrascorreo.ts` y `dibujoscorreo.ts` son
+  idénticos a los de Skyway, que tiene sus generadores: se cambian a la vez.
+  El porqué está en `docs/AREA-CLIENTES.md` de Skyway, «Correos de marca».
+  `npm run capturas-correos -w server --
   <carpeta>` los pinta con datos de ejemplo para revisarlos sin enviar nada.
   Desde la 1.13 tratan de tú a quien los recibe y nunca llevan el nombre
   de una persona: firma el cliente o la marca del servicio.

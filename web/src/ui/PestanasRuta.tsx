@@ -97,7 +97,7 @@ export function PestanasRuta({ pestanas, etiqueta }: { pestanas: PestanaRuta[]; 
               {({ isActive }) => (
                 <>
                   {/* «Aquí estás»: el cursor de la marca bajo la pestaña, sin radio. */}
-                  {isActive && <span aria-hidden className="absolute inset-x-2.5 bottom-0 h-[3px] bg-cursor" />}
+                  {isActive && <span aria-hidden className="absolute inset-x-2.5 bottom-0 h-[0.1875rem] bg-cursor" />}
                   {p.label}
                   {p.cuenta !== undefined && (
                     <span className="valor text-sm font-normal text-tinta-3">{p.cuenta}</span>

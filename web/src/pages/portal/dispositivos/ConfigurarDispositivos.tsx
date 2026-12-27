@@ -144,7 +144,7 @@ export function ConfigurarDispositivos(props: ConfigurarDispositivosProps) {
               key={d}
               type="button"
               onClick={() => elegir(d)}
-              className="flex min-h-14 items-center gap-2.5 rounded-xl border border-regla-fuerte bg-hoja px-3.5 text-left
+              className="flex min-h-campo items-center gap-2.5 rounded-lg border border-regla-fuerte bg-hoja px-3.5 text-left
                 text-base font-medium text-tinta shadow-boton transition-colors duration-100 hover:bg-hoja-2
                 active:translate-y-px"
             >
@@ -196,9 +196,9 @@ function Cabecera({ icono, contexto, titulo }: { icono: ReactNode; contexto: str
   );
 }
 
-/** Enlace principal de la guía: 56 px de alto, a todo el ancho en el móvil. */
-const BOTON_GRANDE = `${claseEnlaceBoton('principal')} min-h-14 self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
-const BOTON_GRANDE_SECUNDARIO = `${claseEnlaceBoton('perfil')} min-h-14 self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
+/** Enlace principal de la guía: el alto de cualquier botón y a todo el ancho en el móvil. */
+const BOTON_GRANDE = `${claseEnlaceBoton('principal')} min-h-campo self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
+const BOTON_GRANDE_SECUNDARIO = `${claseEnlaceBoton('perfil')} min-h-campo self-stretch rounded-full text-md font-semibold sm:self-start sm:px-8`;
 
 function GuiaIphone(props: PropsGuia) {
   const aqui = props.detectado === 'iphone';
@@ -239,7 +239,7 @@ function GuiaIphone(props: PropsGuia) {
             General → VPN y gestión de dispositivos.
           </Paso>
           {!props.perfilIncluyeContrasena && (
-            <Paso n={3}>Escribe la contraseña del buzón cuando se te pida.</Paso>
+            <Paso n={3}>Escribe la contraseña del buzón cuando se solicite.</Paso>
           )}
         </Pasos>
         <Nota>
@@ -266,10 +266,10 @@ function GuiaMac(props: PropsGuia) {
         <Pasos>
           <Paso n={1}>Abre el archivo descargado (normalmente en la carpeta Descargas).</Paso>
           <Paso n={2}>
-            Abre <Ui>Ajustes del Sistema</Ui> → General → <Ui>Gestión de dispositivos</Ui>, haz doble clic en el perfil y
-            pulsa <Ui>Instalar</Ui>.
+            Abre <Ui>Ajustes del Sistema</Ui> → <Ui>Perfil descargado</Ui>, haz doble clic en el perfil y pulsa{' '}
+            <Ui>Instalar</Ui>. Si no aparece, está en General → Gestión de dispositivos.
           </Paso>
-          {!props.perfilIncluyeContrasena && <Paso n={3}>Escribe la contraseña del buzón cuando se te pida.</Paso>}
+          {!props.perfilIncluyeContrasena && <Paso n={3}>Escribe la contraseña del buzón cuando se solicite.</Paso>}
         </Pasos>
         <Nota>En macOS Sonoma o anteriores, el perfil está en Ajustes del Sistema → Privacidad y seguridad → Perfiles.</Nota>
       </div>
@@ -361,16 +361,19 @@ function GuiaOrdenador(props: PropsGuia) {
         </div>
         <Pasos>
           <Paso n={1}>
-            Abre Thunderbird y escribe tu nombre, <span className="valor break-words">{props.email}</span> y la
-            contraseña.
+            Abre Thunderbird, escribe tu nombre y <span className="valor break-words">{props.email}</span> y pulsa{' '}
+            <Ui>Continuar</Ui>.
           </Paso>
           <Paso n={2}>
-            Pulsa <Ui>Continuar</Ui> y después <Ui>Hecho</Ui>.
+            Comprueba que aparece IMAP y pulsa <Ui>Continuar</Ui>.
+          </Paso>
+          <Paso n={3}>
+            Escribe la contraseña, pulsa <Ui>Continuar</Ui> y después <Ui>Finalizar</Ui>.
           </Paso>
         </Pasos>
         <Nota>
-          Si ya usas Thunderbird: menú → Nuevo → <Ui>Cuenta de correo existente</Ui>. Si la configuración no se detecta,
-          pulsa «Configurar manualmente» y usa la «Configuración manual» de más abajo.
+          Si ya usas Thunderbird: menú → <Ui>Añadir cuenta</Ui> → <Ui>Correo electrónico</Ui>. Si la configuración no se
+          detecta, pulsa «Configuración manual» en Thunderbird y copia los datos de la «Configuración manual» de más abajo.
         </Nota>
       </div>
     </>
@@ -394,7 +397,8 @@ function GuiaOutlook(props: PropsGuia) {
             Escribe <span className="valor break-words">{props.email}</span> y pulsa <Ui>Continuar</Ui>.
           </Paso>
           <Paso n={3}>
-            Si te pregunta el tipo de cuenta, elige <Ui>IMAP</Ui> y completa los servidores con los datos manuales.
+            Si solicita el tipo de cuenta, elige <Ui>IMAP</Ui>. Escribe la contraseña, activa <Ui>Mostrar más</Ui> y completa
+            los servidores con los datos manuales.
           </Paso>
         </Pasos>
         <Nota>

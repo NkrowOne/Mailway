@@ -554,6 +554,12 @@ describe(`Stalwart ${NOMBRE_SERIE} real: driver JMAP`, { skip: omitir }, () => {
     assert.equal(abierto?.usePermissiveCors, true);
     const conCors = await motor.getSettingsStatus({ trustedNetworks: REDES, permissiveCors: true });
     assert.equal(conCors.extra.permissiveCors, true);
+    // Y los metadatos propios, cerrados (solo 1.x los tiene).
+    assert.equal(conCors.extra.mailboxMetadata, SERIE === '1' ? true : undefined);
+    if (SERIE === '1') {
+      const [m] = await leer<{ vendorNamespaces?: boolean; privateMetadata?: boolean; dataTypes?: object }>('Metadata', ['singleton'], ['vendorNamespaces', 'privateMetadata', 'dataTypes']);
+      assert.deepEqual([m?.vendorNamespaces, m?.privateMetadata, m?.dataTypes], [false, false, {}]);
+    }
     // Lo que pregunta el navegador antes de hablar JMAP desde webmail.<dominio>.
     const preflight = await fetch(`${URL_MOTOR}/jmap/`, {
       method: 'OPTIONS',

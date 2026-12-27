@@ -117,6 +117,8 @@ export class DemoEngine implements MailEngine {
 
   /** Dominios dados de alta en el motor (createDomain / deleteDomain). */
   readonly dominios = new Set<string>();
+  /** Recogida de cada dominio (setCatchAll). */
+  readonly recogidas = new Map<string, string>();
 
   /* ------------------------- Ganchos para las pruebas ------------------------- */
 
@@ -320,6 +322,12 @@ export class DemoEngine implements MailEngine {
   async createDomain(domain: string): Promise<void> {
     this.fallo('createDomain', domain);
     this.dominios.add(normal(domain));
+  }
+
+  async setCatchAll(domain: string, address: string | null): Promise<void> {
+    this.fallo('setCatchAll', domain);
+    if (address) this.recogidas.set(normal(domain), address);
+    else this.recogidas.delete(normal(domain));
   }
 
   async deleteDomain(domain: string): Promise<void> {

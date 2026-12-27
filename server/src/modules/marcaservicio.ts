@@ -12,7 +12,7 @@ import { getInstanceSettings } from './settings';
  * Logotipo del servicio: el de la empresa que da el correo (la que administra
  * esta instalación), no el de cada cliente. Lo llevan los avisos que el
  * servicio da a todos los titulares por igual, como la bienvenida del correo
- * web nuevo («Hemos cambiado tu bandeja de correo»), pinte la marca que pinte
+ * web nuevo («Hemos renovado tu correo web»), pinte la marca que pinte
  * el webmail de cada cliente.
  *
  * También es el logotipo de Bulwark para los clientes que no han subido el
@@ -87,7 +87,7 @@ function huecoDe(valor: string): HuecoLogoServicio {
 const imagenSchema = z.object({
   // Holgado a propósito: el tamaño real se comprueba al decodificar.
   imagen: z
-    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Falta la imagen.' : 'La imagen debe ir como data URL en base64.') : undefined })
+    .string({ error: (issue) => issue.code === 'invalid_type' ? (issue.input === undefined ? 'Falta la imagen.' : 'La imagen debe enviarse como data URL en base64.') : undefined })
     .max(2 * Math.ceil((MAX_IMAGEN_MARCA_BYTES * 4) / 3) + 100, 'La imagen ocupa demasiado: el máximo es de 512 KB.'),
 });
 

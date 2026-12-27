@@ -10,7 +10,7 @@ import { CampoContrasena } from '../bienvenida/CampoContrasena';
 import { AvisoError, AvisoHecho, Nota, Paso, Pasos, TACTIL } from './comun';
 
 /**
- * «Traer el correo anterior»: el titular entrega el acceso a su buzón del
+ * «Importar el correo anterior»: el titular entrega el acceso a su buzón del
  * proveedor anterior y el servidor copia los mensajes. La contraseña solo
  * viaja al enviar el formulario: el servidor no la devuelve nunca.
  */
@@ -19,8 +19,8 @@ const CLAVE = ['portal-traslado'];
 const CLASE_BOTON = `${TACTIL} self-stretch sm:self-start`;
 
 const ESTADOS: Record<EstadoTraslado, { texto: string; veredicto: Veredicto }> = {
-  pendiente: { texto: 'En espera', veredicto: 'sin-dato' },
-  en_curso: { texto: 'Copiando', veredicto: 'sin-dato' },
+  pendiente: { texto: 'En espera', veredicto: 'curso' },
+  en_curso: { texto: 'Copiando', veredicto: 'curso' },
   copiado: { texto: 'Copiado', veredicto: 'normal' },
   fallo: { texto: 'Con errores', veredicto: 'fuera' },
   terminado: { texto: 'Terminado', veredicto: 'normal' },
@@ -55,7 +55,7 @@ export function HojaTraslado() {
   const traslado = consulta.data?.traslado ?? null;
   return (
     <HojaPlegable
-      title="Traer el correo anterior"
+      title="Importar el correo anterior"
       meta={abierto(traslado) ? ESTADOS[traslado.status].texto : undefined}
       ancla="traer-correo"
     >

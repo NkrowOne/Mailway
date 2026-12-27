@@ -230,7 +230,7 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
   nombre comprobada contra el tipo y el contenido contra su firma: un
   ejecutable no sale etiquetado como PDF ni como `factura.pdf.exe`. El nombre
   se sanea (sin rutas, controles ni marcas de dirección como U+202E). Máximo
-  5 adjuntos y 10 MB decodificados; la petición, 20 MB.
+  8 adjuntos y 10 MB decodificados; la petición, 20 MB.
 - **Idempotency-Key**: se guarda por clave de API, solo su hash, durante
   24 horas. Una clave nunca ve ni reutiliza la respuesta guardada de otra.
 - **El cupo diario cuenta destinatarios** (`to` + `cc` + `bcc`, hasta 90 por
@@ -675,10 +675,11 @@ subdominio de la casa cuenta como el mismo sitio para la cookie `SameSite=Lax`.
 Las fotos, las imágenes de marca y la página de resultado de los formularios
 conservan su propia política.
 
-El webmail general (`WEBMAIL_HOSTNAME`) y los de marca con Roundcube no pasan por
+El webmail general (`WEBMAIL_HOSTNAME`) sin Bulwark y los de marca con Roundcube no pasan por
 el panel ni por la pasarela de Bulwark: su HSTS de un año lo pone el Apache del
 propio webmail (`deploy/roundcube/cabeceras.conf`), que también retira
-`X-Powered-By`. Los de marca con Bulwark lo llevan de su pasarela.
+`X-Powered-By`. Los de marca con Bulwark, y el general cuando Bulwark está
+activo, lo llevan de su pasarela.
 
 ## 6. Secretos
 
@@ -1076,10 +1077,21 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   «Recordarme») bloquea las peticiones con credenciales que queden, borra las
   cookies de sesión de todas las cuentas y lo que Bulwark guarda en el
   navegador.
-- **Una sesión, un buzón**: la pasarela cierra el acceso en modo «añadir otra
-  cuenta» (302 a `/`, sin caché) y la API de la copia de la lista de cuentas
-  (404). El script solo añade CSS (hojas adoptadas) y cambia un texto exacto
-  ya hidratado; no lee ni envía nada de la sesión.
+- **Varias cuentas en el mismo navegador** (cinco como mucho, en Bulwark y en
+  Roundcube; el tope se aplica en el servidor):
+  - Bulwark: cada buzón en su ranura, con cookies cifradas `HttpOnly`,
+    `Secure` y `SameSite`. La pasarela comprueba el cliente en cada una y falla
+    cerrada si la sesión no dice de quién es; las rutas que la cambian exigen
+    `Origin` propio. Un acceso normal borra las demás. La API de la copia de la
+    lista de cuentas sigue cerrada (404).
+  - Roundcube (`mailway_multicuenta`): la contraseña de los demás buzones se
+    guarda solo en la sesión del servidor, cifrada como la del buzón abierto.
+    Añadir y cambiar pasan por el acceso normal (mismo límite por IP y
+    `mailway_acceso`), por `POST` con el token de la sesión, y estrenan
+    identificador y token. Cerrar la sesión las cierra todas y retira las
+    contraseñas temporales de llave de cada una.
+  - El script de Bulwark solo añade CSS (hojas adoptadas) y cambia un texto
+    exacto ya hidratado; no lee ni envía nada de la sesión.
 - **Nombre del remitente y ajustes tras un cambio de usuario**: el panel pone
   al día el nombre de la identidad JMAP con JMAP de administración (nunca con
   la contraseña del titular) y solo si el titular no lo ha editado. Para
@@ -1114,6 +1126,36 @@ defecto; `sudo mailway bulwark off` lo desactiva). Detalle en
   solo propone sus parches y no se fusionan solos (sección 11).
 
 
+#### Acceso único (la dirección general)
+
+Con Bulwark activo, `WEBMAIL_HOSTNAME` tiene una sola pantalla para los
+buzones de todos los clientes (`deploy/bulwark/README.md`, «Acceso único»).
+
+- **No dice si un buzón existe ni qué correo web usa.** El panel se consulta
+  para cualquier dirección, antes de comprobar la contraseña, y su respuesta
+  solo sale con la contraseña buena. Con una mala, el código, el cuerpo y las
+  cabeceras son los mismos y la respuesta tarda siempre al menos un segundo.
+- **Límites**: 20 por minuto e IP, compartido con los demás accesos por la
+  pasarela, y 180 por minuto en total, propio: agotarlo no cierra los webmail
+  de marca, ni al revés.
+- **Si Bulwark deja de comprobar**: con 5 contraseñas malas desde una IP, o 30
+  en toda la instancia, en 15 minutos, `/api/auth/verify` no contesta sí ni no.
+  Mientras dura, la pantalla lleva a todos a Roundcube, que vale para cualquier
+  buzón y comprueba él la contraseña, con su propio límite en la pasarela. Quien
+  usa Bulwark ve Roundcube durante ese rato; nadie pierde el acceso ni se expone
+  nada, porque la respuesta es la misma para cualquier dirección.
+- **La contraseña** va por `POST` en el mismo origen, nunca en una dirección,
+  no se guarda en el navegador, no pasa por el panel y no se registra.
+- **Otro sitio** no puede usarla: exige JSON y rechaza lo que el navegador
+  marca como de otro origen.
+- **CSP** de la pantalla: solo `'self'`, sin scripts ni estilos en línea.
+- **`POST /api/webmail/destino`** exige el secreto del webmail, como las demás.
+- **Una sesión por navegador**: al acceder, con contraseña o con llave, se borra
+  la que quedase de otra persona, de Bulwark o de Roundcube.
+- **Llave de acceso**: estado de un solo navegador (`__Host-mw_llave`) y código
+  de un solo uso. En Roundcube, solo la entrada que hace `mailway_llave` con
+  ese código se libra de la exigencia de `POST` de `mailway_acceso`.
+
 #### Roundcube dentro de Bulwark (`/roundcube/`)
 
 Mientras se ofrece (`MAILWAY_DISENO_ANTERIOR`, retirable con `sudo mailway
@@ -1124,7 +1166,7 @@ bulwark roundcube off`), la pasarela de Bulwark sirve Roundcube en
   (`proxy_set_header` sustituye la del navegador). Roundcube solo comprueba si
   vale «anterior», y con ella cambia las rutas de sus direcciones y cookies
   (`/roundcube/`), muestra el enlace «Usar Bulwark» y aplica un guarda de acceso más estricto.
-  Enviada a mano al webmail general, que no pasa por la pasarela, solo deja al
+  Enviada a mano a un webmail que no pasa por la pasarela, solo deja al
   remitente con enlaces que no existen y con ese guarda: no da acceso a nada.
 - **IP real**: la pasarela envía una sola IP en `X-Forwarded-For` y
   `X-Real-IP` (la de su tabla) y quita `Forwarded`, `CF-Connecting-IP` y
@@ -1540,7 +1582,7 @@ calendario:
   una alerta crítica abierta, la actividad se conserva desde 30 días antes de
   que empezara.
 - Envíos por la API (`messages`: remitente, destinatarios, fecha, estado y
-  tamaño; nunca el cuerpo): 12 meses exactos (Ley 25/2007, art. 5), también
+  tamaño; nunca el cuerpo, salvo en las cuentas propias, ver «Texto de los envíos propios»): 12 meses exactos (Ley 25/2007, art. 5), también
   tras la baja del cliente. Solo se entregan con orden judicial; ninguna ruta
   los expone fuera del panel. El asunto es contenido (art. 1.3): se vacía a
   los 30 días y la fila sigue (criterio de Legal).
@@ -1767,3 +1809,13 @@ seguridad.
   cifrado todo lo de Mailway, y guarda su contraseña fuera del servidor; sin
   Skyway, guarda cifradas las copias de `/data`, de los volúmenes del motor y
   de `deploy/.env` (sección 13.4 de DESPLIEGUE-SKYWAY.md).
+
+## Texto de los envíos propios
+
+De un envío por la API solo quedan sus datos (destinatario, asunto, estado y fecha). La excepción son las cuentas de
+quien da el servicio, las de `MAILWAY_CLIENTES_PROPIOS`:
+
+- La lista la fija el servidor; ni el panel ni un token la cambian. En la cuenta de un tercero no se guarda nada.
+- Se guarda solo texto (sin HTML ni adjuntos), sin claves ni la parte secreta de los enlaces, y solo de la API, no de
+  los formularios. De un correo que habla de códigos o contraseñas no queda texto (`server/src/core/copiacorreo.ts`).
+- Lo ve solo una persona administradora con su sesión (`GET /api/messages/:id`). Se borra a los 30 días.

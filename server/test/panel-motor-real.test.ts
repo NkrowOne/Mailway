@@ -1109,6 +1109,23 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
     assert.equal(recibidos, 1);
   });
 
+  test(
+    'recogida: lo que llega a una dirección que no existe entra en el buzón elegido y, al quitarla, se rechaza',
+    { skip: es016 ? false : 'Stalwart 0.15 no tiene recogida', timeout: 180_000 },
+    async () => {
+      const asunto = `Recogida ${sufijo}`;
+      esperarOk(await admin('PUT', `/api/domains/${domainId}/recogida`, { mailboxId: ana.id }), 'poner la recogida');
+      await correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: `no-existe-${sufijo}@${DOMINIO}`, asunto });
+      assert.equal(await hasta(() => correo.imapBuscar(ana.email, ana.password, asunto), (n) => n > 0, 60_000), 1);
+
+      esperarOk(await admin('PUT', `/api/domains/${domainId}/recogida`, { mailboxId: null }), 'quitar la recogida');
+      await assert.rejects(
+        correo.smtpEntregar({ de: REMITENTE_EXTERNO, para: `tampoco-${sufijo}@${DOMINIO}`, asunto }),
+        /SMTP rechaza el destinatario: 550/,
+      );
+    },
+  );
+
   test('informes automáticos: el que llega a postmaster@ se queda en el motor; un mensaje normal llega a su destino', { timeout: 180_000 }, async () => {
     const POSTMASTER = `postmaster@${DOMINIO}`;
     esperarOk(
@@ -1265,10 +1282,11 @@ describe(`Panel contra un motor real (${API || 'sin motor'}${SERIE ? `, serie ${
 
     // El umbral sigue frenando a quien prueba direcciones, pero el bloqueo nuevo tiene fecha de fin.
     await entregarAInexistentes(DOMINIO, 40);
-    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 0, cerradas: 1 });
-    const [conFin] = await bloqueos();
+    // El motor anota el bloqueo después de responder: se espera a verlo antes de probar la conexión.
+    const [conFin] = await hasta(bloqueos, (lista) => lista.length > 0, 30_000);
     assert.equal(conFin?.reason, 'rcptToFailure');
     assert.equal(Date.parse(conFin!.expiresAt!) - Date.parse(conFin!.createdAt), 3_600_000);
+    assert.deepEqual(await entregarAInexistentes(DOMINIO, 1), { rechazados: 0, cerradas: 1 });
     assert.equal((await aplicarCaducidadBloqueos())?.changed, false, 'el que caduca se deja estar');
     assert.equal((await bloqueos()).length, 1);
   });

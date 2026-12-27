@@ -1233,6 +1233,27 @@ const migrations: Migracion[] = [
     id: '040-recepcion-cerrada',
     sql: `ALTER TABLE clients ADD COLUMN recepcion_cerrada_at INTEGER;`,
   },
+  {
+    // Buzón que recibe el correo de las direcciones que no existen en el
+    // dominio (recogida). NULL: ese correo se devuelve al remitente.
+    id: '041-recogida-de-dominio',
+    sql: 'ALTER TABLE domains ADD COLUMN recogida_mailbox_id TEXT;',
+  },
+  {
+    // Conserva una revisión pendiente mientras se aplica al motor el estado
+    // de acceso del cliente. NULL cuando toda la operación se ha conciliado.
+    id: '041-conciliacion-suspension',
+    sql: `
+      ALTER TABLE clients ADD COLUMN suspension_pending TEXT;
+      CREATE INDEX idx_clients_suspension_pending ON clients(suspension_pending)
+        WHERE suspension_pending IS NOT NULL;
+    `,
+  },
+  {
+    // Copia del texto de lo enviado por la API, solo en las cuentas propias del servicio.
+    id: '042-texto-de-envios',
+    sql: 'ALTER TABLE messages ADD COLUMN body TEXT;',
+  },
 ];
 
 /**

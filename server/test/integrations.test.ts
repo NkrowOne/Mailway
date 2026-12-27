@@ -27,7 +27,8 @@ interface ClientView {
   slug: string;
   planId: string;
   externalRef: string | null;
-  plan: { id: string };
+  buzonesContratados: number | null;
+  plan: { id: string; maxMailboxes: number };
   usage: { domains: number };
 }
 
@@ -101,6 +102,8 @@ test('info: datos de la instancia; el token de Traefik solo para administradores
   assert.equal(info.features.traslado, false);
   // Los buzones de un cliente suspendido pueden rechazar el correo que llega.
   assert.equal(info.features.receptionClosed, true);
+  assert.equal(info.features.suspensionPending, true);
+  assert.equal(info.features.buzonesContratadosEnAlta, true);
   assert.equal(info.traefik.configPath, '/api/traefik/config');
   assert.ok(info.traefik.token.length > 10);
 
@@ -136,6 +139,7 @@ test('ensure es idempotente por externalRef y usa el primer plan por defecto', a
     .get() as { id: string };
   assert.equal(a.client.planId, primerPlan.id);
   assert.equal(a.client.plan.id, primerPlan.id);
+  assert.equal(a.client.buzonesContratados, null, 'las integraciones anteriores conservan el límite del plan');
 
   const segunda = await ensure({ externalRef: 'skyway:project:abc123', name: 'Otro nombre' });
   const b = segunda.json() as { client: ClientView; created: boolean };
@@ -169,11 +173,90 @@ test('ensure es idempotente por externalRef y usa el primer plan por defecto', a
   assert.equal((conPlan.json() as { client: ClientView }).client.planId, 'plan_agencia');
 });
 
+test('ensure aplica la capacidad inicial, también cero, y mantiene el máximo del plan', async () => {
+  for (const [sufijo, contratados, limite] of [
+    ['cero', 0, 0],
+    ['dos', 2, 2],
+    ['plan', 100000, 5],
+    ['null', null, 5],
+  ] as const) {
+    const res = await ensure({
+      externalRef: `skyway:workspace:capacidad-${sufijo}`,
+      name: 'Cliente con capacidad',
+      planId: 'plan_basico',
+      buzonesContratados: contratados,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const { client, created } = res.json() as { client: ClientView; created: boolean };
+    assert.equal(created, true);
+    assert.equal(client.buzonesContratados, contratados);
+    assert.equal(client.plan.maxMailboxes, limite);
+    assert.deepEqual(
+      db.prepare('SELECT buzones_contratados FROM clients WHERE id = ?').get(client.id),
+      { buzones_contratados: contratados },
+    );
+    if (contratados === 0 || contratados === 2) {
+      const { domainId } = await createDomain(ctx, client.id);
+      for (let i = 0; i < contratados; i++) await createMailbox(ctx, domainId, `buzon-${i}`);
+      const exceso = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/mailboxes',
+        headers: bearer(adminToken),
+        payload: { domainId, localPart: 'exceso' },
+      });
+      assert.equal(exceso.statusCode, 400, exceso.body);
+      assert.equal(exceso.json().code, 'plan_limit_reached');
+    }
+  }
+});
+
+test('ensure concurrente con capacidad inicial crea una sola vez; repetir no cambia la contratación', async () => {
+  const entrada = {
+    externalRef: 'skyway:workspace:capacidad-concurrente',
+    name: 'Cliente concurrente',
+    planId: 'plan_basico',
+    buzonesContratados: 3,
+  };
+  const respuestas = await Promise.all(Array.from({ length: 10 }, () => ensure(entrada)));
+  const resultados = respuestas.map((res) => {
+    assert.equal(res.statusCode, 200, res.body);
+    return res.json() as { client: ClientView; created: boolean };
+  });
+  assert.equal(resultados.filter((r) => r.created).length, 1);
+  assert.equal(new Set(resultados.map((r) => r.client.id)).size, 1);
+  assert.ok(resultados.every((r) => r.client.buzonesContratados === 3 && r.client.plan.maxMailboxes === 3));
+
+  const id = resultados[0]!.client.id;
+  const cambio = await ctx.app.inject({
+    method: 'PATCH',
+    url: `/api/clients/${id}`,
+    headers: bearer(adminToken),
+    payload: { buzonesContratados: 1 },
+  });
+  assert.equal(cambio.statusCode, 200, cambio.body);
+  const repetida = await ensure(entrada);
+  assert.equal(repetida.statusCode, 200, repetida.body);
+  const actual = repetida.json() as { client: ClientView; created: boolean };
+  assert.equal(actual.created, false);
+  assert.equal(actual.client.id, id);
+  assert.equal(actual.client.buzonesContratados, 1, 'repetir el alta no deshace un cambio posterior');
+  assert.equal(actual.client.plan.maxMailboxes, 1);
+});
+
 test('ensure valida la entrada y exige administrador', async () => {
   for (const externalRef of ['', 'ab', '-empieza-mal', 'con espacio', 'x'.repeat(201), 'ñandú:1']) {
     const res = await ensure({ externalRef, name: 'Cliente' });
     assert.equal(res.statusCode, 400, externalRef);
   }
+  for (const contratados of [-1, 0.5, 100001, '2', true]) {
+    const res = await ensure({
+      externalRef: 'skyway:workspace:capacidad-invalida',
+      name: 'Cliente de prueba',
+      buzonesContratados: contratados,
+    });
+    assert.equal(res.statusCode, 400, res.body);
+  }
+  assert.equal(db.prepare('SELECT id FROM clients WHERE external_ref = ?').get('skyway:workspace:capacidad-invalida'), undefined);
   const sinNombre = await ensure({ externalRef: 'skyway:project:sin-nombre' });
   assert.equal(sinNombre.statusCode, 400);
   const planInexistente = await ensure({

@@ -47,12 +47,12 @@ import { useToast } from '../ui/toast';
  */
 
 /** Fuera de rango primero; después, lo que vigilar, sin dato y, al final, lo activo. */
-const URGENCIA: Record<Veredicto, number> = { fuera: 3, vigilar: 2, 'sin-dato': 1, normal: 0 };
+const URGENCIA: Record<Veredicto, number> = { fuera: 4, vigilar: 3, curso: 2, 'sin-dato': 1, normal: 0 };
 
 /** El filtro «Estado», con la dirección que se puede enlazar (`?estado=pendiente`). */
 const ESTADOS: readonly { valor: string; texto: string; veredicto: Veredicto }[] = [
   { valor: 'activo', texto: 'Activo', veredicto: 'normal' },
-  { valor: 'pendiente', texto: 'DNS pendiente', veredicto: 'vigilar' },
+  { valor: 'pendiente', texto: 'Pendiente de DNS', veredicto: 'vigilar' },
   { valor: 'incorrecto', texto: 'DNS incorrecto', veredicto: 'fuera' },
   { valor: 'sin-datos', texto: 'Sin datos', veredicto: 'sin-dato' },
 ];
@@ -413,7 +413,7 @@ export default function Dominios({ isAdmin, clienteFijo }: { isAdmin: boolean; c
                       </Link>
                       {domain.cloudflare && <span className="rotulo whitespace-nowrap max-xl:hidden">Cloudflare</span>}
                       {propiedadPendiente(domain) && (
-                        <span className="rotulo whitespace-nowrap text-vigilar">Propiedad pendiente</span>
+                        <MarcaFondo veredicto="vigilar">Propiedad pendiente</MarcaFondo>
                       )}
                     </p>
                     {visible !== domain.domain && (

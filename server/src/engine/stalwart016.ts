@@ -134,6 +134,8 @@ import {
 const TAM_PAGINA = 500;
 /** Objetos por petición al escribir muchos de golpe (aplicarConjunto). */
 const TAM_LOTE_CONJUNTO = 200;
+/** Etiquetas del filtro que se leen por petición: dos llamadas cada una, de las 16 que admite el motor. */
+const ETIQUETAS_POR_PETICION = 8;
 /** Mensajes de la cola cuya fecha de alta se mira para la antigüedad. */
 const MUESTRA_COLA = 500;
 /**
@@ -202,6 +204,16 @@ export const DIALECTOS: Record<SerieJmap, { tlsImplicito: 'tlsImplicit' | 'impli
  * acabaría con la de Traefik.
  */
 const IP_REAL_1 = { clientIpSource: 'xForwardedFor', forwardedHops: 1 } as const;
+
+/**
+ * Los metadatos de carpetas, mensajes, calendarios y contactos (solo 1.x), sin
+ * lo que un buzón podría guardar por JMAP o en sus anotaciones privadas de
+ * IMAP. El motor no los cuenta en la cuota (comprobado con 1.3.1: 51 MB en un
+ * buzón de 3 MB) y Bulwark, si están abiertos, guarda ahí las plantillas del
+ * titular con un tope de 8 KB por plantilla. Cerrados, las guarda en sus
+ * propios ajustes: 2 MB entre todas por buzón, y ese tope lo pone su servidor.
+ */
+const METADATOS_CERRADOS = { vendorNamespaces: false, privateMetadata: false, dataTypes: {} } as const;
 
 /** Propiedades de `x:Http` que distinguen la serie (un /get omite la que no existe). */
 const PROPIEDADES_SERIE_HTTP = ['useXForwarded', 'clientIpSource'];
@@ -956,6 +968,13 @@ export class Stalwart016Engine implements MailEngine {
     }
   }
 
+  async setCatchAll(domain: string, address: string | null): Promise<void> {
+    const nombre = normalizarDominio(domain);
+    const id = await this.dominioObligatorio(nombre);
+    const res = await this.uno<ResultadoSet>('x:Domain/set', { update: { [id]: { catchAllAddress: address } } });
+    comprobarActualizado(res, id, `el dominio ${nombre}`);
+  }
+
   async deleteDomain(domain: string): Promise<void> {
     const nombre = normalizarDominio(domain);
     const que = `el dominio ${nombre}`;
@@ -1384,6 +1403,17 @@ export class Stalwart016Engine implements MailEngine {
     };
   }
 
+  /** ¿Admite el motor metadatos propios de un programa? La 0.16 no los tiene. */
+  private async metadatosAbiertos(serie: SerieJmap): Promise<boolean> {
+    if (serie !== '1') return false;
+    const res = await this.uno<ConLista<{ vendorNamespaces?: boolean; privateMetadata?: boolean; dataTypes?: Record<string, boolean> }>>(
+      'x:Metadata/get',
+      { ids: ['singleton'], properties: Object.keys(METADATOS_CERRADOS) },
+    );
+    const m = res.list?.[0];
+    return !!m && (m.vendorNamespaces !== false || m.privateMetadata !== false || Object.values(m.dataTypes ?? {}).some(Boolean));
+  }
+
   /** ¿Hay una escucha SMTP en el 587 con STARTTLS? */
   private static tiene587(escuchas: Escucha[]): boolean {
     return escuchas.some(
@@ -1573,6 +1603,11 @@ export class Stalwart016Engine implements MailEngine {
       llamadas.push([['x:Security/set', { update: { singleton: seguridad } }, 'g'], 'los ajustes de seguridad']);
     }
 
+    //    Con Bulwark, los metadatos del motor, cerrados (METADATOS_CERRADOS).
+    if (input.permissiveCors && (await this.metadatosAbiertos(ajustes.serie))) {
+      llamadas.push([['x:Metadata/set', { update: { singleton: METADATOS_CERRADOS } }, 'm'], 'los metadatos de los buzones']);
+    }
+
     // 6. Redes exentas del bloqueo automático (solo las que falten: una red
     //    más amplia ya dada de alta también vale).
     const existentes = ajustes.redes.map(analizarRed).filter((r): r is Red => r !== null);
@@ -1724,6 +1759,7 @@ export class Stalwart016Engine implements MailEngine {
     const corsDeseado = input.permissiveCors ?? this.corsPedido ?? false;
     const corsAbierto = ajustes.http.usePermissiveCors === true;
     if (corsDeseado || corsAbierto) extra.permissiveCors = corsAbierto === corsDeseado;
+    if (corsDeseado && ajustes.serie === '1') extra.mailboxMetadata = !(await this.metadatosAbiertos(ajustes.serie));
 
     const permitidas = ajustes.redes.map(analizarRed).filter((r): r is Red => r !== null);
     const trustedNetworks = input.trustedNetworks.filter((red) => {
@@ -1924,10 +1960,6 @@ export class Stalwart016Engine implements MailEngine {
     const res = await this.peticion([
       ['x:SpamSettings/get', { ids: ['singleton'], properties: ['enable', 'scoreSpam'] }, 's'],
       ['x:SpamDnsblServer/get', { ids: null }, 'd'],
-      ...etiquetas.flatMap((tag, i): LlamadaJmap[] => [
-        ['x:SpamTag/query', { filter: { tag } }, `tq${i}`],
-        ['x:SpamTag/get', { '#ids': { resultOf: `tq${i}`, name: 'x:SpamTag/query', path: '/ids' } }, `tg${i}`],
-      ]),
       ['x:SieveSystemScript/query', { filter: { name: GUION_REMITENTE_ID } }, 'gq'],
       [
         'x:SieveSystemScript/get',
@@ -1943,6 +1975,19 @@ export class Stalwart016Engine implements MailEngine {
         'rs',
       ],
     ]);
+    // Dos llamadas por etiqueta, en sus propias peticiones: el motor admite 16
+    // por petición (`maxCallsInRequest`) y rechaza entera la que se pasa.
+    const leidas: EtiquetaSpam[] = [];
+    for (let i = 0; i < etiquetas.length; i += ETIQUETAS_POR_PETICION) {
+      const lote = etiquetas.slice(i, i + ETIQUETAS_POR_PETICION);
+      const r = await this.peticion(
+        lote.flatMap((tag, n): LlamadaJmap[] => [
+          ['x:SpamTag/query', { filter: { tag } }, `tq${n}`],
+          ['x:SpamTag/get', { '#ids': { resultOf: `tq${n}`, name: 'x:SpamTag/query', path: '/ids' } }, `tg${n}`],
+        ]),
+      );
+      lote.forEach((_t, n) => leidas.push(...(r.de<ConLista<EtiquetaSpam>>(`tg${n}`).list ?? [])));
+    }
     const nombres = await this.listarTodos<ObjetoSpam>('SpamRule', ['name']);
     const propias = nombres.filter((r) => r.name?.startsWith(PREFIJO_MAILWAY)).map((r) => r.id);
     const ajustes = res.de<ConLista<{ enable?: boolean; scoreSpam?: number }>>('s').list?.[0] ?? {};
@@ -1952,7 +1997,7 @@ export class Stalwart016Engine implements MailEngine {
       reglasDeSerie: nombres.length - propias.length,
       reglasMailway: propias.length > 0 ? await this.lista<ObjetoSpam>('SpamRule', { ids: propias }) : [],
       listas: res.de<ConLista<ObjetoSpam>>('d').list ?? [],
-      etiquetas: etiquetas.flatMap((_t, i) => res.de<ConLista<EtiquetaSpam>>(`tg${i}`).list ?? []),
+      etiquetas: leidas,
       guionRemitente: res.de<ConLista<ObjetoSpam>>('gg').list?.find((g) => g.name === GUION_REMITENTE_ID) ?? null,
       selectorDatos: res.de<ConLista<{ script?: unknown }>>('md').list?.[0]?.script ?? null,
       mismoRemitente: res.de<ConLista<{ mustMatchSender?: unknown }>>('ma').list?.[0]?.mustMatchSender ?? null,

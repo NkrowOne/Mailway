@@ -61,6 +61,7 @@ on:
       - 'deploy/roundcube/mailway_cuentas/**'
       - 'deploy/roundcube/mailway_llave/**'
       - 'deploy/roundcube/mailway_acceso/**'
+      - 'deploy/roundcube/mailway_multicuenta/**'
       - 'deploy/roundcube/mailway_sesion/**'
       - 'deploy/roundcube/traspaso/**'
       - 'deploy/roundcube/pruebas/**'
@@ -113,6 +114,9 @@ jobs:
           php -l deploy/roundcube/mailway_llave/localization/en_US.inc
           php -l deploy/roundcube/pruebas/mailway_llave.php
           php -l deploy/roundcube/mailway_acceso/mailway_acceso.php
+          php -l deploy/roundcube/mailway_multicuenta/mailway_multicuenta.php
+          php -l deploy/roundcube/mailway_multicuenta/localization/es_ES.inc
+          php -l deploy/roundcube/mailway_multicuenta/localization/en_US.inc
           php -l deploy/roundcube/mailway_acceso/localization/es_ES.inc
           php -l deploy/roundcube/mailway_acceso/localization/en_US.inc
           php -l deploy/roundcube/pruebas/mailway_acceso.php

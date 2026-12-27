@@ -184,13 +184,13 @@ test('/v1/send con un ICS y un PDF envía y cuenta su tamaño', async () => {
   assert.equal(fila.size_bytes, Buffer.byteLength('Adjunta.') + Buffer.byteLength(ICS) + PDF.length);
 });
 
-test('/v1/send rechaza más de 5 adjuntos, tipos no admitidos y excesos sin gastar cupo', async () => {
+test('/v1/send rechaza más de 8 adjuntos, tipos no admitidos y excesos sin gastar cupo', async () => {
   const { key, id } = await crearClave();
-  const seis = Array.from({ length: 6 }, (_, i) => ({ filename: `n${i}.txt`, contentType: 'text/plain', content: b64('hola') }));
-  const muchos = await enviar(key, { attachments: seis });
+  const nueve = Array.from({ length: 9 }, (_, i) => ({ filename: `n${i}.txt`, contentType: 'text/plain', content: b64('hola') }));
+  const muchos = await enviar(key, { attachments: nueve });
   assert.equal(muchos.statusCode, 400);
   assert.equal(muchos.json().code, 'validation');
-  assert.match(muchos.json().error, /5 adjuntos/);
+  assert.match(muchos.json().error, /8 adjuntos/);
 
   const exe = await enviar(key, { attachments: [{ filename: 'x.exe', contentType: 'application/octet-stream', content: b64('MZ') }] });
   assert.equal(exe.statusCode, 400);
