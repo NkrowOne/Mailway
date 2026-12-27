@@ -917,6 +917,16 @@ export function Logotipo({
   );
 }
 
+/** El logotipo de Nubimio en la cabecera del menú, tras el «de». El mismo alto que en Skyway y en el panel de Nubimio. */
+function FirmaNubimio() {
+  return (
+    <svg viewBox="0 0 4137 874" className="inline-block h-[0.5625rem] w-auto align-[-0.097rem] text-tinta-2" fill="currentColor">
+      <path d={TRAZO_PALABRA} />
+      <rect x="3667" y="741" width="470" height="133" fill="#0bb5d8" />
+    </svg>
+  );
+}
+
 /** La «m» y el guion, con las medidas del logotipo «n_» de Nubimio (Eduardo, 26-12-2026), en una caja de 512. */
 const LETRA_M =
   'M61.4 312V162.7H97.3L98.9 182.3Q106 170.9 116.6 165Q127.2 159.1 140.7 159.1Q158.8 159.1 171.1 166.9Q183.5 174.8 189.1 191Q195.9 175.5 207.8 167.3Q219.8 159.1 235.6 159.1Q261.7 159.1 275.6 175.7Q289.4 192.2 289.3 226.6V312H251.1V235.5Q251.1 219.9 247.7 211.2Q244.4 202.5 238.5 198.8Q232.6 195.1 224.6 194.9Q210 194.6 202.2 204.6Q194.4 214.6 194.4 233.7V312H156.2V235.5Q156.2 219.9 152.9 211.2Q149.5 202.5 143.6 198.8Q137.8 195.1 129.8 194.9Q115.2 194.6 107.4 204.6Q99.6 214.6 99.6 233.7V312Z';
@@ -929,7 +939,7 @@ const LETRA_M =
  * acceso (`grande`), dentro del cuadrado verde. El favicon es otro dibujo, más
  * grueso, para que se lea a 16 px.
  */
-export function MarcaMailway({ grande = false }: { grande?: boolean }) {
+export function MarcaMailway({ grande = false, soloLetra = false }: { grande?: boolean; soloLetra?: boolean }) {
   return (
     <span
       role="img"
@@ -940,7 +950,7 @@ export function MarcaMailway({ grande = false }: { grande?: boolean }) {
       <svg
         aria-hidden
         viewBox={grande ? '0 0 512 512' : '60 156 392 198'}
-        width={grande ? 56 : 48}
+        width={grande ? 56 : soloLetra ? 40 : 48}
         height={grande ? 56 : 24}
         className="shrink-0"
       >
@@ -948,12 +958,16 @@ export function MarcaMailway({ grande = false }: { grande?: boolean }) {
         <path fill="#ffffff" d={LETRA_M} />
         <rect x="313.8" y="316" width="136.8" height="36.9" fill="#0bb5d8" />
       </svg>
-      <span aria-hidden className="flex flex-col">
-        <span className={`font-bold tracking-tight text-tinta ${grande ? 'text-[1.75rem] leading-8' : 'text-[1.1875rem] leading-[1.375rem]'}`}>
-          Mailway
+      {!soloLetra && (
+        <span aria-hidden className="flex flex-col">
+          <span className={`font-bold tracking-tight text-tinta ${grande ? 'text-[1.75rem] leading-8' : 'text-[1.1875rem] leading-[1.375rem]'}`}>
+            Mailway
+          </span>
+          <span className={`font-medium text-tinta-3 ${grande ? 'text-sm' : 'text-[0.6875rem] leading-[0.875rem]'}`}>
+            de {grande ? 'Nubimio' : <FirmaNubimio />}
+          </span>
         </span>
-        <span className={`font-medium text-tinta-3 ${grande ? 'text-sm' : 'text-micro'}`}>de Nubimio</span>
-      </span>
+      )}
     </span>
   );
 }

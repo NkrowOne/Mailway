@@ -285,7 +285,7 @@ siempre un token. `bg-noche` es para lo que va de noche en los dos aspectos.
 
 ## Layout
 
-- Escritorio (≥ 1024 px): barra lateral verde fija de 256 px; contenido a la derecha, con un ancho máximo de 72 rem y márgenes de
+- Escritorio (≥ 1024 px): barra lateral verde fija de 240 px (64 px plegada); contenido a la derecha, con un ancho máximo de 72 rem y márgenes de
   32 px (48 px desde xl).
 - Móvil: barra superior verde y fija con la marca y, a la derecha, el botón de menú; la navegación se abre en un cajón modal. Margen
   lateral de 16 px y nunca desplazamiento horizontal.
@@ -400,13 +400,15 @@ nunca en píxeles (salvo bordes, sombras y filetes de hasta 3 px): lo comprueba 
 ### Navigation
 
 Barra lateral verde: marca (`MarcaMailway`) y búsqueda (Ctrl K) arriba;
-grupos con título en `text-sm tinta-3`; elementos de 32 px (40 en el cajón del
+las medidas son las de Skyway y el panel de Nubimio (`docs/DISENO.md` de Nubimio, «El menú lateral») y se cambian a la vez;
+se pliega a 64 px con el botón de la cabecera, y cada navegador lo recuerda;
+grupos con título de 12 px en `tinta-3` (el primero, sin título); elementos de 32 px (40 en el cajón del
 móvil) con icono de línea de 16 px en `tinta-3`; el activo con fondo
 `marca-claro`, blanco, texto e icono en verde, peso 600 y el cursor tras su nombre; el hover es `mesa`, para no confundirse con
-el activo. El recuento de avisos es un `Contador` rojo. Al pie, nombre, rol, ayuda,
-el botón de aspecto y «Cerrar sesión»; el avatar con iniciales, solo en el cajón del móvil.
+el activo. El recuento de avisos es un `Contador` rojo. Al pie, el panel de Nubimio, nombre, rol, ayuda,
+el botón de aspecto y «Cerrar sesión». El logotipo de Nubimio va en la cabecera, tras el nombre: «Mailway / de nubimio_».
 
-La administración se organiza alrededor del cliente: grupos «Vista general»,
+La administración se organiza alrededor del cliente: un primer grupo sin título (Resumen, Avisos y Entregabilidad),
 «Clientes» (Clientes y Planes), «Todos los clientes» (los mismos listados sin
 filtrar, para buscar en toda la instancia) y «Administración». La ficha del
 cliente (`/clientes/:id/…`) reúne su trabajo en **pestañas que son rutas**

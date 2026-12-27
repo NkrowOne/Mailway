@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -14,11 +14,14 @@ import {
   FormInput,
   Gauge,
   Globe,
+  LayoutDashboard,
   Inbox,
   KeyRound,
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radar,
   Search,
   Settings,
@@ -50,24 +53,29 @@ const ICONO_BARRA =
   'zona-tactil flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-tinta-2 hover:bg-hoja-3 hover:text-tinta';
 
 /** Atajo de la búsqueda, con la tecla de cada sistema. */
-const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
 
 /** Color de la barra del navegador móvil: el verde de la barra superior en cada aspecto (styles.css). */
 const COLOR_BARRA: Record<Tema, string> = { claro: '#0a2f22', noche: '#0a271d' };
 
-/**
- * Cabecera del índice: logotipo y nombre de la instancia. En el cajón móvil
- * lleva además el botón de cerrar (`accion`).
+/** El menú plegado se recuerda en este navegador. */
+const CLAVE_PLEGADO = 'mailway-menu-plegado';
+
+/*
+ * Las medidas del menú (ancho, cabecera, filas, letra y pie) son las mismas en Skyway, Mailway y el panel de
+ * Nubimio: docs/DISENO.md de Nubimio, «El menú lateral». Si cambia una, cambia en los tres.
  */
-function Marca({ accion }: { accion?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 pb-4 pl-6 pr-4 pt-5">
-      <div className="min-w-0 flex-1">
-        <MarcaMailway />
-      </div>
-      {accion}
-    </div>
-  );
+
+/** Botones de icono del menú: plegar, cerrar, ayuda, aspecto y salir. */
+const ICONO_MENU =
+  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 transition-colors duration-150 hover:bg-mesa hover:text-tinta disabled:opacity-40';
+const TITULO_GRUPO = 'text-[0.75rem] font-medium leading-[1.0625rem] text-tinta-3';
+
+/** Una fila del menú. Plegado, solo el icono; el nombre queda para el lector de pantalla y al pasar por encima. */
+function claseFila(plegado: boolean, activa = false): string {
+  return `relative flex min-h-10 items-center gap-2.5 rounded-lg text-[0.875rem] leading-5 transition-colors duration-150 lg:min-h-8 ${
+    plegado ? 'w-10 justify-center' : 'px-2.5'
+  } ${activa ? 'bg-marca-claro font-semibold text-marca' : 'font-medium text-tinta-2 hover:bg-mesa hover:text-tinta'}`;
 }
 
 interface NavItem {
@@ -82,6 +90,7 @@ interface NavItem {
 }
 
 interface NavGroup {
+  /** El primer grupo va sin título. */
   section: string;
   items: NavItem[];
   /** Plegado, salvo que se esté en una de sus páginas. */
@@ -100,7 +109,7 @@ function buildNav(user: User, usa?: ClientDashboard['usa']): NavGroup[] {
     */
     return [
       {
-        section: 'Vista general',
+        section: '',
         items: [
           { to: '/', label: 'Resumen', icon: <Gauge className={iconClass} />, end: true },
           { to: '/avisos', label: 'Avisos', icon: <BellRing className={iconClass} />, badge: 'alerts' },
@@ -146,7 +155,7 @@ function buildNav(user: User, usa?: ClientDashboard['usa']): NavGroup[] {
   ];
   return [
     {
-      section: 'Tu correo',
+      section: '',
       items: [
         { to: '/', label: 'Resumen', icon: <Gauge className={iconClass} />, end: true },
         { to: '/dominios', label: 'Dominios', icon: <Globe className={iconClass} />, contiene: 'DNS' },
@@ -214,13 +223,6 @@ function etiquetaDeRuta(nav: NavGroup[], pathname: string): string | null {
   return mejor?.label ?? null;
 }
 
-/** Dos iniciales del nombre («Ana López» → «AL»), o las dos primeras letras. */
-function iniciales(nombre: string): string {
-  const palabras = nombre.trim().split(/\s+/).filter(Boolean);
-  if (palabras.length >= 2) return `${palabras[0]![0]}${palabras[1]![0]}`;
-  return nombre.trim().slice(0, 2) || '—';
-}
-
 export function AppShell({
   user,
   brand,
@@ -237,6 +239,21 @@ export function AppShell({
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const [menuPlegado, setMenuPlegado] = useState(() => {
+    try {
+      return localStorage.getItem(CLAVE_PLEGADO) === '1';
+    } catch {
+      return false;
+    }
+  });
+  function plegar() {
+    setMenuPlegado(!menuPlegado);
+    try {
+      localStorage.setItem(CLAVE_PLEGADO, menuPlegado ? '0' : '1');
+    } catch {
+      // Almacenamiento bloqueado: vale para esta visita.
+    }
+  }
   const [herramienta, setHerramienta] = useState<Herramienta | null>(null);
   const [tituloPropio, setTituloPropio] = useState<string | null>(null);
   const esAdmin = user.role === 'admin';
@@ -420,105 +437,129 @@ export function AppShell({
   }
 
   function indice(enCajon: boolean) {
+    const plegado = menuPlegado && !enCajon;
+    const Plegar = plegado ? PanelLeftOpen : PanelLeftClose;
+    const textoPlegar = plegado ? 'Desplegar el menú' : 'Plegar el menú';
     return (
-      <div data-tema="mailway" className="flex h-full flex-col bg-hoja">
-        <Marca
-          accion={
-            enCajon ? (
-              <button
-                type="button"
-                onClick={() => {
-                  devolverFoco.current = true;
-                  setOpen(false);
-                }}
-                aria-label="Cerrar menú"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-tinta-2 hover:bg-hoja-3 hover:text-tinta"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            ) : undefined
-          }
-        />
-        {/* En el móvil, la búsqueda está en la barra superior. */}
-        {!enCajon && (
-          <div className="px-3 pb-4">
+      <div data-tema="mailway" className={`flex h-full flex-col bg-hoja ${plegado ? 'items-center' : ''}`}>
+        <div
+          className={`flex shrink-0 items-center ${plegado ? 'flex-col gap-1 pb-2 pt-4' : 'h-[4.5rem] justify-between pl-[1.375rem] pr-3'}`}
+        >
+          <Link to="/" onClick={() => setOpen(false)} aria-label="Mailway, de Nubimio: ir al resumen" className="flex items-center rounded-lg">
+            <MarcaMailway soloLetra={plegado} />
+          </Link>
+          {enCajon ? (
             <button
               type="button"
-              onClick={() => setHerramienta('buscar')}
-              className="flex h-campo w-full items-center gap-3 rounded-lg border border-regla bg-mesa px-3 text-base
-                text-tinta-2 transition-colors duration-150 hover:border-regla-fuerte hover:text-tinta"
+              onClick={() => {
+                devolverFoco.current = true;
+                setOpen(false);
+              }}
+              aria-label="Cerrar menú"
+              className={`${ICONO_MENU} zona-tactil`}
             >
-              <Search className="h-4 w-4" aria-hidden />
-              Buscar
-              <kbd aria-hidden className="ml-auto font-ui text-micro">
-                {ATAJO}
-              </kbd>
+              <X className="h-4 w-4" aria-hidden />
             </button>
+          ) : (
+            <button type="button" onClick={plegar} aria-label={textoPlegar} title={textoPlegar} className={ICONO_MENU}>
+              <Plegar className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+        </div>
+        {/* En el móvil, la búsqueda está en la barra superior. */}
+        {!enCajon && (
+          <div className={plegado ? 'pb-2' : 'px-3 pb-3'}>
+            {plegado ? (
+              <button type="button" onClick={() => setHerramienta('buscar')} aria-label="Buscar en el panel" title={`Buscar (${ATAJO})`} className={ICONO_MENU}>
+                <Search className="h-4 w-4" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setHerramienta('buscar')}
+                className="flex h-campo w-full items-center gap-2.5 rounded-lg border border-regla bg-mesa px-2.5 text-campo
+                  text-tinta-3 transition-colors duration-150 hover:border-regla-fuerte hover:text-tinta-2"
+              >
+                <Search className="h-4 w-4 shrink-0" aria-hidden />
+                Buscar
+                <kbd aria-hidden className="ml-auto rounded border border-regla bg-marca-claro px-1.5 py-px font-ui text-[0.6875rem] leading-4 text-tinta-2">
+                  {ATAJO}
+                </kbd>
+              </button>
+            )}
           </div>
         )}
-        <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-3 pb-5 pt-1">
-          {nav.map((group) => {
+        <nav
+          aria-label="Navegación principal"
+          className="menu-lateral min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-1"
+        >
+          {nav.map((group, i) => {
             const lista = (
-              <ul className="flex flex-col gap-0.5">
-                {group.items.map((item) => (
-                  <li key={item.to}>
-                    <NavLink
-                      to={item.to}
-                      end={item.end}
-                      onClick={() => setOpen(false)}
-                      className={({ isActive }) =>
-                        `flex min-h-10 items-center gap-3 rounded-lg px-3 py-1 text-base transition-colors lg:min-h-8 duration-150 ${
-                          isActive
-                            ? 'bg-marca-claro font-semibold text-marca'
-                            : 'text-tinta-2 hover:bg-mesa hover:text-tinta'
-                        }`
-                      }
-                    >
-                      {({ isActive }) => (
-                        <>
-                          <span aria-hidden className={isActive ? 'text-marca' : 'text-tinta-3'}>
-                            {item.icon}
-                          </span>
-                          {/* «Aquí estás»: el cursor de la marca tras el nombre, como en el panel de Nubimio. El fondo
-                              y el peso ya lo dicen: el cian no es la única señal. */}
-                          <span className="flex min-w-0 items-end gap-0.5">
-                            {item.label}
-                            {isActive && <span aria-hidden className="mb-[0.3125rem] h-[0.1875rem] w-[0.5625rem] shrink-0 bg-cursor" />}
-                          </span>
-                          {item.badge === 'alerts' && avisosAbiertos > 0 && (
-                            <>
-                              <span aria-hidden className="ml-auto flex">
-                                <Contador n={avisosAbiertos} atencion />
+              <ul className="flex flex-col">
+                {group.items.map((item) => {
+                  const avisos = item.badge === 'alerts' ? avisosAbiertos : 0;
+                  return (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        end={item.end}
+                        title={plegado ? item.label : undefined}
+                        onClick={() => setOpen(false)}
+                        className={({ isActive }) => claseFila(plegado, isActive)}
+                      >
+                        {({ isActive }) => (
+                          <>
+                            <span aria-hidden className={`shrink-0 ${isActive ? 'text-marca' : 'text-tinta-3'}`}>
+                              {item.icon}
+                            </span>
+                            {plegado ? (
+                              <span className="sr-only">{item.label}</span>
+                            ) : (
+                              // «Aquí estás»: el cursor de la marca tras el nombre, como en Skyway y en el panel de
+                              // Nubimio. El fondo y el peso ya lo dicen: el cian no es la única señal.
+                              <span className="flex min-w-0 flex-1 items-end gap-0.5">
+                                {item.label}
+                                {isActive && <span aria-hidden className="mb-1 h-[0.1875rem] w-[0.5625rem] shrink-0 bg-cursor" />}
                               </span>
-                              <span className="sr-only">
-                                {`, ${plural(avisosAbiertos, 'aviso sin resolver', 'avisos sin resolver')}`}
-                              </span>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </NavLink>
-                  </li>
-                ))}
+                            )}
+                            {avisos > 0 && (
+                              <>
+                                {plegado ? (
+                                  <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#d92d20] ring-2 ring-hoja" />
+                                ) : (
+                                  <span aria-hidden className="flex">
+                                    <Contador n={avisos} atencion />
+                                  </span>
+                                )}
+                                <span className="sr-only">{`, ${plural(avisos, 'aviso sin resolver', 'avisos sin resolver')}`}</span>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </NavLink>
+                    </li>
+                  );
+                })}
               </ul>
             );
-            if (!group.plegado) {
+            const separacion = i === 0 ? '' : plegado ? 'mt-2 border-t border-regla pt-2' : 'mt-3';
+            if (!group.plegado || plegado) {
               return (
-                <div key={group.section} className="mt-4 first:mt-0">
-                  <p className="px-3 pb-1.5 text-sm font-medium text-tinta-3">{group.section}</p>
+                <div key={group.section} className={separacion}>
+                  {group.section && !plegado && <p className={`px-2.5 pb-1 ${TITULO_GRUPO}`}>{group.section}</p>}
                   {lista}
                 </div>
               );
             }
             const aqui = group.items.some((item) => location.pathname.startsWith(item.to));
             return (
-              <details key={group.section} className="group mt-4" open={aqui || undefined}>
+              <details key={group.section} className={`group ${separacion}`} open={aqui || undefined}>
                 <summary
-                  className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 text-sm font-medium
-                    text-tinta-3 transition-colors duration-150 hover:bg-mesa hover:text-tinta lg:min-h-8 [&::-webkit-details-marker]:hidden"
+                  className={`flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 transition-colors duration-150
+                    hover:text-tinta lg:min-h-8 [&::-webkit-details-marker]:hidden ${TITULO_GRUPO}`}
                 >
-                  {group.section}
-                  <ChevronDown aria-hidden className="h-4 w-4 group-open:rotate-180" />
+                  <span className="flex-1">{group.section}</span>
+                  <ChevronDown aria-hidden className="h-3.5 w-3.5 group-open:rotate-180" />
                 </summary>
                 {lista}
               </details>
@@ -526,71 +567,49 @@ export function AppShell({
           })}
         </nav>
 
-        {esAdmin && cuenta && (
-          // El otro panel de la misma cuenta: clientes, alojamiento y facturación.
-          <div className="border-t border-regla px-3 py-2">
-            <a
-              href={cuenta.url}
-              className="flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-base text-tinta-2
-                transition-colors duration-150 hover:bg-mesa hover:text-tinta"
-            >
-              <span aria-hidden className="text-tinta-3">
-                <ArrowUpRight className="h-4 w-4" />
-              </span>
-              <span className="min-w-0 truncate">
+        <div className={`shrink-0 border-t border-regla ${plegado ? 'flex flex-col items-center gap-1 py-2' : 'px-3 py-2'}`}>
+          {esAdmin && cuenta && (
+            // El otro panel de la misma cuenta: clientes, alojamiento y facturación.
+            <a href={cuenta.url} title={plegado ? `Panel de ${cuenta.nombre}` : undefined} className={claseFila(plegado)}>
+              <LayoutDashboard className="h-4 w-4 shrink-0 text-tinta-3" aria-hidden />
+              <span className={plegado ? 'sr-only' : 'min-w-0 flex-1 truncate'}>
                 Panel de <span translate="no">{cuenta.nombre}</span>
               </span>
+              {!plegado && <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-tinta-3" aria-hidden />}
             </a>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 border-t border-regla px-4 py-3">
-          {/* En el escritorio, con la ayuda en la misma fila, el nombre necesita su sitio. */}
-          {enCajon && (
-            <span
-              aria-hidden
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hoja-3
-                text-sm font-semibold uppercase text-tinta-2"
-            >
-              {iniciales(user.name || user.email)}
-            </span>
           )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-tinta" title={user.email}>
-              {user.name || user.email}
-            </p>
-            <p className="text-sm text-tinta-3">{esAdmin ? 'Administrador' : 'Cliente'}</p>
-          </div>
-          {!enCajon && (
+          <div className={`flex items-center gap-1 ${plegado ? 'flex-col' : esAdmin && cuenta ? 'mt-1' : ''}`}>
+            {!plegado && (
+              <Link to="/cuenta" onClick={() => setOpen(false)} title={user.email} className="flex min-w-0 flex-1 flex-col rounded-lg px-2.5 py-1 hover:bg-mesa">
+                <span className="truncate text-[0.875rem] font-medium leading-5 text-tinta">{user.name || user.email}</span>
+                <span className="truncate text-[0.75rem] leading-[1.0625rem] text-tinta-3">{esAdmin ? 'Administrador' : 'Cliente'}</span>
+              </Link>
+            )}
+            {!enCajon && (
+              <button type="button" onClick={() => setHerramienta('ayuda')} aria-label="Ayuda" title="Ayuda" className={ICONO_MENU}>
+                <CircleHelp className="h-4 w-4" aria-hidden />
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setHerramienta('ayuda')}
-              aria-label="Ayuda"
-              title="Ayuda"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 hover:bg-hoja-3 hover:text-tinta"
+              onClick={() => setTema(tema === 'noche' ? 'claro' : 'noche')}
+              aria-label={tema === 'noche' ? 'Usar el aspecto claro' : 'Usar el aspecto oscuro'}
+              title={tema === 'noche' ? 'Usar el aspecto claro' : 'Usar el aspecto oscuro'}
+              className={ICONO_MENU}
             >
-              <CircleHelp className="h-4 w-4" aria-hidden />
+              {tema === 'noche' ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setTema(tema === 'noche' ? 'claro' : 'noche')}
-            aria-label={tema === 'noche' ? 'Usar el aspecto claro' : 'Usar el aspecto oscuro'}
-            title={tema === 'noche' ? 'Usar el aspecto claro' : 'Usar el aspecto oscuro'}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 hover:bg-hoja-3 hover:text-tinta"
-          >
-            {tema === 'noche' ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
-          </button>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            disabled={saliendo}
-            aria-label="Cerrar sesión"
-            title="Cerrar sesión"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 hover:bg-hoja-3 hover:text-tinta disabled:opacity-40"
-          >
-            <LogOut className="h-4 w-4" aria-hidden />
-          </button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              disabled={saliendo}
+              aria-label="Cerrar sesión"
+              title="Cerrar sesión"
+              className={ICONO_MENU}
+            >
+              <LogOut className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -611,7 +630,7 @@ export function AppShell({
       </a>
 
       {/* Índice de navegación: fijo en escritorio. */}
-      <aside className="hidden w-64 shrink-0 lg:block">
+      <aside className={`hidden shrink-0 lg:block ${menuPlegado ? 'w-16' : 'w-60'}`}>
         <div className="sticky top-0 h-screen">{indice(false)}</div>
       </aside>
 
