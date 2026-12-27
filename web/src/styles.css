@@ -107,38 +107,38 @@
 }
 
 /*
-  El verde de Mailway es el que ya tenía el panel en «Activo» y «Correcto» (#0a6e44):
-  tal cual en el icono y, un punto más hondo, en el menú y en la barra superior del móvil,
-  con la letra en blanco. De noche, el mismo menú con menos luz (Eduardo, 26-12-2026).
-  Distingue el panel de un vistazo de Skyway (azul) y del de Nubimio (noche). Nunca en
-  botones ni enlaces; un estado va siempre con su icono y su palabra.
+  El verde de Mailway: el icono lleva el que ya tenía el panel en «Activo» y «Correcto»
+  (#0a6e44). El menú y la barra superior del móvil van en «verde noche», el mismo tono con
+  mucha menos luz: en una superficie tan grande, el del icono resultaba demasiado vivo
+  (Eduardo, 27-12-2026). Distingue el panel de un vistazo de Skyway (azul) y del de Nubimio
+  (noche). Nunca en botones ni enlaces; un estado va siempre con su icono y su palabra.
 */
 [data-tema='mailway'] {
-  --mesa: 19 107 70; /* #136b46: al pasar por encima */
-  --hoja: 11 95 60; /* #0b5f3c: el fondo del menú */
-  --hoja-2: 19 107 70; /* #136b46 */
-  --hoja-3: 19 107 70; /* #136b46 */
+  --mesa: 17 60 44; /* #113c2c: al pasar por encima */
+  --hoja: 10 47 34; /* #0a2f22: el fondo del menú */
+  --hoja-2: 17 60 44; /* #113c2c */
+  --hoja-3: 17 60 44; /* #113c2c */
   --tinta: 255 255 255; /* #ffffff */
-  --tinta-2: 214 236 223; /* #d6ecdf */
-  --tinta-3: 195 227 210; /* #c3e3d2 */
+  --tinta-2: 207 226 216; /* #cfe2d8 */
+  --tinta-3: 166 198 183; /* #a6c6b7 */
   --marca: 255 255 255; /* #ffffff */
-  --marca-claro: 28 123 83; /* #1c7b53: la sección en la que estás */
-  --regla: #1f7450;
-  --regla-fuerte: #5fa584;
+  --marca-claro: 21 74 54; /* #154a36: la sección en la que estás */
+  --regla: #1d4838;
+  --regla-fuerte: #5b8a76;
   color: rgb(var(--tinta));
 }
 [data-tema='noche'] [data-tema='mailway'] {
-  --mesa: 36 68 60; /* #24443c: al pasar por encima */
-  --hoja: 27 54 48; /* #1b3630: el fondo del menú */
-  --hoja-2: 36 68 60; /* #24443c */
-  --hoja-3: 36 68 60; /* #24443c */
-  --tinta: 241 250 245; /* #f1faf5 */
-  --tinta-2: 203 224 214; /* #cbe0d6 */
-  --tinta-3: 163 193 180; /* #a3c1b4 */
-  --marca: 139 224 171; /* #8be0ab */
-  --marca-claro: 42 81 71; /* #2a5147: la sección en la que estás */
-  --regla: #2a4a42;
-  --regla-fuerte: #54786c;
+  --mesa: 16 51 42; /* #10332a: al pasar por encima */
+  --hoja: 10 39 29; /* #0a271d: el fondo del menú */
+  --hoja-2: 16 51 42; /* #10332a */
+  --hoja-3: 16 51 42; /* #10332a */
+  --tinta: 255 255 255; /* #ffffff */
+  --tinta-2: 198 217 207; /* #c6d9cf */
+  --tinta-3: 157 188 174; /* #9dbcae */
+  --marca: 255 255 255; /* #ffffff */
+  --marca-claro: 20 61 46; /* #143d2e: la sección en la que estás */
+  --regla: #1a3e32;
+  --regla-fuerte: #507a68;
 }
 
 /* Hasta que el panel elige el aspecto, el fondo del dispositivo: nunca un destello blanco de noche. */
