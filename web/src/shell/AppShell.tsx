@@ -525,7 +525,7 @@ export function AppShell({
                             {avisos > 0 && (
                               <>
                                 {plegado ? (
-                                  <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#f5b53d] ring-2 ring-hoja" />
+                                  <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#d92d20] ring-2 ring-hoja" />
                                 ) : (
                                   <span aria-hidden className="flex">
                                     <Contador n={avisos} atencion />

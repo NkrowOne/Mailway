@@ -951,7 +951,7 @@ export function MarcaMailway({ grande = false, soloLetra = false }: { grande?: b
         aria-hidden
         viewBox={grande ? '0 0 512 512' : '60 156 392 198'}
         width={grande ? 56 : soloLetra ? 40 : 48}
-        height={grande ? 56 : soloLetra ? 20 : 24}
+        height={grande ? 56 : 24}
         className="shrink-0"
       >
         {grande && <rect width="512" height="512" rx="128" fill="#0a6e44" />}
