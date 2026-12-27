@@ -230,7 +230,7 @@ se retira su credencial del motor). Solo valen en `/v1/send`.
   nombre comprobada contra el tipo y el contenido contra su firma: un
   ejecutable no sale etiquetado como PDF ni como `factura.pdf.exe`. El nombre
   se sanea (sin rutas, controles ni marcas de dirección como U+202E). Máximo
-  5 adjuntos y 10 MB decodificados; la petición, 20 MB.
+  8 adjuntos y 10 MB decodificados; la petición, 20 MB.
 - **Idempotency-Key**: se guarda por clave de API, solo su hash, durante
   24 horas. Una clave nunca ve ni reutiliza la respuesta guardada de otra.
 - **El cupo diario cuenta destinatarios** (`to` + `cc` + `bcc`, hasta 90 por

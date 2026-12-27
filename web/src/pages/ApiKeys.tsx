@@ -140,7 +140,7 @@ const CAMPOS: { campo: string; tipo: string; nota: string }[] = [
   {
     campo: 'attachments',
     tipo: 'lista',
-    nota: 'Hasta 5 adjuntos y 10 MB en total: { filename, contentType, content en base64 }. PDF, calendario (.ics), imágenes, texto y documentos de Office.',
+    nota: 'Hasta 8 adjuntos y 10 MB en total: { filename, contentType, content en base64 }. PDF, calendario (.ics), imágenes, texto y documentos de Office.',
   },
 ];
 

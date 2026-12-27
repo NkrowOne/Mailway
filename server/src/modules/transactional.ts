@@ -835,7 +835,7 @@ export function registerApiKeyRoutes(app: FastifyInstance): void {
 
 /* -------------------------------- Adjuntos -------------------------------- */
 
-export const MAX_ADJUNTOS = 5;
+export const MAX_ADJUNTOS = 8;
 /** Tope de los adjuntos de un mensaje, sumados y ya decodificados. */
 export const MAX_ADJUNTOS_BYTES = 10 * 1024 * 1024;
 /**
