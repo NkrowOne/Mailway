@@ -71,9 +71,16 @@ const ICONO_MENU =
   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-tinta-3 transition-colors duration-150 hover:bg-mesa hover:text-tinta disabled:opacity-40';
 const TITULO_GRUPO = 'text-[0.75rem] font-medium leading-[1.0625rem] text-tinta-3';
 
+/**
+ * El nombre de un apartado con el menú plegado: para el lector de pantalla y, con el teclado, a la vista junto al icono.
+ * Fijo y sin `top`: se queda a la altura de su fila y el desplazamiento del menú no lo recorta.
+ */
+const NOMBRE_PLEGADO =
+  'sr-only group-focus-visible:not-sr-only group-focus-visible:fixed group-focus-visible:left-[4.25rem] group-focus-visible:z-50 group-focus-visible:rounded-md group-focus-visible:bg-white group-focus-visible:px-2.5 group-focus-visible:py-1 group-focus-visible:text-[0.8125rem] group-focus-visible:font-medium group-focus-visible:text-[#131928] group-focus-visible:shadow-lg';
+
 /** Una fila del menú. Plegado, solo el icono; el nombre queda para el lector de pantalla y al pasar por encima. */
 function claseFila(plegado: boolean, activa = false): string {
-  return `relative flex min-h-10 items-center gap-2.5 rounded-lg text-[0.875rem] leading-5 transition-colors duration-150 lg:min-h-8 ${
+  return `group relative flex min-h-10 items-center gap-2.5 rounded-lg text-[0.875rem] leading-5 transition-colors duration-150 lg:min-h-8 ${
     plegado ? 'w-10 justify-center' : 'px-2.5'
   } ${activa ? 'bg-marca-claro font-semibold text-marca' : 'font-medium text-tinta-2 hover:bg-mesa hover:text-tinta'}`;
 }
@@ -513,7 +520,7 @@ export function AppShell({
                               {item.icon}
                             </span>
                             {plegado ? (
-                              <span className="sr-only">{item.label}</span>
+                              <span className={NOMBRE_PLEGADO}>{item.label}</span>
                             ) : (
                               // «Aquí estás»: el cursor de la marca tras el nombre, como en Skyway y en el panel de
                               // Nubimio. El fondo y el peso ya lo dicen: el cian no es la única señal.
@@ -572,7 +579,7 @@ export function AppShell({
             // El otro panel de la misma cuenta: clientes, alojamiento y facturación.
             <a href={cuenta.url} title={plegado ? `Panel de ${cuenta.nombre}` : undefined} className={claseFila(plegado)}>
               <LayoutDashboard className="h-4 w-4 shrink-0 text-tinta-3" aria-hidden />
-              <span className={plegado ? 'sr-only' : 'min-w-0 flex-1 truncate'}>
+              <span className={plegado ? NOMBRE_PLEGADO : 'min-w-0 flex-1 truncate'}>
                 Panel de <span translate="no">{cuenta.nombre}</span>
               </span>
               {!plegado && <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-tinta-3" aria-hidden />}
