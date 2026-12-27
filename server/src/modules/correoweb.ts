@@ -21,6 +21,7 @@ import {
   nombreRecursoBulwark,
   PALETA_MAILWAY,
   politicaBulwark,
+  type NegocioBulwark,
   recursoMarcaBulwark,
   sincronizarBulwark,
   type EntradaMarcaBulwark,
@@ -30,6 +31,7 @@ import {
 } from './bulwark';
 import { applyRecommendedEngineSettings, trustedEngineNetworks } from './engineops';
 import { programarIdentidadesBulwark } from './identidades';
+import { logoPorDefecto, marcaCorreoDelServicio } from './plantillacorreo';
 import { programarTraspasoRoundcube, reanudarTraspasosRoundcube } from './traspasoroundcube';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
@@ -406,6 +408,46 @@ function enviarImagen(reply: FastifyReply, clientId: string, hueco: HuecoImagen)
 
 /* ------------------------- Estado deseado en Bulwark ------------------------ */
 
+/** El dominio de la empresa que da el servicio y sus subdominios. */
+const DOMINIO_NUBIMIO_RE = /(^|\.)nubimio\.com$/i;
+
+/** El logotipo que llevan los correos automáticos de Nubimio. */
+function logoNubimio(): Buffer | null {
+  const marca = marcaCorreoDelServicio();
+  const logo = marca.nombre === 'Nubimio' && marca.logo?.tipo === 'image/png' ? marca.logo : logoPorDefecto();
+  return logo?.datos ?? null;
+}
+
+/**
+ * Los negocios cuyas plantillas de correo llevan su nombre: cada cliente que
+ * usa Bulwark, en los dominios cuya propiedad ha demostrado. Los de Nubimio
+ * firman como su logotipo, «nubimio_», se llame como se llame la ficha del
+ * cliente que los tiene, que puede llevar además otros dominios.
+ */
+function negociosConPlantillas(clientes: ReadonlySet<string>): NegocioBulwark[] {
+  const filas = db
+    .prepare('SELECT client_id, domain FROM domains WHERE verified_at IS NOT NULL ORDER BY domain')
+    .all() as { client_id: string; domain: string }[];
+  const dominios = new Map<string, string[]>();
+  for (const f of filas) {
+    if (!clientes.has(f.client_id)) continue;
+    dominios.set(f.client_id, [...(dominios.get(f.client_id) ?? []), f.domain]);
+  }
+  return [...dominios].flatMap(([clientId, suyos]) => {
+    const nombre = nombreDeCliente(leerMarca(clientId).empresa || filaCliente(clientId).name);
+    // La cabecera es de tinta: solo sirve su logotipo para fondo oscuro, y nunca el de otro.
+    const logo = db
+      .prepare("SELECT data FROM webmail_marca_imagenes WHERE client_id = ? AND hueco = 'logoOscuro' AND mime = 'image/png'")
+      .get(clientId) as { data: Buffer } | undefined;
+    const deNubimio = suyos.filter((d) => DOMINIO_NUBIMIO_RE.test(d));
+    const resto = suyos.filter((d) => !DOMINIO_NUBIMIO_RE.test(d));
+    return [
+      { id: `${clientId}-nubimio`, nombre: 'nubimio', cursor: true, logo: deNubimio.length ? logoNubimio() : null, dominios: deNubimio },
+      { id: clientId, nombre, logo: logo?.data, dominios: resto },
+    ];
+  });
+}
+
 /** Enlace «Mi buzón» del cliente: su panel de marca blanca si lo tiene en servicio; si no, el de la instancia. */
 function miBuzonDelCliente(clientId: string, panelInstancia: string): string | undefined {
   const row = db
@@ -449,14 +491,15 @@ export interface EstadoDeseadoCorreoWeb {
 export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb {
   const panelInstancia = getInstanceSettings().panelUrl.replace(/\/+$/, '');
   const ajustes = ajustesCorreoWeb();
+  const clientes = clientesConBulwarkEnServicio();
   const politica = politicaBulwark({
+    negocios: negociosConPlantillas(clientes),
     miBuzonUrl: panelInstancia.startsWith('https://') ? `${panelInstancia}/mi-buzon` : undefined,
     calendario: ajustes.calendario,
     contactos: ajustes.contactos,
     archivos: ajustes.archivos,
     relePush: ajustes.relePush || undefined,
   });
-  const clientes = clientesConBulwarkEnServicio();
   const marca: EntradaMarcaBulwark[] = [];
   const imagenes = new Map<string, ImagenDeseada>();
   const descartados: string[] = [];

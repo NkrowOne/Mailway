@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { crc32 } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
+import { piezasCorreo } from '../src/core/bandacorreo';
 import { HttpError } from '../src/core/errors';
 import {
   analizarNombreRecursoBulwark,
@@ -27,6 +29,7 @@ import {
   TOKENS_PALETA_BULWARK,
   type WebmailConMarca,
 } from '../src/modules/bulwark';
+import { plantillasDePartida } from '../src/modules/plantillascorreo';
 import { analizarComoBulwark, bulwarkFalso, CONTRASENA } from './bulwark-falso';
 
 const RAIZ = path.resolve(__dirname, '../..');
@@ -294,7 +297,9 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.equal(politica.pushRelayUrl, '');
   // «Recordarme» de 7 días como mucho, como en Roundcube.
   assert.equal(HORAS_SESION_BULWARK, 168);
-  assert.deepEqual(politica.organisation, { session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60 } });
+  assert.deepEqual(politica.organisation.session, { idleMinutes: 0, maxHours: 168, warnSeconds: 60 });
+  assert.deepEqual(politica.organisation.templates.library, plantillasDePartida());
+  assert.deepEqual(politica.scopes, []);
   assert.equal(politica.pushRelayUrlLocked, false);
 
   const otra = politicaBulwark({ archivos: true, calendario: false, contactos: false, relePush: 'https://push.mailway.test/' });
@@ -341,6 +346,7 @@ test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway'
   const completa = {
     session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60, otraClave: 1 },
     devices: { noInstallPrompt: false },
+    templates: deseada.organisation.templates,
     otraSeccion: { x: true },
   };
   assert.equal(politicaCoincide({ ...guardada, organisation: completa }, deseada), true);
@@ -355,6 +361,7 @@ test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway'
   const { organisation: _o, ...sinOrganisation } = guardada;
   assert.equal(politicaCoincide(sinOrganisation, deseada), false);
   assert.equal(politicaCoincide({ ...guardada, organisation: {} }, deseada), false);
+  assert.equal(politicaCoincide({ ...guardada, organisation: { ...completa, templates: { library: [] } } }, deseada), false);
 });
 
 test('huellaBulwark: la sesión de organisation cambia la huella', () => {
@@ -1042,4 +1049,62 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
   for (const linea of entorno.split('\n').filter((l) => l && !l.startsWith('#'))) {
     assert.match(linea, /^[A-Z][A-Z0-9_]*=[^"'#\s]*$/, linea);
   }
+});
+
+test('plantillas de partida: cada negocio sustituye las de todos en sus dominios', () => {
+  const todos = plantillasDePartida();
+  const { scopes } = politicaBulwark({
+    negocios: [
+      { id: 'cli_B', nombre: 'Gestoría <Sur> & {{x}}', dominios: ['sur.test'] },
+      { id: 'cli_A', nombre: 'nubimio', cursor: true, dominios: ['nubimio.test', 'nbm.test'] },
+      { id: 'cli_C', nombre: 'Sin dominios', dominios: [] },
+    ],
+  });
+  assert.deepEqual(scopes.map((a) => a.id), ['negocio-cli-a', 'negocio-cli-b']);
+  assert.deepEqual(scopes[0]!.match.domains, ['nbm.test', 'nubimio.test']);
+  const [propias, ajenas] = scopes.map((a) => a.policy.organisation.templates.library);
+  // Mismos identificadores: sustituyen, no se suman.
+  assert.deepEqual(propias!.map((t) => t.id), todos.map((t) => t.id));
+  assert.match(propias![0]!.body, /nubimio<span style="color: #007e9c">_<\/span>/);
+  assert.match(ajenas![0]!.body, /Gestoría &lt;Sur&gt; &amp; x<\/strong>/);
+  assert.doesNotMatch(todos[0]!.body, /border-bottom/);
+  // La general no habla de facturas ni de presupuestos: solo la cabecera y el hueco del mensaje.
+  assert.equal(todos[0]!.id, 'mailway-general');
+  assert.equal(todos[0]!.subject, '');
+  assert.match(todos[0]!.body, /^<p[^>]*>Hola, \{\{nombre:\[Nombre\]\}\}:<\/p><p[^>]*>\[Mensaje\]<\/p><p[^>]*>Un saludo,<br>\{\{sender_name\}\}<\/p>$/);
+  // Los campos {{…}} son los que Bulwark pide al aplicar y avisa al enviar.
+  for (const t of todos) {
+    assert.match(t.body, /\{\{nombre:\[Nombre\]\}\}/);
+    // Todo campo que no rellena Bulwark lleva de partida algo que avisa al enviar.
+    for (const [, campo, partida] of t.body.matchAll(/\{\{(\w+)(?::([^{}]*))?\}\}/g)) {
+      if (campo !== 'sender_name') assert.match(partida ?? '', /^\[\p{Lu}\p{Ll}+\]$/u, `${t.id}: ${campo}`);
+    }
+    // El asunto va sin valores de partida y toma los del cuerpo.
+    for (const [, campo] of t.subject.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(t.body.includes(`{{${campo}:`), `${t.id}: ${campo}`);
+    assert.doesNotMatch(t.subject, /:\[/);
+  }
+});
+
+test('plantillas de partida: la cabecera es la de los correos automáticos', () => {
+  const logo = fs.readFileSync(path.join(__dirname, '../assets/correo/logo-blanco.png'));
+  for (const t of plantillasDePartida({ nombre: 'nubimio', cursor: true, logo })) {
+    const [, base64, alt] = /<img src="data:image\/png;base64,([^"]+)" alt="([^"]*)" width="600"/.exec(t.body)!;
+    const enviada = Buffer.from(base64!, 'base64');
+    // Los mismos píxeles, con la nota de que va al doble (pHYs), justo tras la cabecera del PNG.
+    const original = piezasCorreo(logo, 'nubimio', alt!.replace(/^nubimio( · )?/, ''))!.imagenes[0]!.content;
+    assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
+    assert.deepEqual(Buffer.concat([enviada.subarray(0, 33), enviada.subarray(54)]), original);
+    assert.equal(enviada.readUInt32BE(50), crc32(enviada.subarray(37, 50)));
+    // Bulwark corta el cuerpo en 64 KiB.
+    assert.ok(t.body.length < 64 * 1024, `${t.id}: ${t.body.length}`);
+  }
+  // La política no crece sin límite: 40 negocios con imagen, y el de Nubimio siempre.
+  const muchos = Array.from({ length: 45 }, (_, i) => ({ id: `c${i}`, nombre: `N${i}`, logo, dominios: [`n${i}.test`], cursor: i === 44 }));
+  const conImagen = politicaBulwark({ negocios: muchos }).scopes.filter((a) => a.policy.organisation.templates.library[0]!.body.includes('<img'));
+  assert.equal(conImagen.length, 40);
+  assert.ok(conImagen.some((a) => a.id === 'negocio-c44'));
+  // Un logotipo que no se puede leer: el nombre en texto.
+  const [rota] = plantillasDePartida({ nombre: 'Taller', logo: Buffer.from('no es un PNG') });
+  assert.match(rota!.body, /<strong>Taller<\/strong>/);
+  assert.doesNotMatch(rota!.body, /<img/);
 });

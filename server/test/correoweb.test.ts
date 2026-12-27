@@ -555,6 +555,27 @@ describe('sincronización con Bulwark', () => {
     return datos;
   }
 
+  test('las plantillas de correo llevan el nombre del cliente en sus dominios verificados', async () => {
+    const { clientId, domain, domainId } = await clienteConBulwark(['active']);
+    const ambito = () => calcularEstadoDeseado().politica.scopes.find((a) => a.match.domains.includes(domain));
+    db.prepare('UPDATE domains SET verified_at = NULL WHERE id = ?').run(domainId);
+    assert.equal(ambito(), undefined, 'un dominio sin propiedad demostrada no recibe el nombre de nadie');
+    db.prepare('UPDATE domains SET verified_at = ? WHERE id = ?').run(Date.now(), domainId);
+    await comoAdmin('PATCH', `/api/clients/${clientId}/webmail/marca`, { empresa: 'Panadería Ejemplo' });
+    assert.match(ambito()!.policy.organisation.templates.library[0]!.body, /Panadería Ejemplo<\/strong>/);
+    // Un dominio de Nubimio en esa misma ficha firma como Nubimio; los demás, igual.
+    db.prepare(
+      `INSERT INTO domains (id, client_id, domain, verified_at, created_at) VALUES ('dom_nubimio', ?, 'web.nubimio.com', ?, ?)`,
+    ).run(clientId, Date.now(), Date.now());
+    const deNubimio = calcularEstadoDeseado().politica.scopes.find((a) => a.match.domains.includes('web.nubimio.com'))!;
+    assert.deepEqual(deNubimio.match.domains, ['web.nubimio.com']);
+    // La misma cabecera con imagen que los correos automáticos, y solo en sus dominios.
+    for (const t of deNubimio.policy.organisation.templates.library) assert.match(t.body, /^<p[^>]*><img src="data:image\/png;base64,/);
+    assert.doesNotMatch(ambito()!.policy.organisation.templates.library[0]!.body, /<img/);
+    assert.match(ambito()!.policy.organisation.templates.library[0]!.body, /Panadería Ejemplo<\/strong>/);
+    db.prepare(`DELETE FROM domains WHERE id = 'dom_nubimio'`).run();
+  });
+
   test('sin marca propia, Bulwark se llama Mailway; el nombre de quien da el correo no cuenta como marca', async () => {
     const { clientId, hosts } = await clienteConBulwark(['active']);
     const nombreCliente = (db.prepare('SELECT name FROM clients WHERE id = ?').get(clientId) as { name: string }).name;
