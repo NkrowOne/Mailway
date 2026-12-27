@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { crc32 } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import { piezasCorreo } from '../src/core/bandacorreo';
@@ -1085,16 +1086,74 @@ test('plantillas de partida: cada negocio sustituye las de todos en sus dominios
   }
 });
 
+/** Los píxeles RGB de un PNG de color real o con paleta de 4 bits, con las filas sin filtro o con el de «arriba». */
+function pixeles(png: Buffer): Buffer {
+  const ancho = png.readUInt32BE(16);
+  const conPaleta = png[25] === 3;
+  let paleta = Buffer.alloc(0);
+  const idat: Buffer[] = [];
+  for (let i = 8; i < png.length; i += png.readUInt32BE(i) + 12) {
+    const datos = png.subarray(i + 8, i + 8 + png.readUInt32BE(i));
+    const tipo = png.toString('latin1', i + 4, i + 8);
+    if (tipo === 'PLTE') paleta = datos;
+    if (tipo === 'IDAT') idat.push(datos);
+  }
+  const crudo = inflateSync(Buffer.concat(idat));
+  const bytesFila = conPaleta ? ancho / 2 : ancho * 3;
+  let anterior = Buffer.alloc(bytesFila);
+  const filas: Buffer[] = [];
+  for (let o = 0; o < crudo.length; o += bytesFila + 1) {
+    const fila = Buffer.from(crudo.subarray(o + 1, o + 1 + bytesFila));
+    if (crudo[o] === 2) for (let k = 0; k < bytesFila; k++) fila[k] = (fila[k]! + anterior[k]!) & 255;
+    else assert.equal(crudo[o], 0);
+    anterior = fila;
+    filas.push(conPaleta ? Buffer.concat([...fila].flatMap((v) => [v >> 4, v & 15].map((c) => paleta.subarray(c * 3, c * 3 + 3)))) : fila);
+  }
+  return Buffer.concat(filas);
+}
+
+test('plantillas de partida: un logotipo con degradado conserva todos sus colores', () => {
+  const ancho = 300;
+  const alto = 80;
+  const crudo = Buffer.alloc(alto * (ancho * 3 + 1));
+  for (let y = 0; y < alto; y++) for (let x = 0; x < ancho; x++) crudo.set([(x * 255) / ancho, 90, 200], y * (ancho * 3 + 1) + 1 + x * 3);
+  const trozo = (tipo: string, datos: Buffer): Buffer => {
+    const cuerpo = Buffer.concat([Buffer.from(tipo, 'latin1'), datos]);
+    const [largo, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    largo.writeUInt32BE(datos.length);
+    crc.writeUInt32BE(crc32(cuerpo));
+    return Buffer.concat([largo, cuerpo, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(ancho, 0);
+  ihdr.writeUInt32BE(alto, 4);
+  ihdr.set([8, 2], 8);
+  const logo = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), trozo('IHDR', ihdr), trozo('IDAT', deflateSync(crudo)), trozo('IEND', Buffer.alloc(0))]);
+  const [t] = plantillasDePartida({ nombre: 'Taller', logo });
+  const enviada = Buffer.from(/base64,([^"]+)/.exec(t!.body)![1]!, 'base64');
+  assert.equal(enviada[25], 2, 'color real');
+  assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
+});
+
 test('plantillas de partida: la cabecera es la de los correos automáticos', () => {
   const logo = fs.readFileSync(path.join(__dirname, '../assets/correo/logo-blanco.png'));
   for (const t of plantillasDePartida({ nombre: 'nubimio', cursor: true, logo })) {
     const [, base64, alt] = /<img src="data:image\/png;base64,([^"]+)" alt="([^"]*)" width="600"/.exec(t.body)!;
     const enviada = Buffer.from(base64!, 'base64');
-    // Los mismos píxeles, con la nota de que va al doble (pHYs), justo tras la cabecera del PNG.
-    const original = piezasCorreo(logo, 'nubimio', alt!.replace(/^nubimio( · )?/, ''))!.imagenes[0]!.content;
+    // Va al doble de resolución (pHYs), justo tras la cabecera del PNG, y con 16 colores como mucho.
     assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
-    assert.deepEqual(Buffer.concat([enviada.subarray(0, 33), enviada.subarray(54)]), original);
     assert.equal(enviada.readUInt32BE(50), crc32(enviada.subarray(37, 50)));
+    assert.deepEqual([enviada.readUInt32BE(16), enviada.readUInt32BE(20), enviada[24], enviada[25]], [1200, 352, 4, 3]);
+    // Los mismos píxeles que la de los correos automáticos, salvo en los bordes.
+    const original = pixeles(piezasCorreo(logo, 'nubimio', alt!.replace(/^nubimio( · )?/, ''))!.imagenes[0]!.content);
+    const ligera = pixeles(enviada);
+    let distintos = 0;
+    for (let i = 0; i < original.length; i += 3) if (original.compare(ligera, i, i + 3, i, i + 3) !== 0) distintos++;
+    assert.ok(distintos / (original.length / 3) < 0.03, `${t.id}: ${distintos} píxeles distintos`);
+    // Bulwark guarda una copia en la cuenta del titular si ocupa 8 KB como mucho, con su id y sus fechas; se
+    // deja sitio para lo que añada.
+    const copia = { ...t, id: randomUUID(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), isFavorite: false };
+    assert.ok(Buffer.byteLength(JSON.stringify(copia)) < 7700, `${t.id}: ${Buffer.byteLength(JSON.stringify(copia))} bytes`);
     // Bulwark corta el cuerpo en 64 KiB.
     assert.ok(t.body.length < 64 * 1024, `${t.id}: ${t.body.length}`);
   }

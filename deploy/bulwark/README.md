@@ -678,7 +678,11 @@ hubiera elegido o importado. De partida, solo a quien no lo ha cambiado.
 «Guardar como plantilla»). Los campos van como `{{campo:[Campo]}}`: lo que no
 se escribe queda entre corchetes y Bulwark avisa al pulsar «Enviar».
 La imagen de la cabecera va dentro de la plantilla y Bulwark la envía incrustada en
-el mensaje (`cid:`). `tema.css` la ajusta al ancho del redactor.
+el mensaje (`cid:`). `tema.css` la ajusta al ancho del redactor. Con 16 colores
+como mucho (`core/cabeceraligera.ts`): con Stalwart 1.x, Bulwark guarda las
+plantillas del titular en los metadatos de su bandeja de entrada, 8 KB por
+plantilla; una mayor se queda solo en ese navegador. Un logotipo con degradado
+conserva sus colores y su copia no cabe.
 
 **Complementos**: ninguno. Encender los complementos obliga a servir su
 marco con `'unsafe-eval'` y a abrir `/api/admin/plugins/*` en la pasarela;
