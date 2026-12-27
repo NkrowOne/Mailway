@@ -109,10 +109,11 @@ function cabecera(membrete: MembretePlantillas | undefined, tipo: string): strin
   const imagen = membrete?.logo ? imagenCabecera(membrete.logo, nombre, tipo) : null;
   if (imagen) {
     // Sin las llaves ni los corchetes, que el aviso al enviar tomaría por un dato sin rellenar.
-    const alternativo = escapar(`${nombre} · ${tipo}`.replace(/[[\]]/g, ''));
-    // Con la tinta detrás, el modo oscuro de Bulwark no invierte la imagen; el texto blanco es para el alternativo.
+    const alternativo = escapar([nombre, tipo].filter(Boolean).join(' · ').replace(/[[\]]/g, ''));
+    // Con la tinta detrás, el modo oscuro de Bulwark no invierte la imagen; el degradado liso, porque aclara
+    // un fondo de color y no un degradado. El texto blanco es para el alternativo y para lo que se escriba ahí.
     return (
-      `<p style="${LETRA}; background-color: ${TINTA}; color: #ffffff; max-width: ${ANCHO_CABECERA}px">` +
+      `<p style="${LETRA}; background-color: ${TINTA}; background-image: linear-gradient(${TINTA}, ${TINTA}); color: #ffffff; max-width: ${ANCHO_CABECERA}px">` +
       `<img src="${imagen}" alt="${alternativo}" width="${ANCHO_CABECERA}" style="display: block; width: 100%; max-width: ${ANCHO_CABECERA}px; height: auto"></p>`
     );
   }
@@ -124,11 +125,11 @@ const titulo = (texto: string): string => `<h1 style="${LETRA}; font-size: 26px;
 const p = (texto: string): string => `<p style="${LETRA}">${texto}</p>`;
 
 function datos(filas: [string, string][]): string {
-  const celda = `border: 0; border-top: 1px solid ${RAYA}; padding: 11px 16px 11px 0; text-align: left; ${LETRA}`;
+  const celda = `border: 0; border-top: 1px solid ${RAYA}; padding: 11px 0; ${LETRA}`;
   const cuerpo = filas
-    .map(([etiqueta, valor]) => `<tr><td style="${celda}">${p(etiqueta)}</td><td style="${celda}">${p(`<strong>${valor}</strong>`)}</td></tr>`)
+    .map(([etiqueta, valor]) => `<tr><td style="${celda}; text-align: left">${p(etiqueta)}</td><td style="${celda}; text-align: right">${p(`<strong>${valor}</strong>`)}</td></tr>`)
     .join('');
-  return `<table style="border-collapse: collapse"><tbody>${cuerpo}</tbody></table>`;
+  return `<table style="border-collapse: collapse; width: 100%; max-width: ${ANCHO_CABECERA}px"><tbody>${cuerpo}</tbody></table>`;
 }
 
 const SALUDO = p('Hola, {{nombre:[Nombre]}}:');
@@ -136,6 +137,17 @@ const DESPEDIDA = p('Un saludo,<br>{{sender_name}}');
 
 /** `tipo` va en la cabecera y elige su dibujo (`dibujoDeTipo`). */
 const PLANTILLAS: { id: string; name: string; category: string; subject: string; tipo: string; titulo: string; cuerpo: string[] }[] = [
+  {
+    // La que vale para todo: sin tipo, título ni asunto. El texto se escribe en
+    // el propio mensaje, no en la ventana de campos, y su hueco avisa igual al enviar.
+    id: 'mailway-general',
+    name: 'Correo general',
+    category: 'General',
+    subject: '',
+    tipo: '',
+    titulo: '',
+    cuerpo: [p('[Mensaje]')],
+  },
   {
     id: 'mailway-presupuesto',
     name: 'Envío de presupuesto',
@@ -227,6 +239,6 @@ export function plantillasDePartida(membrete?: MembretePlantillas): PlantillaCor
     category,
     subject,
     isHTML: true,
-    body: cabecera(membrete, tipo) + titulo(encabezado) + SALUDO + cuerpo.join('') + DESPEDIDA,
+    body: cabecera(membrete, tipo) + (encabezado && titulo(encabezado)) + SALUDO + cuerpo.join('') + DESPEDIDA,
   }));
 }

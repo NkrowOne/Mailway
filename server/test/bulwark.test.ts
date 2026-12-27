@@ -1068,6 +1068,10 @@ test('plantillas de partida: cada negocio sustituye las de todos en sus dominios
   assert.match(propias![0]!.body, /nubimio<span style="color: #007e9c">_<\/span>/);
   assert.match(ajenas![0]!.body, /Gestoría &lt;Sur&gt; &amp; x<\/strong>/);
   assert.doesNotMatch(todos[0]!.body, /border-bottom/);
+  // La general no habla de facturas ni de presupuestos: solo la cabecera y el hueco del mensaje.
+  assert.equal(todos[0]!.id, 'mailway-general');
+  assert.equal(todos[0]!.subject, '');
+  assert.match(todos[0]!.body, /^<p[^>]*>Hola, \{\{nombre:\[Nombre\]\}\}:<\/p><p[^>]*>\[Mensaje\]<\/p><p[^>]*>Un saludo,<br>\{\{sender_name\}\}<\/p>$/);
   // Los campos {{…}} son los que Bulwark pide al aplicar y avisa al enviar.
   for (const t of todos) {
     assert.match(t.body, /\{\{nombre:\[Nombre\]\}\}/);
@@ -1087,7 +1091,7 @@ test('plantillas de partida: la cabecera es la de los correos automáticos', () 
     const [, base64, alt] = /<img src="data:image\/png;base64,([^"]+)" alt="([^"]*)" width="600"/.exec(t.body)!;
     const enviada = Buffer.from(base64!, 'base64');
     // Los mismos píxeles, con la nota de que va al doble (pHYs), justo tras la cabecera del PNG.
-    const original = piezasCorreo(logo, 'nubimio', alt!.replace('nubimio · ', ''))!.imagenes[0]!.content;
+    const original = piezasCorreo(logo, 'nubimio', alt!.replace(/^nubimio( · )?/, ''))!.imagenes[0]!.content;
     assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
     assert.deepEqual(Buffer.concat([enviada.subarray(0, 33), enviada.subarray(54)]), original);
     assert.equal(enviada.readUInt32BE(50), crc32(enviada.subarray(37, 50)));
