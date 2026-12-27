@@ -111,7 +111,7 @@ export default function Cuenta() {
                 Accedes a este panel con tu cuenta <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>: aquí no
                 tienes otra contraseña ni llaves de acceso.
               </p>
-              <p>La contraseña de la cuenta se cambia y se recupera en su pantalla de acceso.</p>
+              <p>Puedes cambiar o recuperar la contraseña desde la pantalla de acceso de esa cuenta.</p>
               {delegada && (
                 <p>
                   Para crear tokens de gestión o cambiar la conexión con el motor, ejecuta en el servidor{' '}

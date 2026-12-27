@@ -301,7 +301,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                     </span>
                     <span className="shrink-0">
                       {hecho ? (
-                        <Marca veredicto="normal">Hecho</Marca>
+                        <Marca veredicto="normal">Completado</Marca>
                       ) : actual ? (
                         <Marca veredicto="curso">En curso</Marca>
                       ) : (

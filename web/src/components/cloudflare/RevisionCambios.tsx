@@ -163,7 +163,7 @@ export function RevisionCambios({
           <p className="max-w-[75ch] text-sm text-tinta">
             Marca los registros que se reemplazan; Mailway guarda una copia para poder deshacerlo. Si el
             dominio recibe hoy correo en otro proveedor, dejará de recibirlo allí en cuanto se cambie el
-            MX: hazlo solo al trasladar el correo a este servidor. Los SPF duplicados y los registros
+            MX: reemplázalo solo al trasladar el correo a este servidor. Los SPF duplicados y los registros
             bloqueados por Email Routing no se modifican.
           </p>
           {delCambio.length > 0 && (

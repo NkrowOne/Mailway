@@ -255,14 +255,14 @@ export function BloqueRecepcionExterna({ dominio, mx }: { dominio: string; mx: s
           El registro MX de <span className="valor [overflow-wrap:anywhere]">{dominio}</span> apunta a{' '}
           {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}. Todo
           su correo se recibe allí, también el que se envía desde este servidor y las respuestas: los buzones y
-          alias creados aquí no lo reciben.
+          alias creados en este servidor no reciben ese correo.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-2">
           Excepción: el correo que llega de Internet a un alias de otro dominio de este servidor y
-          reenvía a un buzón de este se entrega en el buzón de aquí. Revisa esos reenvíos.
+          reenvía a un buzón de este dominio se entrega en el buzón de este servidor. Revisa esos reenvíos.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-3">
-          Cuando el MX apunte a este servidor, el correo empezará a llegar a los buzones de aquí. Para
+          Cuando el MX apunte a este servidor, el correo empezará a llegar a los buzones de este servidor. Para
           adelantar la comprobación, pulsa «Comprobar el DNS ahora».
         </p>
       </div>

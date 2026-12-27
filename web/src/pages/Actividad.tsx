@@ -96,7 +96,7 @@ export default function Actividad({ clienteFijo }: { clienteFijo?: string } = {}
           <Vacio icono={History} title="Todavía no hay actividad">
             {filtro
               ? 'No hay acciones registradas sobre este cliente.'
-              : 'Las acciones sobre clientes, dominios, buzones y claves aparecerán aquí a medida que se realicen.'}
+              : 'Aquí podrás consultar las acciones realizadas sobre clientes, dominios, buzones y claves.'}
           </Vacio>
         ) : (
           <>

@@ -263,7 +263,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         urlFoto="/api/portal/photo"
         explicacion={
           <p>
-            Así te verán quienes reciban tus correos. En los dispositivos que ya tengas configurados, el nombre se
+            Los destinatarios verán este nombre al recibir tus mensajes. En los dispositivos que ya tengas configurados, el nombre se
             cambia en los ajustes de la cuenta de cada uno.
           </p>
         }
@@ -310,7 +310,7 @@ function AvisoContrasenasInvalidadas({ cuantas }: { cuantas: number }) {
       }
     >
       <p>
-        El servidor de correo se ha actualizado y las contraseñas de aplicación creadas antes ya no sirven. Los
+        El servidor de correo se ha actualizado y las contraseñas de aplicación anteriores ya no son válidas. Los
         dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que tengan una nueva. Tu
         contraseña principal no ha cambiado.
       </p>
@@ -342,7 +342,7 @@ function NotaLlavesCorreoWeb({ lista }: { lista: ListaLlaves }) {
   }
   return (
     <Nota>
-      Las llaves que añadas aquí no sirven para acceder a tu correo en el navegador. Para eso, añádelas desde{' '}
+      Las llaves de esta página no permiten acceder al correo desde el navegador. Para ese acceso, añádelas desde{' '}
       <a
         href={`${correoWeb.origen}/mi-buzon`}
         className="font-medium text-marca underline underline-offset-2 [overflow-wrap:anywhere] hover:text-tinta"
@@ -551,7 +551,7 @@ function HojaEspacio({ me }: { me: PortalMe }) {
     >
       {usado === null ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-base text-tinta-2">En este momento no se puede consultar el espacio ocupado.</p>
+          <p className="text-base text-tinta-2">Espacio ocupado no disponible.</p>
           <Marca veredicto="sin-dato" />
         </div>
       ) : (
@@ -676,7 +676,7 @@ function HojaContrasenasAplicacion() {
                 {verVariables && (
                   <>
                     <Nota>
-                      Datos listos para copiar en la configuración de una web o una aplicación que envía correo con esta
+                      Datos de conexión para configurar una web o una aplicación que envía correo con esta
                       contraseña. Tampoco se volverán a mostrar.
                     </Nota>
                     <VariablesIntegracion bloques={nueva.snippets} tactil />

@@ -57,6 +57,8 @@ por casa.
 |---|---|
 | «se hace solo», «se configura sola», «se envía solo», «se cierra sola», «va solo» | el sustantivo: «Configuración automática», «Envío automático»; o «automáticamente», «de forma automática», «sin intervención manual» |
 | «lo hace por ti», «lo hacemos por usted» | «el sistema gestiona el proceso», «nos encargamos de…» |
+| «se renueva solo» | «Renovación automática», únicamente si está activada; no implica autorización de cobro ni confirma que el pago se haya realizado |
+| «lo pides» | «Solicita [acción]» o «lo solicitas» según el contexto; en botones, «Solicitar [acción]» |
 | «Un toque y listo», «en un clic» | «Instalación automática», «Configuración en tres pasos» |
 | «a mano», «puesto a mano», «creado a mano» (fuera de su sentido literal) | «manualmente», «configurado manualmente», «manual» |
 | «borrar» (suprimir) | «eliminar». «Borrador» no cambia |
