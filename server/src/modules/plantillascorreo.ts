@@ -89,7 +89,7 @@ const PLANTILLAS: { id: string; name: string; category: string; subject: string;
     subject: 'Seguimiento: {{tema}}',
     cuerpo: [
       p('Te escribo sobre {{tema:[Tema]}}. ¿Has podido revisarlo?'),
-      p('Si necesitas más información o prefieres que lo veamos por teléfono, dime cuándo te viene bien.'),
+      p('Si necesitas más información o prefieres hablar por teléfono, indícame cuándo te resulta conveniente.'),
     ],
   },
   {
@@ -111,7 +111,7 @@ const PLANTILLAS: { id: string; name: string; category: string; subject: string;
     cuerpo: [
       p('Gracias por confiar en nosotros.'),
       p('El siguiente paso es {{siguiente_paso:[Paso]}}.'),
-      p('Para cualquier duda, responde a este correo.'),
+      p('Si tienes cualquier duda, responde a este correo.'),
     ],
   },
   {
@@ -131,9 +131,9 @@ const PLANTILLAS: { id: string; name: string; category: string; subject: string;
     category: 'Cobros',
     subject: 'Recordatorio: factura {{numero}} pendiente',
     cuerpo: [
-      p('Según nuestros datos, esta factura sigue pendiente de pago:'),
+      p('Según nuestros datos, esta factura se encuentra pendiente de pago:'),
       datos([['Factura', '{{numero:[Número]}}'], ['Importe', '{{importe:[Importe]}}'], ['Vencimiento', '{{vencimiento:[Fecha]}}']]),
-      p('Si ya la has pagado, no tengas en cuenta este mensaje. Si necesitas una copia, responde a este correo.'),
+      p('Si ya has realizado el pago, no tengas en cuenta este mensaje. Si necesitas una copia, responde a este correo.'),
     ],
   },
 ];
