@@ -126,7 +126,7 @@ export interface ContrasenaAplicacion {
 }
 
 /** Explicación común (panel y «Mi buzón») de una contraseña de aplicación invalidada. */
-export const TEXTO_INVALIDADA = 'Dejó de funcionar con la actualización del servidor de correo. Es necesario crear una nueva.';
+export const TEXTO_INVALIDADA = 'La actualización del servidor de correo invalidó esta contraseña. Es necesario crear otra.';
 /** POST /api/portal/login-update y POST /api/public/setup/:token/login-update. */
 export interface RespuestaActualizarUsuario {
   ok: true;

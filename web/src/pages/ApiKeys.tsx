@@ -839,7 +839,7 @@ export default function ApiKeys({ user, clienteFijo }: { user: User; clienteFijo
         elementos={aEliminar}
         titulo={(n) => (n === 1 ? 'Eliminar clave revocada' : 'Eliminar claves revocadas')}
         texto={(n) =>
-          `${n === 1 ? 'La clave ya no funciona y desaparecerá de la lista.' : `Las ${n} claves ya no funcionan y desaparecerán de la lista.`} El historial de envíos se conserva.`
+          `${n === 1 ? 'La clave ya no es válida y se eliminará de la lista.' : `Las ${n} claves ya no son válidas y se eliminarán de la lista.`} El historial de envíos se conserva.`
         }
         ocupado={eliminar.isPending}
         onCancelar={() => setAEliminar(null)}

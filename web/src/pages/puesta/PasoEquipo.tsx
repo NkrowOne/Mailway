@@ -386,7 +386,7 @@ function Equipo({
         </CabeceraPaso>
       ) : (
         <CabeceraPaso ref={tituloRef} titulo="Tu equipo">
-          Cada persona necesita su configuración para usar el correo. Las que aún no la tienen aparecen en rojo:
+          Cada persona necesita configurar su correo. Los buzones pendientes de configuración aparecen en rojo:
           envíasela por correo o copia su enlace.
         </CabeceraPaso>
       )}
@@ -460,7 +460,7 @@ function Equipo({
                 ))}
               </div>
               <p className="mt-1.5 text-sm text-tinta-3">
-                Es una propuesta a partir del nombre: puedes cambiar cualquier dirección en su fila.
+                Direcciones propuestas según el nombre. Puedes modificar cada dirección en su fila.
               </p>
             </fieldset>
           </div>
@@ -707,7 +707,7 @@ const ListaPersonas = forwardRef<HTMLUListElement, PropsLista>(function ListaPer
                   <span className={`hidden [@container(min-width:40rem)]:inline`}>
                     <MarcaTu />
                   </span>
-                  Es tu buzón: lo configurarás en tus dispositivos en el paso 3.
+                  Tu buzón. Puedes configurarlo en tus dispositivos en el paso 3.
                 </p>
               ) : null}
             </li>

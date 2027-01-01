@@ -225,7 +225,7 @@ function FilaCuenta({
         <div className="mt-2.5 flex flex-wrap gap-2">
           {mio && lectura.estado !== 'configurado' ? (
             <Button variant="perfil" onClick={() => ctx.irA('dispositivos')}>
-              Configurar el mío
+              Configurar mi buzón
             </Button>
           ) : (
             <Button variant={lectura.estado === 'sin-configurar' ? 'perfil' : 'plano'} onClick={onEnviar}>
@@ -268,7 +268,7 @@ function FilaCuenta({
         <div id={idQr} className="revelar mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
           <QR texto={enlace.url} tamano={148} etiqueta={`Código QR del enlace de configuración de ${buzon.email}`} />
           <div className="flex min-w-0 flex-col gap-1.5">
-            <p className="text-sm text-tinta-2">Se escanea con la cámara del móvil para abrir el enlace.</p>
+            <p className="text-sm text-tinta-2">Escanea el código con la cámara del móvil para abrir el enlace.</p>
             <p className="valor break-all text-sm text-tinta">{enlace.url}</p>
           </div>
         </div>
@@ -316,7 +316,7 @@ function FilaCuenta({
       {accion === 'marcar' && (
         <div className="revelar mt-2.5 flex flex-col gap-2.5 rounded-lg border border-regla bg-hoja-2 px-3 py-2.5">
           <p className="max-w-[68ch] text-sm text-tinta">
-            Márcalo solo si {buzon.displayName ? buzon.displayName.split(/\s+/)[0] : 'su titular'} ya lee y envía correo
+            Marca el buzón como configurado solo si {buzon.displayName ? buzon.displayName.split(/\s+/)[0] : 'su titular'} ya lee y envía correo
             con este buzón. Se marca automáticamente cuando completa su enlace o accede al webmail.
           </p>
           {marcar.isError && <AvisoError>{mensajeDe(marcar.error, 'No se ha podido marcar como configurado.')}</AvisoError>}

@@ -117,7 +117,7 @@ export default function Avisos() {
             </div>
           ) : list.length === 0 ? (
             <Vacio icono={BellRing} title={verResueltas ? 'Sin avisos registrados' : 'Todo en orden'}>
-              Se comprueban cada minuto el servidor de correo, el webmail y la cola de salida y, una vez al día, las
+              Mailway comprueba cada minuto el servidor de correo, el webmail y la cola de salida y, una vez al día, las
               listas negras.
             </Vacio>
           ) : (
