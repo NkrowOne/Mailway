@@ -46,7 +46,7 @@ test('413 en POST de ajustes: avisa, no lee los cuerpos y devuelve la misma resp
   assert.equal(await n.res.text(), 'rechazado', 'no consume el cuerpo de respuesta');
   assert.equal(cuerpoLeido, false);
   assert.equal(n.llamadas.length, 1, 'no repite la petición');
-  assert.match(n.avisos[0]?.[0] ?? '', /No se han guardado/);
+  assert.match(n.avisos[0]?.[0] ?? '', /no se han guardado/);
   assert.match(n.avisos[0]?.[1] ?? '', /2 MB/);
   assert.equal(n.avisos[0]?.[2], 'Ajustes del correo');
 });
@@ -91,12 +91,12 @@ test('la tarjeta de error tiene texto, región accesible y cierre, sin suponer a
     setTimeout: () => 0, window: { addEventListener() {} },
   };
   runInNewContext(entre('  function mostrarAviso(titulo, texto, seccion)', '  function mostrarAvisoAcceso()') +
-    "\nmostrarAviso('No se han guardado unos ajustes', 'Texto', 'Ajustes del correo');", contexto);
+    "\nmostrarAviso('Algunos ajustes no se han guardado', 'Texto', 'Ajustes del correo');", contexto);
   assert.equal(sombra.hijos.length, 1);
   const tarjeta = sombra.hijos[0]!;
   assert.equal(tarjeta.atributos.role, 'alert');
   assert.equal(tarjeta.hijos[0]?.hijos[0]?.hijos[0]?.atributos.texto, 'Ajustes del correo');
-  assert.equal(tarjeta.hijos[1]?.hijos[0]?.atributos.texto, 'No se han guardado unos ajustes');
+  assert.equal(tarjeta.hijos[1]?.hijos[0]?.atributos.texto, 'Algunos ajustes no se han guardado');
   assert.equal(tarjeta.hijos[1]?.hijos[1]?.atributos.texto, 'Texto');
   assert.ok(cerrar);
   (cerrar as () => void)();

@@ -1591,8 +1591,8 @@
     // Puede haber varios buzones en este navegador. No leemos el contenido
     // ni suponemos que el buzón visible es el que recibió la respuesta.
     mostrarAviso(
-      'No se han guardado unos ajustes',
-      'El servidor ha rechazado un guardado por tamaño (límite de envío: 2 MB, incluidas las plantillas). Antes de salir, conserva una copia de tus plantillas del buzón correspondiente, reduce el tamaño de las imágenes y vuelve a intentarlo.',
+      'Algunos ajustes no se han guardado',
+      'El servidor ha rechazado los cambios porque superan el límite de 2 MB, plantillas incluidas. Antes de salir, guarda una copia de tus plantillas, reduce el tamaño de las imágenes e inténtalo de nuevo.',
       'Ajustes del correo'
     );
   }

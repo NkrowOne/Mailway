@@ -684,7 +684,7 @@ titular se guardan en sus ajustes de Bulwark (`/api/settings`). El servidor de
 Bulwark 1.22.2 limita a 2 MB el cuerpo de cada escritura, entre plantillas y
 ajustes; no comprueba de nuevo el tamaño total después de fusionar cambios
 concurrentes. No equivale a una cuota de almacenamiento estricta. Si devuelve
-HTTP 413, la pasarela muestra «No se han guardado unos ajustes» en la página
+HTTP 413, la pasarela muestra «Algunos ajustes no se han guardado» en la página
 abierta, sin leer el contenido enviado, ni atribuirlo a otro buzón, ni modificar
 la respuesta. La escritura rechazada no se confirma: conviene conservar una
 copia de las plantillas, reducir las imágenes y volver a intentar guardarlas.
