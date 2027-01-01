@@ -427,7 +427,7 @@ services:
   # «sudo mailway bulwark on|off»; desactivarlo conserva volúmenes y secretos.
   # --------------------------------------------------------------------------
   mailway-bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
+    image: ghcr.io/bulwarkmail/webmail:1.22.5@sha256:60d54c57ba56587e037b6813877bb9201c9a6e20db91a80b5f352a652ec43d47
     container_name: mailway-bulwark
     restart: unless-stopped
     logging: *registros
