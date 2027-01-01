@@ -41,6 +41,8 @@
  * - Varias cuentas: sin la copia de la lista de cuentas en el servidor de
  *   Bulwark ni, al añadir otra, la llave de acceso o «Usar Roundcube», que
  *   abren una sesión nueva en lugar de sumarla (ver «Varias cuentas»).
+ * - Ajustes: si POST /api/settings lo rechaza por tamaño, se avisa sin leer
+ *   el contenido ni modificar la respuesta o los datos de Bulwark.
  * - Textos: el aviso para activar las notificaciones en segundo plano, en una
  *   frase, y «Recordarme durante 7 días» (ver «Textos de Bulwark, más
  *   cortos»).
@@ -1440,13 +1442,13 @@
     }
   }
 
-  /** Aviso junto al recuadro de acceso: el de la empresa equivocada o el de la sesión cerrada. */
-  function mostrarAviso(titulo, texto) {
+  /** Aviso de acceso o de guardado de ajustes; no modifica el estado de Bulwark. */
+  function mostrarAviso(titulo, texto, seccion) {
     var sombra = raizSombra();
     cerrarAviso();
     var etiqueta = el('div', { class: 'marca etiqueta' });
     etiqueta.innerHTML = ICONO_AVISO;
-    etiqueta.appendChild(el('span', { class: 'nombre', texto: 'Acceso al correo' }));
+    etiqueta.appendChild(el('span', { class: 'nombre', texto: seccion || 'Acceso al correo' }));
     var tarjeta = el('div', { class: 'tarjeta aviso abierta', role: 'alert' }, [
       el('div', { class: 'cabecera' }, [etiqueta, botonCerrar('Cerrar el aviso', cerrarAviso)]),
       el('div', { class: 'cuerpo' }, [el('h2', { texto: titulo }), el('p', { class: 'texto', texto: texto })]),
@@ -1571,6 +1573,28 @@
   function urlDe(entrada) {
     if (typeof entrada === 'string') return entrada;
     return entrada && (entrada.url || entrada.href) || null;
+  }
+
+  /** Identifica solo la escritura de ajustes en este mismo origen, sin leer el cuerpo. */
+  function escribeAjustes(entrada, init) {
+    try {
+      var url = new URL(urlDe(entrada), location.href);
+      var metodo = (init && init.method) || (entrada && entrada.method) || 'GET';
+      return url.origin === location.origin && url.pathname === '/api/settings' && String(metodo).toUpperCase() === 'POST';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function avisoDeAjustes(r) {
+    if (!r || r.status !== 413 || r.redirected || cerrando || enAcceso()) return;
+    // Puede haber varios buzones en este navegador. No leemos el contenido
+    // ni suponemos que el buzón visible es el que recibió la respuesta.
+    mostrarAviso(
+      'No se han guardado unos ajustes',
+      'El servidor ha rechazado un guardado por tamaño (límite de envío: 2 MB, incluidas las plantillas). Antes de salir, conserva una copia de tus plantillas del buzón correspondiente, reduce el tamaño de las imágenes y vuelve a intentarlo.',
+      'Ajustes del correo'
+    );
   }
 
   /** La cabecera Authorization de una llamada a fetch (objeto, Headers, lista o Request). */
@@ -1769,6 +1793,10 @@
       if (cabecera && cerrando) return Promise.resolve(respuestaSinRed());
       var promesa = fetchOriginal.apply(window, arguments);
       try {
+        if (escribeAjustes(entrada, init)) {
+          // No consumir el cuerpo, alterar el estado ni dar por guardado nada.
+          promesa.then(avisoDeAjustes, function () {}).catch(function () {});
+        }
         if (cabecera) {
           promesa.then(function (r) {
             alResponder(cabecera, r.status);
