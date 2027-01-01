@@ -5,6 +5,7 @@ import { api, type SetupStatus, type User } from './lib/api';
 // Se lee aquí, en el paquete principal, para capturar la dirección de arranque
 // antes de cualquier redirección (la pantalla de acceso se descarga después).
 import { enlaceDeArranque } from './lib/arranque';
+import { precargarAlSenalar } from './lib/precarga';
 import { Cargando } from './ui/kit';
 
 /*
@@ -108,6 +109,8 @@ function precargarRuta(pathname: string) {
   vista?.[1]().catch(() => undefined);
 }
 precargarRuta(window.location.pathname);
+// Al señalar un enlace (ratón, dedo o tabulador), el código de su vista ya se está descargando cuando se pulsa.
+precargarAlSenalar(document, window.location.origin, precargarRuta);
 
 /** Mientras llega el código de una vista, el indicador de carga del sistema. */
 function ConCarga({ pantalla = false, children }: { pantalla?: boolean; children: ReactNode }) {

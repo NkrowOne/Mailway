@@ -14,6 +14,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Una lectura se repite una vez si no ha llegado o el servidor ha fallado. Con un 4xx (no existe, sin
+ * permiso, no válido) repetirla da lo mismo y retrasa un segundo el aviso de error.
+ */
+export const reintentarLectura = (fallos: number, error: Error): boolean =>
+  fallos < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
