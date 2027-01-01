@@ -98,5 +98,5 @@ services:
   # exactamente Stalwart 0.16.27 y escribe bases de datos para la 1.2.3 o
   # posterior.
   stalwart-migrate:
-    image: stalwartlabs/stalwart-migrate:1.1.0
+    image: stalwartlabs/stalwart-migrate:1.2.0
     profiles: ['herramientas']
