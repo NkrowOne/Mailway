@@ -90,7 +90,7 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
       const pedido = hayCloudflare && autoDns;
       const aviso = avisoAltaDominio(data, pedido);
       // El aviso genérico habla de «la ficha»; aquí la ficha es este mismo paso.
-      toast(aviso.tono, pedido ? aviso.texto : 'Dominio añadido. Ahora hay que configurar su DNS.');
+      toast(aviso.tono, pedido ? aviso.texto : 'Dominio añadido. Configura los registros DNS para continuar.');
     },
     onError: (err) =>
       setError(mensajeFaltaPropiedad(err) ?? (err instanceof ApiError ? err.message : 'No se ha podido añadir el dominio.')),
@@ -137,7 +137,7 @@ function AltaDominio({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<H
   return (
     <>
       <CabeceraPaso ref={tituloRef} titulo="Indica el dominio de tu empresa">
-        Es la parte que va detrás de la @ en las direcciones de correo de tu empresa. Con él se crean los
+        El dominio identifica a tu empresa en las direcciones de correo, después de la @. Con él se crean los
         buzones de todo el equipo.
       </CabeceraPaso>
 
@@ -264,7 +264,7 @@ function DnsDominio({
           'Todavía no se encuentra el registro de verificación. Si acabas de crearlo, espera unos minutos: se comprueba automáticamente.',
         );
       } else if (medicionIlegible(d)) {
-        toast('error', 'No se ha podido consultar el DNS ahora mismo. Vuelve a comprobarlo en unos minutos.');
+        toast('error', 'No se ha podido consultar el DNS. Vuelve a comprobarlo en unos minutos.');
       } else {
         toast(
           'ok',
@@ -418,7 +418,7 @@ function DnsDominio({
               <Cargando label="Cargando los registros del dominio…" />
             ) : (
               <p className="px-4 py-3.5 text-base text-tinta-2">
-                Todavía no se ha comprobado el DNS. Pulsa «Comprobar ahora» para ver los registros que hay que crear.
+                DNS pendiente de comprobación. Pulsa «Comprobar ahora» para consultar los registros necesarios.
               </p>
             )
           ) : (

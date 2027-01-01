@@ -507,7 +507,7 @@
       },
       nuevo: {
         titulo: 'Te damos la bienvenida a tu correo',
-        texto: 'Conoce en un minuto las funciones principales: escribir, buscar y organizar tus mensajes.',
+        texto: 'Consulta las funciones principales para redactar, buscar y organizar tus mensajes.',
         secundario: 'Ahora no',
         principal: 'Ver la guía',
       },
@@ -531,8 +531,8 @@
         icono: 'lapiz',
         texto: function (movil) {
           return [conTeclado(movil)
-            ? 'Pulsa «Redactar» para empezar un mensaje nuevo.'
-            : 'Pulsa el botón del lápiz para empezar un mensaje nuevo.'];
+            ? 'Pulsa «Redactar» para crear un mensaje.'
+            : 'Pulsa el botón del lápiz para crear un mensaje.'];
         },
         teclas: [['C', 'Redactar desde el teclado']],
         objetivo: [['[data-tour="compose-button"]']],
@@ -602,7 +602,7 @@
           cambio ? 'Tus firmas de Roundcube se importarán en «Configuración».' : 'Allí puedes volver a abrir esta guía.',
         ];
       },
-      enlace: datos.miBuzonUrl ? { antes: 'Tu contraseña se cambia en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
+      enlace: datos.miBuzonUrl ? { antes: 'Puedes cambiar tu contraseña en «', texto: 'Mi buzón', url: datos.miBuzonUrl, despues: '».' } : null,
       objetivo: [['[data-tour="nav-settings"]', enBarra('settings'), AJUSTES_ARRIBA]],
       principal: modo === 'repaso' ? 'Terminar' : 'Empezar',
       final: true,

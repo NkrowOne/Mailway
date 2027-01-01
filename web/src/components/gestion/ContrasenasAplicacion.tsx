@@ -236,7 +236,7 @@ export function ContrasenasAplicacion({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm text-tinta-2">
                       {item.invalidatedAt
-                        ? 'Ya no funciona en ningún dispositivo: solo se elimina de la lista.'
+                        ? 'Ya no es válida en ningún dispositivo. Solo se eliminará de la lista.'
                         : 'El dispositivo que la use dejará de conectarse.'}
                     </span>
                     <Button variant="plano" className="px-2" onClick={() => setARevocar(null)}>
@@ -249,7 +249,7 @@ export function ContrasenasAplicacion({
                 ) : (
                   <div className="flex items-center gap-2">
                     {item.invalidatedAt ? (
-                      <MarcaFondo veredicto="fuera">Dejó de funcionar</MarcaFondo>
+                      <MarcaFondo veredicto="fuera">No válida</MarcaFondo>
                     ) : (
                       <MarcaFondo veredicto="normal">Activa</MarcaFondo>
                     )}
@@ -278,8 +278,8 @@ export function ContrasenasAplicacion({
         titulo={(n) => (n === 1 ? 'Eliminar contraseña revocada' : 'Eliminar contraseñas revocadas')}
         texto={(n) =>
           n === 1
-            ? 'La contraseña ya no funciona y desaparecerá de la lista.'
-            : `Las ${n} contraseñas ya no funcionan y desaparecerán de la lista.`
+            ? 'La contraseña ya no es válida y se eliminará de la lista.'
+            : `Las ${n} contraseñas ya no son válidas y se eliminarán de la lista.`
         }
         ocupado={eliminar.isPending}
         onCancelar={() => setAEliminar(null)}

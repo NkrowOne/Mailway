@@ -426,7 +426,7 @@ function FormularioMarca({ clientId, marca }: { clientId: string; marca: MarcaCo
           value={campos.colorFondo}
           placeholder="Predeterminado"
           onChange={(valor) => cambiar('colorFondo', valor)}
-          help="Opcional. El de la pantalla con el icono que se ve al abrir la aplicación instalada."
+          help="Opcional. Fondo de la pantalla inicial que muestra el icono de la aplicación instalada."
         />
         <Input
           label="Empresa"

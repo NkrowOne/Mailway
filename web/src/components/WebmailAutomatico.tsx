@@ -163,11 +163,11 @@ export function HojaWebmailAutomaticoGeneral() {
             checked={estado.data.webmailAutomatico}
             disabled={cambiar.isPending}
             onChange={(activo) => cambiar.mutate(activo)}
-            label="Crear el webmail de cada dominio automáticamente"
+            label="Configuración automática del correo web de cada dominio"
             help={
               <>
                 En <span className="valor">webmail.&lt;dominio&gt;</span>, con su registro en Cloudflare y su
-                certificado. Se puede desactivar en cada cliente. Desactivarlo aquí no retira los que ya existen.
+                certificado. Puedes desactivar esta función para cada cliente. Desactivar la opción general no elimina las direcciones web ya creadas.
               </>
             }
           />

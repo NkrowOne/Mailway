@@ -708,7 +708,7 @@ test('el mensaje: saludo, contraseña incluida o no, firma y todo escapado en el
   assert.equal(con.subject, 'Configura tu correo ana@acme.test');
   assert.match(con.text, /^Hola, Ana:\n/);
   assert.match(con.text, /Tu buzón de correo ana@acme\.test ya está disponible\./);
-  assert.match(con.text, /La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos\./);
+  assert.match(con.text, /El enlace incluye la contraseña del buzón y facilita su configuración\./);
   assert.match(con.text, /\nhttps:\/\/panel\.acme\.test\/conectar\/abc_DEF-123\n/);
   assert.match(con.text, /Enlace válido hasta: 15 de octubre de 2026 a las 10:30\n/);
   assert.match(con.text, /El enlace es personal\. Incluye tu contraseña: no debes reenviarlo\./);

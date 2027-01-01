@@ -109,8 +109,8 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
   return (
     <>
       <CabeceraPaso ref={tituloRef} titulo="Tu correo en tus dispositivos">
-        Configura tu buzón en el móvil y en el ordenador. Con tu enlace es automático: ábrelo, elige el dispositivo y
-        sigue los pasos.
+        Configura tu buzón en el móvil y en el ordenador. Abre tu enlace de configuración, elige el dispositivo y
+        sigue las instrucciones.
       </CabeceraPaso>
 
       {ctx.buzones.length === 0 ? (
@@ -186,7 +186,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
               {webmail ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="min-w-0 max-w-[60ch] flex-1 basis-60">
-                    Desde cualquier navegador puedes leer y enviar correo con el webmail: accede con tu dirección y tu
+                    Puedes leer y enviar correo desde cualquier navegador: accede con tu dirección y tu
                     contraseña.
                   </p>
                   <a href={webmail} target="_blank" rel="noreferrer noopener" className={estiloBoton('perfil')}>
@@ -248,8 +248,8 @@ function EnlacePropio({ enlace }: { enlace: EnlaceGuardado }) {
         <div className="flex min-w-0 flex-col gap-3">
           <p className="max-w-[60ch] text-base text-tinta">
             {movil
-              ? 'Abre el enlace en este móvil y sigue los pasos: en un par de minutos tendrás el correo configurado. Para el ordenador, ábrelo también allí.'
-              : 'Escanea el código con la cámara del móvil y sigue los pasos: en un par de minutos tendrás el correo en el teléfono. Para este ordenador, abre el enlace aquí.'}
+              ? 'Abre el enlace en este móvil y sigue las instrucciones. Para configurar el ordenador, abre el mismo enlace en ese dispositivo.'
+              : 'Escanea el código con la cámara del móvil y sigue las instrucciones. Para configurar este ordenador, abre el enlace.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <a href={enlace.url} target="_blank" rel="noreferrer noopener" className={estiloBoton('perfil')}>

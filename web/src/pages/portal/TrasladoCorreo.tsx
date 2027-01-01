@@ -136,7 +136,7 @@ function Solicitud({
               En la cuenta de tu proveedor anterior, crea una contraseña de aplicación solo para este traslado. Suele
               estar en el apartado de seguridad.
             </Paso>
-            <Paso n={2}>Escribe aquí esa contraseña, el servidor de correo entrante (IMAP) y tu usuario.</Paso>
+            <Paso n={2}>Introduce la contraseña de aplicación, el servidor de correo entrante (IMAP) y tu usuario.</Paso>
             <Paso n={3}>
               Conserva el servicio anterior hasta comprobar que tienes todo tu correo. Después, elimina allí la
               contraseña de aplicación.
@@ -190,8 +190,8 @@ function Solicitud({
         }}
       />
       <Nota>
-        La contraseña se guarda cifrada, solo para esta copia, y no se muestra a nadie, tampoco a quien administra tu correo. Se elimina al terminar o
-        cancelar el traslado y, como máximo, a los 30 días.
+        La contraseña se guarda cifrada solo para esta copia. Nadie puede verla, ni siquiera quien administra tu correo. Se elimina al finalizar o
+        cancelar el traslado, y como máximo a los 30 días.
       </Nota>
       {error && <AvisoError>{error}</AvisoError>}
       <Button type="submit" variant="perfil" busy={solicitar.isPending} className={CLASE_BOTON}>
@@ -232,7 +232,7 @@ function TrasladoAbierto({ traslado }: { traslado: Traslado }) {
       </div>
 
       <div role="status" className="flex max-w-[70ch] flex-col gap-2 text-base text-tinta-2">
-        {status === 'pendiente' && <p>La copia está solicitada y empezará en cuanto sea posible. Puedes cerrar esta página.</p>}
+        {status === 'pendiente' && <p>Solicitud de copia registrada. La copia comenzará cuando sea posible. Puedes cerrar esta página.</p>}
         {status === 'en_curso' && <p>La copia está en curso. Puedes cerrar esta página y usar tu correo con normalidad.</p>}
         {(traslado.passes > 0 || status === 'en_curso') && (
           <p>

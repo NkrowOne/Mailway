@@ -92,7 +92,7 @@ export function HojaDescarga() {
             ) : (
               <AvisoAtencion titulo="La última descarga no terminó">
                 <p>
-                  Se cortó el {formatDate(ultima.at)}. El archivo descargado no está completo: elimínalo y descarga tu
+                  La descarga se interrumpió el {formatDate(ultima.at)}. El archivo descargado no está completo: elimínalo y descarga tu
                   correo de nuevo.
                 </p>
               </AvisoAtencion>

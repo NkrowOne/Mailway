@@ -234,7 +234,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
   // Reply-To, no en el cuerpo.
   const firma = cliente ? conPunto(`Enviado por ${cliente}`) : '';
   const instrucciones = datos.hasPassword
-    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
+    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo. El enlace incluye la contraseña del buzón y facilita su configuración.'
     : 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo; necesitarás la contraseña de tu buzón.';
   const caduca = fechaLargaConfiguracion(datos.expiresAt);
   // La fecha de caducidad va en el resumen.
@@ -247,7 +247,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
 
   const correo = componerCorreoMarca(
     {
-      preencabezado: `Tu buzón ${datos.email} ya está disponible. Puedes configurarlo en el móvil o en el ordenador en unos minutos.`,
+      preencabezado: `Tu buzón ${datos.email} ya está disponible. Puedes configurarlo en el móvil o en el ordenador.`,
       etiqueta: 'Configuración',
       titulo: 'Configura tu correo',
       parrafos: [saludo, ['Tu buzón de correo ', { negrita: datos.email }, ' ya está disponible.'], instrucciones],
