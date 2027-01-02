@@ -226,8 +226,7 @@ export default function Clientes() {
                 </div>
                 <span className="valor hidden w-36 shrink-0 text-right text-sm text-tinta-2 xl:block">{envios}</span>
 
-                {/* En pantalla estrecha solo se señala lo que se sale de lo normal. */}
-                <span className={`shrink-0 xl:w-28 xl:text-right ${client.suspended ? '' : 'max-xl:hidden'}`}>
+                <span className="shrink-0 xl:w-28 xl:text-right">
                   {client.suspended ? (
                     <MarcaFondo veredicto="fuera">Suspendido</MarcaFondo>
                   ) : (

@@ -14,6 +14,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Una lectura se repite una vez si no ha llegado o el servidor ha fallado. Con un 4xx (no existe, sin
+ * permiso, no válido) repetirla da lo mismo y retrasa un segundo el aviso de error.
+ */
+export const reintentarLectura = (fallos: number, error: Error): boolean =>
+  fallos < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
@@ -348,6 +355,8 @@ export interface FormInfo {
 }
 
 export interface Message {
+  /** Hay copia del texto (`GET /api/messages/:id`). */
+  hasText?: boolean;
   id: string;
   clientId: string;
   apiKeyId: string | null;
@@ -497,11 +506,11 @@ export interface ClientDashboard {
     hasSentMessage: boolean;
     /** Algún dominio tiene la propiedad comprobada: ya admite buzones y alias. */
     ownershipVerified: boolean;
-    /** Todos los dominios con la propiedad comprobada tienen postmaster@ y abuse@. */
-    hasEssentialAddresses: boolean;
     /** Buzones del cliente (los mismos que `usage.mailboxes`). */
     mailboxes: number;
   };
+  /** Herramientas técnicas que ya usa: el menú pliega las demás. */
+  usa: { api: boolean; formularios: boolean; conexiones: boolean };
   webmailUrl: string;
 }
 
@@ -519,18 +528,6 @@ export interface EnlaceAltaMasiva {
 
 /** Línea de resultado del alta masiva con su enlace de configuración, si se pidió. */
 export type ConEnlace<T> = T & { setupLink?: EnlaceAltaMasiva };
-
-/**
- * postmaster@ o abuse@ de un dominio (GET/PUT /api/domains/:id/essential-addresses).
- * `kind: null` = todavía no existe; `mailbox` = hay un buzón con ese nombre y
- * ya entrega por sí mismo.
- */
-export interface DireccionObligatoria {
-  localPart: 'postmaster' | 'abuse';
-  email: string;
-  kind: 'alias' | 'mailbox' | null;
-  destinations: string[];
-}
 
 export interface AuditEntry {
   id: number;

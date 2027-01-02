@@ -482,9 +482,25 @@ comprobar(
     '«Acerca de» en la dirección general: «Ver la guía», sin «Ofrecido por»',
     (string) $http
 );
-// Dentro de Bulwark manda la marca del cliente, aunque llegue el mismo Host.
-[, , $pagina] = pedir(navegador(), $prefijo . '?_task=login', BULWARK + $enGeneral);
+// Dentro de Bulwark, en el webmail de un cliente, manda su marca.
+[, , $pagina] = pedir(navegador(), $prefijo . '?_task=login', BULWARK + ['Host' => 'webmail.cliente.test']);
 comprobar(str_contains($pagina, 'mailway-ofrecido-acceso') && str_contains($pagina, 'mw-ofrecido'), 'dentro de Bulwark, «Ofrecido por» se queda');
+// La dirección general por la pasarela de Bulwark es el acceso único: su
+// pantalla sustituye a la de Roundcube (mailway_acceso), que da el token.
+$unico = navegador();
+[$http, $destino] = pedir($unico, $prefijo . '?_task=login', BULWARK + $enGeneral);
+comprobar($http === 302 && $destino === '/acceso', 'acceso único: por la pasarela, el acceso de la dirección general lleva a /acceso', "{$http} {$destino}");
+[, , $json] = pedir($unico, $prefijo . '?_task=login&_mwtoken=1', BULWARK + $enGeneral);
+$r = pedir($unico, $prefijo . '?_task=login', BULWARK + $enGeneral, 'POST', ['form_params' => [
+    '_token' => json_decode($json, true)['token'] ?? '', '_task' => 'login', '_action' => 'login', '_timezone' => 'Europe/Madrid', '_url' => '',
+    '_user' => 'olga@a.test', '_pass' => 'Clave-de-olga-1',
+]]);
+[$http, , $pagina] = pedir($unico, $prefijo . '?_task=mail&_mbox=INBOX', BULWARK + $enGeneral);
+comprobar(
+    $r[0] === 302 && $http === 200 && conGuia($pagina) && !str_contains($pagina, 'mw-ofrecido') && !str_contains($pagina, 'mw-usar-bulwark'),
+    'acceso único: su bandeja, como en la dirección general y sin «Usar Bulwark» (el correo web lo decide el panel)',
+    "{$r[0]} {$http}"
+);
 
 comprobar(
     (bool) preg_match('#<label for="rcmloginuser"[^>]*>Dirección de correo</label>#', $acceso)

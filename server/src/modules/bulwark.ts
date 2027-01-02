@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { HttpError, badRequest } from '../core/errors';
+import { plantillasDePartida, type MembretePlantillas, type PlantillaCorreo } from './plantillascorreo';
 
 /*
  * Bulwark (JMAP, que cada cliente usa en lugar de
@@ -420,10 +421,64 @@ export interface PoliticaBulwark {
   directorySameDomainOnly: boolean;
   /** Nombres de cuenta (lo de antes de la @) que no aparecen en esas listas (1.21.2+). */
   directoryHiddenLocalparts: string[];
-  /** Sesión de la organización: solo la sección que fija Mailway (Bulwark completa el resto). */
+  /** De la organización, solo las secciones que fija Mailway (Bulwark completa el resto). */
   organisation: {
     session: { idleMinutes: number; maxHours: number; warnSeconds: number };
+    templates: { library: PlantillaCorreo[] };
   };
+  /** Por dominio: las plantillas con el nombre de cada negocio. Cada buzón solo recibe el suyo. */
+  scopes: AmbitoBulwark[];
+}
+
+/** Un ámbito de la política de Bulwark (lib/admin/policy-scopes.ts). */
+export interface AmbitoBulwark {
+  id: string;
+  label: string;
+  match: { domains: string[] };
+  policy: {
+    // Vacíos: Bulwark los añade al guardar y la comparación con lo guardado es exacta.
+    features: Record<string, never>;
+    restrictions: Record<string, never>;
+    defaults: Record<string, never>;
+    organisation: { templates: { library: PlantillaCorreo[] } };
+  };
+}
+
+/** Un negocio con sus dominios, para firmar sus plantillas. */
+export interface NegocioBulwark extends MembretePlantillas {
+  id: string;
+  dominios: string[];
+}
+
+/** Topes de Bulwark: ámbitos en una política y forma de su identificador. */
+const MAX_AMBITOS = 200;
+/**
+ * Negocios con su logotipo en las plantillas. Cada uno son unos 140 KB y la
+ * política se guarda y se envía entera; los demás llevan el nombre en texto.
+ */
+const MAX_CON_LOGOTIPO = 40;
+const ID_AMBITO_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+function ambitosDePlantillas(negocios: readonly NegocioBulwark[]): AmbitoBulwark[] {
+  // Primero, la marca de quien da el servicio.
+  const conLogotipo = new Set(
+    negocios
+      .filter((n) => n.logo && n.dominios.length > 0)
+      .sort((a, b) => Number(b.cursor ?? false) - Number(a.cursor ?? false))
+      .slice(0, MAX_CON_LOGOTIPO),
+  );
+  return negocios
+    .filter((n) => n.dominios.length > 0 && n.nombre.trim())
+    .map((n) => ({ negocio: n, id: `negocio-${n.id.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`.slice(0, 64) }))
+    .filter(({ id }) => ID_AMBITO_RE.test(id))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, MAX_AMBITOS)
+    .map(({ negocio, id }) => ({
+      id,
+      label: negocio.nombre.trim().slice(0, 80),
+      match: { domains: [...negocio.dominios].sort() },
+      policy: { features: {}, restrictions: {}, defaults: {}, organisation: { templates: { library: plantillasDePartida(conLogotipo.has(negocio) ? negocio : { ...negocio, logo: null }) } } },
+    }));
 }
 
 /**
@@ -451,6 +506,8 @@ export interface OpcionesPoliticaBulwark {
    * Bulwark (ver deploy/bulwark/README.md).
    */
   relePush?: string;
+  /** Negocios cuyas plantillas de correo llevan su nombre en la cabecera. */
+  negocios?: readonly NegocioBulwark[];
 }
 
 export const ID_APP_MI_BUZON = 'admin-app-mi-buzon';
@@ -621,7 +678,10 @@ export function politicaBulwark(opciones: OpcionesPoliticaBulwark = {}): Politic
     // session_lifetime de Roundcube.
     organisation: {
       session: { idleMinutes: 0, maxHours: HORAS_SESION_BULWARK, warnSeconds: 60 },
+      // Las plantillas de partida, de solo lectura («Duplicar» para cambiarlas).
+      templates: { library: plantillasDePartida() },
     },
+    scopes: ambitosDePlantillas(opciones.negocios ?? []),
   };
 }
 
@@ -654,10 +714,11 @@ export function politicaCoincide(guardada: unknown, deseada: PoliticaBulwark): b
   };
   if (!conocidas(g.features, deseada.features)) return false;
   if (!conocidas(g.themePolicy, deseada.themePolicy)) return false;
-  // Bulwark completa `organisation` con todas sus secciones: solo cuenta la
-  // sección de sesión, y de ella los tres campos que fija Mailway.
+  // Bulwark completa `organisation` con todas sus secciones: solo cuentan las
+  // que fija Mailway (la sesión, con sus tres campos, y las plantillas).
   const org = (g.organisation && typeof g.organisation === 'object' ? g.organisation : {}) as Record<string, unknown>;
   if (!conocidas(org.session, deseada.organisation.session)) return false;
+  if (!conocidas(org.templates, deseada.organisation.templates)) return false;
   const { features: _features, themePolicy: _themePolicy, organisation: _organisation, ...resto } = deseada;
   for (const [clave, valor] of Object.entries(resto)) {
     if (jsonCanonico(g[clave] ?? null) !== jsonCanonico(valor)) return false;

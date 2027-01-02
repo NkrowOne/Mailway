@@ -102,7 +102,7 @@ export function ReiniciarBuzon({
     return (
       <>
         <p className="text-base text-tinta-2">
-          <span className="valor [overflow-wrap:anywhere]">{mailbox.email}</span> está listo para el titular. Envíale este
+          <span className="valor [overflow-wrap:anywhere]">{mailbox.email}</span> está preparado para el titular. Envíale este
           enlace: al abrirlo verá las instrucciones para su dispositivo
           {hecho.link.hasPassword ? ' y la contraseña del buzón' : ''}.
         </p>
@@ -112,7 +112,7 @@ export function ReiniciarBuzon({
         </Muestra>
         <p className="text-sm text-tinta-3">
           {recuperable
-            ? 'La contraseña va dentro del enlace, que puedes volver a enviar desde «Conectar dispositivos» mientras siga activo.'
+            ? 'El enlace incluye la contraseña y puedes volver a enviarlo desde «Conectar dispositivos» mientras siga activo.'
             : 'La contraseña no se podrá volver a ver.'}
           {hecho.linksRemoved > 0 &&
             (hecho.linksRemoved === 1

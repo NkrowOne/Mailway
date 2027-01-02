@@ -48,7 +48,7 @@ export type TamanoAvatar = 'normal' | 'grande';
 
 const TAMANOS: Record<TamanoAvatar, { caja: string; letra: string; icono: string }> = {
   normal: { caja: 'h-12 w-12', letra: 'text-md', icono: 'h-6 w-6' },
-  grande: { caja: 'h-[72px] w-[72px]', letra: 'text-2xl', icono: 'h-8 w-8' },
+  grande: { caja: 'h-[4.5rem] w-[4.5rem]', letra: 'text-2xl', icono: 'h-8 w-8' },
 };
 
 /** Iniciales del nombre visible («Ana García» → «AG»); vacío si no hay nombre. */
@@ -222,7 +222,7 @@ export function FotoBuzon({
   // nueva: si la recarga tarda o falla, el titular ve ya el resultado.
   const [previa, setPrevia] = useState<{ base: string | null; src: string | null } | null>(null);
   const mostrada = previa && previa.base === fotoUrl ? previa.src : fotoUrl;
-  const altura = tactil ? 'min-h-11 sm:min-h-0' : '';
+  const altura = tactil ? 'min-h-campo' : '';
 
   async function avisarCambio(cambio: CambioFoto) {
     try {

@@ -305,7 +305,6 @@ function HojaIdentidad({ initial, onSaved }: { initial: InstanceSettings; onSave
           <Button
             type="button"
             variant="perfil"
-            className="h-10"
             busy={detectar.isPending}
             onClick={() => detectar.mutate()}
           >
@@ -496,7 +495,7 @@ function HojaMotor({
             {engine.kind === 'demo' ? 'Demostración' : 'Stalwart conectado'}
           </MarcaFondo>
         ) : (
-          <MarcaFondo veredicto="vigilar">Sin configurar</MarcaFondo>
+          <MarcaFondo veredicto="vigilar">Falta configurar</MarcaFondo>
         )
       }
     >

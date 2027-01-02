@@ -58,7 +58,7 @@ export const veredictoHost: Record<EstadoHost, Veredicto> = {
 
 export const etiquetaHost: Record<EstadoHost, string> = {
   ok: 'Apunta aquí',
-  pending: 'Sin DNS',
+  pending: 'Pendiente de DNS',
   unknown: 'Sin datos',
 };
 

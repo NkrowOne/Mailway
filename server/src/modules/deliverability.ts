@@ -304,7 +304,7 @@ async function checkRecord(
           found: foundText,
           status: 'mismatch',
           help: lista
-            ? `El SPF incluye ${lista}, pero detrás de «all»: los receptores dejan de leer en «all», así que no autoriza a este servidor. Colócalo delante de «all».`
+            ? `El SPF incluye ${lista}, pero detrás de «all»: los receptores dejan de leer en «all», por lo que no autoriza a este servidor. Colócalo delante de «all».`
             : base.help,
         };
       }
@@ -437,7 +437,7 @@ function pendientesEnElMotor(domain: string, seleccion: EngineDnsRecord[]): DnsC
       type: 'MX',
       name: raiz,
       presente: (r) => r.type === 'MX' && nombre(r) === raiz,
-      help: 'El servidor de correo no ha propuesto el registro MX de este dominio, así que no hay valor que publicar. Revisa el dominio en el servidor de correo y vuelve a medir.',
+      help: 'El servidor de correo no ha propuesto el registro MX de este dominio, por lo que no hay valor que publicar. Revisa el dominio en el servidor de correo y vuelve a medir.',
     },
     {
       familia: 'spf',
@@ -445,7 +445,7 @@ function pendientesEnElMotor(domain: string, seleccion: EngineDnsRecord[]): DnsC
       type: 'TXT',
       name: raiz,
       presente: (r) => r.type === 'TXT' && nombre(r) === raiz && esSpf(r.content),
-      help: 'El servidor de correo no ha propuesto el registro SPF de este dominio, así que no hay valor que publicar. Revisa el dominio en el servidor de correo y vuelve a medir.',
+      help: 'El servidor de correo no ha propuesto el registro SPF de este dominio, por lo que no hay valor que publicar. Revisa el dominio en el servidor de correo y vuelve a medir.',
     },
     {
       familia: 'dkim',
@@ -456,7 +456,7 @@ function pendientesEnElMotor(domain: string, seleccion: EngineDnsRecord[]): DnsC
       presente: (r) =>
         nombre(r).endsWith(`._domainkey.${raiz}`) &&
         (r.type === 'CNAME' || (r.type === 'TXT' && /(^|;)\s*p=[^;\s]/i.test(r.content))),
-      help: 'El servidor de correo no ha generado la clave DKIM de este dominio: no hay ningún registro que publicar y los mensajes saldrían sin firmar, de modo que Gmail y Outlook los clasificarían como spam. Genera la clave desde la ficha del dominio y vuelve a medir.',
+      help: 'El servidor de correo no ha generado la clave DKIM de este dominio: no hay ningún registro que publicar y los mensajes se enviarían sin firmar, de modo que Gmail y Outlook los clasificarían como spam. Genera la clave desde la ficha del dominio y vuelve a medir.',
     },
     {
       familia: 'dmarc',
@@ -464,7 +464,7 @@ function pendientesEnElMotor(domain: string, seleccion: EngineDnsRecord[]): DnsC
       type: 'TXT',
       name: `_dmarc.${raiz}`,
       presente: (r) => r.type === 'TXT' && nombre(r) === `_dmarc.${raiz}` && esDmarc(r.content),
-      help: 'El servidor de correo no ha propuesto el registro DMARC de este dominio, así que no hay valor que publicar. Revisa el dominio en el servidor de correo y vuelve a medir.',
+      help: 'El servidor de correo no ha propuesto el registro DMARC de este dominio, por lo que no hay valor que publicar. Revisa el dominio en el servidor de correo y vuelve a medir.',
     },
   ];
   return familias
@@ -666,7 +666,7 @@ export async function checkServerHealth(): Promise<ServerHealthReport> {
     recommendations.push({
       severity: 'warning',
       title: `Revisa el registro AAAA de ${mailHostname}`,
-      detail: `${mailHostname} tiene la dirección IPv6 ${ipv6.ajenas.join(', ')}, pero su inverso (PTR) no apunta a ${mailHostname}. Los servidores con IPv6 prueban esa dirección antes que la IPv4: si no es de este servidor, o el servidor no tiene IPv6, elimina el registro AAAA. Si es suya, configura su PTR (${mailHostname}) en el panel del proveedor del servidor; sin él, Gmail y Outlook rechazan el correo que sale por IPv6.`,
+      detail: `${mailHostname} tiene la dirección IPv6 ${ipv6.ajenas.join(', ')}, pero su inverso (PTR) no apunta a ${mailHostname}. Los servidores con IPv6 prueban esa dirección antes que la IPv4: si no es de este servidor, o el servidor no tiene IPv6, elimina el registro AAAA. Si es suya, configura su PTR (${mailHostname}) en el panel del proveedor del servidor; sin él, Gmail y Outlook rechazan el correo enviado por IPv6.`,
     });
   } else if (ipv6.ok === null && hostnameIpv6 && hostnameIpv6.length > 0) {
     recommendations.push({

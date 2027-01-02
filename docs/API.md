@@ -46,7 +46,7 @@ muestra el prefijo para reconocerla; en la base de datos solo queda su hash.
 | `from` | cadena | no | El buzón desde el que se espera enviar. Si no es el de la clave, responde `403 sender_mismatch` y no sale nada. Se comprueba antes que el contenido |
 | `cc`, `bcc` | lista de cadenas | no | Hasta 20 direcciones cada una |
 | `headers` | objeto | no | Hasta 30 cabeceras adicionales (p. ej. `X-Campaign`, `List-Unsubscribe`): nombres con letras, cifras y guiones, y valores de hasta 500 caracteres sin saltos de línea (sección 1.2.1) |
-| `attachments` | lista de objetos | no | Hasta 5 adjuntos y 10 MB en total una vez decodificados (sección 1.3) |
+| `attachments` | lista de objetos | no | Hasta 8 adjuntos y 10 MB en total una vez decodificados (sección 1.3) |
 
 El remitente (`From`) es siempre el buzón asociado a la clave: `fromName` solo
 cambia el nombre visible y `from` no lo cambia, solo lo comprueba. La petición completa no puede superar 20 MB (los
@@ -302,7 +302,7 @@ añaden `issues: [{ path, message }]`.
 | `200` | — | `{ id, status: "failed", error }`: el servidor SMTP no responde o rechazó el mensaje | Reintentar más tarde con la misma `Idempotency-Key` (sección 1.4) y revisar `error`. Cada intento queda en el historial y **cuenta** para el cupo diario |
 | `200` | `delivery_unknown` | `{ id, status: "failed", error, code }`: la conexión con el servidor SMTP se cortó con el mensaje a medio enviar, y no se sabe si salió | No darlo por no enviado: repetirlo con otra `Idempotency-Key`, o por otra vía, puede duplicarlo. Con la misma no se vuelve a enviar |
 | `200` | — | Con la cabecera `Idempotent-Replayed: true`: repetición de un envío ya hecho con la misma `Idempotency-Key` | Nada: es la respuesta original |
-| `400` | `validation` | Algún campo no es válido (también más de 5 adjuntos); `error` indica cuál | Corregir la petición |
+| `400` | `validation` | Algún campo no es válido (también más de 8 adjuntos); `error` indica cuál | Corregir la petición |
 | `400` | `bad_request` | Falta el contenido (`html` o `text`), o el cuerpo no es JSON válido | Corregir la petición |
 | `400` | `attachment_type_not_allowed` | Tipo de adjunto no admitido o extensión que no corresponde al tipo | Usar un tipo de la sección 1.3 |
 | `400` | `attachment_inline_type` | Un adjunto con `contentId` no es una imagen PNG, JPEG o GIF | Quitar `contentId` o usar uno de esos tipos |

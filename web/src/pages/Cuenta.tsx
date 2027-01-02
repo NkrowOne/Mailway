@@ -8,6 +8,7 @@ import { useToast } from '../ui/toast';
 import { AnclaLlavesAcceso, HojaLlavesAcceso } from '../components/LlavesAcceso';
 import { Casilla } from '../components/gestion/comun';
 import { claveLlaves } from '../lib/llaves';
+import { AjusteAspecto } from '../components/AjusteAspecto';
 
 const LONGITUD_MINIMA = 10;
 
@@ -110,7 +111,7 @@ export default function Cuenta() {
                 Accedes a este panel con tu cuenta <span translate="no">{cuenta?.nombre ?? 'Nubimio'}</span>: aquí no
                 tienes otra contraseña ni llaves de acceso.
               </p>
-              <p>La contraseña de la cuenta se cambia y se recupera en su pantalla de acceso.</p>
+              <p>Puedes cambiar o recuperar la contraseña desde la pantalla de acceso de esa cuenta.</p>
               {delegada && (
                 <p>
                   Para crear tokens de gestión o cambiar la conexión con el motor, ejecuta en el servidor{' '}
@@ -131,7 +132,7 @@ export default function Cuenta() {
               </p>
               <p>
                 Los tokens de gestión y la conexión con el motor solo se cambian con un acceso de emergencia, que se
-                pide en el servidor.
+                solicita en el servidor.
               </p>
             </div>
           </Hoja>
@@ -214,6 +215,7 @@ export default function Cuenta() {
             <HojaLlavesAcceso base="/api/auth" />
           </AnclaLlavesAcceso>
         )}
+        <AjusteAspecto />
       </div>
     </>
   );

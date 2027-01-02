@@ -2,11 +2,11 @@ import { forwardRef, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import type { ClientDashboard, Mailbox, User } from '../../lib/api';
 import type { DominioCorreo } from '../../lib/cloudflare';
-import { Marca, type Veredicto } from '../../ui/kit';
+import { Marca, type Veredicto, MarcaFondo } from '../../ui/kit';
 import { PASOS, type EnlaceGuardado, type PasoId } from './comun';
 
 /*
-  Marco de la puesta en marcha: lo que comparten los cinco pasos (cabecera
+  Marco de la puesta en marcha: lo que comparten los cuatro pasos (cabecera
   con el porqué, pie con la acción principal) y el índice de pasos.
 */
 
@@ -108,14 +108,14 @@ export function PieDePaso({
             <button
               type="button"
               onClick={onAtras}
-              className="inline-flex h-9 min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-base font-medium
-                text-tinta-2 transition hover:bg-hoja-3 hover:text-tinta sm:min-h-0 sm:w-auto sm:justify-start"
+              className="inline-flex h-campo w-full items-center justify-center gap-1.5 rounded-lg px-3 text-base font-medium
+                text-tinta-2 transition hover:bg-hoja-3 hover:text-tinta sm:w-auto sm:justify-start"
             >
               <span aria-hidden>←</span> {atras}
             </button>
           )}
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center [&>*]:min-h-11 [&>*]:w-full sm:[&>*]:min-h-0 sm:[&>*]:w-auto">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center [&>*]:min-h-campo [&>*]:w-full sm:[&>*]:w-auto">
           {saltar}
           {principal}
         </div>
@@ -167,7 +167,7 @@ function Numero({ i, actual, hecho, atencion = false }: { i: number; actual: boo
       aria-hidden
       className={`valor flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors ${
         actual
-          ? 'bg-marca text-white'
+          ? 'bg-marca text-sobre-marca'
           : atencion
             ? 'bg-fuera-fondo text-fuera ring-1 ring-[rgb(var(--fuera)/0.45)]'
             : hecho
@@ -196,7 +196,7 @@ export function IndicePasos({
 }) {
   const posicion = PASOS.findIndex((p) => p.id === actual);
   return (
-    <nav aria-label="Pasos de la puesta en marcha" className="hoja-panel overflow-hidden rounded-xl border border-regla bg-hoja">
+    <nav aria-label="Pasos de la puesta en marcha" className="hoja-panel overflow-hidden rounded-2xl border border-regla bg-hoja">
       <div className="regla-cabecera flex items-baseline justify-between gap-3 px-4 py-3.5">
         <span className="text-md font-semibold text-tinta">Pasos</span>
         <span className="valor text-sm text-tinta-3">
@@ -225,18 +225,8 @@ export function IndicePasos({
                     {paso.rotulo}
                   </span>
                   {estado.detalle && (
-                    <span
-                      className={`block text-sm ${
-                        estado.veredicto === 'fuera'
-                          ? 'font-medium text-fuera'
-                          : estado.veredicto === 'vigilar'
-                            ? 'text-vigilar'
-                            : estado.veredicto === 'normal'
-                              ? 'text-normal'
-                              : 'text-tinta-3'
-                      }`}
-                    >
-                      {estado.detalle}
+                    <span className="mt-0.5 block">
+                      <MarcaFondo veredicto={estado.veredicto}>{estado.detalle}</MarcaFondo>
                     </span>
                   )}
                 </span>
@@ -253,8 +243,8 @@ export function IndicePasos({
 }
 
 /**
- * Índice compacto para el móvil y las pantallas medianas: «Paso 2 de 5»,
- * el nombre del paso y los cinco círculos, que también llevan a cada paso.
+ * Índice compacto para el móvil y las pantallas medianas: «Paso 2 de 4»,
+ * el nombre del paso y los cuatro círculos, que también llevan a cada paso.
  */
 export function IndiceCompacto({
   actual,
@@ -269,7 +259,7 @@ export function IndiceCompacto({
   return (
     <nav
       aria-label="Pasos de la puesta en marcha"
-      className="hoja-panel flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-regla bg-hoja px-4 py-3"
+      className="hoja-panel flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-regla bg-hoja px-4 py-3"
     >
       <div className="min-w-0">
         <p className="valor text-sm text-tinta-3">
@@ -291,7 +281,7 @@ export function IndiceCompacto({
                 onClick={() => onIr(paso.id)}
                 aria-current={esActual ? 'step' : undefined}
                 aria-label={`Paso ${i + 1}: ${paso.rotulo}${
-                  estado.veredicto === 'fuera' ? ` (${estado.detalle.toLowerCase()})` : estado.hecho ? ' (hecho)' : ''
+                  estado.hecho ? ' (hecho)' : estado.detalle && estado.detalle !== 'Pendiente' ? ` (${estado.detalle.toLowerCase()})` : ''
                 }`}
                 className="flex h-11 w-9 items-center justify-center rounded-lg"
               >

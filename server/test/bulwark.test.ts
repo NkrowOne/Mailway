@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
+import { piezasCorreo } from '../src/core/bandacorreo';
 import { HttpError } from '../src/core/errors';
 import {
   analizarNombreRecursoBulwark,
@@ -27,6 +30,7 @@ import {
   TOKENS_PALETA_BULWARK,
   type WebmailConMarca,
 } from '../src/modules/bulwark';
+import { plantillasDePartida } from '../src/modules/plantillascorreo';
 import { analizarComoBulwark, bulwarkFalso, CONTRASENA } from './bulwark-falso';
 
 const RAIZ = path.resolve(__dirname, '../..');
@@ -294,7 +298,9 @@ test('politicaBulwark: interruptores de Mailway y «Mi buzón» en la barra late
   assert.equal(politica.pushRelayUrl, '');
   // «Recordarme» de 7 días como mucho, como en Roundcube.
   assert.equal(HORAS_SESION_BULWARK, 168);
-  assert.deepEqual(politica.organisation, { session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60 } });
+  assert.deepEqual(politica.organisation.session, { idleMinutes: 0, maxHours: 168, warnSeconds: 60 });
+  assert.deepEqual(politica.organisation.templates.library, plantillasDePartida());
+  assert.deepEqual(politica.scopes, []);
   assert.equal(politica.pushRelayUrlLocked, false);
 
   const otra = politicaBulwark({ archivos: true, calendario: false, contactos: false, relePush: 'https://push.mailway.test/' });
@@ -341,6 +347,7 @@ test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway'
   const completa = {
     session: { idleMinutes: 0, maxHours: 168, warnSeconds: 60, otraClave: 1 },
     devices: { noInstallPrompt: false },
+    templates: deseada.organisation.templates,
     otraSeccion: { x: true },
   };
   assert.equal(politicaCoincide({ ...guardada, organisation: completa }, deseada), true);
@@ -355,6 +362,7 @@ test('politicaCoincide: de organisation solo cuenta la sesión que fija Mailway'
   const { organisation: _o, ...sinOrganisation } = guardada;
   assert.equal(politicaCoincide(sinOrganisation, deseada), false);
   assert.equal(politicaCoincide({ ...guardada, organisation: {} }, deseada), false);
+  assert.equal(politicaCoincide({ ...guardada, organisation: { ...completa, templates: { library: [] } } }, deseada), false);
 });
 
 test('huellaBulwark: la sesión de organisation cambia la huella', () => {
@@ -787,8 +795,10 @@ test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite sol
     assert.match(roundcube, new RegExp(`proxy_set_header ${cabecera} "";`), cabecera);
   }
   assert.doesNotMatch(roundcube, /sub_filter/);
-  // Retirado (MAILWAY_DISENO_ANTERIOR=0): vuelve a la raíz y olvida la elección.
-  assert.match(roundcube, /if \(\$mw_diseno_anterior = 0\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
+  // Retirado (MAILWAY_DISENO_ANTERIOR=0): vuelve a la raíz y olvida la elección. En la
+  // dirección general no se retira: lo decide el buzón.
+  assert.match(conf, /map "\$mw_general:\$mw_diseno_anterior" \$mw_roundcube_retirado \{\s*default 0;\s*"0:0"\s+1;\s*\}/);
+  assert.match(roundcube, /if \(\$mw_roundcube_retirado\) \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
   // El límite solo cuenta los POST a «?_task=login», con la misma condición
   // que el guarda de mailway_acceso (sin ella, Roundcube no intenta el acceso).
   assert.match(conf, /"~\^POST\\\|\(\?:\.\*&\)\?_task=login\(\?:&\|\$\)" 1;/);
@@ -800,9 +810,9 @@ test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite sol
   // El valor de la cookie es el de siempre: quien ya la tenía sigue en Roundcube.
   assert.ok(conf.includes('"mw_diseno=anterior; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax"'));
   assert.match(conf, /map \$mw_diseno_anterior \$mw_destino_diseno \{\s*"0"\s+\/;\s*default \/roundcube\/;\s*\}/);
-  assert.match(conf, /location = \/_mailway\/usar-roundcube \{[^}]*return 302 \$mw_destino_diseno;\s*\}/);
+  assert.match(conf, /location = \/_mailway\/usar-roundcube \{\s*if \(\$mw_general\) \{\s*return 302 \/;\s*\}[^}]*return 302 \$mw_destino_diseno;\s*\}/);
   assert.match(conf, /location = \/_mailway\/usar-bulwark \{[^}]*Max-Age=0[^}]*return 302 \/;\s*\}/);
-  assert.match(conf, /location = \/ \{\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/roundcube\/;\s*\}/);
+  assert.match(conf, /location = \/ \{\s*(?:#[^\n]*\n\s*)*if \(\$mw_raiz_general\) \{[^}]*"no-store"[^}]*return 302 \$mw_raiz_general;\s*\}\s*if \(\$mw_raiz_anterior\) \{\s*return 302 \/roundcube\/;\s*\}/);
   // Las direcciones de antes (marcadores, páginas abiertas) llevan a las de
   // ahora, sin copiar nada de la petición en la redirección.
   assert.match(conf, /location = \/anterior \{\s*return 302 \/roundcube\/;\s*\}/);
@@ -810,7 +820,7 @@ test('pasarela: Roundcube en /roundcube/ con la cabecera fijada y el límite sol
   assert.match(conf, /location = \/_mailway\/diseno-anterior \{\s*return 302 \/_mailway\/usar-roundcube;\s*\}/);
   assert.match(conf, /location = \/_mailway\/nuevo-diseno \{\s*return 302 \/_mailway\/usar-bulwark;\s*\}/);
   // Bulwark sabe si se ofrece por la etiqueta del script, en todas sus páginas.
-  const etiquetas = conf.match(/<script src="\/_mailway\/bienvenida\.js" data-diseno-anterior="\$mw_diseno_anterior" defer><\/script>/g) ?? [];
+  const etiquetas = conf.match(/<script src="\/_mailway\/bienvenida\.js" data-diseno-anterior="\$mw_enlaza_roundcube" defer><\/script>/g) ?? [];
   assert.equal(etiquetas.length, 2);
   assert.match(leer('deploy/bulwark/nginx/mailway.js'), /export default \{[^}]*disenoAnterior[^}]*\}/);
   // Roundcube genera sus direcciones bajo /roundcube/ y enlaza con la ruta de la pasarela que vuelve a Bulwark.
@@ -839,18 +849,14 @@ test('script de la pasarela: Roundcube por su nombre y la guía sin promesas de 
   assert.deepEqual(conNombreViejo, []);
 });
 
-test('pasarela: una sesión, un buzón (sin el acceso para añadir otra cuenta ni la copia de la lista de cuentas)', () => {
+test('pasarela: varias cuentas (tope, ranuras, origen y acceso normal) sin la copia de la lista de cuentas', () => {
   const conf = leer('deploy/bulwark/nginx/nginx.conf');
-  // El acceso en modo «añadir otra cuenta»: la página, en cualquier idioma, con la consulta que lo pide.
   assert.match(conf, /js_set \$mw_agregar_cuenta_consulta mailway\.agregarCuenta;/);
-  const mapa = /map \$uri \$mw_agregar_cuenta \{\s*default 0;\s*"~\*([^"]+)" \$mw_agregar_cuenta_consulta;\s*\}/.exec(conf);
-  assert.ok(mapa, 'falta el mapa de $mw_agregar_cuenta');
-  const pagina = new RegExp(mapa[1]!, 'i');
-  for (const ruta of ['/login', '/es/login', '/es/login/', '/zh-TW/login', '/ES/LOGIN']) assert.ok(pagina.test(ruta), ruta);
-  for (const ruta of ['/es/mail', '/es/loginx', '/api/login', '/es/x/login', '/']) assert.ok(!pagina.test(ruta), ruta);
-  // Va a la raíz sin la consulta, antes de servir la página (y sin caché).
+  // En la dirección general, el acceso de Bulwark es el único de todos, salvo
+  // para añadir otra cuenta a una sesión ya abierta.
+  assert.match(conf, /map \$mw_agregar_cuenta_consulta \$mw_acceso_general_consulta \{\s*default 1;\s*1 +0;\s*\}/);
   const raiz = /\n {8}location \/ \{([\s\S]*?)\n {8}\}/.exec(conf)?.[1] ?? '';
-  assert.match(raiz, /^\s*(?:#[^\n]*\n\s*)*if \(\$mw_agregar_cuenta\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/;\s*\}/);
+  assert.match(raiz, /if \(\$mw_acceso_general\) \{\s*add_header Cache-Control "no-store" always;\s*add_header Strict-Transport-Security "max-age=31536000" always;\s*return 302 \/acceso;\s*\}/);
   // La copia de la lista de cuentas en el servidor de Bulwark: 404 sin preguntarle.
   const copia = /location ~\* (\^\/api\/account-archive\(\?:\/\|\$\)) \{\s*default_type application\/json;\s*return 404 '\{"error":"Not found"\}';\s*\}/.exec(conf);
   assert.ok(copia, 'falta el bloqueo de /api/account-archive');
@@ -858,38 +864,73 @@ test('pasarela: una sesión, un buzón (sin el acceso para añadir otra cuenta n
   for (const ruta of ['/api/account-archive', '/API/Account-Archive', '/api/account-archive/x']) assert.ok(rutaCopia.test(ruta), ruta);
   assert.ok(!rutaCopia.test('/api/account-archives'));
 
-  // La consulta se lee como Bulwark (URLSearchParams): nombre y valor decodificados.
   const mailway = leer('deploy/bulwark/nginx/mailway.js');
-  assert.match(mailway, /export default \{[^}]*agregarCuenta[^}]*\}/);
-  const fuente = ['decodificarConsulta', 'agregarCuenta'].map((nombre) => {
+  const nombres = ['json', 'decodificarConsulta', 'pideAgregarCuenta', 'agregarCuenta', 'ranuraDe', 'accesoNormal', 'esDeAqui', 'hostDe', 'cuentasAbiertas'];
+  const fuente = nombres.map((nombre) => {
     const cuerpo = new RegExp(`function ${nombre}\\([\\s\\S]*?\\n\\}\\n`).exec(mailway)?.[0];
     assert.ok(cuerpo, nombre);
     return cuerpo;
   }).join('\n');
-  const agregarCuenta = new Function(`${fuente}\nreturn agregarCuenta;`)() as (r: { variables: { args?: string } }) => string;
-  const pide = (args?: string) => agregarCuenta({ variables: { args } });
+  const tope = /const TOPE_CUENTAS = \d+;/.exec(mailway)?.[0];
+  assert.equal(tope, 'const TOPE_CUENTAS = 5;');
+  // El mismo tope que en Roundcube.
+  assert.match(leer('deploy/roundcube/mailway_multicuenta/mailway_multicuenta.php'), /public const TOPE = 5;/);
+  type Peticion = { variables: { args?: string; host?: string }; headersIn: Record<string, string> };
+  const f = new Function(`${tope}\n${fuente}\nreturn { agregarCuenta, ranuraDe, accesoNormal, esDeAqui, cuentasAbiertas };`)() as {
+    agregarCuenta: (r: Peticion) => string;
+    ranuraDe: (r: Peticion, cuerpo: string) => number | null;
+    accesoNormal: (r: Peticion) => boolean;
+    esDeAqui: (r: Peticion, cuerpo: string) => boolean;
+    cuentasAbiertas: (r: Peticion) => number;
+  };
+
+  // Las ranuras ocupadas: las dos cookies de una cuenta cuentan una vez.
+  const abiertas = (Cookie?: string) => f.cuentasAbiertas({ variables: {}, headersIn: Cookie === undefined ? {} : { Cookie } });
+  assert.deepEqual([abiertas(), abiertas('jmap_session=; otra=1'), abiertas('jmap_session=a; jmap_stalwart_ctx=b'),
+    abiertas('jmap_session=a; jmap_session_1=a; jmap_stalwart_ctx_1=b; jmap_stalwart_ctx_4=c')], [0, 0, 1, 3]);
+
+  // La llave es un acceso normal en todos los webmail, no solo en el general.
+  assert.match(mailway, /\n  cookies = cookies\.concat\(otrasCuentasBorradas\(r\)\);\n  if \(esGeneral\(r\)\)/);
+
+  // La consulta se lee como Bulwark (URLSearchParams): nombre y valor decodificados.
+  const pide = (args?: string, Cookie = 'jmap_session=abc') => f.agregarCuenta({ variables: { args }, headersIn: { Cookie } });
   for (const args of ['mode=add-account', 'username=ana%40cliente.test&mode=add-account', 'mode=add-account&_rsc=1a2b',
     'mode=add%2Daccount', 'mod%65=add-account', 'MODE=Add-Account', 'mode=+add-account+']) {
     assert.equal(pide(args), '1', args);
+    assert.equal(pide(args, 'otra=1; jmap_session='), '0', `sin sesión: ${args}`);
   }
   for (const args of [undefined, '', 'mode=otro', 'modes=add-account', 'username=add-account', 'mode', 'mode=add-accounts',
     'mobile_redirect_uri=bulwarkmobile%3A%2F%2Fauth%2Fcallback']) {
     assert.equal(pide(args), '0', String(args));
   }
+
+  // La ranura: de 0 a 4, la misma en la consulta y en el cuerpo; ante la duda, ninguna.
+  const ranura = (args: string, cuerpo = '') => f.ranuraDe({ variables: { args }, headersIn: {} }, cuerpo);
+  assert.deepEqual([ranura(''), ranura('slot=0'), ranura('slot=4'), ranura('slot=2', '{"slot":2}'), ranura('', '{"slot":3}'), ranura('all=true')],
+    [0, 0, 4, 2, 3, -1]);
+  for (const [args, cuerpo] of [['slot=5'], ['slot=10'], ['slot=-1'], ['slot='], ['slot=x'], ['slot=0&slot=1'], ['slo%74=7'],
+    ['slot=1', '{"slot":2}'], ['', '{"slot":"1 "}'], ['', '{"slot":null}']] as [string, string?][]) {
+    assert.equal(ranura(args, cuerpo), null, `${args} ${cuerpo ?? ''}`);
+  }
+
+  // Un acceso normal borra las demás cuentas; añadir otra o renovar la sesión, no.
+  const normal = (Referer?: string) => f.accesoNormal({ variables: {}, headersIn: Referer === undefined ? {} : { Referer } });
+  for (const de of [undefined, '', 'https://w.test/login', 'https://w.test/es/login?username=a', 'https://w.test/es/login?mode=otro']) {
+    assert.equal(normal(de), true, String(de));
+  }
+  for (const de of ['https://w.test/es/login?mode=add-account', 'https://w.test/es/mail', 'https://w.test/es/settings?x=/login']) {
+    assert.equal(normal(de), false, de);
+  }
 });
 
-test('script de la pasarela: una sesión, un buzón y el aviso de las notificaciones en una frase', () => {
+test('script de la pasarela: varias cuentas sin su copia en el servidor y el aviso de las notificaciones en una frase', () => {
   const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
   // Solo CSS con atributos estables de Bulwark (no sus textos), en una hoja adoptada.
-  for (const regla of [
-    '[data-testid="add-account"]{display:none!important}',
-    '[role="menu"] div:has(> [data-testid="add-account"]:only-child){display:none!important}',
-    'button.rounded-full.border-dashed:has(> svg.tabler-icon-plus){display:none!important}',
-    '[data-settings-section="browser"] button:has(> svg.tabler-icon-plus){display:none!important}',
-    '[data-settings-section="profile"] ~ [data-settings-section="backup"]{display:none!important}',
-  ]) {
-    assert.ok(script.includes(`'${regla}'`), regla);
-  }
+  assert.ok(script.includes(`'[data-settings-section="profile"] ~ [data-settings-section="backup"]{display:none!important}'`));
+  // Añadir otra cuenta sigue a la vista, y sin lo que abriría una sesión nueva.
+  assert.ok(!script.includes('[data-testid="add-account"]{display:none'));
+  assert.match(script, /CON_ROUNDCUBE && !anadiendoCuenta\(\)/);
+  assert.match(script, /llaveDisponible !== true \|\| anadiendoCuenta\(\)/);
   assert.ok(script.includes('document.adoptedStyleSheets = document.adoptedStyleSheets.concat([hojaCuentas]);'));
   // Sin hojas adoptadas, la <style> solo en un <head> que React ya ha recorrido.
   assert.ok(script.includes("if (document.getElementById('mailway-cuentas') || !hidratado(document.head)) return;"));
@@ -943,8 +984,10 @@ test('pasarela: cierra los accesos de las aplicaciones y las peticiones a tercer
   assert.deepEqual(terceros[1]!.split('|').sort(), ['bimi', 'favicon', 'remote-content', 'translate']);
 });
 
-test('marca de la instancia: las copias para Bulwark son las del panel', () => {
-  assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('web/public/favicon.svg'));
+test('marca de la instancia: las copias para Bulwark son las del correo web, con la firma de Nubimio', () => {
+  // El icono verde de Mailway es solo del panel de gestión: el correo de cada
+  // persona conserva el de Nubimio, igual en Bulwark y en Roundcube.
+  assert.equal(leer('deploy/bulwark/marca/mailway/favicon.svg'), leer('deploy/roundcube/mailway_theme/favicon.svg'));
   // Con su tamaño (64×64): la pantalla de acceso de Bulwark solo le pone un
   // máximo (LOGIN_LOGO_MAX_*) y un SVG sin tamaño propio se queda en 0×0.
   const logo = leer('deploy/bulwark/marca/mailway/logo.svg');
@@ -952,6 +995,30 @@ test('marca de la instancia: las copias para Bulwark son las del panel', () => {
   // El de Nubimio (kit de marca): el círculo noche y el guion cian.
   assert.ok(logo.includes('fill="#131928"') && logo.includes('fill="#0bb5d8"'));
   assert.equal(logo.replace(' width="64" height="64"', ''), leer('deploy/roundcube/mailway_theme/logo.svg'));
+});
+
+test('marca de la instancia: el símbolo para el modo oscuro y la letra del nombre, en el propio webmail', () => {
+  // El mismo dibujo con el círculo más claro.
+  const sinNota = (svg: string) => svg.replace(/<!--[\s\S]*?-->/, '').replace(/\s+/g, ' ');
+  assert.equal(sinNota(leer('deploy/bulwark/marca/mailway/logo-oscuro.svg')).replace('#2d364b', '#131928'), sinNota(leer('deploy/bulwark/marca/mailway/logo.svg')));
+  const entorno = leer('deploy/bulwark/bulwark.env');
+  assert.match(entorno, /^APP_LOGO_DARK_URL=\/branding\/mailway\/logo-oscuro\.svg$/m);
+  assert.match(entorno, /^LOGIN_LOGO_DARK_URL=\/branding\/mailway\/logo-oscuro\.svg$/m);
+  const tema = leer('deploy/bulwark/nginx/bienvenida/tema.css');
+  assert.ok(tema.includes('src: url("/branding/mailway/figtree.woff2") format("woff2");'));
+  assert.equal(fs.readFileSync(path.join(RAIZ, 'deploy/bulwark/marca/mailway/figtree.woff2')).subarray(0, 4).toString('latin1'), 'wOF2');
+});
+
+test('script de la pasarela: la guía sustituye al aviso y al recorrido de Bulwark, con teclas de verdad', () => {
+  const script = leer('deploy/bulwark/nginx/bienvenida/bienvenida.js');
+  // Ocultos desde la hoja de estilos: no llegan a verse.
+  assert.match(leer('deploy/bulwark/nginx/bienvenida/tema.css'), /\[data-welcome\],\n\[data-tour-layer\] \{\n {2}display: none !important;/);
+  for (const texto of ['Tour introductorio', 'Reiniciar tour', 'Haz un recorrido por la interfaz']) assert.ok(script.includes(`'${texto}': '`), texto);
+  assert.ok(script.includes("el('kbd', { texto: t[0] })"));
+  // Ninguna frase de la guía mete la tecla en el texto.
+  const guia = /function pasosPara\([\s\S]*?\n {2}\}\n/.exec(script)?.[0];
+  assert.ok(guia);
+  assert.doesNotMatch(guia.replaceAll('data-tour', ''), /tecla [A-Z/?]\b|\btour\b|Pulsa [a-z?]\b [a-z]/);
 });
 
 test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
@@ -983,4 +1050,120 @@ test('imágenes fijadas: README, entorno y ensayo usan las mismas', () => {
   for (const linea of entorno.split('\n').filter((l) => l && !l.startsWith('#'))) {
     assert.match(linea, /^[A-Z][A-Z0-9_]*=[^"'#\s]*$/, linea);
   }
+});
+
+test('plantillas de partida: cada negocio sustituye las de todos en sus dominios', () => {
+  const todos = plantillasDePartida();
+  const { scopes } = politicaBulwark({
+    negocios: [
+      { id: 'cli_B', nombre: 'Gestoría <Sur> & {{x}}', dominios: ['sur.test'] },
+      { id: 'cli_A', nombre: 'nubimio', cursor: true, dominios: ['nubimio.test', 'nbm.test'] },
+      { id: 'cli_C', nombre: 'Sin dominios', dominios: [] },
+    ],
+  });
+  assert.deepEqual(scopes.map((a) => a.id), ['negocio-cli-a', 'negocio-cli-b']);
+  assert.deepEqual(scopes[0]!.match.domains, ['nbm.test', 'nubimio.test']);
+  const [propias, ajenas] = scopes.map((a) => a.policy.organisation.templates.library);
+  // Mismos identificadores: sustituyen, no se suman.
+  assert.deepEqual(propias!.map((t) => t.id), todos.map((t) => t.id));
+  assert.match(propias![0]!.body, /nubimio<span style="color: #007e9c">_<\/span>/);
+  assert.match(ajenas![0]!.body, /Gestoría &lt;Sur&gt; &amp; x<\/strong>/);
+  assert.doesNotMatch(todos[0]!.body, /border-bottom/);
+  // La general no habla de facturas ni de presupuestos: solo la cabecera y el hueco del mensaje.
+  assert.equal(todos[0]!.id, 'mailway-general');
+  assert.equal(todos[0]!.subject, '');
+  assert.match(todos[0]!.body, /^<p[^>]*>Hola, \{\{nombre:\[Nombre\]\}\}:<\/p><p[^>]*>\[Mensaje\]<\/p><p[^>]*>Un saludo,<br>\{\{sender_name\}\}<\/p>$/);
+  // Los campos {{…}} son los que Bulwark pide al aplicar y avisa al enviar.
+  for (const t of todos) {
+    assert.match(t.body, /\{\{nombre:\[Nombre\]\}\}/);
+    // Todo campo que no rellena Bulwark lleva de partida algo que avisa al enviar.
+    for (const [, campo, partida] of t.body.matchAll(/\{\{(\w+)(?::([^{}]*))?\}\}/g)) {
+      if (campo !== 'sender_name') assert.match(partida ?? '', /^\[\p{Lu}\p{Ll}+\]$/u, `${t.id}: ${campo}`);
+    }
+    // El asunto va sin valores de partida y toma los del cuerpo.
+    for (const [, campo] of t.subject.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(t.body.includes(`{{${campo}:`), `${t.id}: ${campo}`);
+    assert.doesNotMatch(t.subject, /:\[/);
+  }
+});
+
+/** Los píxeles RGB de un PNG de color real o con paleta de 4 bits, con las filas sin filtro o con el de «arriba». */
+function pixeles(png: Buffer): Buffer {
+  const ancho = png.readUInt32BE(16);
+  const conPaleta = png[25] === 3;
+  let paleta = Buffer.alloc(0);
+  const idat: Buffer[] = [];
+  for (let i = 8; i < png.length; i += png.readUInt32BE(i) + 12) {
+    const datos = png.subarray(i + 8, i + 8 + png.readUInt32BE(i));
+    const tipo = png.toString('latin1', i + 4, i + 8);
+    if (tipo === 'PLTE') paleta = datos;
+    if (tipo === 'IDAT') idat.push(datos);
+  }
+  const crudo = inflateSync(Buffer.concat(idat));
+  const bytesFila = conPaleta ? ancho / 2 : ancho * 3;
+  let anterior = Buffer.alloc(bytesFila);
+  const filas: Buffer[] = [];
+  for (let o = 0; o < crudo.length; o += bytesFila + 1) {
+    const fila = Buffer.from(crudo.subarray(o + 1, o + 1 + bytesFila));
+    if (crudo[o] === 2) for (let k = 0; k < bytesFila; k++) fila[k] = (fila[k]! + anterior[k]!) & 255;
+    else assert.equal(crudo[o], 0);
+    anterior = fila;
+    filas.push(conPaleta ? Buffer.concat([...fila].flatMap((v) => [v >> 4, v & 15].map((c) => paleta.subarray(c * 3, c * 3 + 3)))) : fila);
+  }
+  return Buffer.concat(filas);
+}
+
+test('plantillas de partida: un logotipo con degradado conserva todos sus colores', () => {
+  const ancho = 300;
+  const alto = 80;
+  const crudo = Buffer.alloc(alto * (ancho * 3 + 1));
+  for (let y = 0; y < alto; y++) for (let x = 0; x < ancho; x++) crudo.set([(x * 255) / ancho, 90, 200], y * (ancho * 3 + 1) + 1 + x * 3);
+  const trozo = (tipo: string, datos: Buffer): Buffer => {
+    const cuerpo = Buffer.concat([Buffer.from(tipo, 'latin1'), datos]);
+    const [largo, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    largo.writeUInt32BE(datos.length);
+    crc.writeUInt32BE(crc32(cuerpo));
+    return Buffer.concat([largo, cuerpo, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(ancho, 0);
+  ihdr.writeUInt32BE(alto, 4);
+  ihdr.set([8, 2], 8);
+  const logo = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), trozo('IHDR', ihdr), trozo('IDAT', deflateSync(crudo)), trozo('IEND', Buffer.alloc(0))]);
+  const [t] = plantillasDePartida({ nombre: 'Taller', logo });
+  const enviada = Buffer.from(/base64,([^"]+)/.exec(t!.body)![1]!, 'base64');
+  assert.equal(enviada[25], 2, 'color real');
+  assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
+});
+
+test('plantillas de partida: la cabecera es la de los correos automáticos', () => {
+  const logo = fs.readFileSync(path.join(__dirname, '../assets/correo/logo-blanco.png'));
+  for (const t of plantillasDePartida({ nombre: 'nubimio', cursor: true, logo })) {
+    const [, base64, alt] = /<img src="data:image\/png;base64,([^"]+)" alt="([^"]*)" width="600"/.exec(t.body)!;
+    const enviada = Buffer.from(base64!, 'base64');
+    // Va al doble de resolución (pHYs), justo tras la cabecera del PNG, y con 16 colores como mucho.
+    assert.equal(enviada.toString('latin1', 37, 41), 'pHYs');
+    assert.equal(enviada.readUInt32BE(50), crc32(enviada.subarray(37, 50)));
+    assert.deepEqual([enviada.readUInt32BE(16), enviada.readUInt32BE(20), enviada[24], enviada[25]], [1200, 352, 4, 3]);
+    // Los mismos píxeles que la de los correos automáticos, salvo en los bordes.
+    const original = pixeles(piezasCorreo(logo, 'nubimio', alt!.replace(/^nubimio( · )?/, ''))!.imagenes[0]!.content);
+    const ligera = pixeles(enviada);
+    let distintos = 0;
+    for (let i = 0; i < original.length; i += 3) if (original.compare(ligera, i, i + 3, i, i + 3) !== 0) distintos++;
+    assert.ok(distintos / (original.length / 3) < 0.03, `${t.id}: ${distintos} píxeles distintos`);
+    // Bulwark guarda una copia en la cuenta del titular si ocupa 8 KB como mucho, con su id y sus fechas; se
+    // deja sitio para lo que añada.
+    const copia = { ...t, id: randomUUID(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), isFavorite: false };
+    assert.ok(Buffer.byteLength(JSON.stringify(copia)) < 7700, `${t.id}: ${Buffer.byteLength(JSON.stringify(copia))} bytes`);
+    // Bulwark corta el cuerpo en 64 KiB.
+    assert.ok(t.body.length < 64 * 1024, `${t.id}: ${t.body.length}`);
+  }
+  // La política no crece sin límite: 40 negocios con imagen, y el de Nubimio siempre.
+  const muchos = Array.from({ length: 45 }, (_, i) => ({ id: `c${i}`, nombre: `N${i}`, logo, dominios: [`n${i}.test`], cursor: i === 44 }));
+  const conImagen = politicaBulwark({ negocios: muchos }).scopes.filter((a) => a.policy.organisation.templates.library[0]!.body.includes('<img'));
+  assert.equal(conImagen.length, 40);
+  assert.ok(conImagen.some((a) => a.id === 'negocio-c44'));
+  // Un logotipo que no se puede leer: el nombre en texto.
+  const [rota] = plantillasDePartida({ nombre: 'Taller', logo: Buffer.from('no es un PNG') });
+  assert.match(rota!.body, /<strong>Taller<\/strong>/);
+  assert.doesNotMatch(rota!.body, /<img/);
 });

@@ -104,6 +104,10 @@ export class MotorProtegido implements MailEngine {
     exigirSinMantenimiento();
     return this.motor.createDomain(domain);
   }
+  async setCatchAll(domain: string, address: string | null): Promise<void> {
+    exigirSinMantenimiento();
+    return this.motor.setCatchAll(domain, address);
+  }
   async deleteDomain(domain: string): Promise<void> {
     exigirSinMantenimiento();
     // Antes y después: si el panel se corta a medias, el borrado queda anotado.

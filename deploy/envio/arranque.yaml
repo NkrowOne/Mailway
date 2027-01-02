@@ -1,0 +1,41 @@
+#cloud-config
+# Primer arranque del servidor de envío. Ver README.md, «Instalar sin entrar».
+users:
+  - name: root
+    ssh_authorized_keys:
+      - '@CLAVE_PUBLICA@'
+disable_root: false
+ssh_pwauth: false
+write_files:
+  # «00-»: en sshd manda la primera vez que aparece cada opción.
+  - path: /etc/ssh/sshd_config.d/00-nubimio.conf
+    permissions: '0644'
+    content: |
+      Port 49222
+      PermitRootLogin prohibit-password
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      X11Forwarding no
+      MaxAuthTries 3
+  - path: /etc/fail2ban/jail.d/envio.local
+    content: |
+      [sshd]
+      enabled = true
+      port = 49222
+runcmd:
+  # Sin contraseña de root, y sin caducidad: caducada, pediría cambiarla al entrar con clave.
+  - usermod -p '*' root
+  - chage -d "$(date +%F)" -M -1 -E -1 root
+  - systemctl daemon-reload
+  - systemctl restart ssh.socket
+  - systemctl try-restart ssh.service
+  - |
+    set -e
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get -o DPkg::Lock::Timeout=300 -qq update
+    apt-get -o DPkg::Lock::Timeout=300 -qq install -y git ufw
+    ufw allow 49222/tcp
+    ufw --force enable
+    git clone https://github.com/NkrowOne/Mailway /opt/mailway
+    git -C /opt/mailway reset --hard @COMMIT@
+    ENVIO_SIN_PUERTO_25=1 bash /opt/mailway/deploy/envio/instalar.sh

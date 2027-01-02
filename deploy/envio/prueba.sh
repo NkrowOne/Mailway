@@ -197,7 +197,7 @@ cat >"$TRABAJO/pedir.py" <<'PY'
 import base64, json, ssl, sys, urllib.request, urllib.error
 clave, para, idem, extra = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
 png = base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'0' * 50).decode()
-c = {'to': para, 'subject': 'Una web para vosotros: ñandú, el menú de 14\u00a0€', 'html': '<p>Hola, señor <img src="cid:logo-marca@correo"></p>', 'text': 'Hola, señor', 'fromName': 'Eduardo Rubio / Nubimio',
+c = {'to': para, 'subject': 'Una web para vosotros: ñandú, el menú de 14\u00a0€', 'html': '<p>Hola, señor <img src="cid:logo-marca@correo"></p>', 'text': 'Hola, señor', 'fromName': 'Eduardo Rubio / Nubimio', 'from': 'hola@web.nubimio.com',
      'replyTo': 'respuestas@web.nubimio.com', 'headers': {'List-Unsubscribe': '<mailto:respuestas@web.nubimio.com?subject=baja>'},
      # Las cuatro imágenes de herramientas/maquetas/correo.ts (Nubimio), con sus identificadores.
      'attachments': [{'filename': n + '.png', 'contentType': 'image/png', 'content': png, 'contentId': i} for n, i in
@@ -234,6 +234,7 @@ espera test -s "$TRABAJO/correos/2.eml" || mal 'el correo no ha llegado'
 C=$(cat "$TRABAJO/correos/2.eml")
 contiene "$C" 'From: Eduardo Rubio / Nubimio <hola@web.nubimio.com>' 'remitente'
 contiene "$C" 'List-Unsubscribe: <mailto:respuestas@web.nubimio.com?subject=baja>' 'baja'
+contiene "$C" 'X-Envio-Ref: idem-1' 'referencia para las quejas'
 for i in logo-marca tipo-correo fondo-cabecera logo-pie; do contiene "$C" "Content-ID: <$i@correo>" 'imagen'; done
 contiene "$C" 'Reply-To: respuestas@web.nubimio.com' 'respuestas'
 contiene "$(cat "$TRABAJO/correos/2.sobre")" 'EHLO envio.nubimio.com' 'nombre con el que se presenta'
@@ -244,6 +245,8 @@ contiene "$(pedir "$CLAVE" UNO@negocio.test idem-2)" 'already_contacted' 'segund
 ok 'un solo correo por negocio, también con otra clave de repetición'
 contiene "$(pedir mw_aaaaaaaa_0123456789012345678901234 dos@negocio.test i)" '401' 'clave falsa'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"headers":{}}')" 'List-Unsubscribe' 'sin baja'
+# La comprobación de herramientas/maquetas: solo destinatario, asunto y un remitente imposible.
+contiene "$(pedir "$CLAVE" hola@nubimio.com i '{"from":"comprobacion@nubimio.invalid","html":null,"text":null,"headers":null,"attachments":null,"replyTo":null,"fromName":null}')" 'sender_mismatch' 'remitente ajeno'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"to":["a@negocio.test","b@negocio.test"]}')" '400' 'dos destinatarios'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"replyTo":"otro@negocio.test"}')" '400' 'respuestas a otro buzón'
 contiene "$(pedir "$CLAVE" dos@negocio.test i '{"bcc":["b@negocio.test"]}')" '400' 'copia oculta'
@@ -292,11 +295,65 @@ en systemctl start envio-vigilar.service
 contiene "$(pedir "$CLAVE" n9@negocio.test n9)" '"sent"' 'tras rotar el registro'
 espera en sh -c "grep -q 'n9@negocio.test.*status=sent' /var/log/envio/correo.log" || mal 'el registro no sigue tras rotar'
 ok 'se reanuda y el registro rota sin perder nada'
+# Calentamiento: solo a la lista, una vez al día, y se para con un rechazo.
+enviados() { find "$TRABAJO/correos" -name '*.eml' | wc -l; }
+calienta() { en env ENVIO_PAUSA=2 ENVIO_FECHA="$1" envio calentar hoy 2>&1; }
+contiene "$(en envio calentar activar amigo1@negocio.test amigo2@negocio.test amigo3@negocio.test)" 'En marcha' 'activar el calentamiento'
+en systemctl is-active -q envio-calentar.timer || mal 'sin temporizador'
+en systemctl stop envio-calentar.timer
+N=$(enviados)
+contiene "$(calienta 2026-12-26)" 'Enviado 3 de 3' 'primera tanda'
+contiene "$(calienta 2026-12-26)" 'Enviado 3 de 3' 'segunda tanda'
+contiene "$(calienta 2026-12-26)" 'Ahora no sale nada' 'tercera tanda en un día de dos'
+contiene "$(calienta 2026-12-25)" 'Ahora no sale nada' 'fuera del plan'
+[ "$(enviados)" = $((N + 6)) ] || mal 'no salen dos por dirección'
+[ "$(cat "$TRABAJO/correos"/*.sobre | grep -c 'amigo1@')" = 2 ] || mal 'una dirección no recibe dos'
+grep -q '10,14,18:30' <(en systemctl cat envio-calentar.timer) || mal 'sin las tres tandas'
+C=$(cat "$TRABAJO/correos/$((N + 1)).eml"); contiene "$C" 'DKIM-Signature' 'sin firma'
+contiene "$C" 'From: Eduardo de Nubimio <hola@web.nubimio.com>' 'remitente del calentamiento'
+ok 'el calentamiento sale firmado, dos o tres veces al día a cada dirección y solo en sus fechas'
+en envio calentar activar noexiste@negocio.test >/dev/null
+en systemctl stop envio-calentar.timer
+contiene "$(calienta 2026-12-27)" 'Calentamiento parado: un proveedor ha rechazado' 'rechazo'
+contiene "$(en envio calentar estado)" 'rechazado' 'estado parado'
+if en systemctl is-active -q envio-calentar.timer; then mal 'sigue programado'; fi
+ok 'un rechazo para el calentamiento'
+en envio calentar activar amigo1@negocio.test >/dev/null
+en envio calentar añadir amigo2@negocio.test >/dev/null
+contiene "$(en envio calentar estado)" 'amigo1@negocio.test, amigo2@negocio.test' 'añadir'
+contiene "$(en envio calentar parar)" 'parado a mano' 'parar'
+contiene "$(calienta 2026-12-28)" 'No sale nada' 'parado'
+ok 'se añade una dirección y se para con una orden'
+# Con la tanda en marcha (tres correos), un «parar», un «quitar» o una pausa la cortan.
+tanda() {  # fecha y orden que se da después del primer correo
+  en envio calentar activar amigo1@negocio.test amigo2@negocio.test amigo3@negocio.test >/dev/null
+  en systemctl stop envio-calentar.timer
+  ANTES=$(enviados)
+  docker exec -d -e ENVIO_PAUSA=6 -e ENVIO_FECHA="$1" "$S" envio calentar hoy
+  espera test -e "$TRABAJO/correos/$((ANTES + 1)).sobre" || mal 'la tanda no empieza'
+  eval "$2"
+  sleep 16
+}
+tanda 2026-12-28 'en envio calentar parar >/dev/null'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«parar» no corta la tanda'
+contiene "$(en envio calentar estado)" 'parado a mano' 'la tanda ha pisado el «parar»'
+# shellcheck disable=SC2016  # la orden se evalúa dentro de «tanda»
+tanda 2026-12-29 'for n in 1 2 3; do grep -q "amigo$n@" "$TRABAJO/correos/$((ANTES + 1)).sobre" || en envio calentar quitar "amigo$n@negocio.test" >/dev/null; done'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«quitar» no corta la tanda'
+[ "$(en envio calentar estado | grep -o '@negocio.test' | wc -l)" = 1 ] || mal 'la tanda ha pisado el «quitar»'
+tanda 2026-12-30 'en envio pausar >/dev/null'
+[ "$(enviados)" = $((ANTES + 1)) ] || mal '«pausar» no corta la tanda'
+en envio activar >/dev/null || mal 'reanudar tras la pausa'
+ok 'parar, quitar o pausar cortan también la tanda en curso'
+en envio calentar activar amigo1@negocio.test >/dev/null
+en systemctl stop envio-calentar.timer
 printf 'address=/10.9.30.172.zen.spamhaus.org/127.0.0.3\n' >>"$TRABAJO/dnsmasq.conf"; docker restart -t 1 "$D" >/dev/null; sleep 1
 en python3 -I -c "import sqlite3; db = sqlite3.connect('/var/lib/envio/estado.db'); db.execute(\"DELETE FROM ajustes WHERE clave = 'revisado'\"); db.commit()"
 en systemctl start envio-vigilar.service
 contiene "$(en envio estado)" 'en pausa (la comprobación diaria ha fallado en: Lista de bloqueo' 'lista de bloqueo'
 ok 'si la IP entra en una lista de bloqueo, el envío se detiene'
+contiene "$(calienta 2026-12-29)" 'lista de bloqueo' 'calentamiento con la IP en una lista'
+ok 'y el calentamiento también'
 if en envio activar >/dev/null 2>&1; then mal 'activa con la IP en una lista'; fi
 ok 'con la IP en una lista no se puede activar'
 

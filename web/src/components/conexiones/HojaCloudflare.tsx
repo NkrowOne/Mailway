@@ -318,7 +318,7 @@ function FormularioConexion({
         <li className="flex flex-col gap-2">
           <p className="rotulo">Paso 1 · Crear el token en Cloudflare</p>
           <p className="max-w-[75ch] text-base text-tinta-2">
-            El enlace lleva ya los dos permisos: «Zone · Zone · Read» y «Zone · DNS · Edit». En «Zone
+            El enlace incluye ya los dos permisos: «Zone · Zone · Read» y «Zone · DNS · Edit». En «Zone
             Resources», elige las zonas de{' '}
             {isAdmin ? 'los dominios' : 'tus dominios'} (o «All zones»), pulsa «Continue to summary»
             y, después, «Create Token».

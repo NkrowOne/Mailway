@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { config } from '../config';
 import { db, now } from '../core/db';
 import { notFound, unauthorized } from '../core/errors';
-import { resolverBuzon } from './direcciones';
-import { ajustesCorreoWeb, motorCorreoWebEnServicio } from './webmailmotor';
+import { loginParaMotor, resolverBuzon } from './direcciones';
+import { ajustesCorreoWeb, motorCorreoWebEnServicio, type MotorCorreoWeb } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
 import { logoServicioComoDataUrl } from './marcaservicio';
 import { getInstanceSettings } from './settings';
@@ -31,6 +31,11 @@ import { anotarDisenoAnterior } from './traspasoroundcube';
  * buzón es de un cliente con Bulwark, ha entrado en Roundcube dentro
  * de Bulwark y lo que cree o cambie allí se copiará a Bulwark
  * (traspasoroundcube.ts). Anotarlo nunca cambia la respuesta.
+ *
+ * La dirección general es también el acceso único: una sola pantalla para todos
+ * los titulares que lleva a cada uno a Bulwark o a Roundcube, el que usa su
+ * cliente. La pasarela pregunta aquí cuál es (destinoCorreoWeb) y solo lo dice
+ * a quien ha escrito bien su contraseña.
  *
  * La bienvenida («Hemos cambiado tu bandeja de correo») la pinta un script de
  * la pasarela de Bulwark, una vez por buzón y solo a los que ya existían
@@ -61,6 +66,8 @@ const consultaSchema = z.object({
   webmail: z.string().max(40).optional(),
 });
 
+const destinoSchema = z.object({ user: z.string().trim().min(1).max(320) });
+
 /** Cliente dueño de un webmail propio, o null si el nombre no es de ningún cliente. */
 export function clienteDelWebmail(host: string): string | null {
   const fila = db
@@ -83,12 +90,44 @@ export function accesoWebmailPermitido(host: string, usuario: string): boolean {
   return buzon !== null && buzon.clientId === cliente;
 }
 
-/** Buzón de `usuario` si es del cliente dueño del webmail `host`. */
+/** Nombre de la dirección general del webmail (Ajustes), o vacío si no la hay. */
+function hostGeneral(): string {
+  try {
+    return new URL(getInstanceSettings().webmailUrl).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/** Buzón de `usuario` si es del cliente dueño del webmail `host`; en la dirección general, cualquiera. */
 function buzonDelWebmail(host: string, usuario: string): { mailboxId: string; clientId: string } | null {
   const cliente = clienteDelWebmail(host);
-  if (!cliente) return null;
+  if (!cliente && host !== hostGeneral()) return null;
   const buzon = resolverBuzon(usuario);
-  return buzon && buzon.clientId === cliente ? buzon : null;
+  return buzon && (!cliente || buzon.clientId === cliente) ? buzon : null;
+}
+
+export interface DestinoCorreoWeb {
+  /** Con qué usuario comprueba el motor la contraseña (durante un cambio de dominio puede no ser su dirección). */
+  usuario: string;
+  correoWeb: MotorCorreoWeb;
+}
+
+/**
+ * Adónde lleva el acceso único a `usuario`. Responde igual exista o no el
+ * buzón: lo que no se conoce es Roundcube y el mismo usuario que ha llegado,
+ * que es también lo que recibe un titular normal de Roundcube.
+ */
+export function destinoCorreoWeb(usuario: string): DestinoCorreoWeb {
+  const buzon = resolverBuzon(usuario);
+  if (!buzon) return { usuario, correoWeb: 'roundcube' };
+  const correoWeb = motorCorreoWebEnServicio(buzon.clientId);
+  try {
+    return { usuario: loginParaMotor(buzon.mailboxId), correoWeb };
+  } catch {
+    // Con un cambio de usuario a medias no se sabe cuál vale: se prueba lo tecleado.
+    return { usuario, correoWeb };
+  }
 }
 
 /**
@@ -168,8 +207,8 @@ function miBuzonDelCliente(clientId: string): string | null {
 /**
  * La bienvenida para `usuario` en el webmail `host`. Con `repaso`, la guía a
  * petición del titular: sale aunque ya la haya visto o su buzón sea nuevo,
- * pero solo a un buzón del cliente dueño de ese webmail que usa el correo
- * web nuevo. A esos buzones, con bienvenida o sin ella, se les da su «Mi
+ * pero solo a un buzón del cliente dueño de ese webmail (o, en la dirección
+ * general, de cualquiera) que usa Bulwark. A esos buzones, con bienvenida o sin ella, se les da su «Mi
  * buzón»; a los demás, nada.
  */
 export function bienvenidaPara(host: string, usuario: string, opciones: { repaso?: boolean } = {}): Bienvenida {
@@ -222,6 +261,18 @@ export function registerWebmailAccesoRoutes(app: FastifyInstance): void {
       anotarUsoConocido(user, ip, 'webmail');
     }
     return { permitido };
+  });
+
+  /*
+   * Acceso único: usuario del motor y correo web de una dirección. Solo lo
+   * pregunta la pasarela, con el secreto del webmail, y no lo dice a nadie que
+   * no haya escrito antes una contraseña buena. Siempre 200.
+   */
+  app.post('/api/webmail/destino', async (req, reply) => {
+    exigirTokenWebmail(req.headers['x-mailway-token']);
+    const { user } = destinoSchema.parse(req.body ?? {});
+    reply.header('Cache-Control', 'no-store');
+    return destinoCorreoWeb(user);
   });
 
   /*

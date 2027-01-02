@@ -9,7 +9,7 @@ import {
 } from '../../lib/cambioDominio';
 import type { AppPasswordInfo } from '../../lib/gestion';
 import { Button } from '../../ui/Button';
-import { AvisoError, Dialogo } from '../../ui/kit';
+import { AvisoError, Dialogo, MarcaFondo } from '../../ui/kit';
 import { useToast } from '../../ui/toast';
 
 /*
@@ -52,7 +52,7 @@ export function LineaUsuarioPendiente({
         Accede con <span className="valor [overflow-wrap:anywhere]">{login}</span>
       </span>
       <span className="text-tinta-3"> · </span>
-      <span className="font-medium text-vigilar">Pendiente de actualizar dispositivos</span>
+      <MarcaFondo veredicto="vigilar">Pendiente de actualizar dispositivos</MarcaFondo>
       {onActualizar && (
         <>
           <span className="text-tinta-3"> · </span>

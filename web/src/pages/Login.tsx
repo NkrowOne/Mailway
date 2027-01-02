@@ -18,7 +18,7 @@ import { EntrarConLlave } from '../components/LlavesAcceso';
 import { entrarConLlave } from '../lib/llaves';
 import { Button, estiloBoton } from '../ui/Button';
 import { Input } from '../ui/Field';
-import { AvisoError, Logotipo } from '../ui/kit';
+import { AvisoError, MarcaMailway } from '../ui/kit';
 
 
 /**
@@ -69,7 +69,7 @@ const BotonCuenta = forwardRef<HTMLAnchorElement, { cuenta: CuentaNubimio; descr
         ref={ref}
         href={enlaceCuentaNubimio(cuenta)}
         aria-describedby={descritoPor}
-        className={estiloBoton('principal', 'min-h-11 w-full sm:min-h-0')}
+        className={estiloBoton('principal', 'min-h-campo w-full')}
       >
         <LogIn className="h-4 w-4" aria-hidden />
         {/* Un solo hijo: suelto, el nombre sería otro elemento del botón y se separaría de la frase. */}
@@ -268,7 +268,7 @@ export default function Login({
             setEmail(e.target.value);
           }}
           placeholder="nombre@empresa.com"
-          className="min-h-11 sm:min-h-0"
+          className="min-h-campo"
         />
         <CampoContrasena
           label="Contraseña"
@@ -283,7 +283,7 @@ export default function Login({
         />
         {error && <AvisoError>{error}</AvisoError>}
         {/* Una sola acción principal por pantalla: con la cuenta conectada, es la suya. */}
-        <Button type="submit" variant={cuenta ? 'perfil' : 'principal'} busy={busy} className="mt-1 min-h-11 w-full sm:min-h-0">
+        <Button type="submit" variant={cuenta ? 'perfil' : 'principal'} busy={busy} className="mt-1 min-h-campo w-full">
           Acceder
         </Button>
       </form>
@@ -313,13 +313,13 @@ export default function Login({
   return (
     <div className="min-h-screen bg-hoja lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10 sm:py-8 lg:px-14 xl:px-20">
-        <Logotipo tamano="grande" />
+        <MarcaMailway grande />
 
         {/* En el móvil, el formulario arriba (sin un hueco vacío encima); en
             pantallas mayores, centrado en la columna. */}
         <div className="flex flex-1 items-start pb-10 pt-12 sm:items-center sm:py-14">
           <div className="w-full max-w-[24rem] animate-aparecer lg:mx-auto">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-marca-claro px-2.5 py-1 text-sm font-semibold text-marca">
+            <span className="inline-flex items-center gap-1.5 rounded-chip bg-marca-claro px-2 py-1 text-sm font-semibold text-marca">
               <LayoutDashboard className="h-4 w-4" aria-hidden />
               Panel de gestión
             </span>
@@ -339,7 +339,7 @@ export default function Login({
                 </li>
 
                 <li className="mt-6 flex flex-col gap-3 border-t border-regla pt-6">
-                  <Link to="/mi-buzon" className={estiloBoton('perfil', 'min-h-11 w-full sm:min-h-0')}>
+                  <Link to="/mi-buzon" className={estiloBoton('perfil', 'min-h-campo w-full')}>
                     <Inbox className="h-4 w-4" aria-hidden />
                     Accede a tu correo
                   </Link>
@@ -422,7 +422,8 @@ export default function Login({
       {/* Solo en escritorio: el formulario manda en el móvil. */}
       <aside
         aria-hidden
-        className="relative hidden overflow-hidden bg-tinta lg:flex lg:items-center lg:justify-center"
+        data-tema="mailway"
+        className="relative hidden overflow-hidden bg-hoja lg:flex lg:items-center lg:justify-center"
       >
         <IlustracionPanel className="w-[min(82%,34rem)]" />
       </aside>

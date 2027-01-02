@@ -9,7 +9,7 @@ import { esDispositivoMovil, fechaLarga } from '../../lib/portal';
 import { Button, estiloBoton } from '../../ui/Button';
 import { Select } from '../../ui/Field';
 import { AvisoError, Hoja, Marca, Vacio } from '../../ui/kit';
-import { enlaceConContrasenaNueva, invalidarCorreo, marcarConfigurado, type EnlaceGuardado } from './comun';
+import { buzonPropioSeguro, enlaceConContrasenaNueva, invalidarCorreo, marcarConfigurado, type EnlaceGuardado } from './comun';
 import { CabeceraPaso, PieDePaso, type ContextoPuesta } from './marco';
 
 /**
@@ -19,21 +19,6 @@ import { CabeceraPaso, PieDePaso, type ContextoPuesta } from './marco';
  */
 export function buzonPropio(ctx: Pick<ContextoPuesta, 'buzones' | 'mioId' | 'usuario'>): string | null {
   return buzonPropioSeguro(ctx) ?? ctx.buzones[0]?.id ?? null;
-}
-
-/**
- * Lo mismo, pero sin recurrir al primero: solo si consta o coincide con su
- * nombre o su correo. Es el que marca «Tú» en la lista y el que da el estado
- * del paso 4; un buzón adivinado no debe salir como el suyo.
- */
-export function buzonPropioSeguro(ctx: Pick<ContextoPuesta, 'buzones' | 'mioId' | 'usuario'>): string | null {
-  const { buzones, mioId, usuario } = ctx;
-  if (mioId && buzones.some((b) => b.id === mioId)) return mioId;
-  const nombre = usuario.name.trim().toLowerCase();
-  const porNombre = buzones.find(
-    (b) => b.email.toLowerCase() === usuario.email.toLowerCase() || (nombre && b.displayName.trim().toLowerCase() === nombre),
-  );
-  return porNombre?.id ?? null;
 }
 
 export function PasoDispositivos({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRef: Ref<HTMLHeadingElement> }) {
@@ -67,8 +52,8 @@ function DispositivosDelCliente({ ctx, tituloRef }: { ctx: ContextoPuesta; titul
         </Vacio>
       </Hoja>
       <PieDePaso
-        atras="Direcciones obligatorias"
-        onAtras={() => ctx.irA('obligatorias')}
+        atras="Tu equipo"
+        onAtras={() => ctx.irA('equipo')}
         principal={
           <Button variant="principal" onClick={() => ctx.irA('listo')}>
             Continuar
@@ -124,8 +109,8 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
   return (
     <>
       <CabeceraPaso ref={tituloRef} titulo="Tu correo en tus dispositivos">
-        Configura tu buzón en el móvil y en el ordenador. Con tu enlace es automático: ábrelo, elige el dispositivo y
-        sigue los pasos.
+        Configura tu buzón en el móvil y en el ordenador. Abre tu enlace de configuración, elige el dispositivo y
+        sigue las instrucciones.
       </CabeceraPaso>
 
       {ctx.buzones.length === 0 ? (
@@ -150,7 +135,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
                 <span className="min-w-0 text-base text-tinta-2">
                   {configurado ? 'Tu buzón ya está configurado.' : 'Tu buzón aún no está configurado.'}
                 </span>
-                <Marca veredicto={configurado ? 'normal' : 'fuera'}>{configurado ? 'Configurado' : 'Sin configurar'}</Marca>
+                <Marca veredicto={configurado ? 'normal' : 'vigilar'}>{configurado ? 'Configurado' : 'Falta configurar'}</Marca>
               </div>
             )}
             <Select
@@ -201,7 +186,7 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
               {webmail ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="min-w-0 max-w-[60ch] flex-1 basis-60">
-                    Desde cualquier navegador puedes leer y enviar correo con el webmail: accede con tu dirección y tu
+                    Puedes leer y enviar correo desde cualquier navegador: accede con tu dirección y tu
                     contraseña.
                   </p>
                   <a href={webmail} target="_blank" rel="noreferrer noopener" className={estiloBoton('perfil')}>
@@ -220,11 +205,11 @@ function DispositivosPropios({ ctx, tituloRef }: { ctx: ContextoPuesta; tituloRe
       )}
 
       <PieDePaso
-        atras="Direcciones obligatorias"
-        onAtras={() => ctx.irA('obligatorias')}
+        atras="Tu equipo"
+        onAtras={() => ctx.irA('equipo')}
         saltar={
           <Button variant="plano" onClick={() => ctx.irA('listo')}>
-            Saltar por ahora
+            Omitir por ahora
           </Button>
         }
         principal={
@@ -263,8 +248,8 @@ function EnlacePropio({ enlace }: { enlace: EnlaceGuardado }) {
         <div className="flex min-w-0 flex-col gap-3">
           <p className="max-w-[60ch] text-base text-tinta">
             {movil
-              ? 'Abre el enlace en este móvil y sigue los pasos: en un par de minutos tendrás el correo configurado. Para el ordenador, ábrelo también allí.'
-              : 'Escanea el código con la cámara del móvil y sigue los pasos: en un par de minutos tendrás el correo en el teléfono. Para este ordenador, abre el enlace aquí.'}
+              ? 'Abre el enlace en este móvil y sigue las instrucciones. Para configurar el ordenador, abre el mismo enlace en ese dispositivo.'
+              : 'Escanea el código con la cámara del móvil y sigue las instrucciones. Para configurar este ordenador, abre el enlace.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <a href={enlace.url} target="_blank" rel="noreferrer noopener" className={estiloBoton('perfil')}>

@@ -76,6 +76,7 @@ services:
       MAILWAY_SECRET: ${MAILWAY_SECRET:-}
       MAILWAY_SETUP_TOKEN: ${MAILWAY_SETUP_TOKEN:-}
       MAILWAY_TRAEFIK_TOKEN: ${MAILWAY_TRAEFIK_TOKEN:-}
+      MAILWAY_CLIENTES_PROPIOS: ${MAILWAY_CLIENTES_PROPIOS:-}
       MAILWAY_WEBMAIL_TOKEN: ${MAILWAY_WEBMAIL_TOKEN:-}
       # Traslado del correo de otro proveedor (perfil `traslado`): deploy/.env
       # solo guarda el secreto mientras está activado; vacío, el panel no lo ofrece.
@@ -240,7 +241,7 @@ services:
       ROUNDCUBEMAIL_SMTP_PORT: '465'
       ROUNDCUBEMAIL_DB_TYPE: sqlite
       ROUNDCUBEMAIL_SKIN: elastic
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,mailway_spam,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_remitente,mailway_sesion,mailway_adjuntos,mailway_theme
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve,password,mailway_spam,markasjunk,newmail_notifier,attachment_reminder,emoticons,vcard_attachments,hide_blockquote,identity_select,mailway_llave,mailway_multicuenta,mailway_acceso,mailway_cuentas,mailway_perfil,mailway_remitente,mailway_sesion,mailway_adjuntos,mailway_theme
       ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
       ROUNDCUBEMAIL_DES_KEY: ${ROUNDCUBE_DES_KEY:?Define ROUNDCUBE_DES_KEY (24 caracteres) en deploy/.env}
       MAILWAY_BRAND: ${MAILWAY_BRAND:-Webmail}
@@ -263,6 +264,9 @@ services:
       # Cambio de dominio: entrar con la dirección vieja o la nueva y conservar
       # contactos, firmas y preferencias (ver roundcube/README.md).
       - ./roundcube/mailway_cuentas:/var/www/html/plugins/mailway_cuentas:ro
+      # Varios buzones en el mismo navegador. Va entre mailway_llave y
+      # mailway_acceso en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
+      - ./roundcube/mailway_multicuenta:/var/www/html/plugins/mailway_multicuenta:ro
       # Acceso con llave de acceso desde «Mi buzón». Va antes que mailway_cuentas
       # y mailway_sesion en ROUNDCUBEMAIL_PLUGINS (ver roundcube/README.md).
       - ./roundcube/mailway_llave:/var/www/html/plugins/mailway_llave:ro
@@ -338,7 +342,7 @@ services:
   # OPCIONAL (perfil `proxy`): Traefik propio con Let's Encrypt en 80/443.
   # --------------------------------------------------------------------------
   mailway-proxy:
-    image: traefik:v3.7.22
+    image: traefik:v3.7.23
     container_name: mailway-proxy
     restart: unless-stopped
     logging: *registros
@@ -423,7 +427,7 @@ services:
   # «sudo mailway bulwark on|off»; desactivarlo conserva volúmenes y secretos.
   # --------------------------------------------------------------------------
   mailway-bulwark:
-    image: ghcr.io/bulwarkmail/webmail:1.22.2@sha256:707097284fdb66163c6fc4a6349fb0b82029054097063eb257b017eee2832e83
+    image: ghcr.io/bulwarkmail/webmail:1.22.5@sha256:60d54c57ba56587e037b6813877bb9201c9a6e20db91a80b5f352a652ec43d47
     container_name: mailway-bulwark
     restart: unless-stopped
     logging: *registros
@@ -433,7 +437,7 @@ services:
       JMAP_SERVER_URL: https://${MAIL_HOSTNAME}
       SESSION_SECRET: ${BULWARK_SESSION_SECRET:-}
       ADMIN_PASSWORD: ${BULWARK_ADMIN_PASSWORD:-}
-      APP_NAME: ${MAILWAY_BRAND:-Webmail}
+      APP_NAME: Mailway
       LOGIN_WEBSITE_URL: ${MAILWAY_PANEL_URL:-https://${PANEL_HOSTNAME}}/mi-buzon
     extra_hosts:
       - ${MAIL_HOSTNAME}:${MAILWAY_MAIL_INTERNAL_IP:-10.203.53.10}
@@ -486,6 +490,10 @@ services:
       # para los titulares de los clientes con Bulwark que lo prefieran. Con 0
       # se quita: /roundcube/ lleva a Bulwark y Bulwark deja de ofrecerlo.
       MAILWAY_DISENO_ANTERIOR: ${MAILWAY_DISENO_ANTERIOR:-1}
+      # La dirección general del correo web: el acceso único, que lleva a cada
+      # titular a Bulwark o a Roundcube (bulwark/README.md, «Acceso único»).
+      MAILWAY_WEBMAIL_HOST: ${WEBMAIL_HOSTNAME:-}
+      MAILWAY_PANEL_URL: ${MAILWAY_PANEL_URL:-https://${PANEL_HOSTNAME}}
     volumes:
       - ./bulwark/nginx:/etc/nginx/mailway:ro
     networks:
@@ -494,6 +502,16 @@ services:
       - mailway-edge
     labels:
       - mailway.bulwark-gw-config=${MAILWAY_BULWARK_GW_HASH:-}
+      # La dirección general del correo web pasa por aquí (el acceso único) por
+      # delante de la de mailway-webmail. Sin este contenedor, o si no está
+      # sano, Traefik quita la ruta y atiende Roundcube, como sin Bulwark.
+      - traefik.enable=true
+      - traefik.docker.network=mailway-edge
+      - traefik.http.routers.mailway-webmail-unico.rule=Host(`${WEBMAIL_HOSTNAME}`)
+      - traefik.http.routers.mailway-webmail-unico.priority=1000
+      - traefik.http.routers.mailway-webmail-unico.entrypoints=websecure
+      - traefik.http.routers.mailway-webmail-unico.tls.certresolver=le
+      - traefik.http.services.mailway-webmail-unico.loadbalancer.server.port=8080
     # Sin depender de mailway-webmail: la pasarela arranca y sigue sana sin
     # Roundcube (/roundcube/ responde 502 mientras tanto).
     depends_on:

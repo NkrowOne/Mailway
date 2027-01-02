@@ -115,6 +115,17 @@ export function registerDashboardRoutes(app: FastifyInstance): void {
         hasEssentialAddresses,
         mailboxes: usage.mailboxes,
       },
+      // Herramientas técnicas que ya usa: las demás, el menú las pliega en «Opciones técnicas».
+      usa: {
+        api: hasApiKey || hasSentMessage,
+        formularios: count('SELECT COUNT(*) AS c FROM forms WHERE client_id = ?', clientId) > 0,
+        conexiones:
+          count('SELECT COUNT(*) AS c FROM cloudflare_accounts WHERE client_id = ?', clientId) > 0 ||
+          count(
+            'SELECT COUNT(*) AS c FROM management_tokens t JOIN users u ON u.id = t.user_id WHERE u.client_id = ? AND t.revoked_at IS NULL',
+            clientId,
+          ) > 0,
+      },
       // El webmail con la marca del cliente, si ya lo tiene en marcha.
       webmailUrl: webmailUrlForClient(clientId),
     };

@@ -133,7 +133,7 @@ function AccesoPortal({ aviso }: { aviso?: string }) {
           <p>Si no recuerdas tu contraseña, solicita a quien administra tu correo que la restablezca.</p>
           {/* Una cuenta del panel (administración o cliente) no entra aquí. */}
           <p>
-            ¿Gestiona el correo de tu empresa o el servicio?{' '}
+            ¿Gestionas el correo de tu empresa o el servicio?{' '}
             <a href="/login" className="font-medium text-marca underline underline-offset-2 hover:text-tinta">
               Accede al panel de gestión
             </a>
@@ -263,7 +263,7 @@ function InicioBuzon({ me }: { me: PortalMe }) {
         urlFoto="/api/portal/photo"
         explicacion={
           <p>
-            Así te verán quienes reciban tus correos. En los dispositivos que ya tengas configurados, el nombre se
+            Los destinatarios verán este nombre al recibir tus mensajes. En los dispositivos que ya tengas configurados, el nombre se
             cambia en los ajustes de la cuenta de cada uno.
           </p>
         }
@@ -305,12 +305,12 @@ function AvisoContrasenasInvalidadas({ cuantas }: { cuantas: number }) {
     <AvisoAtencion
       titulo={
         cuantas === 1
-          ? 'Una contraseña de aplicación ha dejado de funcionar'
-          : `${cuantas} contraseñas de aplicación han dejado de funcionar`
+          ? 'Una contraseña de aplicación ya no es válida'
+          : `${cuantas} contraseñas de aplicación ya no son válidas`
       }
     >
       <p>
-        El servidor de correo se ha actualizado y las contraseñas de aplicación creadas antes ya no sirven. Los
+        El servidor de correo se ha actualizado y las contraseñas de aplicación anteriores ya no son válidas. Los
         dispositivos y programas que las usaban no pueden recibir ni enviar correo hasta que tengan una nueva. Tu
         contraseña principal no ha cambiado.
       </p>
@@ -318,7 +318,7 @@ function AvisoContrasenasInvalidadas({ cuantas }: { cuantas: number }) {
         <a href="#contrasenas-aplicacion" className="font-semibold text-marca underline underline-offset-2">
           Crea una contraseña nueva para cada dispositivo
         </a>{' '}
-        y escríbala en él en lugar de la anterior.
+        y escríbela en ese dispositivo en lugar de la anterior.
       </p>
     </AvisoAtencion>
   );
@@ -342,7 +342,7 @@ function NotaLlavesCorreoWeb({ lista }: { lista: ListaLlaves }) {
   }
   return (
     <Nota>
-      Las llaves que añadas aquí no sirven para acceder a tu correo en el navegador. Para eso, añádelas desde{' '}
+      Las llaves de esta página no permiten acceder al correo desde el navegador. Para ese acceso, añádelas desde{' '}
       <a
         href={`${correoWeb.origen}/mi-buzon`}
         className="font-medium text-marca underline underline-offset-2 [overflow-wrap:anywhere] hover:text-tinta"
@@ -551,7 +551,7 @@ function HojaEspacio({ me }: { me: PortalMe }) {
     >
       {usado === null ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-base text-tinta-2">En este momento no se puede consultar el espacio ocupado.</p>
+          <p className="text-base text-tinta-2">Espacio ocupado no disponible.</p>
           <Marca veredicto="sin-dato" />
         </div>
       ) : (
@@ -676,7 +676,7 @@ function HojaContrasenasAplicacion() {
                 {verVariables && (
                   <>
                     <Nota>
-                      Datos listos para copiar en la configuración de una web o una aplicación que envía correo con esta
+                      Datos de conexión para configurar una web o una aplicación que envía correo con esta
                       contraseña. Tampoco se volverán a mostrar.
                     </Nota>
                     <VariablesIntegracion bloques={nueva.snippets} tactil />
@@ -760,7 +760,7 @@ function HojaContrasenasAplicacion() {
                 {app.revokedAt ? (
                   <MarcaFondo veredicto="sin-dato">Revocada</MarcaFondo>
                 ) : app.invalidatedAt ? (
-                  <MarcaFondo veredicto="fuera">Dejó de funcionar</MarcaFondo>
+                  <MarcaFondo veredicto="fuera">No válida</MarcaFondo>
                 ) : (
                   <MarcaFondo veredicto="normal">Activa</MarcaFondo>
                 )}
@@ -796,8 +796,8 @@ function HojaContrasenasAplicacion() {
         titulo={(n) => (n === 1 ? 'Eliminar contraseña revocada' : 'Eliminar contraseñas revocadas')}
         texto={(n) =>
           n === 1
-            ? 'La contraseña ya no funciona y desaparecerá de la lista.'
-            : `Las ${n} contraseñas ya no funcionan y desaparecerán de la lista.`
+            ? 'La contraseña ya no es válida y se eliminará de la lista.'
+            : `Las ${n} contraseñas ya no son válidas y se eliminarán de la lista.`
         }
         ocupado={eliminar.isPending}
         onCancelar={() => setAEliminar(null)}
@@ -809,7 +809,7 @@ function HojaContrasenasAplicacion() {
           <div className="flex flex-col gap-4">
             <p className="text-base text-tinta-2">
               {aRevocar.invalidatedAt
-                ? `La contraseña «${aRevocar.name}» ya no funciona en ningún dispositivo: al revocarla solo se elimina de la lista.`
+                ? `La contraseña «${aRevocar.name}» ya no es válida en ningún dispositivo. Al revocarla, solo se eliminará de la lista.`
                 : `El dispositivo que utiliza la contraseña «${aRevocar.name}» dejará de recibir y enviar correo hasta que se configure con otra contraseña. Los demás dispositivos no se ven afectados.`}
             </p>
             <div className="flex flex-wrap justify-end gap-2">

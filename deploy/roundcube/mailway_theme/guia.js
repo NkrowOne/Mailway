@@ -237,7 +237,7 @@
         {
           // Teléfono y tableta: las carpetas se abren con este botón.
           sel: '#messagelist-header a.back-sidebar-button',
-          texto: 'Pulsa aquí para ver tus carpetas y cambiar de una a otra.',
+          texto: 'Pulsa este botón para consultar tus carpetas y seleccionar otra.',
           lados: ['bottom', 'right'],
         },
       ],

@@ -19,7 +19,7 @@ import { BandaAviso } from '../components/gestion/comun';
 import type { CuentaCloudflare } from '../lib/cloudflare';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Field';
-import { AvisoEspera, Cargando, Hoja, Logotipo, Marca, Membrete, Muestra } from '../ui/kit';
+import { AvisoEspera, Cargando, Hoja, MarcaMailway, Marca, Membrete, Muestra } from '../ui/kit';
 import { useToast } from '../ui/toast';
 
 /**
@@ -267,7 +267,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
       <div className="mx-auto w-full max-w-2xl">
         <Membrete
           title={
-            <Logotipo tamano="grande" />
+            <MarcaMailway grande />
           }
           meta="Primera puesta en marcha. Completa cada paso para pasar al siguiente."
         />
@@ -287,7 +287,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                   >
                     <span
                       className={`valor flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-full text-sm font-semibold ${
-                        actual ? 'bg-marca text-white' : hecho ? 'bg-marca-claro text-marca' : 'bg-hoja-3 text-tinta-3'
+                        actual ? 'bg-marca text-sobre-marca' : hecho ? 'bg-marca-claro text-marca' : 'bg-hoja-3 text-tinta-3'
                       }`}
                     >
                       {i + 1}
@@ -301,11 +301,11 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                     </span>
                     <span className="shrink-0">
                       {hecho ? (
-                        <Marca veredicto="normal">Hecho</Marca>
+                        <Marca veredicto="normal">Completado</Marca>
                       ) : actual ? (
-                        <span className="text-sm font-medium text-marca">En curso</span>
+                        <Marca veredicto="curso">En curso</Marca>
                       ) : (
-                        <span className="text-sm text-tinta-3">Pendiente</span>
+                        <Marca veredicto="sin-dato">Pendiente</Marca>
                       )}
                     </span>
                   </li>
@@ -329,7 +329,7 @@ export default function Setup({ status, user }: { status: SetupStatus; user: Use
                     autoComplete="off"
                     value={setupToken}
                     onChange={(e) => setSetupToken(e.target.value)}
-                    help="Lo muestra el instalador al terminar; también está en la variable MAILWAY_SETUP_TOKEN del panel. Impide que otra persona se adelante a crear el administrador."
+                    help="Consulta el token al final de la instalación o en la variable MAILWAY_SETUP_TOKEN del panel. Evita que otra persona cree la cuenta de administrador."
                   />
                 )}
                 <Input

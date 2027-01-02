@@ -21,6 +21,7 @@ import {
   nombreRecursoBulwark,
   PALETA_MAILWAY,
   politicaBulwark,
+  type NegocioBulwark,
   recursoMarcaBulwark,
   sincronizarBulwark,
   type EntradaMarcaBulwark,
@@ -30,6 +31,7 @@ import {
 } from './bulwark';
 import { applyRecommendedEngineSettings, trustedEngineNetworks } from './engineops';
 import { programarIdentidadesBulwark } from './identidades';
+import { logoPorDefecto, marcaCorreoDelServicio } from './plantillacorreo';
 import { programarTraspasoRoundcube, reanudarTraspasosRoundcube } from './traspasoroundcube';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings, getJsonSetting, setJsonSetting } from './settings';
@@ -140,6 +142,29 @@ const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const MAX_NOMBRE = 60;
 
 /**
+ * El nombre de Bulwark para quien no ha puesto su marca: el del servicio,
+ * junto al símbolo de Nubimio (deploy/bulwark/marca/mailway). Quien sube su
+ * logotipo sin escribir un nombre lleva el de su empresa.
+ */
+export const NOMBRE_DEL_SERVICIO = 'Mailway';
+
+/** Con un logotipo del servicio subido en Ajustes, el nombre es el de su marca: van juntos. */
+function nombreDelServicio(): string {
+  const conLogo = db.prepare("SELECT 1 FROM servicio_marca_imagenes WHERE hueco IN ('logoClaro', 'logoOscuro') LIMIT 1").get();
+  return (conLogo ? nombreDeCliente(getInstanceSettings().brandName) : '') || NOMBRE_DEL_SERVICIO;
+}
+
+/**
+ * ¿Es el nombre de quien da el correo, y no el de un cliente? Sin un logotipo
+ * propio no es una marca: el símbolo ya dice Nubimio y el nombre pasa a ser
+ * el del servicio.
+ */
+function esNombreDeLaEmpresa(nombre: string): boolean {
+  const n = nombre.trim().toLowerCase();
+  return n === 'nubimio' || n === getInstanceSettings().brandName.trim().toLowerCase();
+}
+
+/**
  * El nombre del cliente, apto como nombre del correo web: sin caracteres de
  * control y con 60 unidades como mucho (las que cuenta Bulwark), sin partir
  * un carácter compuesto por la mitad.
@@ -198,7 +223,7 @@ export function leerMarca(clientId: string): MarcaCorreoWeb {
     avisoLegalUrl: fila?.aviso_legal_url ?? '',
     colorTema: fila?.color_tema ?? '',
     colorFondo: fila?.color_fondo ?? '',
-    nombrePorDefecto: nombreDeCliente(cliente.name),
+    nombrePorDefecto: ((imagenes.logoClaro || imagenes.logoOscuro) && nombreDeCliente(cliente.name)) || nombreDelServicio(),
     actualizada: fila?.updated_at ?? null,
     imagenes,
   };
@@ -332,7 +357,7 @@ const imagenSchema = z.object({
   // Holgado a propósito: el tamaño real se comprueba al decodificar
   // (image_too_large); esto solo corta cuerpos absurdos antes de hacerlo.
   imagen: z
-    .string({ required_error: 'Falta la imagen.', invalid_type_error: 'La imagen debe ir como data URL en base64.' })
+    .string({ required_error: 'Falta la imagen.', invalid_type_error: 'La imagen debe enviarse como data URL en base64.' })
     .max(2 * Math.ceil((MAX_IMAGEN_MARCA_BYTES * 4) / 3) + 100, 'La imagen ocupa demasiado: el máximo es de 512 KB.'),
 });
 
@@ -383,6 +408,46 @@ function enviarImagen(reply: FastifyReply, clientId: string, hueco: HuecoImagen)
 
 /* ------------------------- Estado deseado en Bulwark ------------------------ */
 
+/** El dominio de la empresa que da el servicio y sus subdominios. */
+const DOMINIO_NUBIMIO_RE = /(^|\.)nubimio\.com$/i;
+
+/** El logotipo que llevan los correos automáticos de Nubimio. */
+function logoNubimio(): Buffer | null {
+  const marca = marcaCorreoDelServicio();
+  const logo = marca.nombre === 'Nubimio' && marca.logo?.tipo === 'image/png' ? marca.logo : logoPorDefecto();
+  return logo?.datos ?? null;
+}
+
+/**
+ * Los negocios cuyas plantillas de correo llevan su nombre: cada cliente que
+ * usa Bulwark, en los dominios cuya propiedad ha demostrado. Los de Nubimio
+ * firman como su logotipo, «nubimio_», se llame como se llame la ficha del
+ * cliente que los tiene, que puede llevar además otros dominios.
+ */
+function negociosConPlantillas(clientes: ReadonlySet<string>): NegocioBulwark[] {
+  const filas = db
+    .prepare('SELECT client_id, domain FROM domains WHERE verified_at IS NOT NULL ORDER BY domain')
+    .all() as { client_id: string; domain: string }[];
+  const dominios = new Map<string, string[]>();
+  for (const f of filas) {
+    if (!clientes.has(f.client_id)) continue;
+    dominios.set(f.client_id, [...(dominios.get(f.client_id) ?? []), f.domain]);
+  }
+  return [...dominios].flatMap(([clientId, suyos]) => {
+    const nombre = nombreDeCliente(leerMarca(clientId).empresa || filaCliente(clientId).name);
+    // La cabecera es de tinta: solo sirve su logotipo para fondo oscuro, y nunca el de otro.
+    const logo = db
+      .prepare("SELECT data FROM webmail_marca_imagenes WHERE client_id = ? AND hueco = 'logoOscuro' AND mime = 'image/png'")
+      .get(clientId) as { data: Buffer } | undefined;
+    const deNubimio = suyos.filter((d) => DOMINIO_NUBIMIO_RE.test(d));
+    const resto = suyos.filter((d) => !DOMINIO_NUBIMIO_RE.test(d));
+    return [
+      { id: `${clientId}-nubimio`, nombre: 'nubimio', cursor: true, logo: deNubimio.length ? logoNubimio() : null, dominios: deNubimio },
+      { id: clientId, nombre, logo: logo?.data, dominios: resto },
+    ];
+  });
+}
+
 /** Enlace «Mi buzón» del cliente: su panel de marca blanca si lo tiene en servicio; si no, el de la instancia. */
 function miBuzonDelCliente(clientId: string, panelInstancia: string): string | undefined {
   const row = db
@@ -426,14 +491,15 @@ export interface EstadoDeseadoCorreoWeb {
 export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb {
   const panelInstancia = getInstanceSettings().panelUrl.replace(/\/+$/, '');
   const ajustes = ajustesCorreoWeb();
+  const clientes = clientesConBulwarkEnServicio();
   const politica = politicaBulwark({
+    negocios: negociosConPlantillas(clientes),
     miBuzonUrl: panelInstancia.startsWith('https://') ? `${panelInstancia}/mi-buzon` : undefined,
     calendario: ajustes.calendario,
     contactos: ajustes.contactos,
     archivos: ajustes.archivos,
     relePush: ajustes.relePush || undefined,
   });
-  const clientes = clientesConBulwarkEnServicio();
   const marca: EntradaMarcaBulwark[] = [];
   const imagenes = new Map<string, ImagenDeseada>();
   const descartados: string[] = [];
@@ -478,12 +544,15 @@ export function calcularEstadoDeseado(conDatos = false): EstadoDeseadoCorreoWeb 
           rutas[f.hueco] = recurso.ruta;
           delCliente.push({ nombre: recurso.nombre, hueco, tipo: f.mime, sha256: f.sha256, datos: f.data ?? null });
         }
-        const nombre = datos.nombre || datos.nombrePorDefecto || 'Correo';
-        const empresa = datos.empresa || undefined;
+        // Lo que ha escrito el cliente, salvo que sin su logotipo repita el
+        // nombre de quien da el correo («Ofrecido por nubimio_» ya lo dice).
+        const propio = (valor: string) => (conLogoPropio || !esNombreDeLaEmpresa(valor) ? valor : '');
+        const nombre = propio(datos.nombre) || datos.nombrePorDefecto;
+        const empresa = propio(datos.empresa) || undefined;
         const base: Omit<WebmailConMarca, 'host'> = {
           nombre,
           nombreCorto: datos.nombreCorto || undefined,
-          descripcion: `Correo de ${empresa ?? nombre}`,
+          descripcion: `Correo de ${empresa || nombreDeCliente(filaCliente(clientId).name) || nombre}`,
           empresa,
           logoClaroUrl: rutas.logoClaro,
           logoOscuroUrl: rutas.logoOscuro,
@@ -924,8 +993,13 @@ const CERROJO_CORS = 'correoweb:cors';
 
 /** ¿Tiene el motor el CORS abierto? Sin esa comprobación (0.15, demostración) no hay nada que abrir. */
 async function corsAbierto(motor: MailEngine): Promise<boolean> {
-  const estado = await motor.getSettingsStatus({ trustedNetworks: trustedEngineNetworks(), permissiveCors: true });
-  return estado.extra.permissiveCors !== false;
+  return (await ajustesParaBulwark(motor)).cors;
+}
+
+/** Lo que Bulwark necesita del motor: el CORS abierto y los metadatos cerrados (`METADATOS_CERRADOS`, en stalwart016.ts). */
+async function ajustesParaBulwark(motor: MailEngine): Promise<{ cors: boolean; metadatos: boolean }> {
+  const { extra } = await motor.getSettingsStatus({ trustedNetworks: trustedEngineNetworks(), permissiveCors: true });
+  return { cors: extra.permissiveCors !== false, metadatos: extra.mailboxMetadata !== false };
 }
 
 /**
@@ -1051,7 +1125,8 @@ let ultimaRevisionCors = 0;
  * recién activado por el instalador (con Bulwark para los clientes nuevos,
  * lo predeterminado), el motor recién migrado a la 0.16, uno reinstalado o
  * unos ajustes cambiados a mano. Solo abre: lo cierra quien deja de
- * necesitarlo (cerrarCorsSiSobra). Lo llama el vigilante; mira el motor en su
+ * necesitarlo (cerrarCorsSiSobra). También cierra los metadatos del motor en
+ * las instalaciones que ya usaban Bulwark. Lo llama el vigilante; mira el motor en su
  * primera vuelta y después cada 10 minutos (`forzar` se salta la espera).
  * Si no se puede abrir, avisa (bulwark:cors) y lo reintenta a los 10 minutos.
  * Devuelve si lo ha abierto.
@@ -1072,10 +1147,9 @@ export async function conciliarCorsDelMotor(opciones: { forzar?: boolean; ahora?
     if (!corsPermisivoNecesario()) return false;
     const motor = getEngine();
     // Con 0.15 (o la demostración) Bulwark no se sirve: no hay CORS que abrir.
-    if ((await motor.detectApi()) !== 'jmap016' || (await corsAbierto(motor))) {
-      resolveAlert(ALERTA_CORS);
-      return false;
-    }
+    const antes = (await motor.detectApi()) === 'jmap016' ? await ajustesParaBulwark(motor) : { cors: true, metadatos: true };
+    if (antes.cors) resolveAlert(ALERTA_CORS);
+    if (antes.cors && antes.metadatos) return false;
     const resultado = await applyRecommendedEngineSettings(host, motor, { permissiveCors: true });
     auditSystem('engine.recommended_applied', {
       hostname: host,
@@ -1083,6 +1157,8 @@ export async function conciliarCorsDelMotor(opciones: { forzar?: boolean; ahora?
       errors: resultado.errors.length,
       restartRequired: resultado.restartRequired.length,
     });
+    // Lo que quede de los metadatos lo enseña Ajustes → Servidor de correo.
+    if (antes.cors) return false;
     if (await corsAbierto(motor)) {
       resolveAlert(ALERTA_CORS, { notify: true, what: 'acceso de Bulwark al servidor de correo' });
       return true;

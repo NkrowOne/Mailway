@@ -135,7 +135,7 @@ export interface CuentaCloudflare {
 }
 
 /** Orden de lectura del parte: primero lo que está fuera de rango. */
-export const ORDEN_VEREDICTO: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+export const ORDEN_VEREDICTO: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 /** Veredicto del certificado: autofirmado o a menos de 7 días, fuera; a menos de 20, vigilar. */
 export function veredictoTls(tls: EngineTlsStatus): Veredicto {

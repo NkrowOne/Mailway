@@ -28,7 +28,7 @@ import {
 import { loginParaMotor } from './direcciones';
 import { exigirSinMantenimiento } from './mantenimiento';
 import { getInstanceSettings, panelHostsAnteriores } from './settings';
-import { motorCorreoWebEnServicio, type MotorCorreoWeb } from './webmailmotor';
+import { bulwarkEnServicio, motorCorreoWebEnServicio, type MotorCorreoWeb } from './webmailmotor';
 import { tokenWebmailValido } from './webmailtoken';
 import proveedores from './llaves-proveedores.json';
 
@@ -644,8 +644,10 @@ function webmailsDelCliente(clientId: string, correoWeb: MotorCorreoWeb): string
 /**
  * «Mi buzón» al que el webmail de este nombre manda a entrar con llave, o
  * null si el nombre no es un webmail de `correoWeb` de esta instancia. El de
- * un cliente lleva a su panel de marca blanca (si lo tiene); el general, que
- * siempre es Roundcube, al de la instancia.
+ * un cliente lleva a su panel de marca blanca (si lo tiene); el general, al de
+ * la instancia. El general es Roundcube y, con Bulwark en servicio, también el
+ * acceso único de la pasarela, que pregunta con «bulwark»: a cuál va cada
+ * titular se decide al volver (abrirSesionWebmail).
  */
 export function portalParaWebmail(host: string, correoWeb: MotorCorreoWeb = 'roundcube'): string | null {
   const nombre = host.trim().toLowerCase();
@@ -654,20 +656,21 @@ export function portalParaWebmail(host: string, correoWeb: MotorCorreoWeb = 'rou
     .prepare("SELECT client_id FROM client_domains WHERE hostname = ? AND kind = 'webmail' AND status = 'active'")
     .get(nombre) as { client_id: string } | undefined;
   if (fila) return webmailsDelCliente(fila.client_id, correoWeb).includes(nombre) ? portalDelCliente(fila.client_id) : null;
-  if (correoWeb === 'roundcube' && nombre === hostDe(getInstanceSettings().webmailUrl)) return portalDelCliente(null);
+  if (nombre === hostDe(getInstanceSettings().webmailUrl) && (correoWeb === 'roundcube' || bulwarkEnServicio())) {
+    return portalDelCliente(null);
+  }
   return null;
 }
 
 /**
  * Webmail de `correoWeb` por los que puede entrar el titular: los de su
- * cliente y, con Roundcube, el general. Nunca los de otro cliente.
+ * cliente y el general (con «bulwark», si está en servicio: es el acceso
+ * único). Nunca los de otro cliente.
  */
 function webmailsDelTitular(buzon: BuzonWebmail, correoWeb: MotorCorreoWeb = 'roundcube'): Set<string> {
   const hosts = new Set(webmailsDelCliente(buzon.clientId, correoWeb));
-  if (correoWeb === 'roundcube') {
-    const general = hostDe(getInstanceSettings().webmailUrl);
-    if (general) hosts.add(general);
-  }
+  const general = hostDe(getInstanceSettings().webmailUrl);
+  if (general && (correoWeb === 'roundcube' || bulwarkEnServicio())) hosts.add(general);
   return hosts;
 }
 
@@ -765,7 +768,10 @@ export async function abrirSesionWebmail(
   if (correoWeb === 'bulwark') {
     // La pasarela de Bulwark (deploy/bulwark/nginx/mailway.js) atiende esta
     // ruta delante de Bulwark: comprueba el estado y canjea el código.
-    return `https://${host}/_mailway/llave?codigo=${c}&estado=${e}`;
+    // Por el acceso único también llega el titular con Roundcube: la pasarela
+    // lo lleva a /roundcube/, donde lo canjea su complemento.
+    const roundcube = motorCorreoWebEnServicio(buzon.clientId) === 'bulwark' ? '' : '&correo=roundcube';
+    return `https://${host}/_mailway/llave?codigo=${c}&estado=${e}${roundcube}`;
   }
   return `https://${host}/?_task=login&_action=plugin.mailway_llave&_codigo=${c}&_estado=${e}`;
 }

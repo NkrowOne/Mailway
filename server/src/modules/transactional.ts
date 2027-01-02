@@ -22,7 +22,8 @@ import type { EngineSettings } from '../engine/types';
 import { getEngineSettings, getInstanceSettings } from './settings';
 import { fireAlert, resolveAlert } from './alerts';
 import { audit } from './audit';
-import { requireAuth, requireClientAccess } from './auth';
+import { requireAuth, requireAdmin, requireClientAccess } from './auth';
+import { copiaDeCorreo, esCuentaPropia } from '../core/copiacorreo';
 import { assertClientActive, getClient, getPlan } from './clients';
 import { esDeOtroMotor } from './credenciales';
 import { loginParaMotor } from './direcciones';
@@ -812,14 +813,29 @@ export function registerApiKeyRoutes(app: FastifyInstance): void {
         messageId: r.smtp_message_id,
         sizeBytes: r.size_bytes,
         createdAt: r.created_at,
+        hasText: (r as { body?: string | null }).body != null && esCuentaPropia(r.client_id),
       })),
     };
+  });
+
+  /* El texto de un envío de una cuenta propia (solo una persona administradora). */
+  app.get('/api/messages/:id', async (req, reply) => {
+    requireAdmin(req);
+    // Vale la sesión delegada de la cuenta Nubimio (solo se leen cuentas propias); un token, no.
+    if (req.authVia?.kind !== 'session') {
+      throw forbidden('El texto de un envío solo se ve al acceder al panel con tu usuario.', 'session_required');
+    }
+    const { id } = req.params as { id: string };
+    const row = db.prepare('SELECT client_id, body FROM messages WHERE id = ? AND client_id IS NOT NULL').get(id) as { client_id: string; body: string | null } | undefined;
+    if (!row || !esCuentaPropia(row.client_id)) throw notFound('No se ha encontrado el envío.');
+    reply.header('cache-control', 'no-store');
+    return { id, text: row.body };
   });
 }
 
 /* -------------------------------- Adjuntos -------------------------------- */
 
-export const MAX_ADJUNTOS = 5;
+export const MAX_ADJUNTOS = 8;
 /** Tope de los adjuntos de un mensaje, sumados y ya decodificados. */
 export const MAX_ADJUNTOS_BYTES = 10 * 1024 * 1024;
 /**
@@ -1334,9 +1350,9 @@ function avisarEnvioRedirigido(nowMs = Date.now()): void {
   fireAlert({
     severity: 'warning',
     type: 'send_redirected',
-    title: 'Una web puede estar perdiendo sus correos',
+    title: 'Una web puede no estar enviando sus correos',
     message:
-      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ser una web con una dirección antigua del panel: sus correos no salen.',
+      'La API de envío recibe consultas (GET) en lugar de envíos (POST). Suele ser una web con una dirección antigua del panel: sus correos no se envían.',
     remedy: `Revisa la dirección de Mailway en las webs y aplicaciones que envían por API. La actual es ${publicBaseUrl()}.`,
     dedupeKey: 'send_redirected',
   });
@@ -1381,7 +1397,7 @@ function anotarResultadoEnvio(keyRow: ApiKeyRow, fallo: string | null): void {
     severity: 'warning',
     type: 'send_failing',
     clientId: keyRow.client_id,
-    title: `Los correos enviados con la clave «${keyRow.name}» no salen`,
+    title: `Los correos enviados con la clave «${keyRow.name}» no se envían`,
     message: `Han fallado ${seguidos} envíos seguidos por la API. Último motivo: ${fallo}`,
     remedy: 'Revisa la web o la aplicación que usa esta clave. El aviso se cierra automáticamente con el primer envío correcto.',
     dedupeKey: claveAvisoEnvio(keyRow.id),
@@ -1584,11 +1600,12 @@ async function enviar(
 
   db.prepare(
     `INSERT INTO messages (id, client_id, api_key_id, from_address, to_json, subject,
-       status, error, smtp_message_id, size_bytes, recipients, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       status, error, smtp_message_id, size_bytes, recipients, created_at, body)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     messageId, keyRow.client_id, keyRow.id, mailbox.email, JSON.stringify(body.to),
     body.subject, status, error, smtpMessageId, sizeBytes, destinatarios, now(),
+    esCuentaPropia(keyRow.client_id) ? copiaDeCorreo(body.text, body.html) : null,
   );
   // El cupo ya se reservó antes de llamar aquí; no se vuelve a incrementar.
   // Un envío fallido conserva la reserva y su fila cuenta para el cupo del
@@ -1601,7 +1618,7 @@ async function enviar(
         id: messageId,
         status,
         error: incierto
-          ? `La conexión con el servidor SMTP se ha interrumpido durante el envío y no hay confirmación de que el mensaje haya salido: ${error}`
+          ? `La conexión con el servidor SMTP se ha interrumpido durante el envío y no hay confirmación de que el mensaje se haya enviado: ${error}`
           : `No se ha podido entregar al servidor SMTP: ${error}`,
         ...(incierto ? { code: 'delivery_unknown' as const } : {}),
       },
