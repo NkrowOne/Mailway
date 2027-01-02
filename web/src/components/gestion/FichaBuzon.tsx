@@ -388,7 +388,7 @@ function Credenciales({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-regla pt-4">
         <p className="min-w-0 flex-1 basis-56 text-sm text-tinta-2">
           {password
-            ? 'Para que el titular configure el móvil o el ordenador sin escribir la contraseña, crea un enlace de configuración que la incluya.'
+            ? 'El enlace incluye la contraseña para configurar el móvil o el ordenador sin introducirla.'
             : 'Datos de conexión, perfiles de configuración y enlace para el titular.'}
         </p>
         <Button variant="perfil" onClick={onConectar}>

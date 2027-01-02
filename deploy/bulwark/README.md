@@ -680,9 +680,16 @@ se escribe queda entre corchetes y Bulwark avisa al pulsar «Enviar».
 La imagen de la cabecera va dentro de la plantilla y Bulwark la envía incrustada en
 el mensaje (`cid:`). `tema.css` la ajusta al ancho del redactor. Con 16 colores
 como mucho (`core/cabeceraligera.ts`), para que pese poco. Las plantillas del
-titular se guardan en sus ajustes de Bulwark (`/api/settings`): 2 MB por buzón
-entre plantillas y ajustes, tope de su servidor; por encima, Bulwark deja de
-guardarlos fuera de ese navegador y no lo avisa.
+titular se guardan en sus ajustes de Bulwark (`/api/settings`). El servidor de
+Bulwark 1.22.2 limita a 2 MB el cuerpo de cada escritura, entre plantillas y
+ajustes; no comprueba de nuevo el tamaño total después de fusionar cambios
+concurrentes. No equivale a una cuota de almacenamiento estricta. Si devuelve
+HTTP 413, la pasarela muestra «Algunos ajustes no se han guardado» en la página
+abierta, sin leer el contenido enviado, ni atribuirlo a otro buzón, ni modificar
+la respuesta. La escritura rechazada no se confirma: conviene conservar una
+copia de las plantillas, reducir las imágenes y volver a intentar guardarlas.
+El aviso no puede mostrarse si la pestaña ya se ha cerrado; no es una
+confirmación de sincronización ni una copia de seguridad.
 
 **Complementos**: ninguno. Encender los complementos obliga a servir su
 marco con `'unsafe-eval'` y a abrir `/api/admin/plugins/*` en la pasarela;
@@ -712,7 +719,23 @@ pasarela del motor y la retirada de `Forwarded`:
   vacío (solo 1.x), con el mismo criterio que el CORS. Con los metadatos abiertos,
   Bulwark guarda ahí las plantillas del titular, 8 KB por plantilla, y el motor
   no los cuenta en la cuota del buzón. Al cerrarlos, las que ya estuvieran ahí
-  no se borran, pero dejan de verse.
+  no se borran, pero dejan de verse en un navegador sin copia previa.
+  **Recuperación sin abrir los metadatos en producción:** comprobar primero,
+  con el buzón correcto activo, si se ven sus plantillas en el navegador que
+  las guardó. Si están, usar Configuración → Plantillas → Exportar y guardar
+  el JSON privado del titular; no cerrar sesión ni limpiar el navegador antes
+  de verificar esa copia. En una sesión nueva del mismo buzón, exportar también
+  sus plantillas actuales antes de importar las históricas, revisar duplicados
+  y tamaño (Bulwark admite ficheros de importación de hasta 1 MiB) y comprobar
+  que se ven tras abrir otra sesión del mismo buzón. Nunca mezclar exportaciones
+  de cuentas distintas. Si ya no quedan visibles, no borrar los metadatos ni
+  reabrirlos globalmente: preservar la copia del motor y preparar, con revisión
+  y autorización del titular, una restauración aislada sin salida a Internet y
+  acceso restringido a ese buzón, para extraer sus propias plantillas con la
+  interfaz de Bulwark y seguir el mismo procedimiento. No subir al panel de
+  clientes archivos sin comprobar propietario; no guardar contraseñas ni enviar
+  los JSON por chat. No existe aún migración automática ni ensayo de recuperación
+  del motor en este cambio.
 - `Http.useXForwarded = true` y `AllowedIp` con la subred interna (ya los
   aplica Mailway para Roundcube).
 - El certificado de `MAIL_HOSTNAME` en el 443 del motor (`Certificate` y
