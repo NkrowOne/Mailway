@@ -124,7 +124,7 @@ export function Casilla({
     <label className={`flex items-start gap-2.5 ${disabled ? 'opacity-35' : 'cursor-pointer'}`}>
       <input
         type="checkbox"
-        className="mt-[3px] h-4 w-4 shrink-0"
+        className="mt-[0.1875rem] h-4 w-4 shrink-0"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
@@ -153,7 +153,7 @@ export function Opcion({
 }) {
   return (
     <label className="flex cursor-pointer items-start gap-2.5">
-      <input type="radio" name={name} className="mt-[3px] h-4 w-4 shrink-0" checked={checked} onChange={onChange} />
+      <input type="radio" name={name} className="mt-[0.1875rem] h-4 w-4 shrink-0" checked={checked} onChange={onChange} />
       <span className="min-w-0">
         <span className="block text-base text-tinta">{label}</span>
         {help && <span className="block text-sm text-tinta-3">{help}</span>}

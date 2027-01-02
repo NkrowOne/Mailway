@@ -244,7 +244,7 @@ export default function ConectarPagina() {
         urlFoto={`/api/public/setup/${encodeURIComponent(token)}/photo`}
         explicacion={
           <p>
-            Opcional. Así te verán quienes reciban tus correos. Puedes cambiarlo más adelante en «Mi buzón».
+            El nombre y la foto son opcionales. Identifican tu correo ante los destinatarios. Puedes modificarlos en «Mi buzón».
           </p>
         }
         onCambio={() => queryClient.invalidateQueries({ queryKey: clave })}

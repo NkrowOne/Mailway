@@ -73,12 +73,13 @@ async function conBulwark(): Promise<void> {
  */
 function simular016() {
   const crudo = getEngine({ saltarMantenimiento: true }) as MailEngine & Record<string, unknown>;
-  const estado = { cors: false, falla: false, aplicados: 0 };
+  const estado = { cors: false, metadatos: true, falla: false, aplicados: 0 };
   crudo.detectApi = async () => 'jmap016';
   crudo.getSettingsStatus = async (input: { trustedNetworks: string[]; permissiveCors?: boolean }): Promise<EngineSettingsStatus> => {
     const deseado = input.permissiveCors ?? false;
     const extra: Record<string, boolean> = {};
     if (deseado || estado.cors) extra.permissiveCors = estado.cors === deseado;
+    if (deseado) extra.mailboxMetadata = estado.metadatos;
     return {
       api: 'jmap016',
       hostname: HOST,
@@ -94,6 +95,7 @@ function simular016() {
     estado.aplicados++;
     if (estado.falla) return { errors: ['La recarga ha fallado (simulado).'], warnings: [], restartRequired: [] };
     estado.cors = input.permissiveCors;
+    if (input.permissiveCors) estado.metadatos = true;
     return { errors: [], warnings: [], restartRequired: [] };
   };
   anotarApiDelMotor('jmap016');
@@ -347,6 +349,16 @@ test('el vigilante abre el CORS del motor cuando Bulwark lo necesita, y solo ent
     await vigilarCorreoWebNuevo();
     assert.equal(motor.estado.cors, true);
     assert.equal(avisoAbierto('bulwark:cors'), undefined);
+
+    // Una instalación que ya usaba Bulwark: el CORS está abierto y faltan los
+    // metadatos. Se cierran en la primera vuelta, una sola vez.
+    motor.estado.metadatos = false;
+    const previos = motor.estado.aplicados;
+    assert.equal(await conciliarCorsDelMotor({ forzar: true }), false, 'el CORS ya estaba abierto');
+    assert.equal(motor.estado.metadatos, true);
+    assert.equal(motor.estado.aplicados, previos + 1);
+    assert.equal(await conciliarCorsDelMotor({ forzar: true }), false);
+    assert.equal(motor.estado.aplicados, previos + 1);
 
     // Con Roundcube para los nuevos y nadie con Bulwark, el CORS no hace falta: no se toca.
     assert.equal((await comoAdmin('PUT', '/api/settings/correo-web', { paraNuevos: 'roundcube' })).statusCode, 200);

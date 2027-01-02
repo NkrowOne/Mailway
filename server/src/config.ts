@@ -179,10 +179,12 @@ export const config = {
    * Webmail de marca de cada dominio sin que nadie lo pida: al comprobarse la
    * propiedad de un dominio de correo se da de alta webmail.<dominio> y su
    * registro en Cloudflare (whitelabel.ts, asegurarWebmailDeDominio). Es el
-   * valor del interruptor general mientras no se cambie en Ajustes;
-   * MAILWAY_WEBMAIL_AUTOMATICO=0 lo deja apagado. Las pruebas lo apagan.
+   * valor del interruptor general mientras no se cambie en Ajustes. Apagado:
+   * todos acceden por la dirección general, que lleva a cada buzón a su correo
+   * web, y la de marca se pide para quien la quiera.
+   * MAILWAY_WEBMAIL_AUTOMATICO=1 lo activa; los que ya existen se conservan.
    */
-  webmailAutomatico: process.env.MAILWAY_WEBMAIL_AUTOMATICO !== '0',
+  webmailAutomatico: process.env.MAILWAY_WEBMAIL_AUTOMATICO === '1',
 
   /**
    * Un cliente demuestra que el dominio es suyo antes de darlo de alta

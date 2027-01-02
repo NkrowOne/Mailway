@@ -38,6 +38,7 @@ import {
   type ClientDomain,
 } from './whitelabel';
 import { retirarSesionesWebmailPendientes } from './llaves';
+import { completarObligatorias } from './mailboxes';
 import { fechaCorreo } from './plantillacorreo';
 
 /**
@@ -390,7 +391,7 @@ async function checkBlacklists(): Promise<void> {
     type: 'dnsbl_listed',
     dedupeKey: 'dnsbl_listed',
     title: `La IP del servidor está en ${listed.length === 1 ? 'una lista negra' : `${listed.length} listas negras`}`,
-    message: `${listed.map((l) => l.label).join(', ')}. Mientras siga ahí, gran parte del correo enviado se clasificará como spam o se rechazará.`,
+    message: `${listed.map((l) => l.label).join(', ')}. Mientras figure en ella, gran parte del correo enviado se clasificará como spam o se rechazará.`,
     remedy: 'Comprueba que ningún buzón comprometido esté enviando spam y solicita la baja en la web de cada lista.',
   });
 }
@@ -743,6 +744,10 @@ export async function runWatchdogOnce(log?: (msg: string) => void): Promise<void
     if (!mantenimiento) {
       await paso('buzones suspendidos', async () => {
         await repararSuspensiones();
+      }, log);
+      await paso('direcciones obligatorias', async () => {
+        if (!engineConfigured()) return;
+        await completarObligatorias(log);
       }, log);
       await paso('conciliación de suspensión de clientes', async () => {
         if (!due('suspension_clientes', 10 * MINUTE)) return;

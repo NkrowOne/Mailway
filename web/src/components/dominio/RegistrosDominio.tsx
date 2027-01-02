@@ -29,7 +29,7 @@ export const etiquetaDe: Record<CheckStatus, string> = {
 };
 
 /** Orden de lectura del informe: primero lo que reclama una acción. */
-const prioridad: Record<Veredicto, number> = { fuera: 0, vigilar: 1, 'sin-dato': 2, normal: 3 };
+const prioridad: Record<Veredicto, number> = { fuera: 0, vigilar: 1, curso: 2, 'sin-dato': 3, normal: 4 };
 
 export function porVeredicto(checks: DnsCheck[]): DnsCheck[] {
   return [...checks].sort(
@@ -77,7 +77,7 @@ function DatoCopiable({ rotulo, sobre, texto }: { rotulo: string; sobre: string;
   const ref = useRef<HTMLSpanElement>(null);
   return (
     <>
-      <dt className="rotulo mt-1 sm:mt-0 sm:pt-[5px]">{rotulo}</dt>
+      <dt className="rotulo mt-1 sm:mt-0 sm:pt-[0.3125rem]">{rotulo}</dt>
       <dd className="flex min-w-0 items-start gap-3">
         <span ref={ref} className={`codigo min-w-0 grow pt-1 text-sm text-tinta ${partible}`}>
           {texto}
@@ -124,7 +124,7 @@ export function BloquePropiedad({
   return (
     <Hoja
       title={titulo}
-      meta="Propiedad pendiente"
+      meta={<MarcaFondo veredicto="vigilar">Propiedad pendiente</MarcaFondo>}
       actions={
         <div className="flex flex-wrap gap-2">
           {demo && (
@@ -227,7 +227,16 @@ export function RegistroMedido({
         </p>
       )}
 
-      <p className="mt-2 max-w-[75ch] text-sm text-tinta-2">{check.help}</p>
+      {/* La explicación de un registro va plegada; la de un problema, a la vista:
+          dice qué hay que corregir. */}
+      {check.engineMissing || check.status === 'mismatch' ? (
+        <p className="mt-2 max-w-[75ch] text-sm text-tinta-2">{check.help}</p>
+      ) : (
+        <details className="mt-2 max-w-[75ch]">
+          <summary className="cursor-pointer text-sm text-tinta-3 hover:text-tinta">Función del registro</summary>
+          <p className="mt-1 text-sm text-tinta-2">{check.help}</p>
+        </details>
+      )}
       {accion && <div className="mt-2.5">{accion}</div>}
     </li>
   );
@@ -246,14 +255,14 @@ export function BloqueRecepcionExterna({ dominio, mx }: { dominio: string; mx: s
           El registro MX de <span className="valor [overflow-wrap:anywhere]">{dominio}</span> apunta a{' '}
           {mx.length > 0 ? <span className="valor [overflow-wrap:anywhere]">{mx.join(', ')}</span> : 'otro servidor'}. Todo
           su correo se recibe allí, también el que se envía desde este servidor y las respuestas: los buzones y
-          alias creados aquí no lo reciben.
+          alias creados en este servidor no reciben ese correo.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-2">
           Excepción: el correo que llega de Internet a un alias de otro dominio de este servidor y
-          reenvía a un buzón de este se entrega en el buzón de aquí. Revisa esos reenvíos.
+          reenvía a un buzón de este dominio se entrega en el buzón de este servidor. Revisa esos reenvíos.
         </p>
         <p className="max-w-[75ch] text-sm text-tinta-3">
-          Cuando el MX apunte a este servidor, el correo empezará a llegar a los buzones de aquí. Para
+          Cuando el MX apunte a este servidor, el correo empezará a llegar a los buzones de este servidor. Para
           adelantar la comprobación, pulsa «Comprobar el DNS ahora».
         </p>
       </div>

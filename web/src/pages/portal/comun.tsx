@@ -9,24 +9,23 @@ import { AvisoError as AvisoErrorKit, Logotipo } from '../../ui/kit';
 */
 
 /**
- * Altura táctil: 44 px en el móvil (mínimo recomendado), la normal desde sm.
- * Se hace con min-height y no con height porque los controles del kit ya
- * traen su altura (h-8, h-9) y, entre dos clases de altura, Tailwind no
- * garantiza cuál gana; min-height siempre se impone a height.
+ * Altura mínima de lo que se pulsa: la de un campo (medidas.css), 44 px con el
+ * dedo y 40 con el ratón. Es min-height y no height para imponerse a la altura
+ * propia de lo que la recibe, como un botón compacto.
  */
-export const TACTIL = 'min-h-11 sm:min-h-0';
+export const TACTIL = 'min-h-campo';
 
 /**
  * Enlace con aspecto de botón. Un <a> con un <Button> dentro sería HTML
  * no válido (y dos paradas de tabulación), así que se replica el estilo.
  */
 export function claseEnlaceBoton(variante: 'principal' | 'perfil', tamano: 'tactil' | 'panel' = 'tactil'): string {
-  const alto = tamano === 'tactil' ? `h-9 px-4 ${TACTIL}` : 'h-9 px-3.5';
+  const alto = tamano === 'tactil' ? 'h-campo px-4' : 'h-campo px-3.5';
   const base =
     `inline-flex ${alto} items-center justify-center gap-2 rounded-lg text-base font-medium no-underline ` +
     'transition-colors duration-100 select-none active:translate-y-px';
   return variante === 'principal'
-    ? `${base} bg-marca text-white shadow-boton hover:bg-marca-hondo`
+    ? `${base} bg-marca text-sobre-marca shadow-boton hover:bg-marca-hondo`
     : `${base} border border-regla-fuerte bg-hoja text-tinta shadow-boton hover:bg-hoja-2`;
 }
 
@@ -62,7 +61,7 @@ export function MarcoPortal({
   if (oscuro) {
     return (
       <div className="min-h-screen bg-mesa">
-        <header className="bg-tinta text-white">
+        <header className="border-b border-transparent bg-noche text-white [[data-tema=noche]_&]:border-regla">
           <div className={`mx-auto flex ${max} flex-col gap-5 px-5 pb-7 pt-5 sm:px-8 sm:pb-9`}>
             <div className="flex items-center justify-between gap-3">
               <Logotipo producto={false} className="!text-white" />

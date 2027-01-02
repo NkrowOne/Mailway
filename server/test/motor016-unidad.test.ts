@@ -164,6 +164,8 @@ class MotorFalso {
   http: any;
   autenticacion: any;
   seguridad: any;
+  /** De fábrica en 1.3.1, con los tipos que admite. La 0.16 no conoce el objeto. */
+  metadatos: any = { vendorNamespaces: true, privateMetadata: true, dataTypes: { Email: true, Mailbox: true, ContactCard: true }, maxEntrySize: 8192 };
   cargado: { sistema: any; autenticacion: any };
   escuchas: any[];
   trazadores: any[];
@@ -862,6 +864,14 @@ class MotorFalso {
   }
   setSecurity(a: any): any {
     return this.setSingleton(this.seguridad, a);
+  }
+  getMetadata(a: any): any {
+    assert.equal(this.serie, '1', 'la 0.16 no tiene x:Metadata');
+    return this.singleton(this.metadatos, a);
+  }
+  setMetadata(a: any): any {
+    assert.equal(this.serie, '1', 'la 0.16 no tiene x:Metadata');
+    return this.setSingleton(this.metadatos, a);
   }
 
   getMtaStageRcpt(a: any): any {
@@ -2265,6 +2275,25 @@ describe('Stalwart 1.x: la misma API con los cuatro nombres que cambian', () => 
       motorFalso.metodos().slice(antes).filter((m) => m.endsWith('/set')),
       ['x:Action/set'],
     );
+  });
+
+  test('con Bulwark, los metadatos del motor se cierran: no cuentan en la cuota del buzón', async () => {
+    const motor = await nuevoMotor('1');
+    const conBulwark = { ...recomendados, permissiveCors: true };
+    // Sin Bulwark no se tocan ni se enseñan.
+    await motor.applyRecommended(recomendados);
+    assert.equal(motorFalso.metadatos.vendorNamespaces, true);
+    assert.equal('mailboxMetadata' in (await motor.getSettingsStatus({ trustedNetworks: REDES, permissiveCors: false })).extra, false);
+
+    assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES, permissiveCors: true })).extra.mailboxMetadata, false);
+    assert.deepEqual((await motor.applyRecommended(conBulwark)).errors, []);
+    assert.deepEqual(motorFalso.metadatos, { vendorNamespaces: false, privateMetadata: false, dataTypes: {}, maxEntrySize: 8192 });
+    assert.equal((await motor.getSettingsStatus({ trustedNetworks: REDES, permissiveCors: true })).extra.mailboxMetadata, true);
+
+    // Ya cerrados, no se escriben otra vez.
+    const antes = motorFalso.llamadas.length;
+    await motor.applyRecommended(conBulwark);
+    assert.deepEqual(motorFalso.metodos().slice(antes).filter((m) => m.endsWith('/set')), ['x:Action/set']);
   });
 
   test('la IP real con otros saltos o por la cabecera Forwarded no vale: se deja en X-Forwarded-For con uno', async () => {

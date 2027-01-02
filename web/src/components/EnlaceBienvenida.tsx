@@ -149,7 +149,7 @@ export function DialogoBienvenida({
     <Dialogo
       open
       onClose={onClose}
-      title={creada ? 'Enlace de bienvenida listo' : 'Enlace de bienvenida'}
+      title={creada ? 'Enlace de bienvenida creado' : 'Enlace de bienvenida'}
       pie={
         creada ? (
           <Button variant="perfil" onClick={onClose}>

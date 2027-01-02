@@ -1,7 +1,7 @@
 # Roundcube en Mailway
 
 Nueve complementos propios (`mailway_theme`, `mailway_perfil`,
-`mailway_sesion`, `mailway_cuentas`, `mailway_llave`, `mailway_acceso`,
+`mailway_sesion`, `mailway_cuentas`, `mailway_llave`, `mailway_multicuenta`, `mailway_acceso`,
 `mailway_adjuntos`, `mailway_remitente` y `mailway_spam`), la
 configuración (`mailway.php`), el diagnóstico que usa el instalador y el
 exportador del traspaso a Bulwark (`traspaso/`).
@@ -222,7 +222,7 @@ fallaba con errores de conexión confusos. Con este complemento, cuando IMAP
 rechaza las credenciales de una sesión ya iniciada (respuesta `NO` sin código
 o con `AUTHENTICATIONFAILED`, `AUTHORIZATIONFAILED` o `EXPIRED`), se cierra la
 sesión y se vuelve a la pantalla de acceso con el aviso «Tu contraseña ya no es
-válida (puede que haya cambiado) y la sesión se ha cerrado. Vuelve a acceder.»,
+válida, posiblemente porque ha cambiado, y la sesión se ha cerrado. Vuelve a acceder.»,
 también desde las peticiones AJAX y los marcos (refresco de la bandeja, vista
 previa), por el mismo camino que una sesión caducada; en la redacción,
 Roundcube guarda antes el borrador en el navegador. Un fallo de red, de TLS o
@@ -421,7 +421,7 @@ Para volver al aspecto original, retira `mailway_theme` de la variable de
 complementos y recrea solo el servicio; para dejar de usar el nombre y la
 foto del panel, retira `mailway_perfil` (las identidades conservan el nombre
 que ya tuvieran); `mailway_sesion`, `mailway_cuentas`, `mailway_llave`,
-`mailway_acceso`, `mailway_adjuntos`, `mailway_remitente` y `mailway_spam` se
+`mailway_multicuenta`, `mailway_acceso`, `mailway_adjuntos`, `mailway_remitente` y `mailway_spam` se
 retiran igual (sin `mailway_remitente`, el motor sigue rechazando un
 remitente ajeno, pero Roundcube deja crear identidades ajenas y muestra el
 error genérico del SMTP; sin `mailway_acceso`, cualquier buzón vuelve
@@ -652,13 +652,40 @@ Para desactivarlo, retira `mailway_llave` de `ROUNDCUBEMAIL_PLUGINS` y recrea
 solo el webmail. No cambia el esquema de Roundcube (usa su tabla
 `cache_shared`).
 
+## Varias cuentas en el mismo navegador: `mailway_multicuenta`
+
+El titular añade otros buzones desde el menú de su cuenta (en el móvil, desde
+el menú lateral) y cambia de uno a otro sin cerrar la sesión: cinco como mucho,
+con el abierto. Las piezas de la pantalla las pinta `mailway_theme`
+(`otras_cuentas()`); la lógica está en este complemento.
+
+- **Dónde se guardan**: en la sesión del servidor, con la contraseña cifrada
+  como la del buzón abierto. Nada en las tablas de usuarios ni en el panel.
+- **Añadir y cambiar** son un acceso completo de Roundcube: `POST` a
+  `?_task=login` con el token de la sesión (el mismo límite por IP en la
+  pasarela), los ganchos de siempre (`mailway_acceso` comprueba el cliente) y
+  sesión y token nuevos: una pestaña abierta con el buzón anterior no puede
+  escribir en el siguiente.
+- **Si el otro no se abre** (contraseña incorrecta, de otro cliente o el motor
+  no responde), se vuelve al de antes con el motivo. Una cuenta guardada cuya
+  contraseña ha cambiado sale de la lista.
+- **Cerrar sesión** las cierra todas y retira las contraseñas temporales de
+  llave de cada una. Un acceso nuevo empieza con la lista vacía.
+- **Con «Recordarme»**, cambiar de cuenta conserva el plazo; no lo alarga.
+- Los contactos, las firmas y las preferencias siguen siendo de cada buzón.
+
+**Orden** en `ROUNDCUBEMAIL_PLUGINS`: entre `mailway_llave` y `mailway_acceso`.
+La prueba es la de `mailway_acceso` (`pruebas/mailway_acceso.php`).
+
 ## Cada webmail de marca, solo para su cliente: `mailway_acceso`
 
 El mismo Roundcube atiende la dirección general del webmail de la instancia y
 los webmail de marca de los clientes (`webmail.<dominio>` y los demás nombres
 propios de tipo «webmail» del cliente). Los clientes son empresas distintas:
 el webmail de marca de una solo acepta los buzones de esa misma empresa. La
-dirección general sigue abierta a todos. Quién puede acceder por cada nombre
+dirección general sigue abierta a todos; con Bulwark activo, su acceso es la
+pantalla única de la pasarela (`deploy/bulwark/README.md`, «Acceso único»), y
+aquí la pantalla de acceso de Roundcube lleva a ella. Quién puede acceder por cada nombre
 lo decide el panel, que conoce los nombres y los buzones de cada cliente:
 
 ```
@@ -705,7 +732,7 @@ nombre completo y sin un puerto vacío: Traefik lleva al router de
 «localhost» para un nombre fuera de la lista. Sin un nombre válido no se
 comprueba nada: Traefik solo lleva a Roundcube los nombres de sus reglas.
 
-**Orden**: justo detrás de `mailway_llave` y antes de `mailway_cuentas`,
+**Orden**: justo detrás de `mailway_llave` y `mailway_multicuenta` y antes de `mailway_cuentas`,
 `mailway_perfil` y `mailway_sesion` en `ROUNDCUBEMAIL_PLUGINS` (los compose ya
 lo hacen y la prueba lo comprueba). Roundcube ejecuta los ganchos en el orden
 de esa lista:
@@ -739,7 +766,8 @@ incorrecta sin preguntar al panel; el panel caído, 401, 404, 500, una
 respuesta no válida y sin respuesta en 2 segundos; sin las variables; las
 sesiones ya abiertas (página, AJAX y marco, una sola pregunta y otra si cambia
 el nombre); la entrada con llave denegada, que retira su contraseña temporal;
-y los registros. Lee los compose, así que necesita la carpeta `deploy` entera:
+las varias cuentas (`mailway_multicuenta`) y los registros. Lee los compose, así
+que necesita la carpeta `deploy` entera:
 
 ```sh
 docker run --rm -v "$PWD/deploy:/opt/mailway-deploy:ro" \

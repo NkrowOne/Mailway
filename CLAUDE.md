@@ -8,7 +8,9 @@ Skyway, Cloudflare, autoconfiguración, portal, marca blanca, correo web
 nuevo) en
 **[docs/INTEGRACIONES.md](docs/INTEGRACIONES.md)**; modelo de seguridad en
 **[docs/SEGURIDAD.md](docs/SEGURIDAD.md)**. Sistema de diseño de la web en
-**[DESIGN.md](DESIGN.md)** y producto en **[PRODUCT.md](PRODUCT.md)**.
+**[DESIGN.md](DESIGN.md)** y producto en **[PRODUCT.md](PRODUCT.md)**. Lo que comparten
+todos los productos de Nubimio (color, formas, estados, textos) está en
+`docs/DISENO.md` del repositorio `NkrowOne/Nubimio` y manda sobre el anterior.
 
 Dentro de Nubimio, Mailway es el dueño del correo y Skyway lo gobierna con un
 token de gestión; Mailway nunca llama a Skyway y tiene que seguir funcionando
@@ -28,8 +30,8 @@ enlace de configuración o desde «Mi buzón». Motor Stalwart con versión
 exacta por serie: 1.3.1 en las instalaciones nuevas, y 0.16.27 o 0.15.5 en
 las anteriores hasta que se migran, una serie cada vez (`mailway
 migrar-motor`); correo web de cada cliente: Roundcube o Bulwark 1.22, dos
-opciones equivalentes (Bulwark con Stalwart 0.16 o 1.x; Roundcube es también
-el webmail general y el de la 0.15); panel Node + SQLite. Se despliega junto a
+opciones equivalentes (Bulwark con Stalwart 0.16 o 1.x; la dirección
+general lleva a cada buzón al suyo; Roundcube es el de la 0.15); panel Node + SQLite. Se despliega junto a
 [Skyway](https://github.com/NkrowOne/Skyway) (≥ 0.34 lo gestiona por
 proyecto y publica sus rutas de Traefik) o de forma autónoma.
 
@@ -104,7 +106,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
     Correo web (Roundcube y Bulwark): `webmailmotor` (si Bulwark está instalado y qué
     clientes lo usan; sin dependencias de otros módulos, lo importan Traefik
     y los ajustes del motor), `bulwark` (cliente de su API de
-    administración: marca por dominio, imágenes y política) y `correoweb`
+    administración: marca por dominio, imágenes y política) y `plantillascorreo` (las plantillas de
+    correo de partida que la política entrega a Bulwark), `correoweb`
     (elección por cliente, su marca y la sincronización con Bulwark, que
     nunca bloquea una ruta). `webmailacceso` (cada webmail de marca solo
     para los buzones de su cliente, y la bienvenida de Bulwark
@@ -176,7 +179,8 @@ proyecto y publica sus rutas de Traefik) o de forma autónoma.
   con un Stalwart 0.15 real), `.env.example`, configuración de
   Roundcube (`roundcube/mailway.php`) y sus complementos
   (`roundcube/mailway_*`: marca sobre Elastic, perfil, sesión,
-  `mailway_acceso`, que limita cada webmail de marca a su cliente, y
+  `mailway_acceso`, que limita cada webmail de marca a su cliente,
+  `mailway_multicuenta`, varios buzones en el mismo navegador, y
   `mailway_cuentas`, que traslada la fila del usuario anterior tras un
   cambio de dominio), plantilla
   del override de Traefik y punto de entrada de la imagen.

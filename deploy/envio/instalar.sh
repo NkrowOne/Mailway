@@ -9,7 +9,8 @@
 # Se puede repetir: conserva la clave DKIM, la clave de envío y el estado.
 # Queda SIN activar: no envía nada hasta «sudo envio activar».
 #
-# Variables opcionales: ENVIO_NOMBRE, ENVIO_REMITENTE, ENVIO_IP.
+# Variables opcionales: ENVIO_NOMBRE, ENVIO_REMITENTE, ENVIO_IP y
+# ENVIO_SIN_PUERTO_25=1 (instalar aunque el proveedor aún no lo haya abierto).
 # Diseño, seguridad y uso: deploy/envio/README.md
 # ============================================================================
 set -euo pipefail
@@ -56,7 +57,11 @@ IP="$(python3 -I "$AQUI/envio.py" ip)"
 echo "   IP pública: $IP"
 IP_LOCAL="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
 [ "$IP_LOCAL" = "$IP" ] || echo "   [aviso] La máquina sale con $IP pero tiene la dirección ${IP_LOCAL:-desconocida}: confirma que esa IP es fija y solo tuya."
-python3 -I "$AQUI/envio.py" inicio "$IP" "$NOMBRE" || fallo 'Sin el puerto 25 este servidor no puede enviar correo. No se ha instalado nada más.'
+if ! python3 -I "$AQUI/envio.py" inicio "$IP" "$NOMBRE"; then
+  # Hay proveedores que abren el 25 semanas después. Activar lo sigue exigiendo.
+  [ "${ENVIO_SIN_PUERTO_25:-}" = 1 ] || fallo 'Sin el puerto 25 este servidor no puede enviar correo. No se ha instalado nada más.'
+  echo '   [aviso] Se instala con el puerto 25 cerrado: no se podrá activar hasta que se abra.'
+fi
 
 titulo 'Instalación'
 # Postfix pregunta su configuración al instalarse; la buena se escribe después.
@@ -220,6 +225,28 @@ OnUnitActiveSec=5min
 WantedBy=timers.target
 CONF
 
+# --- Calentamiento: desactivado hasta «envio calentar activar».
+cat >/etc/systemd/system/envio-calentar.service <<CONF
+[Unit]
+Description=Correos de calentamiento a direcciones conocidas
+After=network-online.target postfix.service opendkim.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I $LIB/envio.py calentar hoy
+CONF
+cat >/etc/systemd/system/envio-calentar.timer <<'CONF'
+[Unit]
+Description=Calentamiento, tres tandas al día
+
+[Timer]
+OnCalendar=*-*-* 10,14,18:30 Europe/Madrid
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target
+CONF
+
 # --- Web: por ahora solo el puerto 80, para el certificado. El 443 lo abre
 # certificado.sh al activar, cuando el nombre ya apunta aquí.
 rm -f /etc/nginx/sites-enabled/default
@@ -253,6 +280,9 @@ CONF
 
 titulo 'Cortafuegos'
 # Antes de cerrar nada, el puerto por el que se administra la máquina.
+# Con ssh.socket, «sshd -T» falla si nadie ha entrado aún y falta esta carpeta:
+# sin ella se abriría el 22 en lugar del puerto real.
+install -d -m 0755 /run/sshd
 PUERTOS_SSH="$( { sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }'; ss -Hltnp 2>/dev/null | awk '/"sshd"/ { n = split($4, a, ":"); print a[n] }'; } | sort -un)"
 PUERTOS_SSH="${PUERTOS_SSH:-22}"
 for p in $PUERTOS_SSH; do ufw allow "$p/tcp" >/dev/null; done
@@ -265,6 +295,8 @@ echo "   Abiertos: SSH (${PUERTOS_SSH//$'\n'/, }), 80 y 443. El resto, cerrado."
 
 titulo 'Arranque'
 systemctl daemon-reload
+# Si el calentamiento ya estaba en marcha, que tome el horario nuevo.
+systemctl try-restart envio-calentar.timer
 nginx -t -q
 postfix check
 for s in opendkim postfix nginx envio fail2ban; do

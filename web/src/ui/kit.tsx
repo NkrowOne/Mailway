@@ -37,7 +37,7 @@ export function Hoja({
 }) {
   return (
     <section
-      className={`hoja-panel min-w-0 overflow-hidden rounded-xl border border-regla bg-hoja ${className}`}
+      className={`hoja-panel min-w-0 overflow-hidden rounded-2xl border border-regla bg-hoja ${className}`}
     >
       {(title || actions) && (
         <header className="regla-cabecera flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5">
@@ -101,7 +101,7 @@ export function HojaPlegable({
     };
   }, [ancla]);
   return (
-    <details ref={ref} className="hoja-panel group min-w-0 overflow-hidden rounded-xl border border-regla bg-hoja">
+    <details ref={ref} className="hoja-panel group min-w-0 overflow-hidden rounded-2xl border border-regla bg-hoja">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 marker:hidden">
         <h2 className="flex min-w-0 grow flex-wrap items-baseline gap-x-3 text-md font-semibold text-tinta">
           {title}
@@ -118,89 +118,86 @@ export function HojaPlegable({
 
 /* ------------------------------ Veredicto --------------------------------- */
 
-export type Veredicto = 'normal' | 'vigilar' | 'fuera' | 'sin-dato';
+export type Veredicto = 'normal' | 'vigilar' | 'fuera' | 'curso' | 'sin-dato';
 
 const veredictoTexto: Record<Veredicto, string> = {
   normal: 'Correcto',
   vigilar: 'Revisar',
   fuera: 'Necesita atención',
+  curso: 'En curso',
   'sin-dato': 'Sin datos',
 };
 
-const veredictoColor: Record<Veredicto, string> = {
-  normal: 'text-normal',
-  vigilar: 'text-vigilar',
-  fuera: 'text-fuera',
+/*
+ * La escala única de estados (Diseño, 25-12): los mismos tonos, con su icono,
+ * que en el resto de Nubimio. El gris queda para lo inactivo, anulado o sin
+ * empezar.
+ */
+const veredictoFondo: Record<Veredicto, string> = {
+  normal: 'bg-normal-fondo text-normal',
+  vigilar: 'bg-vigilar-fondo text-vigilar',
+  fuera: 'bg-fuera-fondo text-fuera',
+  curso: 'bg-curso-fondo text-curso',
+  'sin-dato': 'bg-hoja-3 text-tinta-2',
+};
+
+/** El icono, un paso más vivo que la palabra: es lo que se ve de lejos. */
+const veredictoVivo: Record<Veredicto, string> = {
+  normal: 'text-normal-vivo',
+  vigilar: 'text-vigilar-vivo',
+  fuera: 'text-fuera-vivo',
+  curso: 'text-curso-vivo',
   'sin-dato': 'text-tinta-3',
 };
 
-const veredictoFondo: Record<'vigilar' | 'fuera', string> = {
-  vigilar: 'bg-vigilar-fondo text-vigilar',
-  fuera: 'bg-fuera-fondo text-fuera',
+const veredictoTrazo: Record<Veredicto, string> = {
+  normal: 'M8 .75a7.25 7.25 0 1 0 0 14.5A7.25 7.25 0 0 0 8 .75Zm3.9 5.2-4.4 5.1a.9.9 0 0 1-1.3.06L4.1 9.05a.9.9 0 0 1 1.25-1.3l1.43 1.38 3.76-4.36a.9.9 0 0 1 1.36 1.18Z',
+  vigilar: 'M6.6 1.7a1.6 1.6 0 0 1 2.8 0l5.8 10.5a1.6 1.6 0 0 1-1.4 2.4H2.2a1.6 1.6 0 0 1-1.4-2.4ZM8 5a.9.9 0 0 0-.9.9v3a.9.9 0 0 0 1.8 0v-3A.9.9 0 0 0 8 5Zm0 5.9a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
+  curso: 'M8 .75a7.25 7.25 0 1 0 0 14.5A7.25 7.25 0 0 0 8 .75ZM8 3.6a.9.9 0 0 1 .9.9v3.1l2 1.5a.9.9 0 0 1-1.1 1.45L7.46 8.8a.9.9 0 0 1-.36-.72V4.5A.9.9 0 0 1 8 3.6Z',
+  fuera: 'M5.3.9h5.4l4.4 4.4v5.4l-4.4 4.4H5.3L.9 10.7V5.3Zm.5 3.6a.9.9 0 0 0-1.3 1.3L6.7 8l-2.2 2.2a.9.9 0 0 0 1.3 1.3L8 9.3l2.2 2.2a.9.9 0 0 0 1.3-1.3L9.3 8l2.2-2.2a.9.9 0 0 0-1.3-1.3L8 6.7Z',
+  'sin-dato': 'M8 .75a7.25 7.25 0 1 0 0 14.5A7.25 7.25 0 0 0 8 .75Zm0 1.8a5.45 5.45 0 1 1 0 10.9 5.45 5.45 0 0 1 0-10.9ZM5.2 7.1h5.6v1.8H5.2Z',
 };
 
-/**
- * Estado de un dato en línea: glifo y texto en el color del estado, sin
- * fondo. El glifo es un trazo dibujado, no un emoji ni un carácter suelto.
- */
-export function Marca({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
+/** El icono de la escala: el estado se distingue también sin el color. */
+export function IconoEstado({ veredicto, className = 'h-3.5 w-3.5' }: { veredicto: Veredicto; className?: string }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium
-        ${veredictoColor[veredicto]}`}
-    >
-      <GlifoVeredicto veredicto={veredicto} />
-      {children ?? veredictoTexto[veredicto]}
-    </span>
-  );
-}
-
-/**
- * Estado de una fila o de una ficha. El fondo de color queda para lo que pide
- * una acción o va mal: el estado normal, que es el de casi todas las filas, y
- * el que no se conoce o ya no cuenta son un punto y su nombre en gris.
- */
-export function MarcaFondo({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
-  if (veredicto === 'normal' || veredicto === 'sin-dato') {
-    const normal = veredicto === 'normal';
-    return (
-      <span className={`inline-flex items-center gap-2 whitespace-nowrap py-1 text-sm ${normal ? 'text-tinta-2' : 'text-tinta-3'}`}>
-        <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${normal ? 'bg-normal' : 'ring-1 ring-inset ring-tinta-3'}`} />
-        {children ?? veredictoTexto[veredicto]}
-      </span>
-    );
-  }
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1
-        text-sm font-semibold
-        ${veredictoFondo[veredicto]}`}
-    >
-      <GlifoVeredicto veredicto={veredicto} />
-      {children ?? veredictoTexto[veredicto]}
-    </span>
-  );
-}
-
-function GlifoVeredicto({ veredicto }: { veredicto: Veredicto }) {
-  // Un solo trazo y un solo peso, con las puntas redondeadas.
-  return (
-    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0" aria-hidden>
-      {veredicto === 'normal' && (
-        <path d="M1 5.4L3.8 8 9 2.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {veredicto === 'fuera' && (
-        <path d="M2 2l6 6M8 2l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {veredicto === 'vigilar' && (
-        <path d="M5 1.4v4.4M5 8.2v.6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-      {veredicto === 'sin-dato' && (
-        <path d="M1.6 5h6.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      )}
+    <svg viewBox="0 0 16 16" fill="currentColor" fillRule="evenodd" className={`shrink-0 ${className}`} aria-hidden focusable="false">
+      <path d={veredictoTrazo[veredicto]} />
     </svg>
   );
 }
+
+/**
+ * Estado de una fila, una ficha o un dato: siempre una etiqueta con su color, su
+ * icono y su palabra, también en las tablas y en el móvil.
+ */
+export function MarcaFondo({ veredicto, children }: { veredicto: Veredicto; children?: ReactNode }) {
+  return (
+    <span
+      data-estado={veredicto}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-chip py-0.5 pl-1.5 pr-2 text-sm font-semibold
+        ${veredictoFondo[veredicto]}`}
+    >
+      <IconoEstado veredicto={veredicto} className={`h-3.5 w-3.5 ${veredictoVivo[veredicto]}`} />
+      {children ?? veredictoTexto[veredicto]}
+    </span>
+  );
+}
+
+/** Una cifra junto a un nombre. Llena de rojo solo si pide atención; por encima de 99, «99+». */
+export function Contador({ n, atencion = false, className = '' }: { n: number; atencion?: boolean; className?: string }) {
+  return (
+    <span
+      className={`valor inline-flex h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded-chip px-1 text-micro font-bold leading-none
+        ${atencion ? 'bg-[#d92d20] text-white' : 'bg-marca text-sobre-marca'} ${className}`}
+    >
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
+/** El mismo estado junto a un dato medido. */
+export const Marca = MarcaFondo;
 
 /* -------------------------------- Medida ---------------------------------- */
 
@@ -747,10 +744,10 @@ export function Dialogo({
       // Esquinas redondeadas sin overflow-hidden: el <dialog> modal desplaza su
       // propio contenido (overflow: auto del navegador) y el pie fijo depende de
       // ello; con overflow-hidden un diálogo largo quedaría cortado en el móvil.
-      className={`${ancho === 'amplio' ? 'w-[min(720px,calc(100vw-32px))]' : 'w-[min(520px,calc(100vw-32px))]'}
-        rounded-xl border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
-        ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-32px)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
-        backdrop:bg-[rgb(var(--tinta)/0.4)] open:animate-aparecer`}
+      className={`${ancho === 'amplio' ? 'w-[min(45rem,calc(100vw-2rem))]' : 'w-[min(32.5rem,calc(100vw-2rem))]'}
+        rounded-[20px] border border-regla-fuerte bg-hoja p-0 text-tinta shadow-flotante
+        ${arriba ? 'mb-auto mt-4 max-h-[calc(100dvh-2rem)] sm:mt-[12vh] sm:max-h-[80vh]' : ''}
+        backdrop:bg-[rgb(var(--velo)/0.5)] open:animate-aparecer`}
     >
       <div className="regla-cabecera flex items-center justify-between gap-3 px-5 py-3.5">
         <h2
@@ -861,7 +858,7 @@ export function AvisoError({
           variant="perfil"
           busy={retrying}
           onClick={onRetry}
-          className="!h-7 shrink-0 bg-hoja"
+          className="!h-mini shrink-0 bg-hoja"
         >
           Reintentar
         </Button>
@@ -878,7 +875,7 @@ const TRAZO_PALABRA =
   'M0 723.2V223.2H123.4L128.5 291.2Q153 252.2 191.2 231.7Q229.5 211.2 279.5 211.2Q339.7 211.2 382.5 235.2Q425.3 259.2 447.8 309.7Q470.2 360.2 470.2 440.2V723.2H339.7V467.2Q339.7 415.2 327.4 385.7Q315.2 356.2 292.7 344.2Q270.3 332.2 240.7 331.2Q187.7 330.2 159.1 363.7Q130.6 397.2 130.6 461.2V723.2Z M760.4 735.2Q700.2 735.2 657.4 711.2Q614.5 687.2 592.1 636.7Q569.6 586.2 569.6 506.2V223.2H700.2V479.2Q700.2 531.2 712.4 560.7Q724.7 590.2 747.1 602.2Q769.6 614.2 798.1 615.2Q851.2 616.2 880.2 582.7Q909.3 549.2 909.3 485.2V223.2H1039.9V723.2H916.4L911.3 655.2Q885.8 693.2 847.6 714.2Q809.3 735.2 760.4 735.2Z M1455.9 735.2Q1402.9 735.2 1362.8 713.2Q1322.8 691.2 1287.4 651.2L1283.3 723.2H1156.4V23.2H1289.5V292.2Q1324.9 253.2 1364.4 232.2Q1403.9 211.2 1455.9 211.2Q1527.7 211.2 1580.2 243.2Q1632.7 275.2 1661.8 334.2Q1691 393.2 1691 473.2Q1691 552.2 1661.8 611.7Q1632.7 671.2 1580.2 703.2Q1527.7 735.2 1455.9 735.2ZM1422.6 618.2Q1460.1 618.2 1489.7 599.2Q1519.4 580.2 1536.5 547.7Q1553.7 515.2 1553.7 473.2Q1553.7 431.2 1537 398.7Q1520.4 366.2 1490.8 347.7Q1461.1 329.2 1423.7 329.2Q1387.3 329.2 1358.7 347.7Q1330.1 366.2 1309.8 398.7Q1289.5 431.2 1289.5 473.2Q1289.5 515.2 1309.8 548.2Q1330.1 581.2 1358.2 599.7Q1386.2 618.2 1422.6 618.2Z M1784.2 723.2V223.2H1914.7V723.2ZM1849.4 161Q1816.1 161 1791.7 137.1Q1767.3 113.2 1767.3 80.5Q1767.3 47.9 1791.7 23.9Q1816.1 0 1849.4 0Q1883.8 0 1907.7 23.9Q1931.6 47.9 1931.6 80.5Q1931.6 113.2 1907.7 137.1Q1883.8 161 1849.4 161Z M2034 723.2V223.2H2151.4L2156.2 289.2Q2178.5 251.2 2213.5 231.2Q2248.4 211.2 2292 211.2Q2350.2 211.2 2390.5 237.2Q2430.7 263.2 2449.2 318.2Q2471.5 266.2 2510.3 238.7Q2549.1 211.2 2599.5 211.2Q2684.9 211.2 2730 266.7Q2775.1 322.2 2774.1 437.2V723.2H2650.9V467.2Q2650.9 415.2 2639.8 385.7Q2628.6 356.2 2609.7 344.2Q2590.8 332.2 2564.6 331.2Q2517.1 330.2 2491.9 363.7Q2466.6 397.2 2466.6 461.2V723.2H2342.5V467.2Q2342.5 415.2 2331.3 385.7Q2320.2 356.2 2301.3 344.2Q2282.3 332.2 2256.1 331.2Q2208.6 330.2 2183.4 363.7Q2158.2 397.2 2158.2 461.2V723.2Z M2885.2 723.2V223.2H3015.8V723.2ZM2950.5 161Q2917.2 161 2892.8 137.1Q2868.4 113.2 2868.4 80.5Q2868.4 47.9 2892.8 23.9Q2917.2 0 2950.5 0Q2984.9 0 3008.7 23.9Q3032.6 47.9 3032.6 80.5Q3032.6 113.2 3008.7 137.1Q2984.9 161 2950.5 161Z M3375.1 735.2Q3297.6 735.2 3237.4 701.7Q3177.2 668.2 3143.1 609.2Q3108.9 550.2 3108.9 473.2Q3108.9 396.2 3142.6 337.2Q3176.2 278.2 3236.4 244.7Q3296.6 211.2 3373.1 211.2Q3451.6 211.2 3511.3 244.7Q3571 278.2 3604.6 337.2Q3638.3 396.2 3638.3 473.2Q3638.3 550.2 3605.1 609.2Q3572 668.2 3512.3 701.7Q3452.6 735.2 3375.1 735.2ZM3375.1 617.2Q3413.9 617.2 3442.9 598.7Q3472 580.2 3488.8 547.7Q3505.7 515.2 3505.7 473.2Q3505.7 431.2 3488.8 398.7Q3472 366.2 3441.9 347.7Q3411.8 329.2 3373.1 329.2Q3335.3 329.2 3305.2 347.7Q3275.2 366.2 3258.8 398.2Q3242.5 430.2 3242.5 473.2Q3242.5 515.2 3259.3 547.7Q3276.2 580.2 3306.3 598.7Q3336.4 617.2 3375.1 617.2Z';
 
 /**
- * Firma del panel: la palabra «nubimio_» de Nubimio y, al lado, el nombre del
+ * Firma de las páginas de los titulares y los clientes: la palabra «nubimio_» de Nubimio y, al lado, el nombre del
  * producto («Mailway») en texto. Las letras van en `currentColor` (tinta, o
  * blanco sobre noche) y el guion, en el cian del cursor y sin radio: es la
  * única pieza de la interfaz que lleva cian. Se lee como «Nubimio Mailway».
@@ -905,7 +902,7 @@ export function Logotipo({
       <svg
         aria-hidden
         viewBox="0 0 4137 874"
-        className={`w-auto shrink-0 ${grande ? 'h-[30px]' : 'h-[22px]'}`}
+        className={`w-auto shrink-0 ${grande ? 'h-[1.875rem]' : 'h-[1.375rem]'}`}
         fill="currentColor"
       >
         <path d={TRAZO_PALABRA} />
@@ -914,6 +911,61 @@ export function Logotipo({
       {producto && (
         <span aria-hidden className={`font-medium text-tinta-2 ${grande ? 'text-xl' : 'text-md'}`}>
           Mailway
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** El logotipo de Nubimio en la cabecera del menú, tras el «de». El mismo alto que en Skyway y en el panel de Nubimio. */
+function FirmaNubimio() {
+  return (
+    <svg viewBox="0 0 4137 874" className="inline-block h-[0.5625rem] w-auto align-[-0.097rem] text-tinta-2" fill="currentColor">
+      <path d={TRAZO_PALABRA} />
+      <rect x="3667" y="741" width="470" height="133" fill="#0bb5d8" />
+    </svg>
+  );
+}
+
+/** La «m» y el guion, con las medidas del logotipo «n_» de Nubimio (Eduardo, 26-12-2026), en una caja de 512. */
+const LETRA_M =
+  'M61.4 312V162.7H97.3L98.9 182.3Q106 170.9 116.6 165Q127.2 159.1 140.7 159.1Q158.8 159.1 171.1 166.9Q183.5 174.8 189.1 191Q195.9 175.5 207.8 167.3Q219.8 159.1 235.6 159.1Q261.7 159.1 275.6 175.7Q289.4 192.2 289.3 226.6V312H251.1V235.5Q251.1 219.9 247.7 211.2Q244.4 202.5 238.5 198.8Q232.6 195.1 224.6 194.9Q210 194.6 202.2 204.6Q194.4 214.6 194.4 233.7V312H156.2V235.5Q156.2 219.9 152.9 211.2Q149.5 202.5 143.6 198.8Q137.8 195.1 129.8 194.9Q115.2 194.6 107.4 204.6Q99.6 214.6 99.6 233.7V312Z';
+
+/**
+ * Marca del panel: la «m» y el cursor de la casa y, al lado, «Mailway / de
+ * Nubimio». Es de la misma familia que la de Skyway (azul, con la «s»). Solo en
+ * el panel de gestión: las páginas de los titulares de un buzón llevan la firma
+ * de Nubimio (`Logotipo`). En el menú, que ya es verde, la letra va suelta; en el
+ * acceso (`grande`), dentro del cuadrado verde. El favicon es otro dibujo, más
+ * grueso, para que se lea a 16 px.
+ */
+export function MarcaMailway({ grande = false, soloLetra = false }: { grande?: boolean; soloLetra?: boolean }) {
+  return (
+    <span
+      role="img"
+      aria-label="Mailway, de Nubimio"
+      translate="no"
+      className={`inline-flex shrink-0 items-center whitespace-nowrap leading-none ${grande ? 'gap-3.5' : 'gap-3'}`}
+    >
+      <svg
+        aria-hidden
+        viewBox={grande ? '0 0 512 512' : '60 156 392 198'}
+        width={grande ? 56 : soloLetra ? 40 : 48}
+        height={grande ? 56 : 24}
+        className="shrink-0"
+      >
+        {grande && <rect width="512" height="512" rx="128" fill="#0a6e44" />}
+        <path fill="#ffffff" d={LETRA_M} />
+        <rect x="313.8" y="316" width="136.8" height="36.9" fill="#0bb5d8" />
+      </svg>
+      {!soloLetra && (
+        <span aria-hidden className="flex flex-col">
+          <span className={`font-bold tracking-tight text-tinta ${grande ? 'text-[1.75rem] leading-8' : 'text-[1.1875rem] leading-[1.375rem]'}`}>
+            Mailway
+          </span>
+          <span className={`font-medium text-tinta-3 ${grande ? 'text-sm' : 'text-[0.6875rem] leading-[0.875rem]'}`}>
+            de {grande ? 'Nubimio' : <FirmaNubimio />}
+          </span>
         </span>
       )}
     </span>
@@ -941,7 +993,7 @@ export function Tesela({
         tamano === 'normal' ? 'h-12 w-12 rounded-2xl' : 'h-9 w-9 rounded-xl'
       }`}
     >
-      <Icono className={tamano === 'normal' ? 'h-[22px] w-[22px]' : 'h-[18px] w-[18px]'} strokeWidth={1.75} />
+      <Icono className={tamano === 'normal' ? 'h-[1.375rem] w-[1.375rem]' : 'h-[1.125rem] w-[1.125rem]'} strokeWidth={1.75} />
     </span>
   );
 }

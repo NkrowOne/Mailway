@@ -52,7 +52,7 @@ A diferencia de un panel de hosting genérico o de contratar Mailgun/Google Work
 
 ## Product Principles
 
-1. **El sistema explica, el usuario decide**: cada estado (DNS pendiente, propiedad sin comprobar, IP en lista negra, certificado a punto de caducar, límite alcanzado) viene con el porqué y el siguiente paso concreto en español llano.
+1. **El sistema explica, el usuario decide**: cada estado (pendiente de DNS, propiedad sin comprobar, IP en lista negra, certificado a punto de caducar, límite alcanzado) viene con el porqué y el siguiente paso concreto en español llano.
 2. **Autogestión con barandillas**: el cliente puede hacer todo lo de su ámbito sin poder romper nada de otros clientes, exceder su plan ni reclamar dominios ajenos.
 3. **Los secretos se muestran una vez**: contraseñas generadas, tokens y claves de API aparecen una sola vez, con copia en un clic y aviso claro.
 4. **Cada acción destructiva pesa lo que destruye**: borrar un dominio con buzones exige confirmación proporcional; sustituir los MX de otro proveedor exige confirmación expresa.

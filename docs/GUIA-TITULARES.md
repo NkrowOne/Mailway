@@ -29,12 +29,12 @@ en un ordenador, puedes escanear con el móvil el código QR que aparece.
 ### iPhone o iPad
 
 1. Abre el enlace con **Safari** (no con otro navegador).
-2. Pulsa el botón para descargar el perfil y, cuando te lo pregunte, pulsa
+2. Pulsa el botón para descargar el perfil y, cuando aparezca la confirmación, pulsa
    **«Permitir»**.
 3. Abre **Ajustes**: arriba aparece **«Perfil descargado»**. Púlsalo antes de
    8 minutos (después el perfil caduca y hay que descargarlo de nuevo).
 4. Pulsa **«Instalar»**, escribe el código de desbloqueo del dispositivo y, si
-   te lo pide, la contraseña del buzón.
+   el dispositivo la solicita, la contraseña del buzón.
 
 El perfil aparece como «No verificado»: es normal y se puede instalar con
 seguridad.
@@ -56,8 +56,9 @@ seguridad.
 
 ### Thunderbird (ordenador)
 
-Añade una cuenta de correo existente y escribe tu nombre, tu dirección y tu
-contraseña. La detección del resto de la configuración es automática.
+Escribe tu nombre y tu dirección, comprueba que aparece IMAP y escribe la
+contraseña. La detección del resto de la configuración es automática. Si ya usas
+Thunderbird con otra cuenta: menú → «Añadir cuenta» → «Correo electrónico».
 
 ### Outlook
 
@@ -98,7 +99,7 @@ contraseña para:
 - **traer el correo** de tu proveedor anterior, si tu servicio lo ofrece;
 - **descargar una copia** de todo tu correo.
 
-### Traer el correo de tu proveedor anterior
+### Importar el correo de tu proveedor anterior
 
 1. En la cuenta de tu proveedor anterior, crea una **contraseña de aplicación**
    solo para el traslado.

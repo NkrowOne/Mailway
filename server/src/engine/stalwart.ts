@@ -1,4 +1,4 @@
-import { HttpError, upstream } from '../core/errors';
+import { HttpError, conflict, upstream } from '../core/errors';
 import { normalizeHostname } from '../core/hostnames';
 import { sha512Crypt } from '../core/sha512crypt';
 import { motorNoAdmite, RutaDeGestionAusente } from './errores';
@@ -303,6 +303,13 @@ export class Stalwart015Engine implements MailEngine {
       disabledPermissions: [],
       externalMembers: [],
     });
+  }
+
+  async setCatchAll(_domain: string, address: string | null): Promise<void> {
+    // Quitarla no es nada que hacer (aquí no se ha podido poner) y no puede
+    // impedir que se elimine un buzón.
+    if (address === null) return;
+    throw conflict('La recogida de direcciones necesita Stalwart 0.16 o posterior.', 'engine_unsupported');
   }
 
   async deleteDomain(domain: string): Promise<void> {

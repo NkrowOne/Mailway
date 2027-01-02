@@ -2085,7 +2085,7 @@ nombre del servidor o la IP se cambiaron a mano y no coinciden, se abre
 - **Marca blanca**: en **Correo web**, el cliente añade
   `webmail.sucliente.com` (debe ser un subdominio de uno de sus dominios de
   correo con la propiedad comprobada), crea el CNAME que se le indica (o pulsa «Configurar
-  en Cloudflare») y pulsa **Comprobar**. El dominio pasa por *Esperando DNS →
+  en Cloudflare») y pulsa **Comprobar**. El dominio pasa por *Pendiente de DNS →
   Emitiendo certificado → En servicio*. Mailway solo publica los dominios cuyo
   DNS ya apunta aquí: publicar uno que no resuelve haría fallar la validación
   de Let's Encrypt y acabaría en un bloqueo temporal por reintentos.
@@ -2319,6 +2319,21 @@ arrancar el panel) y deja lo que falle en **Avisos**.
   ha sido bloqueada», «en un plazo de 24 horas»…) sin DMARC válido (2
   puntos, que se suman a lo demás). El phishing de ejemplo «CaixaBank
   <lauren@web.sendat.com>» pasa de 4,1 a 11,1 puntos.
+- **Venta no pedida y estafas** (en español y en inglés, desde #315). Las
+  reglas de Stalwart no puntúan lo que dice un mensaje: una oferta de
+  posicionamiento enviada desde Gmail llegaba con 0 puntos. Se apartan las
+  ofertas de SEO, enlaces, webs, aplicaciones, seguidores o reseñas de quien
+  escribe en frío (6,5 puntos), la venta de listas de correos (6,5) y las
+  estafas conocidas: préstamos, herencias, loterías, chantajes, dinero fácil,
+  la contraseña que caduca y se puede conservar, y el registro de dominios
+  chino (7). Cada estafa exige algo que no dice quien escribe de verdad: la
+  herencia que lleva un despacho, la financiación de un proveedor o el aviso
+  de la informática de una empresa no puntúan. Una oferta sin
+  más señales solo suma 2 y sigue llegando. Nunca cuentan en una respuesta a
+  un correo propio, en un reenvío ni si habla quien compra o cuenta lo que ha
+  recibido (`HABLA_QUIEN_COMPRA`): «quiero salir en Google» no puntúa. Los mensajes de prueba están en
+  `server/test/fixtures/spam/muestras.ts`; antes de cambiar una frase, añade
+  el caso allí. Ningún mensaje bueno puede apartarse.
 - **Listas de bloqueo.** Spamhaus, URIBL y SURBL no responden a los
   resolutores públicos (Google, Cloudflare, Quad9): el motor les pregunta
   a través de su propio resolutor, `mailway-dns` (abajo). Las listas que
@@ -2743,12 +2758,13 @@ se guardan en la base de datos y se cambian en **Ajustes**.
 | `MAILWAY_BULWARK_URL`, `MAILWAY_BULWARK_ADMIN_PASSWORD`, `MAILWAY_BULWARK_BACKEND_URL` | — | Bulwark (sección 11.1): su API de administración (`http://mailway-bulwark:3000`), su contraseña de administración (la `BULWARK_ADMIN_PASSWORD` de `deploy/.env`) y el destino de Traefik para sus webmail (`http://mailway-bulwark-gw:8080`). Hacen falta las tres; las pone y las quita el instalador. |
 | `MAILWAY_TRASLADO_TOKEN` | — | Secreto compartido con el contenedor que copia el correo de otro proveedor (sección 11.2; 32 caracteres como mínimo). Lo pone `mailway traslado on`. Sin él no se ofrece el traslado. |
 | `MAILWAY_TRAEFIK_CERTRESOLVER` | `le` | Nombre del emisor de certificados de Traefik. |
-| `MAILWAY_WEBMAIL_AUTOMATICO` | — | Valor inicial del interruptor general del webmail de marca automático de cada dominio (`webmail.<dominio>`); `0` lo deja apagado. Después manda lo que se elija en **Ajustes** (docs/INTEGRACIONES.md, sección 7.1). |
+| `MAILWAY_WEBMAIL_AUTOMATICO` | — | Valor inicial del interruptor general del webmail de marca automático de cada dominio (`webmail.<dominio>`): desactivado, salvo que valga `1`. Después manda lo que se elija en **Ajustes** (docs/INTEGRACIONES.md, sección 7.1). |
 | `MAILWAY_ENGINE_TRUSTED_NETWORK` | `10.203.53.0/24` | Rangos que el motor exime de su bloqueo automático (separados por comas; vacío lo desactiva). Debe coincidir con `MAILWAY_INTERNAL_SUBNET`. |
 | `MAILWAY_TRUST_PROXY` | `1` | Proxies de confianza delante del panel: número de saltos, `true`/`false` o lista de IP/CIDR. |
 | `MAILWAY_DNS_RESOLVERS` | `1.1.1.1,8.8.8.8` | Resolutores para verificar el DNS de los dominios. |
 | `MAILWAY_SESSION_TTL_HOURS` | `168` | Duración de las sesiones del panel. |
 | `MAILWAY_WATCHDOG_INTERVAL`, `MAILWAY_WATCHDOG_DISABLED` | `60`, — | Intervalo del vigilante en segundos (mínimo 30); `1` lo desactiva. |
+| `MAILWAY_CLIENTES_PROPIOS` | — | Id de las cuentas de quien da el servicio, separados por comas. De sus envíos por la API se guarda el texto 30 días (docs/SEGURIDAD.md). Sin la variable, de ninguna. |
 | `MAILWAY_DEMO` | — | `1` activa el motor de demostración (sin servidor de correo real). |
 | `LOG_LEVEL` | `info` | Nivel de registro. |
 | `SKYWAY_PROJECT`, `SKYWAY_SERVICE`, `PUBLIC_URL` | los inyecta Skyway | Nombre del contenedor y URL pública del panel. |

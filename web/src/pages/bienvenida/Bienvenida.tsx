@@ -136,10 +136,6 @@ const PASOS: { titulo: string; texto: string }[] = [
     texto: 'Se indica qué registros DNS hay que añadir y se comprueba que todo esté en orden.',
   },
   {
-    titulo: 'Elegir quién recibe los avisos',
-    texto: 'Las direcciones postmaster y abuse, que exigen los estándares del correo.',
-  },
-  {
     titulo: 'Crear los buzones de tu equipo',
     texto: 'Todos a la vez, cada uno con un enlace de configuración para su titular.',
   },
@@ -267,8 +263,8 @@ function Acogida({
             </h1>
             <p className="mt-3 max-w-[60ch] text-base text-tinta-2">
               {datos.existingUser
-                ? `${datos.brandName} te invita a la puesta en marcha del correo de ${datos.clientName}. Elige una contraseña nueva y el panel te guiará paso a paso hasta dejarlo funcionando para todo tu equipo.`
-                : `${datos.brandName} ha preparado el correo de ${datos.clientName}. Crea tu acceso y el panel te guiará paso a paso hasta dejarlo funcionando para todo tu equipo.`}
+                ? `${datos.brandName} te invita a la puesta en marcha del correo de ${datos.clientName}. Elige una contraseña nueva y sigue la configuración guiada del correo de tu equipo.`
+                : `${datos.brandName} ha preparado el correo de ${datos.clientName}. Crea tu acceso y sigue la configuración guiada del correo de tu equipo.`}
             </p>
 
             <h2 className="mt-8 text-md font-semibold text-tinta">Pasos de la puesta en marcha</h2>
@@ -289,8 +285,8 @@ function Acogida({
               ))}
             </ol>
             <p className="mt-6 max-w-[60ch] text-sm text-tinta-3">
-              En total, unos 15 minutos. Los cambios de DNS pueden tardar algo más en aplicarse; si lo interrumpes,
-              podrás continuar desde tu panel.
+              Tiempo estimado: 15 minutos. Los cambios de DNS pueden tardar más en aplicarse. Puedes interrumpir la
+              configuración y retomarla desde tu panel.
             </p>
           </section>
 
@@ -319,7 +315,7 @@ function Acogida({
                 <p className="valor [overflow-wrap:anywhere] rounded-lg border border-regla bg-hoja-2 px-3 py-2 text-base text-tinta">
                   {datos.email}
                 </p>
-                <p className="text-sm text-tinta-3">Lo ha indicado {datos.brandName}: será tu usuario.</p>
+                <p className="text-sm text-tinta-3">{datos.brandName} ha indicado esta dirección como tu usuario de acceso.</p>
               </div>
 
               <Input

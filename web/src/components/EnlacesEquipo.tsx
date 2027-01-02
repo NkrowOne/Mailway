@@ -46,7 +46,7 @@ function nombreDePila(nombre: string): string {
  */
 export function mailtoEnlacePersona(persona: EnlaceDePersona, firma?: string): string {
   const pila = nombreDePila(persona.nombre);
-  const asunto = `Tu correo ${persona.email} ya está listo`;
+  const asunto = `Tu correo ${persona.email} ya está disponible`;
   const lineas = [
     pila ? `Hola, ${pila}:` : 'Hola:',
     '',
@@ -151,7 +151,7 @@ export function FilaEnlace({
   firma?: string;
   /** Distintivo junto al nombre («Tú»). */
   marca?: ReactNode;
-  /** Línea bajo la dirección («Es tu buzón: lo configurarás en el paso 4»). */
+  /** Línea bajo la dirección («Es tu buzón: lo configurarás en el paso 3»). */
   nota?: ReactNode;
   /** Contenido adicional bajo la fila (la contraseña, en el alta masiva). */
   children?: ReactNode;

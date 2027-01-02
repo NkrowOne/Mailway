@@ -10,6 +10,8 @@ import {
   setDomainOwnership,
   type TestContext,
 } from './helpers';
+import { getDomain } from '../src/modules/domains';
+import { completarObligatorias, direccionesObligatorias } from '../src/modules/mailboxes';
 
 /*
  * Enlace de bienvenida del cliente y lo que usa su puesta en marcha:
@@ -441,6 +443,44 @@ test('postmaster y abuse: un buzón con ese nombre se respeta y la propiedad es 
   });
   assert.equal(pendiente.statusCode, 409);
   assert.equal(pendiente.json().code, 'domain_ownership_pending');
+});
+
+test('postmaster y abuse: el vigilante las crea hacia el primer buzón que lee alguien', async () => {
+  const leer = (id: string) =>
+    direccionesObligatorias(getDomain(id)).map((a) => [a.localPart, a.kind, a.destinations]);
+
+  const { clientId } = await createClient(ctx);
+  const { domainId, domain } = await createDomain(ctx, clientId);
+  await createMailbox(ctx, domainId, 'no-reply');
+  await completarObligatorias();
+  assert.deepEqual(leer(domainId), [['postmaster', null, []], ['abuse', null, []]], 'un no-reply no lo lee nadie');
+
+  const ana = await createMailbox(ctx, domainId, 'ana');
+  await createMailbox(ctx, domainId, 'luis');
+  await completarObligatorias();
+  assert.deepEqual(leer(domainId), [['postmaster', 'alias', [ana.email]], ['abuse', 'alias', [ana.email]]]);
+
+  // Lo que elige una persona no se cambia, y la que falte va adonde va la otra.
+  db.prepare("DELETE FROM aliases WHERE domain_id = ? AND local_part = 'abuse'").run(domainId);
+  db.prepare("UPDATE aliases SET destinations_json = ? WHERE domain_id = ? AND local_part = 'postmaster'")
+    .run(JSON.stringify([`luis@${domain}`]), domainId);
+  await completarObligatorias();
+  assert.deepEqual(leer(domainId), [
+    ['postmaster', 'alias', [`luis@${domain}`]],
+    ['abuse', 'alias', [`luis@${domain}`]],
+  ]);
+  assert.equal(await completarObligatorias(), 0, 'completas, no hay nada que hacer');
+
+  // Sin la propiedad comprobada, o con el cliente suspendido, no se crea nada.
+  for (const impedir of ['propiedad', 'suspendido'] as const) {
+    const otro = await createClient(ctx);
+    const d = await createDomain(ctx, otro.clientId);
+    await createMailbox(ctx, d.domainId, 'eva');
+    if (impedir === 'propiedad') setDomainOwnership(d.domainId, false);
+    else db.prepare('UPDATE clients SET suspended = 1 WHERE id = ?').run(otro.clientId);
+    await completarObligatorias();
+    assert.deepEqual(leer(d.domainId).map((a) => a[1]), [null, null], impedir);
+  }
 });
 
 test('alta masiva con enlace de configuración para cada buzón', async () => {

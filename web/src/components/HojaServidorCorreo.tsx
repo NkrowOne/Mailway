@@ -667,7 +667,7 @@ function CorreoNoDeseado({ enMantenimiento }: { enMantenimiento: boolean }) {
           ))}
         </div>
         <p className="max-w-[75ch] px-4 pt-3 text-sm text-tinta-2">
-          El correo no deseado va a la carpeta «Junk Mail» («Spam» en Roundcube) y se elimina a los 30 días. El
+          El correo no deseado se guarda en la carpeta «Junk Mail» («Spam» en Roundcube) y se elimina a los 30 días. El
           filtro aprende de los mensajes que cada titular mueve a esa carpeta o retira de ella.
         </p>
       </>

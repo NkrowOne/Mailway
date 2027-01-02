@@ -496,7 +496,7 @@ const LOGOS: Record<'logoClaro' | 'logoOscuro', { titulo: string; ayuda: string;
 
 /**
  * El logotipo con el que el servicio firma sus avisos en Bulwark
- * (la bienvenida «Hemos cambiado tu bandeja de correo»). Es el de quien da el
+ * (la bienvenida «Hemos renovado tu correo web»). Es el de quien da el
  * correo, igual para todos los clientes: el de cada cliente va en su marca.
  */
 function LogoServicio() {

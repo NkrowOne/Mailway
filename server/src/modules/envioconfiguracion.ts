@@ -234,7 +234,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
   // Reply-To, no en el cuerpo.
   const firma = cliente ? conPunto(`Enviado por ${cliente}`) : '';
   const instrucciones = datos.hasPassword
-    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo. La contraseña ya está incluida, por lo que el proceso solo lleva unos minutos.'
+    ? 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo. El enlace incluye la contraseña del buzón y facilita su configuración.'
     : 'Para usarlo en el móvil o en el ordenador, abre el enlace de configuración y sigue los pasos indicados para tu dispositivo; necesitarás la contraseña de tu buzón.';
   const caduca = fechaLargaConfiguracion(datos.expiresAt);
   // La fecha de caducidad va en el resumen.
@@ -247,7 +247,7 @@ export function componerCorreoConfiguracion(datos: DatosCorreoConfiguracion): { 
 
   const correo = componerCorreoMarca(
     {
-      preencabezado: `Tu buzón ${datos.email} ya está disponible. Puedes configurarlo en el móvil o en el ordenador en unos minutos.`,
+      preencabezado: `Tu buzón ${datos.email} ya está disponible. Puedes configurarlo en el móvil o en el ordenador.`,
       etiqueta: 'Configuración',
       titulo: 'Configura tu correo',
       parrafos: [saludo, ['Tu buzón de correo ', { negrita: datos.email }, ' ya está disponible.'], instrucciones],
@@ -347,7 +347,7 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
     assertDomainOwnership(titular.domainId);
     if (body.to === titular.email.toLowerCase()) {
       throw badRequest(
-        'El buzón aún no está configurado en ningún sitio: envía el enlace a otro correo de esa persona.',
+        'El buzón aún no está configurado en ningún dispositivo: envía el enlace a otro correo de esa persona.',
         'setup_email_same_mailbox',
       );
     }
@@ -355,7 +355,7 @@ export function registerSetupEmailRoutes(app: FastifyInstance): void {
     if (!engineSettings) {
       throw new HttpError(
         503,
-        'El servidor de correo aún no está configurado, así que no se puede enviar la configuración. Copia el enlace y envíalo tú.',
+        'El servidor de correo aún no está configurado, por lo que no se puede enviar la configuración. Copia el enlace y envíalo tú.',
         'engine_not_configured',
       );
     }

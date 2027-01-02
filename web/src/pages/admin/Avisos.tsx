@@ -9,6 +9,7 @@ import { Input } from '../../ui/Field';
 import {
   AvisoError,
   Hoja,
+  HojaPlegable,
   Marca,
   MarcaFondo,
   Membrete,
@@ -116,7 +117,7 @@ export default function Avisos() {
             </div>
           ) : list.length === 0 ? (
             <Vacio icono={BellRing} title={verResueltas ? 'Sin avisos registrados' : 'Todo en orden'}>
-              Se comprueban cada minuto el servidor de correo, el webmail y la cola de salida y, una vez al día, las
+              Mailway comprueba cada minuto el servidor de correo, el webmail y la cola de salida y, una vez al día, las
               listas negras.
             </Vacio>
           ) : (
@@ -163,7 +164,7 @@ export default function Avisos() {
                           <p className="mt-1.5 text-base text-tinta [overflow-wrap:anywhere]">{alert.remedy}</p>
                         )}
                         {destino && (
-                          <Link to={destino.to} className={estiloBoton('perfil', 'mt-2.5 !h-8')}>
+                          <Link to={destino.to} className={estiloBoton('perfil', 'mt-2.5 !h-mini')}>
                             {destino.texto}
                           </Link>
                         )}
@@ -274,24 +275,16 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
   });
 
   const configured = channels.data?.configured ?? [];
+  // Con algún canal ya puesto, el formulario empieza plegado. Se decide al cargar:
+  // guardar o quitar un canal no cierra la tarjeta mientras se trabaja en ella.
+  const [plegada, setPlegada] = useState<boolean>();
+  if (channels.data && plegada === undefined) setPlegada(configured.length > 0);
   const hayToken = channels.data?.channels.hasTelegramToken ?? false;
   const hayClaveGithub = channels.data?.channels.hasGithubToken ?? false;
 
-  return (
-    <Hoja
-      title="Canales de aviso"
-      actions={
-        channels.data ? (
-          configured.length > 0 ? (
-            <MarcaFondo veredicto="normal">
-              {configured.map((c) => NOMBRE_CANAL[c] ?? c).join(' · ')}
-            </MarcaFondo>
-          ) : (
-            <MarcaFondo veredicto="vigilar">Sin canales</MarcaFondo>
-          )
-        ) : undefined
-      }
-    >
+  const activos = configured.map((c) => NOMBRE_CANAL[c] ?? c).join(' · ');
+  const contenido = (
+    <>
       {channels.isPending ? (
         <Cargando label="Cargando los canales de aviso…" />
       ) : !channels.data ? (
@@ -424,6 +417,30 @@ function CanalesAviso({ onToast }: { onToast: ReturnType<typeof useToast> }) {
           </form>
         </>
       )}
+    </>
+  );
+
+  if (plegada) {
+    return (
+      <HojaPlegable title="Canales de aviso" meta={activos || 'Sin canales'}>
+        {contenido}
+      </HojaPlegable>
+    );
+  }
+  return (
+    <Hoja
+      title="Canales de aviso"
+      actions={
+        channels.data ? (
+          configured.length > 0 ? (
+            <MarcaFondo veredicto="normal">{activos}</MarcaFondo>
+          ) : (
+            <MarcaFondo veredicto="vigilar">Sin canales</MarcaFondo>
+          )
+        ) : undefined
+      }
+    >
+      {contenido}
     </Hoja>
   );
 }
